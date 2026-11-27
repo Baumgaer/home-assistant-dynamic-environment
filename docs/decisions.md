@@ -163,3 +163,38 @@ code/docs with German-first UI strings as required by AGENTS.md.
 
 **Why.** Explicit instruction: decide alone, document decisions, mind the
 architecture, avoid duplication, do not touch the production instance.
+
+## D-2026-08a · Addendum: lux deadband applies to the raw change (2026-11-27)
+
+While porting the legacy smoothing templates we found a quirk: the legacy
+comparison applied the 5 % deadband to the *smoothed* value, so slow
+brightening over hours never crossed the gate and lights updated late.
+The ported `LuxSmoother` therefore applies the deadband to the raw
+candidate change instead of the smoothed result; median filtering and the
+EMA behaviour are otherwise 1:1.
+
+## D-2026-12 · Config flow ships condensed (v1 steps)
+
+**Decision.** The flow implements plan §10 as: user → global (weather,
+security) → bereiche (multi-select of HA areas) → per area: klasse →
+rollen (discovery proposal with opt-out) → domains. Zones, person/bett
+configuration, time profiles and per-bound tuning are **not** flow steps
+in v1 — they are edited via number entities (bounds), reconfigure/export-
+import (layout) or YAML later. The graph step loops one edge at a time
+and warns about islands before ``anlegen``.
+
+**Why.** A 20-step wizard is miserable in the HA UI; every omitted step
+has a non-broken default (empty zones, default bounds, no time profiles).
+Bounds as number entities were already a plan decision (D-2026-05 makes
+them live-editable without reload).
+
+## D-2026-13 · Dedup is entity-scoped; override close purges the cache
+
+**Decision.** `DomainController.issue` deduplicates per
+``(service domain, service, target entities)`` — identical payloads for
+two different areas can never swallow each other. When a human-override
+window closes, the lighting controller drops all cached signatures for
+that area's entities (`purge_entity_cache`) so the next automatic tick
+re-asserts the look: the human may have changed anything during the
+window, and HA state (not our memory) is the truth (consistent with
+D-2026-10).
