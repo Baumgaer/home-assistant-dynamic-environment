@@ -23,11 +23,11 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 | Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt, `rücksicht`-Puffer | ✅ PHCC + Live gegen Demo-Climate (eco-Intent 22→20, Lapse→17) |
 | Nachtruhe/rücksicht: helle Lampen aus, Dimm-Deckel 12 % | `rücksicht`-Fakt + `rücksicht_kapp`-Regel + Controller-Caps | ✅ Unit/PHCC |
 | Abwesenheit → alles aus, Frostschutz | Hausmodus-Auflösung (Rang 0), `Abwesenheit`-Pfade | ✅ PHCC |
-| Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ⚠️ nur Code, kein Alarmo im Test |
+| Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ✅ PHCC-Integrationstest (armed_away→Abwesenheit schlägt Anwesenheit); echtes Alarmo nie getestet |
 | Anwesenheitssimulation | bewusst nicht portiert (PLAN: Sicherheit out of scope) | n/a |
 | Staubsauger nach Zeitfenster, nicht belegt/nicht rücksicht | `aufgaben`-Scheduler (Ein-Spur, Intervall, Fenster) | ✅ PHCC + Live gegen Demo-Vacuum (Start→cleaning, `an:false`→returning) |
 | Benachrichtigungs-Freigaben pro Modus/Lautstärke | `kanal_freigabe`-Matrix, `ducking_level` | ✅ PHCC (Matrix), Ducking nur Code |
-| Personen-Weckzeiten/Bett-Erkennung | `persons.py` (Weckzeiten, `wach`-Fenster) | ⚠️ Unit-Tests, Gegenüberstellung mit Legacy-Bettlogik steht aus |
+| Personen-Weckzeiten/Bett-Erkennung | `persons.py` (Weckzeiten, `wach`-Fenster) | ✅ abgeglichen: Legacy-Anker ist die Bettbelegungs-Automation (`input_select.schlafzimmermodus`); neu ist die Obermenge mit Bewegungs-Bestätigung — kein Legacy-Verhalten verloren |
 | Energiepreis-/PV-Harte | `energiepreis`-Fakt vorhanden; Steuerung v2 | offen (PLAN: v2) |
 
 ## Wo der Neubau **mehr** liefert als Legacy
@@ -59,8 +59,9 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
   punktgenau gegen `scripts.yaml` geprüft, Werte in
   `test_circadian_legacy_table` festgezurrt; zwei bewusste Abweichungen in
   D-2026-08 (Addendum) dokumentiert.
-- **Personen-/Bettlogik**: `person_wach`-Erkennung relies auf
-  Sensor-Zuverlässigkeit (PLAN offener Punkt 4).
+- **Personen-/Bettlogik**: `person_wach` hängt an Sensor-Zuverlässigkeit
+  (PLAN offener Punkt 4) — Fallback „Bewegung + Zeitfenster“ ist bereits
+  die Implementierung; Bettsensor-Fehlfunktionen verschieben nur `wach`.
 - **Heiz-Rückholmepuffer** gegen Legacy-Nachlaufzeiten: Formeln analog,
   Deltas liegen in den Bounds — Feinjustage muss ein Realbetrieb zeigen.
 - Live verifiziert sind inzwischen Beleuchtung, Beschattung, Heizung und

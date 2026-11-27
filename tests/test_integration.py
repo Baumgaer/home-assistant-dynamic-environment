@@ -265,6 +265,37 @@ async def test_heizung_intent_hold_change_lapse(hass: HomeAssistant) -> None:
         assert await coord.async_reload_rules() == []
 
 
+async def test_security_bridge_forces_abwesenheit(hass: HomeAssistant) -> None:
+    """The optional security bridge (D-2026-04) outranks presence."""
+    raw = raw_for_test_house()
+    raw["global"]["security_entity"] = "input_text.alarm"
+    raw["global"]["security_armed_state"] = "armed_away"
+    entry = MockConfigEntry(domain=DOMAIN, title="Dynamic Environment", data=raw)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"  # the bridge has no state yet
+
+    hass.states.async_set("input_text.alarm", "armed_away")
+    # the bridge entity must be watched (ticks are debounced, so we tick)
+    assert "input_text.alarm" in coord._watched
+    await coord.force_recompute()
+    assert coord.house.mode == "Abwesenheit"
+    assert coord.house.quelle == "alarm"
+
+    hass.states.async_set("input_text.alarm", "armed_home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Schlafen"
+
+    hass.states.async_set("input_text.alarm", "disarmed")
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"
+
+
 async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
