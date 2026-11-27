@@ -47,8 +47,10 @@ see `manifest.json` `homeassistant:` and `docs/decisions.md` D-2026-01.
 Against a real (throwaway) instance, end to end:
 
 ```bash
-scripts/run_test_instance.sh      # HA on :8123, mock-house backend
-.venv/bin/python scripts/smoke_test.py
+scripts/run_test_instance.sh      # HA on :8123, mock-house + demo backends
+.venv/bin/python scripts/smoke_test.py   # config flow, services, lighting
+                                 # behavior, override window, user rulesets,
+                                 # cover/climate/vacuum intents, diagnostics
 scripts/run_test_instance.sh clean
 ```
 

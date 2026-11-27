@@ -5,10 +5,13 @@ and notifications — with a world model of **facts → modes → rules →
 controllers** instead of a tree of template scripts.
 
 > ⚠️ Early development. All functional phases P0–P5 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by tests plus an
-> end-to-end smoke test, but the system has not run in a real house yet.
-> The German-first rule DSL, mode names and entity scheme are defined in
-> the plan; [docs/decisions.md](docs/decisions.md) records design decisions.
+> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by 48 tests plus
+> an end-to-end smoke test that drives lighting, shading, heating and
+> cleaning against real backend entities — but the system has not run in a
+> real house yet. The German-first rule DSL, mode names and entity scheme
+> are defined in the plan; [docs/decisions.md](docs/decisions.md) records
+> design decisions and [docs/ENTGEGENPRUEFUNG.md](docs/ENTGEGENPRUEFUNG.md)
+> the point-for-point comparison with the legacy it replaces.
 
 ## Core ideas
 
@@ -62,7 +65,9 @@ uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-compon
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
 .venv/bin/python scripts/smoke_test.py # end-to-end: onboarding, config flow,
-                                       # services, live lighting + rules
+                                       # services, lighting + override window,
+                                       # user rulesets, demo cover/climate/
+                                       # vacuum intents, diagnostics
 scripts/run_test_instance.sh clean     # remove the scratch instance
 ```
 
