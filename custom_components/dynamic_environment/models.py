@@ -28,6 +28,8 @@ from .const import (
     CONF_EDGES,
     CONF_GLOBAL,
     CONF_GRAPH,
+    CONF_KANAL_FREIGABE,
+    CONF_LEARNED,
     CONF_MEMBERSHIP,
     CONF_NACTRUHE,
     CONF_PERSONS,
@@ -35,6 +37,8 @@ from .const import (
     CONF_RÜCKSICHT_MAX_MIN,
     CONF_SECURITY_ARMED_STATE,
     CONF_SECURITY_ENTITY,
+    CONF_SPEAKER_DATA,
+    CONF_SPEAKER_SERVICE,
     CONF_TIME_PROFILES,
     CONF_WEATHER_ENTITY,
     CONF_ZONES,
@@ -43,6 +47,10 @@ from .const import (
     DEFAULT_AUFENTHALT_RUECK_MIN,
     DEFAULT_NACTRUHE,
     DEFAULT_RÜCKSICHT_MAX_MIN,
+    DEFAULT_SPEAKER_DATA,
+    DEFAULT_SPEAKER_SERVICE,
+    KANAL_FREIGABE_DEFAULT,
+    KANAL_STUFEN,
     MODE_REGISTRY,
     PERSON_CONF_BETT_SEITEN,
     PERSON_CONF_PERSON,
@@ -97,6 +105,8 @@ class AreaConfig:
     rollen: dict[str, list[str]] = field(default_factory=dict)
     zonen: dict[str, ZoneConfig] = field(default_factory=dict)
     schranken: dict[str, float] = field(default_factory=dict)
+    #: learned values persisted back into entry.data (e.g. aufheizrate)
+    gelernt: dict[str, float] = field(default_factory=dict)
     #: ``gemischt`` hysteresis (minutes)
     aufenthalt_hoch_min: int = DEFAULT_AUFENTHALT_HOCH_MIN
     aufenthalt_rueck_min: int = DEFAULT_AUFENTHALT_RUECK_MIN
@@ -146,6 +156,13 @@ class GlobalConfig:
     zeitprofile: list[TimeProfile] = field(default_factory=list)
     nachtruhe: tuple[str, str] = DEFAULT_NACTRUHE
     rücksicht_max_min: int = DEFAULT_RÜCKSICHT_MAX_MIN
+    kanal_freigabe: dict[str, dict[str, str]] = field(
+        default_factory=lambda: {k: dict(v) for k, v in KANAL_FREIGABE_DEFAULT.items()}
+    )
+    speaker_service: str = DEFAULT_SPEAKER_SERVICE
+    speaker_data: dict[str, Any] = field(
+        default_factory=lambda: dict(DEFAULT_SPEAKER_DATA)
+    )
 
 
 @dataclass(slots=True)
@@ -212,6 +229,7 @@ _AREA_SCHEMA = vol.Schema(
         },
         vol.Optional(CONF_ZONES, default=dict): {_zone_key: _ZONE_SCHEMA},
         vol.Optional(CONF_BOUNDS, default=dict): {vol.In(BOUNDS): vol.Coerce(float)},
+        vol.Optional(CONF_LEARNED, default=dict): {str: vol.Coerce(float)},
         vol.Optional(
             CONF_AUFENTHALT_HOCH_MIN, default=DEFAULT_AUFENTHALT_HOCH_MIN
         ): int,
@@ -249,6 +267,13 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_RÜCKSICHT_MAX_MIN, default=DEFAULT_RÜCKSICHT_MAX_MIN
         ): vol.Range(min=5, max=720),
+        vol.Optional(CONF_KANAL_FREIGABE, default=dict): {
+            str: {vol.In(("push", "speaker")): vol.In(KANAL_STUFEN)},
+        },
+        vol.Optional(CONF_SPEAKER_SERVICE, default=DEFAULT_SPEAKER_SERVICE): str,
+        vol.Optional(CONF_SPEAKER_DATA, default=dict): {
+            str: vol.Any(str, int, float, bool)
+        },
     }
 )
 
@@ -304,6 +329,12 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         ],
         nachtruhe=(g[CONF_NACTRUHE][0], g[CONF_NACTRUHE][1]),
         rücksicht_max_min=g[CONF_RÜCKSICHT_MAX_MIN],
+        kanal_freigabe=(
+            {k: dict(v) for k, v in g[CONF_KANAL_FREIGABE].items()}
+            or {k: dict(v) for k, v in KANAL_FREIGABE_DEFAULT.items()}
+        ),
+        speaker_service=g[CONF_SPEAKER_SERVICE],
+        speaker_data=dict(g[CONF_SPEAKER_DATA]),
     )
 
     areas: dict[str, AreaConfig] = {}
@@ -319,6 +350,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                 for name, z in a[CONF_ZONES].items()
             },
             schranken=dict(a[CONF_BOUNDS]),
+            gelernt=dict(a[CONF_LEARNED]),
             aufenthalt_hoch_min=a[CONF_AUFENTHALT_HOCH_MIN],
             aufenthalt_rueck_min=a[CONF_AUFENTHALT_RUECK_MIN],
         )
@@ -359,6 +391,11 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             ],
             CONF_NACTRUHE: list(config.global_.nachtruhe),
             CONF_RÜCKSICHT_MAX_MIN: config.global_.rücksicht_max_min,
+            CONF_KANAL_FREIGABE: {
+                k: dict(v) for k, v in config.global_.kanal_freigabe.items()
+            },
+            CONF_SPEAKER_SERVICE: config.global_.speaker_service,
+            CONF_SPEAKER_DATA: dict(config.global_.speaker_data),
         },
         CONF_AREAS: {
             area_id: {
@@ -371,6 +408,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     for name, z in a.zonen.items()
                 },
                 CONF_BOUNDS: dict(a.schranken),
+                CONF_LEARNED: dict(a.gelernt),
                 CONF_AUFENTHALT_HOCH_MIN: a.aufenthalt_hoch_min,
                 CONF_AUFENTHALT_RUECK_MIN: a.aufenthalt_rueck_min,
             }

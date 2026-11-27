@@ -1,0 +1,130 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Dynamic Environment",
+        "description": "A single entry controls the whole house. Next: global sources, areas, roles and the passage graph."
+      },
+      "global": {
+        "title": "Global sources",
+        "description": "Weather (shading facts) and an optional security/alarm source as house-mode upstream.",
+        "data": {
+          "weather_entity": "Weather entity",
+          "security_entity": "Security entity (optional)"
+        }
+      },
+      "bereiche": {
+        "title": "Areas",
+        "description": "Which HA areas should Dynamic Environment take over?",
+        "data": {
+          "bereiche": "Areas"
+        }
+      },
+      "area_klasse": {
+        "title": "Class: {area}",
+        "description": "bewohnt (inhabited) follows the house, gemischt (mixed) promotes on longer stays, transit is derived.",
+        "data": {
+          "klasse": "Class"
+        }
+      },
+      "area_rollen": {
+        "title": "Roles: {area}",
+        "description": "Discovery proposals — remove whatever does not belong (opt-out).",
+        "data": {
+          "rolle_hauptlicht": "Main lights",
+          "rolle_ambientlicht": "Ambient lights",
+          "rolle_tasklicht": "Task lights",
+          "rolle_nachtlicht": "Night lights",
+          "rolle_praesenz": "Presence",
+          "rolle_helligkeit": "Illuminance",
+          "rolle_rolladen": "Blinds",
+          "rolle_fensterkontakt": "Window contacts",
+          "rolle_thermostate": "Thermostats",
+          "rolle_cleaner": "Robot vacuum",
+          "rolle_power_sensor": "Power sensor",
+          "rolle_kontakt": "Contact",
+          "rolle_speaker": "Smart speakers",
+          "rolle_push_ziel": "Push targets"
+        }
+      },
+      "area_domains": {
+        "title": "Domains: {area}",
+        "description": "Which domains does this area belong to?",
+        "data": {
+          "dom_licht": "Lighting",
+          "dom_beschattung": "Shading",
+          "dom_heizung": "Heating",
+          "dom_aufgaben": "Tasks",
+          "dom_benachrichtigung": "Notifications"
+        }
+      },
+      "graph": {
+        "title": "Passages",
+        "description": "Edge: door/passage sensor between at least two areas. So far: {kanten} edges. Islands: {inseln}. Leave empty to finish.",
+        "data": {
+          "sensor": "Sensor",
+          "zwischen": "Between areas"
+        }
+      },
+      "graph_fertig": {
+        "title": "Passages",
+        "description": "Edges: {kanten}. Islands (no edge): {inseln}."
+      }
+    },
+    "abort": {
+      "single_entry_allowed": "Only one Dynamic Environment entry can be created.",
+      "invalid_config": "The configuration was invalid."
+    }
+  },
+  "services": {
+    "reload": {
+      "name": "Reload rulesets",
+      "description": "Re-read built-in and user rulesets."
+    },
+    "recompute": {
+      "name": "Recompute",
+      "description": "Re-evaluate the world model and rules immediately."
+    },
+    "export": {
+      "name": "Export",
+      "description": "Save the full configuration plus user rulesets as one YAML under dynamic_environment/export_<date>.yaml."
+    },
+    "import": {
+      "name": "Import",
+      "description": "Load configuration (and user rulesets) from an export file — the moving-house box.",
+      "fields": {
+        "datei": {
+          "name": "File",
+          "description": "Path or file name of the export YAML."
+        }
+      }
+    },
+    "benachrichtige": {
+      "name": "Notify",
+      "description": "Emit a message with urgency; the mode's channel grants decide (speakers only in occupied areas).",
+      "fields": {
+        "nachricht": {
+          "name": "Message"
+        },
+        "dringlichkeit": {
+          "name": "Urgency"
+        },
+        "titel": {
+          "name": "Title"
+        }
+      }
+    },
+    "setze_override": {
+      "name": "Set override",
+      "description": "Open a manual window for an area (automation pauses).",
+      "fields": {
+        "bereich": {
+          "name": "Area"
+        },
+        "minuten": {
+          "name": "Minutes"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+reload:
+  fields: {}
+recompute:
+  fields: {}
+export:
+  fields: {}
+import:
+  fields:
+    datei:
+      required: true
+      example: export_20261128_0600.yaml
+      selector:
+        text:
+benachrichtige:
+  fields:
+    nachricht:
+      required: true
+      selector:
+        text:
+          multiline: true
+    dringlichkeit:
+      required: false
+      default: wichtig
+      selector:
+        select:
+          options:
+            - info
+            - wichtig
+            - kritisch
+    titel:
+      required: false
+      selector:
+        text:
+setze_override:
+  fields:
+    bereich:
+      required: true
+      selector:
+        text:
+    minuten:
+      required: false
+      default: 90
+      selector:
+        number:
+          min: 0
+          max: 720

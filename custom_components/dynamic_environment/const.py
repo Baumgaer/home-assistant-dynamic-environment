@@ -39,6 +39,7 @@ CONF_MEMBERSHIP: Final = "teilnahme"
 CONF_ROLES: Final = "rollen"
 CONF_ZONES: Final = "zonen"
 CONF_BOUNDS: Final = "schranken"
+CONF_LEARNED: Final = "gelernt"
 
 # Keys of the ``graph`` mapping
 CONF_EDGES: Final = "kanten"
@@ -284,6 +285,27 @@ BOUNDS_BY_DOMAIN: Final[dict[str, tuple[str, ...]]] = {
 DEFAULT_RÜCKSICHT_MAX_MIN: Final = 120
 CONF_RÜCKSICHT_MAX_MIN: Final = "rücksicht_max_min"
 
+#: Notification channel grants per mode (plan §7): minimum urgency per channel,
+#: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.
+KANAL_STUFEN: Final = {"nie": -1, "info": 0, "wichtig": 1, "kritisch": 2}
+KANAL_FREIGABE_DEFAULT: Final = {
+    MODE_AUTO: {"push": "info", "speaker": "info"},
+    MODE_ENERGIESPAR: {"push": "info", "speaker": "nie"},
+    MODE_KONZENTRIERT: {"push": "wichtig", "speaker": "nie"},
+    MODE_AMBIENTE: {"push": "info", "speaker": "info"},
+    MODE_PARTY: {"push": "info", "speaker": "info"},
+    MODE_SCHLAFEN: {"push": "kritisch", "speaker": "nie"},
+    MODE_ABWESENHEIT: {"push": "info", "speaker": "nie"},
+    MODE_MANUELL: {"push": "wichtig", "speaker": "nie"},
+}
+KANAL_FREIGABE_FALLBACK: Final = {"push": "info", "speaker": "nie"}
+CONF_KANAL_FREIGABE: Final = "kanal_freigabe"
+#: Service used to deliver speaker announcements (default: Alexa announce).
+CONF_SPEAKER_SERVICE: Final = "speaker_service"
+DEFAULT_SPEAKER_SERVICE: Final = "notify.alexa_media"
+CONF_SPEAKER_DATA: Final = "speaker_data"
+DEFAULT_SPEAKER_DATA: Final = {"type": "announce"}
+
 #: Night window used by aufgaben nachtruhe and notification stillzeit.
 DEFAULT_NACTRUHE: Final = ("22:30", "06:30")
 CONF_NACTRUHE: Final = "nachtruhe"
@@ -341,9 +363,8 @@ SERVICE_RELOAD: Final = "reload"
 SERVICE_RECOMPUTE: Final = "recompute"
 SERVICE_EXPORT: Final = "export"
 SERVICE_IMPORT: Final = "import"
-SERVICE_NOTIFY: Final = "benachrichtige"
-SERVICE_QUEUE_TASK: Final = "aufgabe"
-SERVICE_SET_OVERRIDE: Final = "setze_override"
+SERVICE_BENACHRICHTIGE: Final = "benachrichtige"
+SERVICE_SETZE_OVERRIDE: Final = "setze_override"
 
 # ---------------------------------------------------------------------------
 # House facts (global fact keys used by the rule engine)

@@ -35,6 +35,16 @@ class ConfigStore:
     def config(self) -> HouseConfig:
         return self._config
 
+    def replace(self, raw: dict[str, Any]) -> None:
+        """Validate *raw* and make it the stored config wholesale (import)."""
+        candidate = models.parse(dict(raw))
+        self._hass.config_entries.async_update_entry(
+            self._entry, data=models.dump(candidate)
+        )
+        self._config = candidate
+        for listener in list(self._listeners):
+            listener(candidate)
+
     def add_listener(self, listener: ChangeListener) -> Callable[[], None]:
         self._listeners.append(listener)
 

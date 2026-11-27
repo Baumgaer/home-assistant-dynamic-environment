@@ -1,5 +1,227 @@
 """Dynamic Environment integration for Home Assistant.
 
 See docs/PLAN.md for the architecture. This module wires the config entry
-lifecycle; the logic lives in engine/, domains/ and entities/.
+lifecycle and the domain services; logic lives in engine/, domains/,
+entities/ and coordinator.py.
 """
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+from functools import partial
+from pathlib import Path
+
+import voluptuous as vol
+import yaml
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ConfigEntryNotReady
+
+from .const import (
+    DATA_DIR,
+    DOMAIN,
+    RULESETS_USER_DIR,
+    SERVICE_BENACHRICHTIGE,
+    SERVICE_EXPORT,
+    SERVICE_IMPORT,
+    SERVICE_RECOMPUTE,
+    SERVICE_RELOAD,
+    SERVICE_SETZE_OVERRIDE,
+)
+from .coordinator import DynamicEnvironmentCoordinator
+from .models import ConfigError
+from .store import ConfigStore
+
+_LOGGER = logging.getLogger(__name__)
+
+PLATFORMS = [
+    Platform.SELECT,
+    Platform.NUMBER,
+    Platform.SWITCH,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+]
+
+_DATA: str = "entries"
+_SERVICES: str = "services_registered"
+
+
+def _coordinator(hass: HomeAssistant) -> DynamicEnvironmentCoordinator:
+    """The single entry's coordinator (personal system by design)."""
+    for coord in hass.data[DOMAIN][_DATA].values():
+        return coord
+    raise ConfigEntryNotReady("dynamic_environment entry not set up")
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    try:
+        store = ConfigStore(hass, entry)
+    except ConfigError as err:
+        raise ConfigEntryNotReady(f"invalid configuration: {err}") from err
+    coord = DynamicEnvironmentCoordinator(hass, entry, store)
+    store.add_listener(coord.config_changed)
+    try:
+        await coord.async_setup()
+    except ConfigError as err:
+        raise ConfigEntryNotReady(f"invalid configuration: {err}") from err
+    entry.async_on_unload(coord.async_shutdown_sync)
+
+    hass.data.setdefault(DOMAIN, {_DATA: {}, _SERVICES: False})
+    hass.data[DOMAIN][_DATA][entry.entry_id] = coord
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _async_register_services(hass)
+    entry.async_on_unload(partial(_drop_services, hass))
+    for error in coord.rules.errors:
+        _LOGGER.warning("ruleset problem: %s", error)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unload_ok:
+        hass.data[DOMAIN][_DATA].pop(entry.entry_id, None)
+    return unload_ok
+
+
+# ---------------------------------------------------------------------------
+# Services (registered once, operate on the single entry)
+# ---------------------------------------------------------------------------
+_ALL_SERVICES = (
+    SERVICE_RELOAD,
+    SERVICE_RECOMPUTE,
+    SERVICE_EXPORT,
+    SERVICE_IMPORT,
+    SERVICE_BENACHRICHTIGE,
+    SERVICE_SETZE_OVERRIDE,
+)
+
+
+def _drop_services(hass: HomeAssistant) -> None:
+    for name in _ALL_SERVICES:
+        if hass.services.has_service(DOMAIN, name):
+            hass.services.async_remove(DOMAIN, name)
+    hass.data[DOMAIN][_SERVICES] = False
+
+
+def _async_register_services(hass: HomeAssistant) -> None:
+    data = hass.data.setdefault(DOMAIN, {_DATA: {}, _SERVICES: False})
+    if data[_SERVICES]:
+        return
+    data[_SERVICES] = True
+
+    async def handle_reload(call: ServiceCall) -> None:
+        coord = _coordinator(hass)
+        errors = await coord.async_reload_rules()
+        notification = (
+            f"Regelwerke neu geladen, {len(errors)} Fehler — siehe Protokoll."
+            if errors
+            else "Regelwerke neu geladen."
+        )
+        hass.async_create_task(
+            hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {"title": "Dynamic Environment", "message": notification},
+                blocking=False,
+            )
+        )
+
+    async def handle_recompute(call: ServiceCall) -> None:
+        await _coordinator(hass).force_recompute()
+
+    async def handle_export(call: ServiceCall) -> None:
+        coord = _coordinator(hass)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        target = Path(hass.config.path(DATA_DIR)) / f"export_{stamp}.yaml"
+        user_rules: dict[str, str] = {}
+        user_dir = Path(hass.config.path(DATA_DIR, RULESETS_USER_DIR))
+
+        def write_export() -> None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if user_dir.is_dir():
+                for path in sorted(user_dir.glob("*.yaml")):
+                    user_rules[path.name] = path.read_text("utf-8")
+            payload = {
+                "exportiert": datetime.now().isoformat(timespec="seconds"),
+                "konfiguration": dict(coord.entry.data),
+                "regelwerke_nutzer": user_rules,
+            }
+            target.write_text(
+                yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), "utf-8"
+            )
+
+        await hass.async_add_executor_job(write_export)
+        _LOGGER.info("export written to %s", target)
+
+    async def handle_import(call: ServiceCall) -> None:
+        path = Path(call.data["datei"])
+        if not path.is_absolute():
+            path = Path(hass.config.path(DATA_DIR)) / call.data["datei"]
+        raw = await hass.async_add_executor_job(path.read_text, "utf-8")
+        payload = yaml.safe_load(raw)
+        config = payload["konfiguration"]
+        store = _coordinator(hass).store
+        store.replace(config)
+        user_rules = payload.get("regelwerke_nutzer") or {}
+        if user_rules:
+            user_dir = Path(hass.config.path(DATA_DIR, RULESETS_USER_DIR))
+
+            def write_rules() -> None:
+                user_dir.mkdir(parents=True, exist_ok=True)
+                for name, text in user_rules.items():
+                    (user_dir / name).write_text(text, "utf-8")
+
+            await hass.async_add_executor_job(write_rules)
+            await _coordinator(hass).async_reload_rules()
+
+    async def handle_notify(call: ServiceCall) -> None:
+        coord = _coordinator(hass)
+        controller = coord._controller_for("benachrichtigung")
+        if controller is None:
+            return
+        await controller.async_notify(
+            call.data["nachricht"],
+            dringlichkeit=call.data.get("dringlichkeit", "wichtig"),
+            titel=call.data.get("titel"),
+        )
+
+    async def handle_override(call: ServiceCall) -> None:
+        coord = _coordinator(hass)
+        coord.open_override(call.data["bereich"], float(call.data["minuten"]))
+
+    hass.services.async_register(DOMAIN, SERVICE_RELOAD, handle_reload)
+    hass.services.async_register(DOMAIN, SERVICE_RECOMPUTE, handle_recompute)
+    hass.services.async_register(DOMAIN, SERVICE_EXPORT, handle_export)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_IMPORT,
+        handle_import,
+        vol.Schema({vol.Required("datei"): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_BENACHRICHTIGE,
+        handle_notify,
+        vol.Schema(
+            {
+                vol.Required("nachricht"): str,
+                vol.Optional("dringlichkeit", default="wichtig"): vol.In(
+                    ["info", "wichtig", "kritisch"]
+                ),
+                vol.Optional("titel"): str,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_SETZE_OVERRIDE,
+        handle_override,
+        vol.Schema(
+            {
+                vol.Required("bereich"): str,
+                vol.Optional("minuten", default=90): vol.Coerce(float),
+            }
+        ),
+    )

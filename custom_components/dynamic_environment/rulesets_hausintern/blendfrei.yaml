@@ -1,0 +1,18 @@
+# Anti-glare for inhabited/mixed areas (the PLAN §9 reference rule):
+# low sun + bright room + someone present → blind the window side to 40 %.
+- id: blendfrei
+  domain: beschattung
+  scope: flaeche
+  when:
+    flaeche.klasse: !not [transit]
+    sonne.elevation: [10, 45]
+    wetter.zustand: [sunny, partlycloudy]
+    flaeche.lux: { ueber: blend_lux_min }
+    flaeche.belegt: true
+    haus.modus: !not [Manuell]
+  then: { position: 40, grund: blendfrei }
+  aufhebung:
+    wenn:
+      - sonne.elevation: { unter: 10 }
+      - flaeche.belegt: false
+    zurueck: offen

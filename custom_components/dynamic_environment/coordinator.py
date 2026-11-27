@@ -1,0 +1,702 @@
+"""Coordinator: world model, subscriptions, tick pipeline, mode resolution.
+
+The only module that translates between Home Assistant state and the pure
+engine (decisions D-2026-07). One tick: refresh facts → resolve modes →
+evaluate rules → dispatch intents/releases to domain controllers → notify
+entity listeners.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import deque
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Context, Event, HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_added_domain,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+
+from .const import (
+    BOUNDS,
+    CLASS_TRANSIT,
+    FACT_AREA_ABGELEITET,
+    FACT_AREA_BELEGT,
+    FACT_AREA_BELEGT_SEIT,
+    FACT_AREA_CLASS,
+    FACT_AREA_ERWARTET_AB,
+    FACT_AREA_LUX,
+    FACT_AREA_MODE,
+    FACT_AREA_OVERRIDE,
+    FACT_AREA_PERSONEN,
+    FACT_AREA_PRESET,
+    FACT_AREA_RÜCKSICHT,
+    FACT_AREA_TEMP,
+    FACT_AT_HOME,
+    FACT_ENERGIEPREIS,
+    FACT_HAUS_MODUS,
+    FACT_SECURITY,
+    MODE_DERIVE,
+    MODE_FOLLOW,
+    PERIODIC_TICK_MIN,
+    ROLE_HELLIGKEIT,
+    ROLE_PRAEZENZ,
+    ROLE_THERMOSTATE,
+    TICK_DEBOUNCE_S,
+)
+from .domains import build_controllers
+from .domains.base import AreaView, DomainController, HouseView
+from .engine import modes as modes_engine
+from .engine.graph import Graph, GraphEdge
+from .engine.persons import BettInfo, PersonWachState
+from .engine.rules import DictFacts
+from .engine.smoothing import median
+from .engine.timeutil import in_window, minutes_of, minutes_until, wake_time
+from .models import AreaConfig as AreaConfigT
+from .models import HouseConfig
+from .rules_runtime import Intent, RulesRuntime
+from .runtime import AreaRuntime, HouseRuntime
+from .store import ConfigStore
+
+_LOGGER = logging.getLogger(__name__)
+
+AUF_STATES = ("on", "occupied", "detected", "true")
+PASSABLE_STATES = ("on", "open", "opening")
+BLOCKED_STATES = ("off", "closed", "closing")
+
+#: HA weather states → the canonical ``wetter.zustand`` fact (rules vocabulary).
+WETTER_MAP = {
+    "sunny": "sunny",
+    "clear": "sunny",
+    "clear-night": "sunny",
+    "partlycloudy": "partlycloudy",
+    "cloudy": "cloudy",
+    "overcast": "cloudy",
+    "fog": "fog",
+    "rainy": "rain",
+    "pouring": "rain",
+    "drizzle": "rain",
+    "lightning-rainy": "rain",
+    "lightning": "storm",
+    "snowy": "snow",
+    "snowy-rainy": "snow",
+    "windy": "wind",
+    "windy-variant": "wind",
+    "exceptional": "other",
+}
+
+
+def _state_auf(state: str | None) -> bool | None:
+    if state is None or state in ("unknown", "unavailable"):
+        return None
+    return state in AUF_STATES
+
+
+def _state_float(state: str | None) -> float | None:
+    try:
+        return float(state)  # type: ignore[arg-type]
+    except TypeError, ValueError:
+        return None
+
+
+class DynamicEnvironmentCoordinator:
+    """Owns the runtime world model for one config entry."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, store: ConfigStore
+    ) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.store = store
+        self.house = HouseRuntime()
+        self.areas: dict[str, AreaRuntime] = {}
+        self.rules = RulesRuntime()
+        self.controllers: list[DomainController] = build_controllers(self)
+        self._listeners: set[Callable[[], None]] = set()
+        self._our_contexts: deque[str] = deque(maxlen=512)
+        self._removals: list[Callable[[], None]] = []
+        self._debounce_handle: Any = None
+        self._ticking = False
+        self._dirty = False
+        self._watched: frozenset[str] = frozenset()
+        self._bed_areas: dict[str, str | None] = {}
+        self._umschaltzeiten: dict[str, datetime] = {}  # area → last presence flip
+        self._learned_flush: dict[str, float] = {}
+
+    # ------------------------------------------------------------------ setup
+    @property
+    def config(self) -> HouseConfig:
+        return self.store.config
+
+    async def async_setup(self) -> None:
+        self._rebuild_runtime()
+        self.rules.load(str(self.hass.config.path))
+        await self._async_subscribe()
+        await self._tick()
+
+    def config_changed(self, _config: HouseConfig) -> None:
+        """Store listener: config layout changed → rebuild + re-evaluate."""
+        self._rebuild_runtime()
+        self.hass.async_create_task(self._resubscribe_and_tick())
+
+    async def _resubscribe_and_tick(self) -> None:
+        await self._async_subscribe()
+        await self._tick()
+
+    def _rebuild_runtime(self) -> None:
+        cfg = self.config
+        new: dict[str, AreaRuntime] = {}
+        for area_id, area in cfg.areas.items():
+            old = self.areas.get(area_id)
+            rt = old or AreaRuntime(area_id)
+            if rt.select_value == rt.mode and old is None:
+                rt.select_value = (
+                    MODE_DERIVE if area.klasse == CLASS_TRANSIT else MODE_FOLLOW
+                )
+            rt.zone_belegt = dict.fromkeys(area.zonen, False)
+            new[area_id] = rt
+        self.areas = new
+        registry = er.async_get(self.hass)
+        self._bed_areas = {
+            bed.entity: ((entry := registry.async_get(bed.entity)) and entry.area_id)
+            for person in cfg.global_.persons
+            for bed in person.betten
+        }
+
+    # ------------------------------------------------------------ subscriptions
+    def _compute_watched(self) -> frozenset[str]:
+        cfg = self.config
+        watched = {"sun.sun"}
+        g = cfg.global_
+        watched.update(p.person for p in g.persons)
+        watched.update(b.entity for p in g.persons for b in p.betten)
+        if g.weather_entity:
+            watched.add(g.weather_entity)
+        if g.security_entity:
+            watched.add(g.security_entity)
+        for area in cfg.areas.values():
+            watched.update(area.teilnahme)
+            for ents in area.rollen.values():
+                watched.update(ents)
+            for zone in area.zonen.values():
+                watched.update(zone.praesenz)
+                watched.update(zone.lampen)
+        watched.update(e.sensor for e in cfg.edges)
+        return frozenset(e for e in watched if "." in e)
+
+    async def _async_subscribe(self) -> None:
+        for remove in self._removals:
+            remove()
+        self._removals.clear()
+        watched = self._compute_watched()
+        self._watched = watched
+        if watched:
+            self._removals.append(
+                async_track_state_change_event(
+                    self.hass, sorted(watched), self._on_state_event
+                )
+            )
+        self._removals.append(
+            async_track_state_added_domain(self.hass, ["light"], self._on_state_event)
+        )
+        self._removals.append(
+            async_track_time_interval(
+                self.hass,
+                self._on_periodic,
+                timedelta(minutes=PERIODIC_TICK_MIN),
+            )
+        )
+
+    async def async_shutdown(self) -> None:
+        for remove in self._removals:
+            remove()
+        self._removals.clear()
+        if self._debounce_handle is not None:
+            self._debounce_handle()
+            self._debounce_handle = None
+
+    def async_shutdown_sync(self) -> None:
+        """Sync variant for entry.async_on_unload."""
+        for remove in self._removals:
+            remove()
+        self._removals.clear()
+
+    async def force_recompute(self) -> None:
+        await self._tick()
+
+    # ------------------------------------------------------------------ events
+    def _on_periodic(self, _now: datetime) -> None:
+        self._schedule_tick()
+
+    def _on_state_event(self, event: Event) -> None:
+        new = event.data.get("new_state")
+        if new is None or new.state in ("unknown", "unavailable"):
+            return
+        self._track_override(event)
+        if event.entity_id in self._watched:
+            self._schedule_tick()
+
+    def _track_override(self, event: Event) -> None:
+        """Open an override window when a human operates a configured light."""
+        entity_id = event.entity_id
+        if not entity_id.startswith("light."):
+            return
+        if event.context.id in self._our_contexts:
+            return
+        if event.context.parent_id is not None:
+            return  # automation-driven, not a human
+        for area_id, area in self.config.areas.items():
+            if entity_id in area.teilnahme and area.domain_enabled("licht"):
+                now = datetime.now()
+                dauer = self.config.bound(area_id, "override_dauer")
+                self.areas[area_id].override_bis = now + timedelta(minutes=dauer)
+                _LOGGER.debug("override opened for %s until %s", area_id, now)
+                self._schedule_tick()
+                return
+
+    def _schedule_tick(self) -> None:
+        if self._ticking:
+            self._dirty = True
+            return
+        if self._debounce_handle is not None:
+            return
+
+        async def fire(_now: datetime) -> None:
+            self._debounce_handle = None
+            await self._tick()
+
+        self._debounce_handle = async_call_later(self.hass, TICK_DEBOUNCE_S, fire)
+
+    # ------------------------------------------------------------------- tick
+    async def _tick(self) -> None:
+        if self._ticking:
+            self._dirty = True
+            return
+        self._ticking = True
+        try:
+            while True:
+                self._dirty = False
+                now = datetime.now()
+                self._refresh_house_facts(now)
+                for area_rt in self.areas.values():
+                    self._refresh_area_facts(area_rt, now)
+                self._resolve_modes(now)
+                scopes = self._build_scopes(now)
+                intents, releases = self.rules.evaluate(
+                    now_min=minutes_of(now),
+                    scopes=scopes,
+                    domain_enabled=self._domain_enabled,
+                )
+                await self._dispatch(now, intents, releases)
+                self._flush_learned()
+                if not self._dirty:
+                    break
+        finally:
+            self._ticking = False
+        for listener in list(self._listeners):
+            listener()
+
+    def _refresh_house_facts(self, now: datetime) -> None:
+        st = self.hass.states
+        house = self.house
+        at_home = 0
+        for person in self.config.global_.persons:
+            if st.get(person.person) and st.get(person.person).state == "home":
+                at_home += 1
+        house.personen_zuhause = at_home
+        house.at_home = at_home > 0
+        sun = st.get("sun.sun")
+        if sun:
+            house.elevation = _state_float(sun.attributes.get("elevation"))
+            house.azimuth = _state_float(sun.attributes.get("azimuth"))
+        weather = self.config.global_.weather_entity
+        if weather and (ws := st.get(weather)):
+            if ws.state not in ("unknown", "unavailable"):
+                house.wetter_zustand = WETTER_MAP.get(ws.state, "other")
+                house.aussen_lux = _state_float(
+                    ws.attributes.get("forecast_home_illuminance")
+                )
+            house.temp_aussen = _state_float(ws.attributes.get("temperature"))
+        sec = self.config.global_.security_entity
+        if sec and (ss := st.get(sec)):
+            house.security_mode = (
+                self.security_mapped_mode(ss.state)
+                if ss.state not in ("unknown", "unavailable")
+                else None
+            )
+        else:
+            house.security_mode = None
+
+    def security_mapped_mode(self, raw_state: str) -> str | None:
+        """Map the configured security entity state to a house mode."""
+        g = self.config.global_
+        if raw_state == g.security_armed_state:
+            return "Abwesenheit"
+        if raw_state in ("armed_home", "armed_night"):
+            return "Schlafen"
+        return None
+
+    def _refresh_area_facts(self, rt: AreaRuntime, now: datetime) -> None:
+        cfg = self.config
+        area = cfg.areas.get(rt.area_id)
+        if area is None:
+            return
+        st = self.hass.states
+
+        auf_werte = []
+        for entity_id in area.role(ROLE_PRAEZENZ):
+            state = _state_auf(st.get(entity_id).state if st.get(entity_id) else None)
+            if state is not None:
+                auf_werte.append(state)
+        zone_werte = {}
+        for name, zone in area.zonen.items():
+            z = [
+                _state_auf(st.get(e).state if st.get(e) else None)
+                for e in zone.praesenz
+            ]
+            zone_werte[name] = any(v for v in z if v is not None)
+        rt.zone_belegt = zone_werte
+        belegt = any(auf_werte) or any(zone_werte.values())
+        last_flip = self._umschaltzeiten.get(rt.area_id)
+        if belegt != rt.belegt or last_flip is None:
+            self._umschaltzeiten[rt.area_id] = now
+            last_flip = now
+        rt.belegt = belegt
+        dauer = (now - last_flip).total_seconds() / 60
+        rt.praesenz_min = dauer if belegt else None
+        rt.abwesenheit_min = None if belegt else dauer
+
+        lux_raw = [
+            _state_float(st.get(e).state if st.get(e) else None)
+            for e in area.role(ROLE_HELLIGKEIT)
+        ]
+        lux_values = [v for v in lux_raw if v is not None]
+        if lux_values:
+            rt.lux = rt.smoother.update(median(lux_values))
+
+        thermostate = area.role(ROLE_THERMOSTATE)
+        if thermostate and (ts := st.get(thermostate[0])):
+            rt.preset_ist = ts.attributes.get("preset_mode") or ts.state
+            rt.temp_ist = _state_float(ts.attributes.get("current_temperature"))
+            ziel = _state_float(ts.attributes.get("temperature"))
+            if (
+                ziel is not None
+                and ziel >= 15
+                and (rt.comfort_temp is None or ziel > rt.comfort_temp)
+            ):
+                rt.comfort_temp = ziel
+                self.note_learned(rt.area_id, "comfort_temp", ziel)
+
+        rt.personen_im_raum = min(self.house.personen_zuhause, 2) if rt.belegt else 0
+
+        # wake state per bed side located in this area
+        betten = []
+        for person in cfg.global_.persons:
+            for bed in person.betten:
+                if self._bed_areas.get(bed.entity) != rt.area_id:
+                    continue
+                key = f"{person.person}:{bed.name}"
+                state = st.get(bed.entity)
+                belegt_bett = bool(_state_auf(state.state if state else None))
+                ws = rt.wach.get(key)
+                if ws is None:
+                    ws = rt.wach[key] = PersonWachState()
+                ws.update(
+                    bett_belegt=belegt_bett,
+                    bewegung=rt.belegt,
+                    now_min=minutes_of(now),
+                )
+                betten.append(BettInfo(belegt=belegt_bett, wach=ws.wach))
+        rt.ruecksicht.update(
+            now_min=minutes_of(now),
+            personen_im_raum=rt.personen_im_raum,
+            betten=betten,
+            max_min=cfg.global_.rücksicht_max_min,
+        )
+
+        erwartet = None
+        for person in cfg.global_.persons:
+            for bed in person.betten:
+                if self._bed_areas.get(bed.entity) != rt.area_id:
+                    continue
+                target = wake_time(
+                    person.weckzeit, person.weckzeit_wochenende, now.date()
+                )
+                delta = minutes_until(target, now)
+                erwartet = delta if erwartet is None else min(erwartet, delta)
+        rt.erwartet_ab_min = erwartet
+
+        rt.promoted = modes_engine.update_gemischt_promotion(
+            _as_mode_state(rt, area),
+            hoch_min=area.aufenthalt_hoch_min,
+            rueck_min=area.aufenthalt_rueck_min,
+        )
+
+    def _resolve_modes(self, now: datetime) -> None:
+        cfg = self.config
+        source = modes_engine.HouseSourceState(
+            select_value=self.house.select_value,
+            alarm_mode=self.house.security_mode,
+            time_profiles=tuple(
+                (p.von, p.bis, p.modus) for p in cfg.global_.zeitprofile
+            ),
+            at_home=self.house.at_home,
+        )
+        self.house.mode, self.house.quelle = modes_engine.resolve_house_mode(
+            source, now
+        )
+        area_states = []
+        for area_id, rt in self.areas.items():
+            area = cfg.areas[area_id]
+            st = _as_mode_state(rt, area)
+            area_states.append(st)
+        derived = modes_engine.derive_transit_mode(area_states, self.house.mode)
+        for st in area_states:
+            rt = self.areas[st.area_id]
+            rt.mode = modes_engine.resolve_area_mode(st, self.house.mode)
+            area = cfg.areas[st.area_id]
+            if area.klasse == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
+                rt.mode = derived
+
+    # ------------------------------------------------------------------ facts
+    def bound(self, area_id: str, name: str) -> float:
+        return self.config.bound(area_id, name)
+
+    def _domain_enabled(self, domain: str, scope_key: str) -> bool:
+        if scope_key == "":
+            return any(a.domain_enabled(domain) for a in self.config.areas.values())
+        area = self.config.areas.get(scope_key)
+        return bool(area and area.domain_enabled(domain))
+
+    def _house_facts(self) -> dict[str, Any]:
+        house = self.house
+        return {
+            FACT_HAUS_MODUS: house.mode,
+            FACT_AT_HOME: house.at_home,
+            FACT_SECURITY: house.security_mode,
+            "sonne.elevation": house.elevation,
+            "sonne.azimut": house.azimuth,
+            "wetter.zustand": house.wetter_zustand,
+            "aussen.lux": house.aussen_lux,
+            "aussen.temperatur": house.temp_aussen,
+            FACT_ENERGIEPREIS: house.energiepreis,
+        }
+
+    def _area_facts(self, rt: AreaRuntime) -> dict[str, Any]:
+        area = self.config.areas[rt.area_id]
+        return {
+            f"{FACT_AREA_PREFIX}{FACT_AREA_MODE}": rt.mode,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_ABGELEITET}": (
+                rt.mode if area.klasse == CLASS_TRANSIT else None
+            ),
+            f"{FACT_AREA_PREFIX}{FACT_AREA_CLASS}": area.klasse,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_BELEGT}": rt.belegt,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_BELEGT_SEIT}": rt.praesenz_min,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_LUX}": rt.lux,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temp_ist,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_ist,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_PERSONEN}": rt.personen_im_raum,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_RÜCKSICHT}": rt.ruecksicht.aktiv,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": rt.override_bis is not None,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_ERWARTET_AB}": rt.erwartet_ab_min,
+        }
+
+    def _build_scopes(self, now: datetime) -> dict[str, DictFacts]:
+        global_facts = self._house_facts()
+        scopes: dict[str, DictFacts] = {"": DictFacts(dict(global_facts), {})}
+        for area_id, rt in self.areas.items():
+            bounds = {name: self.bound(area_id, name) for name in BOUNDS}
+            scopes[area_id] = DictFacts(
+                {**global_facts, **self._area_facts(rt)}, bounds
+            )
+        return scopes
+
+    # -------------------------------------------------------------- dispatch
+    def _house_view(self, now: datetime) -> HouseView:
+        house = self.house
+        return HouseView(
+            mode=house.mode,
+            quelle=house.quelle,
+            at_home=house.at_home,
+            security_mode=house.security_mode,
+            elevation=house.elevation,
+            azimuth=house.azimuth,
+            wetter_zustand=house.wetter_zustand,
+            aussen_lux=house.aussen_lux,
+            temp_aussen=house.temp_aussen,
+            energiepreis=house.energiepreis,
+            personen_zuhause=house.personen_zuhause,
+            nachtruhe=in_window(minutes_of(now), *self.config.global_.nachtruhe),
+            now=now,
+        )
+
+    def area_view(self, area_id: str, now: datetime) -> AreaView:
+        rt = self.areas[area_id]
+        area = self.config.areas[area_id]
+        return AreaView(
+            area_id=area_id,
+            klasse=area.klasse,
+            modus=rt.mode,
+            haus_modus=self.house.mode,
+            belegt=rt.belegt,
+            belegt_seit_min=rt.praesenz_min,
+            lux=rt.lux,
+            temp_ist=rt.temp_ist,
+            preset_ist=rt.preset_ist,
+            personen_im_raum=rt.personen_im_raum,
+            rücksicht=rt.ruecksicht.aktiv,
+            override=rt.override_aktiv(now),
+            erwartet_ab_min=rt.erwartet_ab_min,
+            aufheizrate=rt.aufheizrate,
+            zone_belegt=dict(rt.zone_belegt),
+            bounds={name: self.bound(area_id, name) for name in BOUNDS},
+            now=now,
+        )
+
+    async def _dispatch(
+        self,
+        now: datetime,
+        intents: dict[tuple[str, str], Intent],
+        releases: list[tuple[Any, str, str]],
+    ) -> None:
+        house_view = self._house_view(now)
+        for controller in self.controllers:
+            domain = controller.domain
+            house_intent = intents.get((domain, ""))
+            if self._domain_enabled(domain, ""):
+                await controller.house_tick(house_view, house_intent)
+            for area_id in self.areas:
+                if not self._domain_enabled(domain, area_id):
+                    continue
+                view = self.area_view(area_id, now)
+                await controller.tick(view, intents.get((domain, area_id)))
+        for rule, scope_key, token in releases:
+            controller = self._controller_for(rule.domain)
+            if controller is None:
+                continue
+            if scope_key == "":
+                await controller.house_release(house_view, token)
+            else:
+                await controller.release(self.area_view(scope_key, now), token)
+
+    def _controller_for(self, domain: str) -> DomainController | None:
+        return next((c for c in self.controllers if c.domain == domain), None)
+
+    # --------------------------------------------------------------- learned
+    def note_learned(self, area_id: str, key: str, value: float) -> None:
+        """Controllers report learned values (aufheiz_rate); persisted batched."""
+        self._learned_flush[f"{area_id}|{key}"] = value
+        if key == "aufheizrate":
+            self.areas[area_id].aufheizrate = value
+
+    def _flush_learned(self) -> None:
+        if not self._learned_flush:
+            return
+        pending, self._learned_flush = dict(self._learned_flush), {}
+
+        def apply(cfg: HouseConfig) -> None:
+            for combo, value in pending.items():
+                area_id, _, key = combo.partition("|")
+                area = cfg.areas.get(area_id)
+                if area is not None:
+                    area.gelernt[key] = value
+
+        try:
+            self.store.mutate(apply)
+        except Exception:
+            _LOGGER.exception("could not persist learned values")
+
+    # --------------------------------------------------------------- helpers
+    def comfort_temp(self, area_id: str) -> float | None:
+        rt = self.areas.get(area_id)
+        if rt is None:
+            return None
+        if rt.comfort_temp is None:
+            rt.comfort_temp = self.config.areas[area_id].gelernt.get("comfort_temp")
+        return rt.comfort_temp
+
+    def empty_minutes(self, area_id: str) -> float | None:
+        rt = self.areas.get(area_id)
+        return rt.abwesenheit_min if rt else None
+
+    def graph(self) -> Graph:
+        edges = tuple(
+            GraphEdge(sensor=e.sensor, between=tuple(e.zwischen))
+            for e in self.config.edges
+        )
+        barrier_states = {}
+        for edge in self.config.edges:
+            state = self.hass.states.get(edge.sensor)
+            if state is not None and state.state not in ("unknown", "unavailable"):
+                blocked = state.state in BLOCKED_STATES
+                barrier_states[edge.sensor] = not blocked
+        return Graph(
+            areas=tuple(self.areas), edges=edges, barrier_states=barrier_states
+        )
+
+    # ----------------------------------------------------------- write paths
+    def async_set_select(self, area_id: str | None, value: str) -> None:
+        """Select entities write their value; re-resolve immediately."""
+        if area_id is None:
+            self.house.select_value = value
+        else:
+            self.areas[area_id].select_value = value
+        self._schedule_tick()
+
+    def open_override(self, area_id: str, minutes: float) -> None:
+        self.areas[area_id].override_bis = datetime.now() + timedelta(minutes=minutes)
+        self._schedule_tick()
+
+    def clear_override(self, area_id: str) -> None:
+        self.areas[area_id].override_bis = None
+
+    async def async_issue(
+        self, domain: str, service: str, payload: dict[str, Any]
+    ) -> Context:
+        """Fire a service call attributed to the integration (no override)."""
+        ctx = Context()
+        self._our_contexts.append(ctx.id)
+        await self.hass.services.async_call(
+            domain, service, payload, context=ctx, blocking=False
+        )
+        return ctx
+
+    async def async_reload_rules(self) -> list[str]:
+        self.rules.load(str(self.hass.config.path))
+        await self._tick()
+        return list(self.rules.errors)
+
+    # -------------------------------------------------------------- listeners
+    def async_subscribe(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.add(listener)
+
+        def remove() -> None:
+            self._listeners.discard(listener)
+
+        return remove
+
+    def notify_listeners(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+
+FACT_AREA_PREFIX = "flaeche."
+
+
+def _as_mode_state(rt: AreaRuntime, area: AreaConfigT) -> modes_engine.AreaModeState:
+    return modes_engine.AreaModeState(
+        area_id=rt.area_id,
+        klasse=area.klasse,
+        select_value=rt.select_value,
+        belegt=rt.belegt,
+        praesenz_min=rt.praesenz_min,
+        abwesenheit_min=rt.abwesenheit_min,
+        promoted=rt.promoted,
+    )
