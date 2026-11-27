@@ -7,10 +7,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from ..const import BOUNDS, BOUNDS_BY_DOMAIN, CONF_LEARNED  # noqa: F401
-from ..coordinator import DynamicEnvironmentCoordinator
-from ..models import ConfigError
-from . import DEEntityBase
+from .const import BOUNDS, BOUNDS_BY_DOMAIN, DOMAIN
+from .coordinator import DynamicEnvironmentCoordinator
+from .entities import DEEntityBase
+from .models import ConfigError
 
 
 async def async_setup_entry(
@@ -18,9 +18,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coord: DynamicEnvironmentCoordinator = hass.data["dynamic_environment"]["entries"][
-        entry.entry_id
-    ]
+    coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[NumberEntity] = []
     for area_id, area in coord.config.areas.items():
         for domain in (d for d in area.domains if area.domain_enabled(d)):

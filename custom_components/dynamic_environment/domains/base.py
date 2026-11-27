@@ -79,8 +79,11 @@ class DomainController(ABC):
 
     async def issue(self, domain: str, service: str, **payload: Any) -> None:
         """Send a service call unless the identical one was just sent."""
-        key = (domain, service)
-        signature = repr(sorted(payload.items(), key=lambda kv: kv[0]))
+        # area-scoped: the entity list is part of the dedup key, so two areas
+        # with otherwise identical payloads never swallow each other's call
+        target = payload.get("entity_id")
+        key = (domain, service, repr(target))
+        signature = repr(sorted((k, v) for k, v in payload.items() if k != "entity_id"))
         if self._letzte_befehle.get(key) == signature:
             return
         self._letzte_befehle[key] = signature
@@ -94,6 +97,16 @@ class DomainController(ABC):
 
     def mark(self, area_id: str, kind: str, value: Any) -> None:
         self._letzte_befehle[(area_id, kind)] = value
+
+    def purge_entity_cache(self, entity_ids: list[str]) -> None:
+        """Drop the ``issue`` dedup entries targeting these entities.
+
+        Used when a human override window closes: the real world may differ
+        from what we last sent, so the next auto tick must re-assert.
+        """
+        targets = {repr([e]) for e in entity_ids} | {repr(entity_ids)}
+        for key in [k for k in self._letzte_befehle if len(k) == 3 and k[2] in targets]:
+            del self._letzte_befehle[key]
 
     # -- lifecycle ------------------------------------------------------------
     @abstractmethod

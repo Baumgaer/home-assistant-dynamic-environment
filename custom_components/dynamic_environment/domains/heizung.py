@@ -177,8 +177,7 @@ class HeizungController(DomainController):
         await self.coord.async_issue(
             "climate",
             "set_temperature",
-            entity_id=thermostate,
-            temperature=target,
+            {"entity_id": thermostate, "temperature": target},
         )
 
     # ---------------------------------------------------------------- lernen

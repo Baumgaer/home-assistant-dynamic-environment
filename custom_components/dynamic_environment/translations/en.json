@@ -65,10 +65,6 @@
           "sensor": "Sensor",
           "zwischen": "Between areas"
         }
-      },
-      "graph_fertig": {
-        "title": "Passages",
-        "description": "Edges: {kanten}. Islands (no edge): {inseln}."
       }
     },
     "abort": {

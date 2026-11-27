@@ -55,8 +55,7 @@ class BeschattungController(DomainController):
         await self.coord.async_issue(
             "cover",
             "set_cover_position",
-            entity_id=self.role(area_id, ROLE_ROLLADEN),
-            position=position,
+            {"entity_id": self.role(area_id, ROLE_ROLLADEN), "position": position},
         )
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:

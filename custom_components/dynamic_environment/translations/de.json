@@ -65,10 +65,6 @@
           "sensor": "Sensor",
           "zwischen": "Zwischen Bereichen"
         }
-      },
-      "graph_fertig": {
-        "title": "Laufwege",
-        "description": "Kanten: {kanten}. Inseln (ohne Kante): {inseln}."
       }
     },
     "abort": {

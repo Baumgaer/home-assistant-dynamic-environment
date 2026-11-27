@@ -7,10 +7,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from ..const import CLASS_TRANSIT, MODE_MANUELL
-from ..coordinator import DynamicEnvironmentCoordinator
-from ..engine.modes import house_options, room_options, transit_options
-from . import DEEntityBase
+from .const import CLASS_TRANSIT, DOMAIN, MODE_MANUELL
+from .coordinator import DynamicEnvironmentCoordinator
+from .engine.modes import house_options, room_options, transit_options
+from .entities import DEEntityBase
 
 
 async def async_setup_entry(
@@ -18,9 +18,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coord: DynamicEnvironmentCoordinator = hass.data["dynamic_environment"]["entries"][
-        entry.entry_id
-    ]
+    coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[SelectEntity] = [HausModus(coord)]
     for area_id in coord.config.areas:
         entities.append(RaumModus(coord, area_id))

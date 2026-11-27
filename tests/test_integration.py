@@ -1,0 +1,301 @@
+"""Integration tests (pytest-homeassistant-custom-component).
+
+Drive the real entry setup: entities, mode resolution, the lighting and
+heating controllers through mocked services, the notification grants and
+the export/import round trip. The config flow is covered last.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+from sample_config import raw_for_test_house
+
+from custom_components.dynamic_environment.const import DOMAIN
+from custom_components.dynamic_environment.coordinator import (
+    DynamicEnvironmentCoordinator,
+)
+
+
+@pytest.fixture(autouse=True)
+def _enable_custom_integrations(enable_custom_integrations) -> Generator[None]:
+    yield
+
+
+@pytest.fixture(autouse=True)
+async def _base_platforms(hass: HomeAssistant) -> None:
+    assert await async_setup_component(hass, "persistent_notification", {})
+
+
+async def setup_de(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Dynamic Environment", data=raw_for_test_house()
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def coord_of(hass: HomeAssistant) -> DynamicEnvironmentCoordinator:
+    return next(iter(hass.data[DOMAIN]["entries"].values()))
+
+
+async def test_setup_creates_named_entities(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    for entity_id, expected in [
+        ("select.dynamic_environment_hausmodus", "Auto"),
+        ("select.dynamic_environment_wohnzimmer_modus", "Folge Haus"),
+        ("select.dynamic_environment_flur_modus", "Auto (leiten ab)"),
+        ("number.dynamic_environment_wohnzimmer_lux_min", "45"),
+        ("switch.dynamic_environment_wohnzimmer_licht", "on"),
+        ("switch.dynamic_environment_kuche_heizung", "off"),
+        ("binary_sensor.dynamic_environment_wohnzimmer_belegt", "off"),
+        ("sensor.dynamic_environment_hausmodus_quelle", "anwesenheit"),
+    ]:
+        state = hass.states.get(entity_id)
+        assert state is not None, f"missing {entity_id}"
+        if expected is not None:
+            try:
+                assert float(state.state) == float(expected), (entity_id, state.state)
+            except ValueError:
+                assert state.state == expected, (entity_id, state.state)
+
+
+async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
+    await setup_de(hass)
+    coord = coord_of(hass)
+    assert coord.house.mode == "Abwesenheit"  # nobody home
+    assert coord.house.quelle == "anwesenheit"
+
+    hass.states.async_set("person.rene", "home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"
+
+    # wohnzimmer on Party → transit flur derives the most active mode
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.dynamic_environment_wohnzimmer_modus", "option": "Party"},
+        blocking=True,
+    )
+    await coord.force_recompute()
+    assert coord.areas["flur"].mode == "Party"
+
+    # Manuell freezes the house resolution
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.dynamic_environment_hausmodus", "option": "Manuell"},
+        blocking=True,
+    )
+    await coord.force_recompute()
+    assert coord.house.mode == "Manuell"
+    assert coord.house.quelle == "manuell"
+
+
+async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
+    on_calls = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+
+    hass.states.async_set("person.rene", "home")  # house → Auto
+    hass.states.async_set("sensor.lux_wz", "30")
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    coord = coord_of(hass)
+    await coord.force_recompute()
+
+    lit = [c.data.get("entity_id") for c in on_calls]
+    assert ["light.wz_decke"] in lit and ["light.wz_stehlampe"] in lit
+
+    # a human switches a light (own context, no parent) → override window
+    hass.states.async_set("light.wz_decke", "off")
+    await hass.async_block_till_done()
+    assert coord.areas["wohnzimmer"].override_aktiv(datetime.now())
+    await coord.force_recompute()  # refresh entity states
+    state = hass.states.get(
+        "binary_sensor.dynamic_environment_wohnzimmer_manueller_eingriff"
+    )
+    assert state is not None and state.state == "on"
+
+    # while the window is open the auto path stays its hands off
+    on_calls.clear()
+    await coord.force_recompute()
+    assert not on_calls
+
+    # clearing the window resumes the automation
+    coord.clear_override("wohnzimmer")
+    await coord.force_recompute()
+    assert on_calls, "auto path must resume after the override is cleared"
+
+
+async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set(
+        "climate.wz_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    # simulate "empty since 45 min" (eco_verzug_min default is 30)
+    coord._umschaltzeiten["wohnzimmer"] = datetime.now() - timedelta(minutes=45)
+    await coord.force_recompute()
+
+    assert any(c.data.get("temperature") == 19.0 for c in calls), [
+        c.data for c in calls
+    ]  # comfort 21.0 - eco_delta 2.0
+    assert coord.config.areas["wohnzimmer"].gelernt.get("comfort_temp") == 21.0
+
+    # anti-thrash: an identical preset is not re-issued
+    count = len(calls)
+    await coord.force_recompute()
+    assert len(calls) == count
+
+    # bound edits persist through the store and fan out
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.dynamic_environment_wohnzimmer_eco_delta", "value": 3.0},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert coord.config.areas["wohnzimmer"].bound("eco_delta") == 3.0
+    assert coord.entry.data["areas"]["wohnzimmer"]["schranken"]["eco_delta"] == 3.0
+
+
+async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    calls = async_mock_service(hass, "notify", "mobile_app_rene")
+    await setup_de(hass)
+
+    # Auto grants push at info
+    await hass.services.async_call(
+        DOMAIN,
+        "benachrichtige",
+        {"nachricht": "Test", "dringlichkeit": "info"},
+        blocking=True,
+    )
+    assert len(calls) == 1
+
+    # Manuell only grants "wichtig" and above
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.dynamic_environment_hausmodus", "option": "Manuell"},
+        blocking=True,
+    )
+    await coord_of(hass).force_recompute()
+    calls.clear()
+    await hass.services.async_call(
+        DOMAIN,
+        "benachrichtige",
+        {"nachricht": "Leise", "dringlichkeit": "info"},
+        blocking=True,
+    )
+    assert len(calls) == 0
+    await hass.services.async_call(
+        DOMAIN,
+        "benachrichtige",
+        {"nachricht": "Wasser!", "dringlichkeit": "kritisch"},
+        blocking=True,
+    )
+    assert len(calls) == 1
+    assert calls[0].data["message"] == "Wasser!"
+
+
+async def test_export_import_roundtrip(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    await hass.services.async_call(DOMAIN, "export", {}, blocking=True)
+    await hass.async_block_till_done()
+    export_dir = Path(hass.config.path("dynamic_environment"))
+    exports = sorted(export_dir.glob("export_*.yaml"))
+    assert exports, "no export file written"
+
+    def _tune(cfg) -> None:
+        cfg.areas["wohnzimmer"].schranken["eco_delta"] = 4.5
+
+    coord.store.mutate(_tune)
+    assert coord.config.areas["wohnzimmer"].bound("eco_delta") == 4.5
+
+    await hass.services.async_call(
+        DOMAIN, "import", {"datei": str(exports[0])}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert coord.config.areas["wohnzimmer"].bound("eco_delta") == 2.0
+
+
+async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
+    area_registry = ar.async_get(hass)
+    for name in ("wohnzimmer", "kuche", "flur"):
+        area_registry.async_create(name)
+    hass.states.async_set("binary_sensor.tuer_flur_kueche", "on")
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["step_id"] == "user"
+
+    async def submit(flow_id: str, data: dict) -> dict:
+        return await hass.config_entries.flow.async_configure(flow_id, data)
+
+    result = await submit(result["flow_id"], {})
+    assert result["step_id"] == "global"
+    result = await submit(result["flow_id"], {})
+    assert result["step_id"] == "bereiche"
+    result = await submit(result["flow_id"], {"bereiche": ["wohnzimmer", "flur"]})
+    assert result["step_id"] == "area_klasse"
+
+    classes = iter(["bewohnt", "transit"])
+    while result["step_id"] == "area_klasse":
+        result = await submit(result["flow_id"], {"klasse": next(classes)})
+        assert result["step_id"] == "area_rollen"
+        result = await submit(result["flow_id"], {})  # accept (empty) proposals
+        assert result["step_id"] == "area_domains"
+        result = await submit(
+            result["flow_id"], {"dom_licht": True, "dom_beschattung": False}
+        )
+    assert result["step_id"] == "graph"
+    result = await submit(
+        result["flow_id"],
+        {
+            "sensor": "binary_sensor.tuer_flur_kueche",
+            "zwischen": ["flur", "wohnzimmer"],
+        },
+    )
+    assert result["step_id"] == "graph"
+    result = await submit(result["flow_id"], {})  # no more edges → menu
+    assert result["type"] == "menu"
+    result = await submit(result["flow_id"], {"next_step_id": "anlegen"})
+    assert result["type"] == "create_entry"
+
+    await hass.async_block_till_done()
+    assert hass.states.get("select.dynamic_environment_hausmodus") is not None
+
+    # single entry: a second flow aborts
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    assert result["type"] == "abort"
+    assert result["reason"] == "single_entry_allowed"

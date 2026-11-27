@@ -50,8 +50,18 @@ class LichtController(DomainController):
     domain = DOMAIN_LICHT
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
-        if view.override or view.modus == MODE_MANUELL:
+        if view.modus == MODE_MANUELL:
             return
+        override_was = self.remember(view.area_id, "override")
+        self.mark(view.area_id, "override", view.override)
+        if view.override:
+            return
+        if override_was:
+            # window just closed — the human may have changed anything;
+            # re-assert the look instead of trusting the dedup cache
+            self.purge_entity_cache(self._alle_lichter(view.area_id))
+            self.forget(view.area_id, "an")
+            self.forget(view.area_id, "nacht")
         lights = self._alle_lichter(view.area_id)
         if not lights:
             return

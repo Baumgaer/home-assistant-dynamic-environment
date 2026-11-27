@@ -15,7 +15,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Context, Event, HomeAssistant
+from homeassistant.core import Context, Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceNotFound
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
@@ -227,25 +228,31 @@ class DynamicEnvironmentCoordinator:
         for remove in self._removals:
             remove()
         self._removals.clear()
+        if self._debounce_handle is not None:
+            self._debounce_handle()
+            self._debounce_handle = None
 
     async def force_recompute(self) -> None:
         await self._tick()
 
     # ------------------------------------------------------------------ events
+    @callback
     def _on_periodic(self, _now: datetime) -> None:
         self._schedule_tick()
 
+    @callback
     def _on_state_event(self, event: Event) -> None:
         new = event.data.get("new_state")
         if new is None or new.state in ("unknown", "unavailable"):
             return
         self._track_override(event)
-        if event.entity_id in self._watched:
+        if event.data["entity_id"] in self._watched:
             self._schedule_tick()
 
+    @callback
     def _track_override(self, event: Event) -> None:
         """Open an override window when a human operates a configured light."""
-        entity_id = event.entity_id
+        entity_id = event.data["entity_id"]
         if not entity_id.startswith("light."):
             return
         if event.context.id in self._our_contexts:
@@ -659,13 +666,18 @@ class DynamicEnvironmentCoordinator:
 
     async def async_issue(
         self, domain: str, service: str, payload: dict[str, Any]
-    ) -> Context:
+    ) -> Context | None:
         """Fire a service call attributed to the integration (no override)."""
         ctx = Context()
         self._our_contexts.append(ctx.id)
-        await self.hass.services.async_call(
-            domain, service, payload, context=ctx, blocking=False
-        )
+        try:
+            await self.hass.services.async_call(
+                domain, service, payload, context=ctx, blocking=False
+            )
+        except ServiceNotFound:
+            # a whole domain gone (all lights removed) must not break the tick
+            _LOGGER.debug("service %s.%s not available", domain, service)
+            return None
         return ctx
 
     async def async_reload_rules(self) -> list[str]:

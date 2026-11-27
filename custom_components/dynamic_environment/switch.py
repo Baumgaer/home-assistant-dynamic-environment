@@ -7,9 +7,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from ..const import V1_DOMAINS
-from ..coordinator import DynamicEnvironmentCoordinator
-from . import DEEntityBase
+from .const import DOMAIN, V1_DOMAINS
+from .coordinator import DynamicEnvironmentCoordinator
+from .entities import DEEntityBase
 
 
 async def async_setup_entry(
@@ -17,9 +17,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coord: DynamicEnvironmentCoordinator = hass.data["dynamic_environment"]["entries"][
-        entry.entry_id
-    ]
+    coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities = [
         DomainSchalter(coord, area_id, domain)
         for area_id in coord.config.areas
