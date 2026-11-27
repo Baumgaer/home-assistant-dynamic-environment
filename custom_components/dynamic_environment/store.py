@@ -1,0 +1,64 @@
+"""Persistence bridge for the configuration (decisions D-2026-05).
+
+The config entry's ``data`` dict is the single truth; everything flows
+through :class:`ConfigStore` so that mutation, persistence and listener
+notification cannot drift apart. Writes do **not** reload the entry.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+
+from . import models
+from .models import HouseConfig
+
+_LOGGER = logging.getLogger(__name__)
+
+ChangeListener = Callable[[HouseConfig], None]
+
+
+class ConfigStore:
+    """Typed access to ``entry.data`` with change fan-out."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+        self._hass = hass
+        self._entry = entry
+        self._config: HouseConfig = models.parse(dict(entry.data))
+        self._listeners: list[ChangeListener] = []
+
+    @property
+    def config(self) -> HouseConfig:
+        return self._config
+
+    def add_listener(self, listener: ChangeListener) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        def remove() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return remove
+
+    # -- mutations -----------------------------------------------------------
+    def mutate(self, callback: Callable[[HouseConfig], None]) -> None:
+        """Apply *callback* to the config tree and persist atomically.
+
+        On schema/semantic error the in-memory config is rebuilt from the
+        last persisted data, so a bad mutation cannot corrupt runtime state.
+        """
+        candidate = models.parse(models.dump(self._config))
+        callback(candidate)
+        raw: dict[str, Any] = models.dump(candidate)
+        models.parse(raw)  # validate before touching entry.data
+        self._hass.config_entries.async_update_entry(self._entry, data=raw)
+        self._config = candidate
+        for listener in list(self._listeners):
+            try:
+                listener(candidate)
+            except Exception:  # one bad listener must not stop fan-out
+                _LOGGER.exception("config change listener failed")
