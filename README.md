@@ -44,6 +44,9 @@ Copy `custom_components/dynamic_environment/` into your Home Assistant
 `custom_components/` folder, restart, then add the *Dynamic Environment*
 integration from Settings → Devices & Services.
 
+A ready-made control dashboard (built-in cards only) ships as
+[`dashboards/dynamic_environment.yaml`](dashboards/dynamic_environment.yaml).
+
 ## Development
 
 ```bash
