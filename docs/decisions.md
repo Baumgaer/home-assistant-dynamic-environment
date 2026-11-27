@@ -246,6 +246,11 @@ bookkeeping is intentionally in-memory — a restart shifts the next run
 by at most one interval, and persisting it would mean a new store
 section for no real benefit in v1.
 
+**Correction (live smoke).** Runs start with `vacuum.start`, not
+`vacuum.turn_on`: no demo vacuum implements `turn_on`, and many real
+robot vacuums do not either — `start` is the canonical begin-cleaning
+service.
+
 ## D-2026-16 · Rule intents are imperative; dedup is intent-scoped
 
 **Decision.** A matching rule intent is re-issued whenever the intent

@@ -389,7 +389,7 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
 async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "turn_on")
+    start = async_mock_service(hass, "vacuum", "start")
     home = async_mock_service(hass, "vacuum", "return_to_base")
     await setup_de(hass)
     coord = coord_of(hass)

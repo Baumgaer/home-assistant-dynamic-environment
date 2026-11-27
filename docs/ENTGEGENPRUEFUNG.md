@@ -25,7 +25,7 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 | Abwesenheit → alles aus, Frostschutz | Hausmodus-Auflösung (Rang 0), `Abwesenheit`-Pfade | ✅ PHCC |
 | Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ⚠️ nur Code, kein Alarmo im Test |
 | Anwesenheitssimulation | bewusst nicht portiert (PLAN: Sicherheit out of scope) | n/a |
-| Staubsauger nach Zeitfenster, nicht belegt/nicht rücksicht | `aufgaben`-Scheduler (Ein-Spur, Intervall, Fenster) | ✅ PHCC; Live nicht geprüft (kein Vacuum) |
+| Staubsauger nach Zeitfenster, nicht belegt/nicht rücksicht | `aufgaben`-Scheduler (Ein-Spur, Intervall, Fenster) | ✅ PHCC + Live gegen Demo-Vacuum (Start→cleaning, `an:false`→returning) |
 | Benachrichtigungs-Freigaben pro Modus/Lautstärke | `kanal_freigabe`-Matrix, `ducking_level` | ✅ PHCC (Matrix), Ducking nur Code |
 | Personen-Weckzeiten/Bett-Erkennung | `persons.py` (Weckzeiten, `wach`-Fenster) | ⚠️ Unit-Tests, Gegenüberstellung mit Legacy-Bettlogik steht aus |
 | Energiepreis-/PV-Harte | `energiepreis`-Fakt vorhanden; Steuerung v2 | offen (PLAN: v2) |
@@ -61,10 +61,9 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
   Sensor-Zuverlässigkeit (PLAN offener Punkt 4).
 - **Heiz-Rückholmepuffer** gegen Legacy-Nachlaufzeiten: Formeln analog,
   Deltas liegen in den Bounds — Feinjustage muss ein Realbetrieb zeigen.
-- Live verifiziert sind inzwischen Beleuchtung, Beschattung und Heizung
-  (Demo-Backends im Testinstanz-Setup). Aufgaben läuft live nur als
-  „kein Fehler“, weil das Mock-Haus kein Demo-Vacuum in der Raumkonfiguration
-  hat; die Zeitfensterlogik steckt in PHCC-Tests.
+- Live verifiziert sind inzwischen Beleuchtung, Beschattung, Heizung und
+  Aufgaben (Demo-Backends im Testinstanz-Setup; dabei gefunden: Scheduler
+  muss `vacuum.start` statt `vacuum.turn_on` rufen — D-2026-15 Zusatz).
 
 ## Fazit
 

@@ -489,6 +489,42 @@ def check_user_ruleset() -> None:
     time.sleep(3)
 
 
+def mutate_live_config(mutator) -> None:
+    """Export the live config, apply ``mutator(konfiguration)``, re-import."""
+    import glob
+
+    import yaml
+
+    status, _ = req("POST", "/api/services/dynamic_environment/export", {})
+    assert status == 200
+    time.sleep(1)
+    exports = sorted(glob.glob(str(CONF / "dynamic_environment" / "export_*.yaml")))
+    assert exports, "export service produced no file"
+    payload = yaml.safe_load(Path(exports[-1]).read_text("utf-8"))
+    mutator(payload["konfiguration"])
+    target = CONF / "dynamic_environment" / "smoke_mutated.yaml"
+    target.write_text(yaml.safe_dump(payload, allow_unicode=True), "utf-8")
+    status, out = req(
+        "POST",
+        "/api/services/dynamic_environment/import",
+        {"datei": "smoke_mutated.yaml"},
+    )
+    assert status == 200, (status, out)
+    time.sleep(4)
+
+
+def wait_state(entity_id: str, done, timeout: float = 20) -> str | None:
+    deadline = time.time() + timeout
+    state = None
+    while time.time() < deadline:
+        _, s = req("GET", f"/api/states/{entity_id}")
+        state = s["state"]
+        if done(state):
+            return state
+        time.sleep(2)
+    return state
+
+
 def check_domain_backends() -> None:
     """Controllers must actuate real backends (the demo cover/climate).
 
@@ -497,8 +533,6 @@ def check_domain_backends() -> None:
     drives the cover (including the D-2026-16 re-issue on intent change)
     and the heating ladder lowers the climate target.
     """
-    import glob
-
     import yaml
 
     states = req("GET", "/api/states")[1]
@@ -535,29 +569,17 @@ def check_domain_backends() -> None:
     time.sleep(3)
 
     # snapshot the live config, wire the two domains onto wohnzimmer
-    status, _ = req("POST", "/api/services/dynamic_environment/export", {})
-    assert status == 200
-    time.sleep(1)
-    exports = sorted(glob.glob(str(CONF / "dynamic_environment" / "export_*.yaml")))
-    assert exports, "export service produced no file"
-    payload = yaml.safe_load(Path(exports[-1]).read_text("utf-8"))
-    wz = payload["konfiguration"]["areas"]["wohnzimmer"]
-    wz.setdefault("domains", {})
-    wz["domains"]["beschattung"] = True
-    wz["domains"]["heizung"] = True
-    roles = wz.setdefault("rollen", {})
-    roles["rolladen"] = [cover]
-    roles["thermostate"] = [climate]
-    wz.setdefault("teilnahme", []).extend([cover, climate])
-    target = CONF / "dynamic_environment" / "smoke_backends.yaml"
-    target.write_text(yaml.safe_dump(payload, allow_unicode=True), "utf-8")
-    status, out = req(
-        "POST",
-        "/api/services/dynamic_environment/import",
-        {"datei": "smoke_backends.yaml"},
-    )
-    assert status == 200, (status, out)
-    time.sleep(4)
+    def apply(cfg: dict) -> None:
+        wz = cfg["areas"]["wohnzimmer"]
+        wz.setdefault("domains", {})
+        wz["domains"]["beschattung"] = True
+        wz["domains"]["heizung"] = True
+        roles = wz.setdefault("rollen", {})
+        roles["rolladen"] = [cover]
+        roles["thermostate"] = [climate]
+        wz.setdefault("teilnahme", []).extend([cover, climate])
+
+    mutate_live_config(apply)
 
     drop = CONF / "dynamic_environment" / "rulesets-nutzer"
     drop.mkdir(parents=True, exist_ok=True)
@@ -648,6 +670,66 @@ def check_domain_backends() -> None:
     req("POST", "/api/services/dynamic_environment/recompute", {})
 
 
+def check_aufgaben_live() -> None:
+    """The cleaning scheduler must start and stop a real (demo) vacuum."""
+    import yaml
+
+    states = req("GET", "/api/states")[1]
+    vacuums = sorted(
+        s["entity_id"]
+        for s in states
+        if s["entity_id"].startswith("vacuum.")
+        and s["attributes"].get("supported_features", 0) & 1024  # START
+        and s["attributes"].get("supported_features", 0) & 16  # RETURN_HOME
+    )
+    if not vacuums:
+        print("aufgaben: no demo vacuum — skipped")
+        return
+    vacuum = vacuums[0]
+
+    def apply(cfg: dict) -> None:
+        wz = cfg["areas"]["wohnzimmer"]
+        wz.setdefault("domains", {})
+        wz["domains"]["aufgaben"] = True
+        wz.setdefault("rollen", {})["cleaner"] = [vacuum]
+        wz.setdefault("teilnahme", []).append(vacuum)
+        wz.setdefault("schranken", {})["zeit_start_stunde"] = 0
+        wz["schranken"]["zeit_ende_stunde"] = 24
+
+    mutate_live_config(apply)
+    got = wait_state(vacuum, lambda s: s == "cleaning")
+    print(f"vacuum after scheduler start: {got}")
+    assert got == "cleaning", f"scheduler must start the run: {got}"
+
+    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop.mkdir(parents=True, exist_ok=True)
+    rule_file = drop / "smoke_sauger.yaml"
+    rule_file.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "id": "smoke_saugerruhe",
+                    "domain": "aufgaben",
+                    "scope": "flaeche",
+                    "when": {"flaeche.klasse": "bewohnt"},
+                    "then": {"an": False, "grund": "smoke"},
+                }
+            ],
+            allow_unicode=True,
+        ),
+        "utf-8",
+    )
+    try:
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+        quiet = ("returning", "docked", "idle", "paused")
+        got = wait_state(vacuum, lambda s: s in quiet)
+        print(f"vacuum after an:false intent: {got}")
+        assert got in quiet, f"intent must end the run: {got}"
+    finally:
+        rule_file.unlink(missing_ok=True)
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+
+
 def check_diagnostics() -> None:
     status, entries = req("GET", "/api/config/config_entries/entry")
     assert status == 200
@@ -687,6 +769,7 @@ def main() -> int:
     check_lighting_behavior()
     check_user_ruleset()
     check_domain_backends()
+    check_aufgaben_live()
     check_diagnostics()
     check_error_log()
     print("SMOKE GREEN")

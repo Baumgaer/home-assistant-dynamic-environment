@@ -113,7 +113,9 @@ class AufgabenController(DomainController):
 
     async def _start(self, area_id: str, now: datetime) -> None:
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
-        await self.issue("vacuum", "turn_on", entity_id=[cleaner])
+        # ``vacuum.start`` is the canonical "begin cleaning" service; many
+        # robot vacuums (all demo ones) do not implement turn_on at all
+        await self.issue("vacuum", "start", entity_id=[cleaner])
         self._lauf[area_id] = {"start": now, "gereinigt": False}
         _LOGGER.debug("cleaning run started in %s (%s)", area_id, cleaner)
 
