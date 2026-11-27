@@ -18,9 +18,9 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 | Licht nach Helligkeit (`lux_min`-Schwellen pro Raum) | `licht`-Controller Auto-Pfad, Schwellen als Number-Entities | ✅ PHCC (`lux=30` schaltet, `lux=400` nicht) |
 | Zirkadische Dimmung/Tonfarbe (Tageskurve) | `engine/circadian.py`, `brightness_pct`/`color_temp_kelvin` | ✅ Unit-Tests; Live: on/off verifiziert, Werte nicht geprüft (Template-Lampen ohne Helligkeit) |
 | Manuelle Lampe an → Automation hält sich zurück, bis Raum leer | Override-Fenster (`override_dauer`), leerer Raum = Frischstart | ✅ PHCC + Live (inkl. gefundenem Bug „Override endete nie") |
-| Roladen: zu nach Sonnenuntergang, auf nach Sonnenaufgang | `nachtruhe_rolladen`-Regel (Elevation −4°/+2°) mit `aufhebung` | ✅ PHCC-Regeltests; Live nicht geprüft (kein Cover-Backend) |
+| Roladen: zu nach Sonnenuntergang, auf nach Sonnenaufgang | `nachtruhe_rolladen`-Regel (Elevation −4°/+2°) mit `aufhebung` | ✅ PHCC-Regeltests + Live gegen Demo-Cover (Intent 40→80, D-2026-16) |
 | Blendfrei: Roladen auf 40 % bei tiefem Sonnenschein | `blendfrei`-Regel | ✅ Unit + Regel-Engine-Tests |
-| Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt, `rücksicht`-Puffer | ✅ PHCC (Rückschaltung über zurückdatierte `umschaltzeiten`) |
+| Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt, `rücksicht`-Puffer | ✅ PHCC + Live gegen Demo-Climate (eco-Intent 22→20, Lapse→17) |
 | Nachtruhe/rücksicht: helle Lampen aus, Dimm-Deckel 12 % | `rücksicht`-Fakt + `rücksicht_kapp`-Regel + Controller-Caps | ✅ Unit/PHCC |
 | Abwesenheit → alles aus, Frostschutz | Hausmodus-Auflösung (Rang 0), `Abwesenheit`-Pfade | ✅ PHCC |
 | Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ⚠️ nur Code, kein Alarmo im Test |
@@ -48,6 +48,9 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
    Nutzer-Rulewerke wurden **nie** geladen; erst durch die Live-Gegenprüfung
    im Smoke gefunden (7f16921).
 5. Intent-Dedup konnte verordnete Befehle schlucken (7f16921, D-2026-16).
+6. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
+   changed/lapsed Intents entsperren jetzt Halte- und Dedup-Gedächtnis
+   (D-2026-16a, vom Live-Smoke gegen das Demo-Climate gefunden).
 6. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
 
 ## Restrisiken / offene Gegenprüfung
@@ -58,11 +61,10 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
   Sensor-Zuverlässigkeit (PLAN offener Punkt 4).
 - **Heiz-Rückholmepuffer** gegen Legacy-Nachlaufzeiten: Formeln analog,
   Deltas liegen in den Bounds — Feinjustage muss ein Realbetrieb zeigen.
-- Live verifiziert ist bisher nur der Beleuchtungspfad inkl. Regeln;
-  Beschattung/Heizung/Aufgaben laufen live nur als „kein Fehler", weil das
-  Mock-Haus keine echten Cover/Thermostate/Vacuums hat. Wer die Bridge zu
-  echten Geräten baut, sollte die Smoke-Backend-Entities (template) dafür
-  erweitern.
+- Live verifiziert sind inzwischen Beleuchtung, Beschattung und Heizung
+  (Demo-Backends im Testinstanz-Setup). Aufgaben läuft live nur als
+  „kein Fehler“, weil das Mock-Haus kein Demo-Vacuum in der Raumkonfiguration
+  hat; die Zeitfensterlogik steckt in PHCC-Tests.
 
 ## Fazit
 

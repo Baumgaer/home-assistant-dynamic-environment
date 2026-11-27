@@ -40,6 +40,7 @@ auth:
 onboarding:
 person:
 sun:
+demo:  # real (fake) cover/climate/vacuum backends for the smoke test
 logger:
   logs:
     custom_components.dynamic_environment: debug

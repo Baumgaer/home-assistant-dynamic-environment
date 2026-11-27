@@ -261,3 +261,14 @@ the rules loader received ``str(hass.config.path)`` (the bound method!)
 instead of the directory — user rulesets had never actually loaded. The
 PHCC suite shares one ``testing_config`` directory across tests, so tests
 that write rulesets must clean up in ``finally``.
+
+## D-2026-16a · Heating intents follow the same imperative rule
+
+**Decision.** `HeizungController` mirrors D-2026-16: an identical rule
+intent holds (anti-thrash exists exactly for that), a *changed* intent
+clears the preset hold and the issue dedup cache and re-issues
+(`climate.set_temperature`), and a *lapsed* intent releases both so the
+stufenleiter re-asserts against whatever the rule left behind. Without
+this, a rule could never override a write that happened within the
+`preset_halt_min` window — the live demo-climate smoke exposed exactly
+that dead end.

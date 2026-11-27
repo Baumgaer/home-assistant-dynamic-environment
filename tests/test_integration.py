@@ -203,6 +203,68 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     assert coord.entry.data["areas"]["wohnzimmer"]["schranken"]["eco_delta"] == 3.0
 
 
+async def test_heizung_intent_hold_change_lapse(hass: HomeAssistant) -> None:
+    """Changed heating intents punch through anti-thrash; identical ones hold."""
+    import yaml
+
+    from custom_components.dynamic_environment.const import (
+        DATA_DIR,
+        RULESETS_USER_DIR,
+    )
+
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set(
+        "climate.wz_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    coord._umschaltzeiten["wohnzimmer"] = datetime.now() - timedelta(minutes=45)
+    await coord.force_recompute()
+    assert [c.data["temperature"] for c in calls] == [19.0]  # auto eco
+
+    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    warm = user / "warmhalten.yaml"
+    try:
+        warm.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "warmhalten",
+                        "domain": "heizung",
+                        "scope": "flaeche",
+                        "when": {"flaeche.klasse": "bewohnt"},
+                        "then": {"preset": "comfort"},
+                    }
+                ],
+                allow_unicode=True,
+            ),
+            "utf-8",
+        )
+        # reload evaluates a tick itself: the comfort intent must override
+        # the fresh eco write despite the 30-min preset hold
+        assert await coord.async_reload_rules() == []
+        temps = [c.data["temperature"] for c in calls]
+        assert temps[-1] == 21.0, temps
+
+        # the identical intent holds — one call is enough
+        n = len(calls)
+        await coord.force_recompute()
+        assert len(calls) == n
+
+        # lapse: the ladder re-asserts eco against the comfort the rule left
+        warm.unlink()
+        assert await coord.async_reload_rules() == []
+        temps = [c.data["temperature"] for c in calls]
+        assert temps[-1] == 19.0, temps
+    finally:
+        warm.unlink(missing_ok=True)
+        assert await coord.async_reload_rules() == []
+
+
 async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")

@@ -62,24 +62,45 @@ class HeizungController(DomainController):
         self._aenderungen: dict[str, list[float]] = {}  # area → minutes of changes
         self._zuletzt: dict[str, tuple[str, float]] = {}  # area → (preset, target)
         self._zuletzt_gesetzt: dict[str, float] = {}  # area → minutes of last write
+        self._regel: dict[str, tuple] = {}  # area → current intent signature
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
         thermostate = self.role(view.area_id, ROLE_THERMOSTATE)
         if not thermostate or view.temp_ist is None:
             return
-        preset = (
-            intent.action["preset"]
-            if intent and "preset" in intent.action
-            else self._stufenleiter(view)
-        )
-        target = self._target(view, preset)
         self._lerne(view)
+        if intent and "preset" in intent.action:
+            # intents are imperative (D-2026-16): hold on the identical
+            # intent, but a changed intent must punch through anti-thrash
+            sig = (intent.action["preset"], tuple(thermostate))
+            if self._regel.get(view.area_id) == sig:
+                return
+            self._regel[view.area_id] = sig
+            self._entsperren(view.area_id, thermostate)
+            if view.override:
+                return
+            preset = intent.action["preset"]
+            target = self._target(view, preset)
+            await self._set_preset(view.area_id, thermostate, preset, target, view)
+            return
+        if self._regel.pop(view.area_id, None) is not None:
+            # a rule intent just lapsed: the anti-thrash memory may describe
+            # a state the real world left behind → re-assert (D-2026-13)
+            self._entsperren(view.area_id, thermostate)
+        preset = self._stufenleiter(view)
+        target = self._target(view, preset)
         if self._blockiert(view, preset, target):
             return
         if view.override:
             return  # manual operation wins during the override window
         await self._set_preset(view.area_id, thermostate, preset, target, view)
+
+    def _entsperren(self, area_id: str, thermostate: list[str]) -> None:
+        """Forget anti-thrash + dedup so the next write always goes out."""
+        self._zuletzt.pop(area_id, None)
+        self._zuletzt_gesetzt.pop(area_id, None)
+        self.purge_entity_cache(thermostate)
 
     # ----------------------------------------------------------- stufenleiter
     def _stufenleiter(self, view: AreaView) -> str:

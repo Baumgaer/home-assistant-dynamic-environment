@@ -489,6 +489,165 @@ def check_user_ruleset() -> None:
     time.sleep(3)
 
 
+def check_domain_backends() -> None:
+    """Controllers must actuate real backends (the demo cover/climate).
+
+    Re-imports the live config with beschattung/heizung enabled on the
+    living room, wired to demo entities, then verifies a rule intent
+    drives the cover (including the D-2026-16 re-issue on intent change)
+    and the heating ladder lowers the climate target.
+    """
+    import glob
+
+    import yaml
+
+    states = req("GET", "/api/states")[1]
+    covers = sorted(
+        s["entity_id"]
+        for s in states
+        if s["entity_id"].startswith("cover.")
+        and (s["attributes"].get("supported_features", 0) & 4)  # SET_POSITION
+        and s["attributes"].get("current_position") is not None
+    )
+    climates = sorted(
+        s["entity_id"]
+        for s in states
+        if s["entity_id"].startswith("climate.")
+        and s["attributes"].get("temperature") is not None
+        and s["attributes"].get("current_temperature") is not None
+    )
+    if not covers or not climates:
+        print("domain backends: no demo cover/climate — skipped")
+        return
+    cover, climate = covers[0], climates[0]
+    temp0 = float(
+        next(s for s in states if s["entity_id"] == climate)["attributes"][
+            "temperature"
+        ]
+    )
+    print(f"domain backends: cover={cover} climate={climate} temp0={temp0}")
+
+    # the heating setback ladder is the Abwesenheit path — and it must run
+    # as the FIRST heating tick (anti-thrash holds later changes for a while)
+    persons = [s["entity_id"] for s in states if s["entity_id"].startswith("person.")]
+    for pid in persons:
+        req("POST", f"/api/states/{pid}", {"state": "not_home"})
+    time.sleep(3)
+
+    # snapshot the live config, wire the two domains onto wohnzimmer
+    status, _ = req("POST", "/api/services/dynamic_environment/export", {})
+    assert status == 200
+    time.sleep(1)
+    exports = sorted(glob.glob(str(CONF / "dynamic_environment" / "export_*.yaml")))
+    assert exports, "export service produced no file"
+    payload = yaml.safe_load(Path(exports[-1]).read_text("utf-8"))
+    wz = payload["konfiguration"]["areas"]["wohnzimmer"]
+    wz.setdefault("domains", {})
+    wz["domains"]["beschattung"] = True
+    wz["domains"]["heizung"] = True
+    roles = wz.setdefault("rollen", {})
+    roles["rolladen"] = [cover]
+    roles["thermostate"] = [climate]
+    wz.setdefault("teilnahme", []).extend([cover, climate])
+    target = CONF / "dynamic_environment" / "smoke_backends.yaml"
+    target.write_text(yaml.safe_dump(payload, allow_unicode=True), "utf-8")
+    status, out = req(
+        "POST",
+        "/api/services/dynamic_environment/import",
+        {"datei": "smoke_backends.yaml"},
+    )
+    assert status == 200, (status, out)
+    time.sleep(4)
+
+    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop.mkdir(parents=True, exist_ok=True)
+
+    def wait_attr(entity_id: str, attr: str, expected: float | int) -> object:
+        deadline = time.time() + 45  # the demo cover animates ~10 %/s
+        value = None
+        while time.time() < deadline:
+            _, s = req("GET", f"/api/states/{entity_id}")
+            value = s["attributes"].get(attr)
+            if value is not None and abs(float(value) - expected) < 0.01:
+                return value
+            time.sleep(2)
+        return value
+
+    def write_rule(rule: dict) -> None:
+        rule_file = drop / "smoke_heizung.yaml"
+        rule_file.write_text(yaml.safe_dump([rule], allow_unicode=True), "utf-8")
+
+    try:
+        # heating: an external 22 °C set defines the comfort reference, then a
+        # rule intent (eco, default -2 K) must punch through anti-thrash
+        req(
+            "POST",
+            "/api/services/climate/set_temperature",
+            {"entity_id": climate, "temperature": 22},
+        )
+        time.sleep(3)
+        write_rule(
+            {
+                "id": "smoke_heizung_eco",
+                "domain": "heizung",
+                "scope": "flaeche",
+                "when": {"flaeche.klasse": "bewohnt"},
+                "then": {"preset": "eco", "grund": "smoke"},
+            }
+        )
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+        got = wait_attr(climate, "temperature", 20.0)
+        print(f"climate under eco intent: {got} (external set was 22)")
+        assert got is not None and abs(float(got) - 20.0) < 0.01, (
+            f"eco intent must reach 20 °C: {got}"
+        )
+
+        # shading: intent position, then a changed intent must re-issue
+        rule_file = drop / "smoke_rolladen.yaml"
+
+        def write_cover_rule(position: int) -> None:
+            rule_file.write_text(
+                yaml.safe_dump(
+                    [
+                        {
+                            "id": "smoke_rolladen",
+                            "domain": "beschattung",
+                            "scope": "flaeche",
+                            "when": {"flaeche.klasse": "bewohnt"},
+                            "then": {"position": position, "grund": "smoke"},
+                        }
+                    ],
+                    allow_unicode=True,
+                ),
+                "utf-8",
+            )
+
+        write_cover_rule(40)
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+        got = wait_attr(cover, "current_position", 40)
+        print(f"cover under rule position 40: {got}")
+        assert got == 40, f"intent must move the cover: {got}"
+
+        write_cover_rule(80)
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+        got = wait_attr(cover, "current_position", 80)
+        print(f"cover after intent changed to 80: {got}")
+        assert got == 80, f"changed intent must re-issue: {got}"
+    finally:
+        for stale in ("smoke_heizung.yaml", "smoke_rolladen.yaml"):
+            (drop / stale).unlink(missing_ok=True)
+        assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+    # lapsed intent: the auto ladder (Abwesenheit → eco_tief, -5 K) must
+    # re-assert against the eco state the rule left behind
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+    got = wait_attr(climate, "temperature", 17.0)
+    print(f"climate after intent lapse: {got}")
+    assert got is not None and abs(float(got) - 17.0) < 0.01, (
+        f"ladder must reach 17 °C: {got}"
+    )
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+
+
 def check_diagnostics() -> None:
     status, entries = req("GET", "/api/config/config_entries/entry")
     assert status == 200
@@ -527,6 +686,7 @@ def main() -> int:
     import_full_config()
     check_lighting_behavior()
     check_user_ruleset()
+    check_domain_backends()
     check_diagnostics()
     check_error_log()
     print("SMOKE GREEN")
