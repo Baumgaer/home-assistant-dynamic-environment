@@ -34,8 +34,23 @@ see `manifest.json` `homeassistant:` and `docs/decisions.md` D-2026-01.
 - Everything computable without HA goes into `engine/` (no HA imports) and
   gets plain pytest coverage.
 - HA-facing behavior (config flow, entities, controllers) is covered with
-  `pytest-homeassistant-custom-component` under `tests/`.
+  `pytest-homeassistant-custom-component` under `tests/`. Note: PHCC pins
+  its own HA version, so run it from a separate venv (`.venv-test`, see
+  D-2026-01) — never mix it with the pinned dev venv.
+- Tests that write into `hass.config.path()` (e.g. user rulesets) must
+  clean up in `finally`: PHCC shares one `testing_config` directory across
+  tests.
 - Keep the suite green before every commit; hooks run ruff only, not pytest.
+
+## Live smoke test
+
+Against a real (throwaway) instance, end to end:
+
+```bash
+scripts/run_test_instance.sh      # HA on :8123, mock-house backend
+.venv/bin/python scripts/smoke_test.py
+scripts/run_test_instance.sh clean
+```
 
 ## Design changes
 
