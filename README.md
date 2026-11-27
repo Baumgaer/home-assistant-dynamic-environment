@@ -48,26 +48,22 @@ integration from Settings → Devices & Services.
 
 ```bash
 uv venv --python 3.14.2 .venv
-uv pip install homeassistant==2026.11.3 pytest-homeassistant-custom-component ruff pre-commit
+uv pip install homeassistant==2026.11.3 ruff pre-commit
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 
-uv run pytest            # unit + integration tests
-uv run ruff check .      # lint
+# the test suite pins its own HA version — keep it in a second venv
+uv venv --python 3.14 .venv-test
+uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
+.venv-test/bin/python -m pytest -q     # unit + integration tests (43)
+.venv/bin/ruff check .                 # lint
 
-scripts/run_test_instance.sh    # throwaway HA on :8123 with a mock house
-scripts/smoke_test.py           # end-to-end against it (flows, services,
-                                # live lighting behavior)
+scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
+.venv/bin/python scripts/smoke_test.py # end-to-end: onboarding, config flow,
+                                       # services, live lighting + rules
+scripts/run_test_instance.sh clean     # remove the scratch instance
 ```
-
-`scripts/run_test_instance.sh clean` removes the scratch instance.
 
 Commit messages follow Conventional Commits; see
-[CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Testing instance
-
-A throwaway instance for manual smoke tests (never the production home):
-
-```bash
-scripts/run_test_instance.sh    # HA on http://localhost:8124
-```
+[CONTRIBUTING.md](CONTRIBUTING.md). Design decisions are logged in
+[docs/decisions.md](docs/decisions.md) and the legacy-system comparison in
+[docs/ENTGEGENPRUEFUNG.md](docs/ENTGEGENPRUEFUNG.md).
