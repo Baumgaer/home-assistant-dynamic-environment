@@ -1,0 +1,165 @@
+# Decisions Log
+
+Every significant decision taken while building this integration, newest first.
+The rationale is written so that future readers (human or AI) can retrace the
+thinking without the original conversation. `docs/PLAN.md` remains the source
+of truth for architecture; this file records the *why* and the deviations.
+
+---
+
+## D-2026-11 · Conventional Commits + pre-commit hooks
+
+**Decision.** Commit messages follow Conventional Commits
+(`feat|fix|refactor|test|docs|chore|perf|ci[(scope)]: text`, scopes are the
+sub-package: `engine`, `domains`, `entities`, `config`, `rules`, `docs`, `repo`).
+Hooks via `pre-commit`: ruff lint+format on staged Python, conventional message
+check on commit-msg.
+
+**Why.** The user asked to prepare the repo for future (partly AI-assisted)
+collaboration. A machine-checkable message scheme keeps `git log` readable
+without discipline; ruff keeps style out of review discussions.
+
+**Install once.** `uv run pre-commit install --hook-type pre-commit --hook-type commit-msg`
+(hooks only make sense in a dev checkout — HACS installs never touch them).
+
+## D-2026-10 · Override detection via context (legacy lesson)
+
+**Decision.** A manual device operation is detected the way the legacy system
+detects it — `Context.parent_id is None` means "a human (UI/voice/physical
+switch via direct service call) did this" — but instead of labeling the device,
+it opens a time-boxed override window (`override_dauer` minutes, per area).
+The integration remembers the context id of every service call it issues
+itself, so its own writes never open an override.
+
+**Why.** The legacy `ignoriert` label + `saver` timestamp combination is the
+single most fragile part of the old system (labels as runtime state, global
+"last_ignore_set" variable, manual re-triggers). A runtime-only window with a
+configurable bound replaces it 1:1 and disappears on reload.
+
+## D-2026-09 · Rule precedence and release semantics
+
+**Decision.** Rules within a domain apply in file order; a later match
+overrides an earlier one ("last match wins"). A rule with `aufhebung` is
+*activated* while its `when` holds and *released* when any entry of
+`aufhebung.wenn` holds (OR semantics); on release the `zurueck` token is fed
+back to the domain controller (e.g. `zurueck: offen` re-opens blinds).
+User rulesets override house-internal rulesets by loading the user directory
+after the shipped one.
+
+**Why.** Simple, debuggable ("which line fired?" is answered by the log) and
+matches the plan's example rules. Priority numbers invite arms races.
+
+## D-2026-08 · Circadian stays time-of-day (legacy parity), lux smoothing ported
+
+**Decision.** The circadian curve is time-of-day based, using the legacy
+shape: color temperature 1800 K → 6000 K (06:00 → 12:00) and back down
+(12:00 → 21:30), brightness 60–100 % on the same curve, ambient variant
+5–50 % brightness with saturation 70 → 30 → 70. Implemented once in
+`engine/circadian.py` for all domains. The legacy lux pipeline (room median +
+asymmetric EMA: fast dimming 70/30, storm override at >35 % drop, extremely
+slow brightening 5 %, 5 % deadband) is ported as `engine/smoothing.py`.
+
+**Why.** Parity with the proven legacy behavior was an explicit goal for P3;
+a sun-elevation curve would change perceived behavior on day one. The lux
+smoothing in particular encodes hard-won tuning (storm = react fast, dawn =
+don't flicker) that the new system must not lose.
+
+## D-2026-07 · Pure-Python engine package
+
+**Decision.** Everything computable without HA (mode resolution, graph BFS,
+rücksicht state machine, circadian, smoothing, rule interpreter) lives in
+`engine/` with zero HA imports and plain dataclasses in/out. The coordinator
+is the only module translating HA state ⇄ engine data.
+
+**Why.** The whole rule/mode logic can be unit-tested in milliseconds without
+booting HA, and the semantics stay reviewable. This also prevents accidental
+API drift: engine code cannot call `hass.services`.
+
+## D-2026-06 · Entity naming scheme
+
+**Decision.** All entities get the explicit name
+`"Dynamic Environment <flaeche_id> <Merkmal>"` (e.g.
+`select.dynamic_environment_wohnzimmer_modus`), per PLAN §11. German display
+names come from translations via `translation_key` where useful.
+
+**Why.** Greppability and collision safety against the legacy helpers
+(`input_select.wohnzimmermodus` …). Device-based naming would produce
+`select.wohnzimmer_modus`-style ids that clash conceptually with legacy
+entities during the parallel-run phase.
+
+## D-2026-05 · Configuration lives entirely in `entry.data` (versioned)
+
+**Decision.** One config entry holds the complete configuration (global,
+areas, graph) as a versioned dict (`CONFIG_VERSION`). `models.parse()/dump()`
+are the only readers/writers. Number entities (bounds) and selects (modes)
+write through the coordinator, which persists via `async_update_entry`
+**without** scheduling a reload; internal listeners get an updated
+`HouseConfig` immediately.
+
+**Why.** Export/import ("moving-house insurance", PLAN §10) then means one
+YAML dump of entry.data + rulesets. Reload-on-every-bound-change would churn
+entities constantly; the internal update path avoids that while keeping
+`entry.data` the single persisted truth.
+
+## D-2026-04 · Alarmo bridge becomes a generic "security fact" (disabled default)
+
+**Decision.** The live instance (inspected 2026-11-27, HA 2026.11.3) has
+**no** Alarmo and no alarm_control_panel entity at all. The house-mode alarm
+source is therefore configured as: optional `security_entity` (any entity) +
+`security_armed_state` (default `armed_away`) + mode mapping; ships disabled.
+When set, the mapped mode acts as the `alarm` source in the priority chain
+(Manuell > alarm > time > presence).
+
+**Why.** PLAN §2/§10 assumed Alarmo ("verify distinguishable panel states
+during build" — open point 1). Verification result: there is no alarm to
+bridge today, so we keep the hook without making Alarmo a hidden dependency.
+
+## D-2026-03 · Barriers fail open
+
+**Decision.** A graph edge whose barrier sensor state is unknown/unavailable
+counts as passable. Explicit closed state blocks BFS reachability.
+
+**Why.** A dead Zigbee contact must not freeze cleaning scheduling or the
+"where is the robot" logic for the whole house; a wrong path is recoverable,
+a house-wide deadlock is not.
+
+## D-2026-02 · Mode registry: ranks and tie-breaking
+
+**Decision.** Ranks per PLAN §2 (Schlafen 0, Energiespar 1, Auto 2,
+Konzentriert 3, Ambiente 4, Party 5). `Abwesenheit` gets rank 0 (shares the
+rest rank with Schlafen). Transit derivation: maximum rank among areas that
+count as inhabited; areas on `Manuell` are excluded; ties prefer the current
+house mode, then a fixed order (Auto → Energiespar → Abwesenheit → Schlafen
+→ Konzentriert → Ambiente → Party).
+
+**Why.** The plan left `Abwesenheit` out of the rank table. Deriving "no
+activity anywhere + nobody home" must not invent activity, so it sits at the
+bottom; the house-mode tiebreak prevents flickering between Schlafen and
+Abwesenheit, which both mean "house at rest".
+
+## D-2026-01 · Dev/test environment without Docker
+
+**Decision.** Development runs in a `uv`-managed venv (`.venv`, Python 3.14.2)
+with `homeassistant==2026.11.3` — the exact version of the production
+instance — plus `pytest-homeassistant-custom-component`. The live test
+instance runs from the same venv on **port 8124** with a scratch config dir;
+the production instance is only ever contacted through read-only REST/WS
+APIs and (one-time, per user grant) read-only SSH to inspect legacy YAML.
+
+**Why.** No Docker daemon is reachable in this WSL (no root). A venv pinned
+to the production HA version gives *better* fidelity than a "stable" Docker
+image and lets tests import the integration directly. `pip`'s default mirror
+here is stale (max 2025.1.x), hence installs pin `--index-url https://pypi.org/simple`
+via uv defaults.
+
+## D-2026-00 · Scope for the autonomous build (night 2026-11-27 → 28)
+
+**Decision.** Implement P0→P5 of the plan as far as possible with green
+tests, prioritizing: config model → engine (+unit tests) → coordinator and
+entities → config flow → domain controllers (licht, heizung, beschattung,
+benachrichtigung, aufgaben) → rulesets → live smoke test on the test
+instance. The Lovelace dashboard (P6) is skipped if time runs out; English
+code/docs with German-first UI strings as required by AGENTS.md.
+
+**Why.** Explicit instruction: decide alone, document decisions, mind the
+architecture, avoid duplication, do not touch the production instance.
