@@ -443,6 +443,50 @@ def check_lighting_behavior() -> None:
     assert state["state"] == "off", state
 
 
+def check_user_ruleset() -> None:
+    """A user ruleset must override the shipped behavior after reload."""
+    import yaml
+
+    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop.mkdir(parents=True, exist_ok=True)
+    rule_file = drop / "smoke_dunkelhalten.yaml"
+    rule_file.write_text(
+        yaml.safe_dump(
+            [
+                {
+                    "id": "smoke_dunkelhalten",
+                    "domain": "licht",
+                    "scope": "flaeche",
+                    "when": {"flaeche.klasse": "bewohnt", "flaeche.belegt": True},
+                    "then": {"an": False, "grund": "smoke"},
+                }
+            ],
+            allow_unicode=True,
+        ),
+        "utf-8",
+    )
+    try:
+        status, out = req("POST", "/api/services/dynamic_environment/reload", {})
+        print("reload (with user ruleset):", status, out)
+        assert status == 200 and not out, (status, out)  # out = list of errors
+        req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "on"})
+        time.sleep(4)
+        state = light_state("light.wz_decke")
+        print("wz_decke under user rule:", state["state"])
+        assert state["state"] == "off", f"user rule must win: {state}"
+    finally:
+        rule_file.unlink(missing_ok=True)
+        status, out = req("POST", "/api/services/dynamic_environment/reload", {})
+        assert status == 200 and not out, (status, out)
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+    time.sleep(4)
+    state = light_state("light.wz_decke")
+    print("wz_decke after removing rule:", state["state"])
+    assert state["state"] == "on", f"auto path must resume: {state}"
+    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    time.sleep(3)
+
+
 def check_error_log() -> None:
     status, log = req("GET", "/api/error_log", expect_json=False)
     assert status == 200, status
@@ -466,6 +510,7 @@ def main() -> int:
     check_services()
     import_full_config()
     check_lighting_behavior()
+    check_user_ruleset()
     check_error_log()
     print("SMOKE GREEN")
     return 0

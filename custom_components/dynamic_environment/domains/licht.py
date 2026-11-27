@@ -79,8 +79,23 @@ class LichtController(DomainController):
         if not lights:
             return
         if intent is not None:
+            # intents are imperative: re-issue whenever the intent itself
+            # changed (stale dedup entries must not swallow it), hold on
+            # the identical intent
+            sig = (dict(intent.action), tuple(lights))
+            if self.remember(view.area_id, "regel") == sig:
+                return
+            self.mark(view.area_id, "regel", sig)
+            self.purge_entity_cache(lights)
             await self._an_intent(view, intent)
             return
+        if self.remember(view.area_id, "regel"):
+            # a rule intent just lapsed: the real world may differ from the
+            # dedup cache (the rule held another state) → re-assert (D-2026-13)
+            self.forget(view.area_id, "regel")
+            self.purge_entity_cache(lights)
+            self.forget(view.area_id, "an")
+            self.forget(view.area_id, "nacht")
 
         if not view.belegt:
             # empty: off + fresh start for the next presence (D-2026-10)

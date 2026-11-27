@@ -245,3 +245,19 @@ priority order over areas plus a single active-run lock. Run
 bookkeeping is intentionally in-memory — a restart shifts the next run
 by at most one interval, and persisting it would mean a new store
 section for no real benefit in v1.
+
+## D-2026-16 · Rule intents are imperative; dedup is intent-scoped
+
+**Decision.** A matching rule intent is re-issued whenever the intent
+itself changes (action mapping or target set) — the controller purges the
+entity dedup cache first, so a stale cached command can never swallow the
+rule's demand. While the *identical* intent keeps matching, the controller
+holds (one service call, no spam). When the intent lapses, the cache is
+purged again so the automatic behavior re-asserts against whatever the
+rule did (extends D-2026-13).
+
+**Found by.** The live user-ruleset smoke step, which also exposed that
+the rules loader received ``str(hass.config.path)`` (the bound method!)
+instead of the directory — user rulesets had never actually loaded. The
+PHCC suite shares one ``testing_config`` directory across tests, so tests
+that write rulesets must clean up in ``finally``.

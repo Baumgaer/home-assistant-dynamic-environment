@@ -363,3 +363,60 @@ async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.praesenz_wz", "off")
     await coord.force_recompute()
     assert start, "empty area must be cleaned again after re-queue"
+
+
+async def test_rule_intent_release_reasserts(hass: HomeAssistant) -> None:
+    """A lapsed rule intent must not be swallowed by the issue dedup cache."""
+    import yaml
+
+    from custom_components.dynamic_environment.const import (
+        DATA_DIR,
+        RULESETS_USER_DIR,
+    )
+
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("sensor.lux_wz", "30")
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+    assert on, "auto path lights the occupied room"
+
+    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    dark = user / "dunkel.yaml"
+    # NOTE: PHCC shares one testing_config dir across tests — never leave
+    # files behind or every later test inherits the ruleset
+    try:
+        dark.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "dunkel",
+                        "domain": "licht",
+                        "scope": "flaeche",
+                        "when": {"flaeche.belegt": True},
+                        "then": {"an": False},
+                    }
+                ]
+            ),
+            "utf-8",
+        )
+        on.clear()
+        off.clear()
+        # note: reload evaluates a tick itself — clear before, assert after
+        assert await coord.async_reload_rules() == []
+        await coord.force_recompute()
+        assert off, "the rule must force the lights off"
+
+        on.clear()
+        off.clear()
+        dark.unlink()
+        assert await coord.async_reload_rules() == []
+        await coord.force_recompute()
+        assert on, "auto path must re-assert identical payloads after the lapse"
+    finally:
+        dark.unlink(missing_ok=True)
+        assert await coord.async_reload_rules() == []
