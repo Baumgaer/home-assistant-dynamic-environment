@@ -525,6 +525,46 @@ def wait_state(entity_id: str, done, timeout: float = 20) -> str | None:
     return state
 
 
+def check_override_window() -> None:
+    """A setze_override window must freeze the automation and release it.
+
+    The room is lit (occupied + dark). While the window is open the lux
+    fact is raised above ``lux_max`` — the automatic path would switch
+    off, but must not. After the window lapses the same facts make the
+    room go dark by itself. (A "human" backend switch would re-open the
+    window — that is correct behavior and therefore not used here.)
+    """
+    req("POST", "/api/states/person.rene", {"state": "home"})
+    req("POST", "/api/states/sensor.lux_wz", {"state": "10"})
+    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "on"})
+    time.sleep(5)
+    assert light_state("light.wz_decke")["state"] == "on", "auto lights the room"
+
+    status, _ = req(
+        "POST",
+        "/api/services/dynamic_environment/setze_override",
+        {"bereich": "wohnzimmer", "minuten": 0.5},
+    )
+    assert status == 200
+    req("POST", "/api/states/sensor.lux_wz", {"state": "500"})  # >= lux_max
+    time.sleep(3)
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+    time.sleep(3)
+    state = light_state("light.wz_decke")["state"]
+    print("wz_decke during override window:", state)
+    assert state == "on", "the window must freeze the automation"
+
+    time.sleep(35)  # window lapses (0.5 min); lux is still >= lux_max
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+    time.sleep(4)
+    state = light_state("light.wz_decke")["state"]
+    print("wz_decke after the window lapsed:", state)
+    assert state == "off", "auto must take over again after the window"
+
+    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    time.sleep(3)
+
+
 def check_domain_backends() -> None:
     """Controllers must actuate real backends (the demo cover/climate).
 
@@ -778,6 +818,7 @@ def main() -> int:
     import_full_config()
     check_lighting_behavior()
     check_user_ruleset()
+    check_override_window()
     check_domain_backends()
     check_aufgaben_live()
     check_diagnostics()

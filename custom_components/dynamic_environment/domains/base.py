@@ -78,14 +78,29 @@ class DomainController(ABC):
         return area.role(role)
 
     async def issue(self, domain: str, service: str, **payload: Any) -> None:
-        """Send a service call unless the identical one was just sent."""
-        # area-scoped: the entity list is part of the dedup key, so two areas
-        # with otherwise identical payloads never swallow each other's call
+        """Send a service call unless the identical one was just sent.
+
+        Only the *last* command per entity survives: a different command to
+        the same entity (on vs. off, new brightness) changes the world that
+        any other cached command used to assume, so those entries are
+        dropped (generalized D-2026-13 — without this, an on→off→on cycle
+        at identical values would silently skip the second on). The dedup
+        key holds the target as a sorted tuple, so a whole-room ``off``
+        invalidates per-lamp ``on`` entries and vice versa.
+        """
         target = payload.get("entity_id")
-        key = (domain, service, repr(target))
+        entities = sorted(target) if isinstance(target, list) else [target]
+        key = (domain, service, tuple(entities))
         signature = repr(sorted((k, v) for k, v in payload.items() if k != "entity_id"))
         if self._letzte_befehle.get(key) == signature:
             return
+        wanted = set(entities)
+        for stale in [
+            k
+            for k in self._letzte_befehle
+            if len(k) == 3 and k[0] == domain and k[2] and wanted & set(k[2])
+        ]:
+            del self._letzte_befehle[stale]
         self._letzte_befehle[key] = signature
         await self.coord.async_issue(domain, service, payload)
 
@@ -104,8 +119,12 @@ class DomainController(ABC):
         Used when a human override window closes: the real world may differ
         from what we last sent, so the next auto tick must re-assert.
         """
-        targets = {repr([e]) for e in entity_ids} | {repr(entity_ids)}
-        for key in [k for k in self._letzte_befehle if len(k) == 3 and k[2] in targets]:
+        wanted = set(entity_ids)
+        for key in [
+            k
+            for k in self._letzte_befehle
+            if len(k) == 3 and k[2] and wanted & set(k[2])
+        ]:
             del self._letzte_befehle[key]
 
     # -- lifecycle ------------------------------------------------------------

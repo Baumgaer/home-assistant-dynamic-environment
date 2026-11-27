@@ -203,6 +203,28 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     assert coord.entry.data["areas"]["wohnzimmer"]["schranken"]["eco_delta"] == 3.0
 
 
+async def test_second_presence_relights_room(hass: HomeAssistant) -> None:
+    """on→off→on at identical circadian values must physically re-light."""
+    on = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("sensor.lux_wz", "30")
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+    first = len(on)
+    assert first > 0
+    await coord.force_recompute()
+    assert len(on) == first  # identical look is held, no spam
+
+    hass.states.async_set("binary_sensor.praesenz_wz", "off")
+    await coord.force_recompute()
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+    assert len(on) > first, "the second presence must re-issue turn_on"
+
+
 async def test_heizung_intent_hold_change_lapse(hass: HomeAssistant) -> None:
     """Changed heating intents punch through anti-thrash; identical ones hold."""
     import yaml

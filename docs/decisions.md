@@ -285,3 +285,16 @@ stufenleiter re-asserts against whatever the rule left behind. Without
 this, a rule could never override a write that happened within the
 `preset_halt_min` window — the live demo-climate smoke exposed exactly
 that dead end.
+
+## D-2026-13a · Issue dedup is last-command-per-entity
+
+**Decision.** `DomainController.issue` keys its dedup by the *set* of
+target entities and keeps only the last command per entity: issuing any
+different command to an overlapping entity drops all other cached entries
+for that domain. Consequence: an on→off→on cycle at identical payloads
+physically re-issues (the previous key shape treated a whole-room
+``turn_off`` and a per-lamp ``turn_on`` as unrelated worlds, and the
+second visit to a room stayed dark). Consecutive *identical* commands are
+still held — that remains the anti-spam guarantee. Supersedes the
+event-by-event purge list of D-2026-13 (purging stays valid for changes
+the controller did not cause).
