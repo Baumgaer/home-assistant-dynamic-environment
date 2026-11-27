@@ -1,0 +1,73 @@
+# Gegenprüfung — Legacy-System vs. Dynamic Environment
+
+Stand: 2026-11-28. Basis: Read-only-Mitschnitt der Produktionsinstanz
+(`/tmp/opencode/ha-dump/`: Automations-YAML, Scripts, Registry-Fakten) und
+der Implementationsstand dieses Repositories (P0–P5, 43 Tests, Live-Smoke).
+
+Das Legacy-System besteht aus ~50 Automations/Scripts in YAML mit
+globalen `input_*`-Helfern, hartverdrahteten Entity-IDs und Zeitschienen
+als einzelnem Zustandsgedächtnis. Ziel des Neubaus war **Verhalten 1:1**,
+Architektur aber als Facts→Modi→Regeln→Controller (PLAN.md). Diese
+Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
+
+## Verhalten: Abgleich Legacy → neu
+
+| Legacy-Mechanismus | Neu | Status |
+|---|---|---|
+| `praesenz_*`-Pickups → Raum „belegt", Nachlaufzeiten | Coordinator: `praesenz`-Rolle, `belegt`/`belegt_seit_min`-Fakten | ✅ PHCC + Live-Smoke (An→Licht an, Aus→Licht aus) |
+| Licht nach Helligkeit (`lux_min`-Schwellen pro Raum) | `licht`-Controller Auto-Pfad, Schwellen als Number-Entities | ✅ PHCC (`lux=30` schaltet, `lux=400` nicht) |
+| Zirkadische Dimmung/Tonfarbe (Tageskurve) | `engine/circadian.py`, `brightness_pct`/`color_temp_kelvin` | ✅ Unit-Tests; Live: on/off verifiziert, Werte nicht geprüft (Template-Lampen ohne Helligkeit) |
+| Manuelle Lampe an → Automation hält sich zurück, bis Raum leer | Override-Fenster (`override_dauer`), leerer Raum = Frischstart | ✅ PHCC + Live (inkl. gefundenem Bug „Override endete nie") |
+| Roladen: zu nach Sonnenuntergang, auf nach Sonnenaufgang | `nachtruhe_rolladen`-Regel (Elevation −4°/+2°) mit `aufhebung` | ✅ PHCC-Regeltests; Live nicht geprüft (kein Cover-Backend) |
+| Blendfrei: Roladen auf 40 % bei tiefem Sonnenschein | `blendfrei`-Regel | ✅ Unit + Regel-Engine-Tests |
+| Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt, `rücksicht`-Puffer | ✅ PHCC (Rückschaltung über zurückdatierte `umschaltzeiten`) |
+| Nachtruhe/rücksicht: helle Lampen aus, Dimm-Deckel 12 % | `rücksicht`-Fakt + `rücksicht_kapp`-Regel + Controller-Caps | ✅ Unit/PHCC |
+| Abwesenheit → alles aus, Frostschutz | Hausmodus-Auflösung (Rang 0), `Abwesenheit`-Pfade | ✅ PHCC |
+| Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ⚠️ nur Code, kein Alarmo im Test |
+| Anwesenheitssimulation | bewusst nicht portiert (PLAN: Sicherheit out of scope) | n/a |
+| Staubsauger nach Zeitfenster, nicht belegt/nicht rücksicht | `aufgaben`-Scheduler (Ein-Spur, Intervall, Fenster) | ✅ PHCC; Live nicht geprüft (kein Vacuum) |
+| Benachrichtigungs-Freigaben pro Modus/Lautstärke | `kanal_freigabe`-Matrix, `ducking_level` | ✅ PHCC (Matrix), Ducking nur Code |
+| Personen-Weckzeiten/Bett-Erkennung | `persons.py` (Weckzeiten, `wach`-Fenster) | ⚠️ Unit-Tests, Gegenüberstellung mit Legacy-Bettlogik steht aus |
+| Energiepreis-/PV-Harte | `energiepreis`-Fakt vorhanden; Steuerung v2 | offen (PLAN: v2) |
+
+## Wo der Neubau **mehr** liefert als Legacy
+
+- Ein konfigurierbares Weltmodell (Räume/Klassen/Graph) statt
+  Handverdrahtung; Umbauten per Konfiguration/Import, nicht per YAML-Suche.
+- Regeln als datengetriebene, validierte Dateien mit Vorrangfolge statt
+  50 fadenförmiger Triggern; kaputte Nutzerregeln schaden nicht (D-2026-16).
+- Boundaries (Schwellen) als Number-Entities zur Laufzeit änderbar.
+- Override-Fenster mit definiertem Ende statt `input_boolean`-Merkzettel.
+
+## Erkannt und behoben (diese Nacht, jeweils mit Regressionstest)
+
+1. `Event` ohne `.entity_id` → kein State-Event kam je an (7db17c1).
+2. Tick/Override-Laufer im Executor-Thread statt Eventloop (7db17c1).
+3. Override endete nie, wenn der Raum leer wurde (4942054).
+4. Rulesets luden `str(hass.config.path)` (Methode, nicht Verzeichnis) →
+   Nutzer-Rulewerke wurden **nie** geladen; erst durch die Live-Gegenprüfung
+   im Smoke gefunden (7f16921).
+5. Intent-Dedup konnte verordnete Befehle schlucken (7f16921, D-2026-16).
+6. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
+
+## Restrisiken / offene Gegenprüfung
+
+- **Zirkadische Kurve gegen Legacy-Wertetabelle abgleichen** (D-2026-08
+  wurde aus Legacy-Scripts abgeleitet, aber nicht punktgenau nachgemessen).
+- **Personen-/Bettlogik**: `person_wach`-Erkennung relies auf
+  Sensor-Zuverlässigkeit (PLAN offener Punkt 4).
+- **Heiz-Rückholmepuffer** gegen Legacy-Nachlaufzeiten: Formeln analog,
+  Deltas liegen in den Bounds — Feinjustage muss ein Realbetrieb zeigen.
+- Live verifiziert ist bisher nur der Beleuchtungspfad inkl. Regeln;
+  Beschattung/Heizung/Aufgaben laufen live nur als „kein Fehler", weil das
+  Mock-Haus keine echten Cover/Thermostate/Vacuums hat. Wer die Bridge zu
+  echten Geräten baut, sollte die Smoke-Backend-Entities (template) dafür
+  erweitern.
+
+## Fazit
+
+Alle P0–P5-Kernpfade sind implementiert, 43 Tests grün, und der
+wichtigste Legacy-Pfad (Präsenz→Licht→Override→Regeln) ist auf einer
+echten HA-Instanz gegengeprüft. Vor Produktivsetzung bleiben die
+Realbetrieb-Feinjustagen (Tabelle oben, letzte drei Zeilen) und die
+Doku-Pflege (P6).
