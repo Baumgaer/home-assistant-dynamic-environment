@@ -17,6 +17,7 @@ Behavior per area (unless a rule intent overrides):
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from ..const import (
@@ -43,6 +44,8 @@ if TYPE_CHECKING:
 AMBIENT_FARBEN = (0.0, 120.0, 240.0, 300.0)
 TRANSITION = 2
 
+_LOGGER = logging.getLogger(__name__)
+
 
 class LichtController(DomainController):
     """Zone-aware dynamic lighting."""
@@ -50,11 +53,21 @@ class LichtController(DomainController):
     domain = DOMAIN_LICHT
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
+        _LOGGER.debug(
+            "tick %s: modus=%s override=%s belegt=%s lux=%s intent=%s lichter=%s",
+            view.area_id,
+            view.modus,
+            view.override,
+            view.belegt,
+            view.lux,
+            intent.action if intent else None,
+            self._alle_lichter(view.area_id),
+        )
         if view.modus == MODE_MANUELL:
             return
         override_was = self.remember(view.area_id, "override")
         self.mark(view.area_id, "override", view.override)
-        if view.override:
+        if view.override and view.belegt:
             return
         if override_was:
             # window just closed — the human may have changed anything;

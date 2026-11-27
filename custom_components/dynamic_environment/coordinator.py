@@ -138,7 +138,10 @@ class DynamicEnvironmentCoordinator:
 
     async def async_setup(self) -> None:
         self._rebuild_runtime()
-        self.rules.load(str(self.hass.config.path))
+        # rulesets are read from disk — keep that off the event loop
+        await self.hass.async_add_executor_job(
+            self.rules.load, str(self.hass.config.path)
+        )
         await self._async_subscribe()
         await self._tick()
 
@@ -681,7 +684,9 @@ class DynamicEnvironmentCoordinator:
         return ctx
 
     async def async_reload_rules(self) -> list[str]:
-        self.rules.load(str(self.hass.config.path))
+        await self.hass.async_add_executor_job(
+            self.rules.load, str(self.hass.config.path)
+        )
         await self._tick()
         return list(self.rules.errors)
 

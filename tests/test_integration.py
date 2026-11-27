@@ -141,6 +141,29 @@ async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     assert on_calls, "auto path must resume after the override is cleared"
 
 
+async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
+    """Legacy parity: an empty room is a fresh start (deaktivierte_lampe)."""
+    async_mock_service(hass, "light", "turn_on")
+    off_calls = async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("sensor.lux_wz", "30")
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+
+    coord.open_override("wohnzimmer", 90.0)
+    await coord.force_recompute()
+
+    # the room empties while the window is open: lights off, window ends
+    off_calls.clear()
+    hass.states.async_set("binary_sensor.praesenz_wz", "off")
+    await coord.force_recompute()
+    assert not coord.areas["wohnzimmer"].override_aktiv(datetime.now())
+    assert off_calls, "empty room must switch off the lights even during an override"
+
+
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")

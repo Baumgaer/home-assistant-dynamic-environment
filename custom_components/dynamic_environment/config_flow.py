@@ -48,7 +48,7 @@ def _discovery(hass, area_id: str) -> dict[str, list[str]]:
     registry = er.async_get(hass)
     area_ent = [
         e.entity_id
-        for e in registry.entities
+        for e in registry.entities.values()
         if e.area_id == area_id and not e.disabled_by
     ]
     states = hass.states
