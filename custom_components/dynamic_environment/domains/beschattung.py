@@ -36,7 +36,9 @@ class BeschattungController(DomainController):
         position = ZURUECK_POSITION.get(token)
         if position is None:
             return
-        self.forget(view.area_id, "position")  # force re-send
+        # the real world moved (aufhebung says so) — the dedup cache must
+        # not swallow the forced re-send
+        self.purge_entity_cache(self.role(view.area_id, ROLE_ROLLADEN))
         await self._position(view.area_id, position)
 
     def _fenster_offen(self, area_id: str) -> bool:
@@ -48,14 +50,11 @@ class BeschattungController(DomainController):
         return False
 
     async def _position(self, area_id: str, position: int) -> None:
-        key = (area_id, "position")
-        if self._letzte_befehle.get(key) == position:
-            return
-        self._letzte_befehle[key] = position
-        await self.coord.async_issue(
+        await self.issue(
             "cover",
             "set_cover_position",
-            {"entity_id": self.role(area_id, ROLE_ROLLADEN), "position": position},
+            entity_id=self.role(area_id, ROLE_ROLLADEN),
+            position=position,
         )
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:

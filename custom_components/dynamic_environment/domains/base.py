@@ -6,6 +6,7 @@ winning rule intent — never HA plumbing beyond ``coordinator.async_issue``.
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -15,6 +16,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from ..coordinator import DynamicEnvironmentCoordinator
     from ..rules_runtime import Intent
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +80,12 @@ class DomainController(ABC):
         area = self.coord.config.areas[area_id]
         return area.role(role)
 
-    async def issue(self, domain: str, service: str, **payload: Any) -> None:
+    async def issue(self, domain: str, service: str, **payload: Any) -> bool:
         """Send a service call unless the identical one was just sent.
+
+        Returns True when the command is (or already was) delivered, False
+        when a target entity is missing — callers must then not record the
+        world as changed.
 
         Only the *last* command per entity survives: a different command to
         the same entity (on vs. off, new brightness) changes the world that
@@ -93,7 +100,15 @@ class DomainController(ABC):
         key = (domain, service, tuple(entities))
         signature = repr(sorted((k, v) for k, v in payload.items() if k != "entity_id"))
         if self._letzte_befehle.get(key) == signature:
-            return
+            return True
+        # never fire at entities that do not exist: HA only *warns* for a
+        # missing target and no-ops, so the cached entry would swallow the
+        # retry once the entity actually shows up (slow demo/boot scenario)
+        missing = [e for e in entities if self.coord.hass.states.get(e) is None]
+        if missing:
+            self.purge_entity_cache(missing)
+            _LOGGER.debug("skipped %s.%s: missing targets %s", domain, service, missing)
+            return False
         wanted = set(entities)
         for stale in [
             k
@@ -103,6 +118,7 @@ class DomainController(ABC):
             del self._letzte_befehle[stale]
         self._letzte_befehle[key] = signature
         await self.coord.async_issue(domain, service, payload)
+        return True
 
     def remember(self, area_id: str, kind: str) -> Any:
         return self._letzte_befehle.get((area_id, kind))

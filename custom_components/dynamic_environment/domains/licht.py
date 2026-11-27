@@ -99,8 +99,9 @@ class LichtController(DomainController):
 
         if not view.belegt:
             # empty: off + fresh start for the next presence (D-2026-10)
-            if self.remember(view.area_id, "an") is not False:
-                await self.issue("light", "turn_off", entity_id=lights)
+            if self.remember(view.area_id, "an") is not False and await self.issue(
+                "light", "turn_off", entity_id=lights
+            ):
                 self.mark(view.area_id, "an", False)
             self.coord.clear_override(view.area_id)
             return
@@ -158,10 +159,9 @@ class LichtController(DomainController):
 
     # -------------------------------------------------------------- looks
     async def _aus(self, view: AreaView) -> None:
-        if self.remember(view.area_id, "an") is not False:
-            await self.issue(
-                "light", "turn_off", entity_id=self._alle_lichter(view.area_id)
-            )
+        if self.remember(view.area_id, "an") is not False and await self.issue(
+            "light", "turn_off", entity_id=self._alle_lichter(view.area_id)
+        ):
             self.mark(view.area_id, "an", False)
 
     async def _nacht(self, view: AreaView) -> None:
@@ -175,7 +175,7 @@ class LichtController(DomainController):
             await self._aus(view)
             return
         cap = view.bound("dimm_deckel_nacht")
-        if self.remember(view.area_id, "nacht") != (tuple(nacht), cap):
+        if self.remember(view.area_id, "nacht") != (tuple(nacht), cap) and (
             await self.issue(
                 "light",
                 "turn_on",
@@ -183,6 +183,7 @@ class LichtController(DomainController):
                 brightness_pct=cap,
                 transition=TRANSITION,
             )
+        ):
             self.mark(view.area_id, "nacht", (tuple(nacht), cap))
 
     async def _auto_look(self, view: AreaView, *, full: bool) -> None:
@@ -248,11 +249,13 @@ class LichtController(DomainController):
                         ],
                     }
 
+        delivered = True
         for lamp, data in sorted(an.items()):
-            await self.issue(
+            if not await self.issue(
                 "light", "turn_on", entity_id=[lamp], transition=TRANSITION, **data
-            )
-        if an:
+            ):
+                delivered = False  # lamp missing — retry once it pairs
+        if an and delivered:
             self.mark(view.area_id, "an", True)
 
     async def _an_intent(self, view: AreaView, intent: Intent) -> None:
@@ -270,8 +273,8 @@ class LichtController(DomainController):
         if not ziel:
             return
         if action.get("an") is False:
-            await self.issue("light", "turn_off", entity_id=ziel)
-            self.mark(view.area_id, "an", False)
+            if await self.issue("light", "turn_off", entity_id=ziel):
+                self.mark(view.area_id, "an", False)
             return
         data: dict = {"transition": TRANSITION}
         if "helligkeit_pct" in action:
@@ -287,8 +290,8 @@ class LichtController(DomainController):
             data["color_temp_kelvin"] = round(circ.color_temp_k)
         if "farbe_hue" in action:
             data["hs_color"] = [float(action["farbe_hue"]), 70.0]
-        await self.issue("light", "turn_on", entity_id=ziel, **data)
-        self.mark(view.area_id, "an", True)
+        if await self.issue("light", "turn_on", entity_id=ziel, **data):
+            self.mark(view.area_id, "an", True)
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         return None

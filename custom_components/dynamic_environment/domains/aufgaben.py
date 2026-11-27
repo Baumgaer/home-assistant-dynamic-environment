@@ -115,9 +115,9 @@ class AufgabenController(DomainController):
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         # ``vacuum.start`` is the canonical "begin cleaning" service; many
         # robot vacuums (all demo ones) do not implement turn_on at all
-        await self.issue("vacuum", "start", entity_id=[cleaner])
-        self._lauf[area_id] = {"start": now, "gereinigt": False}
-        _LOGGER.debug("cleaning run started in %s (%s)", area_id, cleaner)
+        if await self.issue("vacuum", "start", entity_id=[cleaner]):
+            self._lauf[area_id] = {"start": now, "gereinigt": False}
+            _LOGGER.debug("cleaning run started in %s (%s)", area_id, cleaner)
 
     def _beende(self, area_id: str, now: datetime) -> None:
         self._lauf.pop(area_id, None)

@@ -38,10 +38,30 @@ async def _base_platforms(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "persistent_notification", {})
 
 
+def seed_entity_states(hass: HomeAssistant, raw: dict) -> None:
+    """Give configured backend entities a placeholder state.
+
+    Controllers refuse to issue at entities that do not exist (a missing
+    target is a silent no-op in HA) — the tests must look like a house
+    where the devices are at least paired.
+    """
+    entities: set[str] = set()
+    for area in raw["areas"].values():
+        entities.update(area.get("teilnahme", []))
+        for listed in area.get("rollen", {}).values():
+            entities.update(listed)
+        for zone in area.get("zonen", {}).values():
+            entities.update(zone.get("praesenz", []))
+            entities.update(zone.get("lampen", []))
+    for entity_id in sorted(entities):
+        if hass.states.get(entity_id) is None:
+            hass.states.async_set(entity_id, "unknown")
+
+
 async def setup_de(hass: HomeAssistant) -> MockConfigEntry:
-    entry = MockConfigEntry(
-        domain=DOMAIN, title="Dynamic Environment", data=raw_for_test_house()
-    )
+    raw = raw_for_test_house()
+    seed_entity_states(hass, raw)
+    entry = MockConfigEntry(domain=DOMAIN, title="Dynamic Environment", data=raw)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -201,6 +221,23 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     await hass.async_block_till_done()
     assert coord.config.areas["wohnzimmer"].bound("eco_delta") == 3.0
     assert coord.entry.data["areas"]["wohnzimmer"]["schranken"]["eco_delta"] == 3.0
+
+
+async def test_missing_target_is_not_marked_delivered(hass: HomeAssistant) -> None:
+    """Unpaired entities: the call is skipped and nothing is remembered."""
+    off = async_mock_service(hass, "light", "turn_off")
+    raw = raw_for_test_house()
+    entry = MockConfigEntry(domain=DOMAIN, title="Dynamic Environment", data=raw)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not off  # no lamp paired at setup → skipped, cache stays clean
+
+    hass.states.async_set("light.wz_decke", "on")
+    hass.states.async_set("light.wz_stehlampe", "on")
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    assert off, "the pending turn_off must go out once the lamps pair"
 
 
 async def test_second_presence_relights_room(hass: HomeAssistant) -> None:

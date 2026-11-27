@@ -193,14 +193,17 @@ class HeizungController(DomainController):
         view: AreaView,
     ) -> None:
         now_min = _minutes(view)
+        sent = await self.issue(
+            "climate",
+            "set_temperature",
+            entity_id=thermostate,
+            temperature=target,
+        )
+        if not sent:
+            return  # thermostat gone — nothing was applied, retry next tick
         self._zuletzt[area_id] = (preset, target)
         self._zuletzt_gesetzt[area_id] = now_min
         self._aenderungen.setdefault(area_id, []).append(now_min)
-        await self.coord.async_issue(
-            "climate",
-            "set_temperature",
-            {"entity_id": thermostate, "temperature": target},
-        )
 
     # ---------------------------------------------------------------- lernen
     def _lerne(self, view: AreaView) -> None:
