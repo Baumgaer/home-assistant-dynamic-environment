@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONF="${DE_CONF_DIR:-/tmp/opencode/ha-test}"
-PORT="${DE_TEST_PORT:-8124}"
+PORT="${DE_TEST_PORT:-8123}"
 HASS="$REPO/.venv/bin/hass"
 
 case "${1:-run}" in
@@ -30,10 +30,10 @@ ln -sfn "$REPO/custom_components/dynamic_environment" \
         "$CONF/custom_components/dynamic_environment"
 
 if [[ ! -f "$CONF/configuration.yaml" ]]; then
-    # deliberately minimal: `config:` pulls in camera/ffmpeg which is
-    # unavailable in this WSL and stalls first startup
-    printf 'http:\n  port: %s\nauth:\nonboarding:\nperson:\nsun:\n' \
-        "$PORT" >"$CONF/configuration.yaml"
+    # deliberately minimal: `config:` pulls in extra components and ffmpeg
+    # noise; HA 2026 ignores yaml http ports (server port lives in UI
+    # storage), so the instance comes up on 8123 unless changed there.
+    printf 'http:\nauth:\nonboarding:\nperson:\nsun:\n' >"$CONF/configuration.yaml"
 fi
 
 echo "starting HA on http://localhost:$PORT (config: $CONF) — Ctrl-C stops it"
