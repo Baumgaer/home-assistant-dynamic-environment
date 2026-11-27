@@ -2,7 +2,7 @@
 
 Stand: 2026-11-28. Basis: Read-only-Mitschnitt der Produktionsinstanz
 (`/tmp/opencode/ha-dump/`: Automations-YAML, Scripts, Registry-Fakten) und
-der Implementationsstand dieses Repositories (P0–P5, 43 Tests, Live-Smoke).
+der Implementationsstand dieses Repositories (P0–P5, 48 Tests, Live-Smoke mit fünf Domänen-Tiefenprüfungen).
 
 Das Legacy-System besteht aus ~50 Automations/Scripts in YAML mit
 globalen `input_*`-Helfern, hartverdrahteten Entity-IDs und Zeitschienen
@@ -73,8 +73,10 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 
 ## Fazit
 
-Alle P0–P5-Kernpfade sind implementiert, 43 Tests grün, und der
-wichtigste Legacy-Pfad (Präsenz→Licht→Override→Regeln) ist auf einer
-echten HA-Instanz gegengeprüft. Vor Produktivsetzung bleiben die
+Alle P0–P5-Kernpfade sind implementiert, 48 Tests grün, und die
+wichtigsten Legacy-Pfade (Präsenz→Licht→Override→Regeln, Roladen,
+Heizrückholung, Staubsauger-Fenster) sind auf einer echten HA-Instanz
+gegengeprüft — inklusive Reparaturen-, Diagnostics- und
+dashboard-Pfad. Vor Produktivsetzung bleiben die
 Realbetrieb-Feinjustagen (Tabelle oben, letzte drei Zeilen) und die
 Doku-Pflege (P6).

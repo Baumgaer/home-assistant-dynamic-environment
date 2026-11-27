@@ -737,28 +737,38 @@ def check_aufgaben_live() -> None:
         wz["schranken"]["zeit_ende_stunde"] = 24
 
     mutate_live_config(apply)
-    got = wait_state(vacuum, lambda s: s == "cleaning")
-    print(f"vacuum after scheduler start: {got}")
-    assert got == "cleaning", f"scheduler must start the run: {got}"
 
     drop = CONF / "dynamic_environment" / "rulesets-nutzer"
     drop.mkdir(parents=True, exist_ok=True)
     rule_file = drop / "smoke_sauger.yaml"
-    rule_file.write_text(
-        yaml.safe_dump(
-            [
-                {
-                    "id": "smoke_saugerruhe",
-                    "domain": "aufgaben",
-                    "scope": "flaeche",
-                    "when": {"flaeche.klasse": "bewohnt"},
-                    "then": {"an": False, "grund": "smoke"},
-                }
-            ],
-            allow_unicode=True,
-        ),
-        "utf-8",
-    )
+
+    def write_sauger_rule(on: bool) -> None:
+        rule_file.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "smoke_sauger",
+                        "domain": "aufgaben",
+                        "scope": "flaeche",
+                        "when": {"flaeche.klasse": "bewohnt"},
+                        "then": {"an": on, "grund": "smoke"},
+                    }
+                ],
+                allow_unicode=True,
+            ),
+            "utf-8",
+        )
+
+    # an earlier run (boot, or stopped by rücksicht during the smoke) would
+    # hold the intervall_stunden lane — an:true re-queues deterministically
+    write_sauger_rule(True)
+    assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
+    req("POST", "/api/services/dynamic_environment/recompute", {})
+    got = wait_state(vacuum, lambda s: s == "cleaning")
+    print(f"vacuum after re-queue + scheduler start: {got}")
+    assert got == "cleaning", f"scheduler must start the run: {got}"
+
+    write_sauger_rule(False)
     try:
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
         quiet = ("returning", "docked", "idle", "paused")

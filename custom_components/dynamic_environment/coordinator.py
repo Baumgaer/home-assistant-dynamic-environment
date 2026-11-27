@@ -105,7 +105,7 @@ def _state_auf(state: str | None) -> bool | None:
 def _state_float(state: str | None) -> float | None:
     try:
         return float(state)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -602,20 +602,44 @@ class DynamicEnvironmentCoordinator:
             domain = controller.domain
             house_intent = intents.get((domain, ""))
             if self._domain_enabled(domain, ""):
-                await controller.house_tick(house_view, house_intent)
+                await self._guarded(
+                    controller.house_tick, house_view, house_intent, domain, "haus"
+                )
             for area_id in self.areas:
                 if not self._domain_enabled(domain, area_id):
                     continue
                 view = self.area_view(area_id, now)
-                await controller.tick(view, intents.get((domain, area_id)))
+                await self._guarded(
+                    controller.tick,
+                    view,
+                    intents.get((domain, area_id)),
+                    domain,
+                    area_id,
+                )
         for rule, scope_key, token in releases:
             controller = self._controller_for(rule.domain)
             if controller is None:
                 continue
             if scope_key == "":
-                await controller.house_release(house_view, token)
+                await self._guarded(
+                    controller.house_release, house_view, token, rule.domain, "haus"
+                )
             else:
-                await controller.release(self.area_view(scope_key, now), token)
+                await self._guarded(
+                    controller.release,
+                    self.area_view(scope_key, now),
+                    token,
+                    rule.domain,
+                    scope_key,
+                )
+
+    async def _guarded(self, fn, *args: Any) -> None:
+        """Run one controller call isolated: one bad area must not kill tick."""
+        domain, area_id = args[-2], args[-1]
+        try:
+            await fn(*args[:-2])
+        except Exception:  # one broken area must not stop the whole house
+            _LOGGER.exception("controller %s/%s failed", domain, area_id)
 
     def _controller_for(self, domain: str) -> DomainController | None:
         return next((c for c in self.controllers if c.domain == domain), None)
