@@ -198,3 +198,31 @@ that area's entities (`purge_entity_cache`) so the next automatic tick
 re-asserts the look: the human may have changed anything during the
 window, and HA state (not our memory) is the truth (consistent with
 D-2026-10).
+
+## D-2026-14 · Live smoke test: HA 2026 REST/first-boot findings
+
+**Context.** The first real boot of the integration (not PHCC) surfaced
+several HA 2026 specifics worth recording for anyone scripting an
+instance.
+
+**Findings (all now implemented in `scripts/`).**
+
+- `server_port` in `http:` YAML is a *pending* config change in 2026: if
+  nobody confirms it in the UI, HA reverts it after 5 minutes **and
+  restarts** (exit code 100 looks like a crash). The test instance
+  simply listens on the default 8123.
+- The password grant on `/auth/token` is gone. Scripted login goes
+  through `POST /auth/login_flow` (requires a same-origin URL as
+  `client_id` per IndieAuth) → `type: create_entry` whose `result` is an
+  auth code → exchanged at `/auth/token` **as form data**.
+- The area registry is WebSocket-only in this build (`config/area_registry/*`).
+- `EntityRegistry.entities` maps id → entry; iterating it yields strings
+  (hit in the discovery helper; use `.values()`).
+- Blocking file I/O in `async_setup_entry` is now flagged; ruleset
+  loading moved to an executor job.
+- A template light whose backend is driven via `call_service` shows the
+  light state change with `parent_id=None` — indistinguishable from a
+  human at the wall. That is accepted behavior (a physical switch looks
+  the same); the smoke test therefore ends override windows by emptying
+  the room, which is exactly the legacy "empty room is a fresh start"
+  path (fixed in `licht.tick` alongside).
