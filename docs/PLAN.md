@@ -339,8 +339,9 @@ Entity naming scheme: `select.dynamic_environment_<flaeche>_modus`,
 1. **Alarmo**: custom modes are definable in its UI; verify distinguishable panel
    states for the bridge during build (docs/code check).
 2. **Weather entity choice** in the config flow (forecast quality of the available source).
-3. **aufheiz_rate learning**: filter edge conditions (windows open during reheat,
-   manual preset changes) as measurement errors.
+3. **aufheiz_rate learning**: ~~filter edge conditions~~ — implemented: ramps are
+   dropped when a window contact opens or an override window is active during
+   the warm-up (`heizung._verunreinigt`).
 4. **person_wach detection**: check reliability of bed-side sensors, otherwise fall
    back to motion + time window.
 5. i18n: German first, EN strings for the marketplace only in P6.

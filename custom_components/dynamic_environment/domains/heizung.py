@@ -18,6 +18,7 @@ from ..const import (
     MODE_ABWESENHEIT,
     MODE_ENERGIESPAR,
     MODE_SCHLAFEN,
+    ROLE_FENSTERKONTAKT,
     ROLE_THERMOSTATE,
 )
 from .base import AreaView, DomainController
@@ -203,14 +204,23 @@ class HeizungController(DomainController):
 
     # ---------------------------------------------------------------- lernen
     def _lerne(self, view: AreaView) -> None:
-        """Learn aufheizrate from genuine eco→comfort ramps."""
+        """Learn aufheizrate from genuine eco→comfort ramps.
+
+        Ramps are discarded when the sample is tainted — an open window
+        contact or a human override during the warm-up (plan §13 point 3).
+        """
         area_id = view.area_id
         if view.temp_ist is None:
             return
         preset, target = self._zuletzt.get(area_id, (None, None))
         ramp = self._raeume.get(area_id)
+        if ramp is not None and self._verunreinigt(view):
+            self._raeume.pop(area_id, None)  # not a usable sample
+            return
         if preset == PRESET_COMFORT and target:
             if ramp is None and view.temp_ist < target - 1.0:
+                if self._verunreinigt(view):
+                    return
                 self._raeume[area_id] = _Rampe(
                     start_temp=view.temp_ist, start_min=_minutes(view), ziel=target
                 )
@@ -224,6 +234,17 @@ class HeizungController(DomainController):
                 self._raeume.pop(area_id, None)
         elif ramp is not None and view.temp_ist < ramp.start_temp:
             self._raeume.pop(area_id, None)  # ramp abandoned
+
+    def _verunreinigt(self, view: AreaView) -> bool:
+        """True while a window is vented or a human holds the room."""
+        if view.override:
+            return True
+        states = self.coord.hass.states
+        for entity_id in self.role(view.area_id, ROLE_FENSTERKONTAKT):
+            state = states.get(entity_id)
+            if state is not None and state.state == "on":
+                return True
+        return False
 
 
 def _minutes(view: AreaView) -> float:

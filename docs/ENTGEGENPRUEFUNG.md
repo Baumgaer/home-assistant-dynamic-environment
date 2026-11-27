@@ -20,7 +20,7 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 | Manuelle Lampe an → Automation hält sich zurück, bis Raum leer | Override-Fenster (`override_dauer`), leerer Raum = Frischstart | ✅ PHCC + Live (inkl. gefundenem Bug „Override endete nie") |
 | Roladen: zu nach Sonnenuntergang, auf nach Sonnenaufgang | `nachtruhe_rolladen`-Regel (Elevation −4°/+2°) mit `aufhebung` | ✅ PHCC-Regeltests + Live gegen Demo-Cover (Intent 40→80, D-2026-16) |
 | Blendfrei: Roladen auf 40 % bei tiefem Sonnenschein | `blendfrei`-Regel | ✅ Unit + Regel-Engine-Tests |
-| Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt, `rücksicht`-Puffer | ✅ PHCC + Live gegen Demo-Climate (eco-Intent 22→20, Lapse→17) |
+| Heizung: eco nach x min leer, Rückholung per gelernter Aufheizrate | `heizung`-Controller, `aufheizrate` gelernt (Fenster-/Override-Filter), `rücksicht`-Puffer | ✅ PHCC + Live gegen Demo-Climate (eco-Intent 22→20, Lapse→17) |
 | Nachtruhe/rücksicht: helle Lampen aus, Dimm-Deckel 12 % | `rücksicht`-Fakt + `rücksicht_kapp`-Regel + Controller-Caps | ✅ Unit/PHCC |
 | Abwesenheit → alles aus, Frostschutz | Hausmodus-Auflösung (Rang 0), `Abwesenheit`-Pfade | ✅ PHCC |
 | Alarmo-Modi als Auslöser | optionale `security_entity`-Brücke (D-2026-04, aus) | ✅ PHCC-Integrationstest (armed_away→Abwesenheit schlägt Anwesenheit); echtes Alarmo nie getestet |

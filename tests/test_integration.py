@@ -296,6 +296,44 @@ async def test_security_bridge_forces_abwesenheit(hass: HomeAssistant) -> None:
     assert coord.house.mode == "Auto"
 
 
+async def test_aufheizrate_learning_window_filter(hass: HomeAssistant) -> None:
+    """Open windows must poison the reheat-rate sample (plan §13 point 3)."""
+    from custom_components.dynamic_environment.domains.heizung import _Rampe
+
+    raw = raw_for_test_house()
+    raw["areas"]["wohnzimmer"]["rollen"]["fensterkontakt"] = [
+        "binary_sensor.fenster_wz"
+    ]
+    entry = MockConfigEntry(domain=DOMAIN, title="Dynamic Environment", data=raw)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coord = coord_of(hass)
+    heiz = next(c for c in coord.controllers if c.domain == "heizung")
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    ramp = lambda: _Rampe(  # noqa: E731 - seeded observation helper
+        start_temp=16.0, start_min=now_min - 60, ziel=21.0
+    )
+
+    # clean ramp finishing now: 5 K in 1 h → 5.0 K/h persisted
+    heiz._zuletzt["wohnzimmer"] = ("comfort", 21.0)
+    hass.states.async_set(
+        "climate.wz_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 21.0},
+    )
+    heiz._raeume["wohnzimmer"] = ramp()
+    await coord.force_recompute()
+    assert coord.config.areas["wohnzimmer"].gelernt.get("aufheizrate") == 5.0
+
+    # same ramp, but the window is venting → sample dropped, value unchanged
+    heiz._raeume["wohnzimmer"] = ramp()
+    hass.states.async_set("binary_sensor.fenster_wz", "on")
+    await coord.force_recompute()
+    assert "wohnzimmer" not in heiz._raeume
+    assert coord.config.areas["wohnzimmer"].gelernt.get("aufheizrate") == 5.0
+
+
 async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
