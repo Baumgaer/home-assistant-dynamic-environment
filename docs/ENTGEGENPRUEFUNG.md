@@ -55,8 +55,10 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 
 ## Restrisiken / offene Gegenprüfung
 
-- **Zirkadische Kurve gegen Legacy-Wertetabelle abgleichen** (D-2026-08
-  wurde aus Legacy-Scripts abgeleitet, aber nicht punktgenau nachgemessen).
+- ~~Zirkadische Kurve gegen Legacy-Wertetabelle abgleichen~~ — erledigt:
+  punktgenau gegen `scripts.yaml` geprüft, Werte in
+  `test_circadian_legacy_table` festgezurrt; zwei bewusste Abweichungen in
+  D-2026-08 (Addendum) dokumentiert.
 - **Personen-/Bettlogik**: `person_wach`-Erkennung relies auf
   Sensor-Zuverlässigkeit (PLAN offener Punkt 4).
 - **Heiz-Rückholmepuffer** gegen Legacy-Nachlaufzeiten: Formeln analog,

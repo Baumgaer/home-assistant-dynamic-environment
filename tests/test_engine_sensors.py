@@ -56,3 +56,36 @@ def test_circadian_curve_shape():
     assert nacht.ambient_saturation == 70
     assert circadian_for(_h(15)).ambient_saturation == 30
     assert tages_faktor(22.0) == 0.0  # after 21:30
+
+
+def test_circadian_legacy_table():
+    """Pin the values against the legacy scripts.yaml formulas.
+
+    Legacy (scripts.yaml, verbatim): min_k 1800 / max_k 6000, min_b 60 /
+    max_b 100; ramp (t-6)/6 for 06:00-12:00; descent 1-(t-12)/10 until the
+    21:30 hard cutoff; ambient sat 70 → 70-((t-7)/5*40) → 30 → +((t-18)/4*40)
+    → 70. Two intentional deviations (D-2026-08 addendum): the descent
+    reaches 0 exactly at 21:30 (legacy left a 5 % step at the cutoff) and
+    the morning saturation is clamped to 70 (legacy overshot to 78 at 06:00).
+    """
+    from pytest import approx
+
+    nacht = circadian_for(_h(0))
+    assert (nacht.brightness_pct, nacht.color_temp_k) == approx((60, 1800))
+    assert (nacht.ambient_brightness_pct, nacht.ambient_saturation) == approx((5, 70))
+
+    vormittag = circadian_for(_h(9))
+    assert (vormittag.brightness_pct, vormittag.color_temp_k) == approx((80, 3900))
+    assert vormittag.ambient_saturation == approx(54)  # legacy: 70-16
+
+    mittag = circadian_for(_h(12))
+    assert (mittag.brightness_pct, mittag.color_temp_k) == approx((100, 6000))
+
+    abend = circadian_for(_h(18))
+    assert abend.color_temp_k == approx(1800 + 4200 * (1 - 6 / 9.5))  # ≈ 3493 K
+    assert abend.ambient_saturation == 30  # legacy: 30
+
+    kurz_vor_bett = circadian_for(_h(21, 30))
+    assert (kurz_vor_bett.color_temp_k, kurz_vor_bett.ambient_saturation) == approx(
+        (1800, 70)
+    )

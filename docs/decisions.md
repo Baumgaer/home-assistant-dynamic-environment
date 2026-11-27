@@ -64,6 +64,14 @@ a sun-elevation curve would change perceived behavior on day one. The lux
 smoothing in particular encodes hard-won tuning (storm = react fast, dawn =
 don't flicker) that the new system must not lose.
 
+**Addendum (Gegenprüfung).** Point-for-point against the legacy
+`scripts.yaml` formulas (pinned in `test_circadian_legacy_table`): ramps
+and anchors match exactly; two intentional deviations — the descent hits
+the floor exactly at 21:30 (legacy's `/10` descent left a ~5 % step at the
+21:30 cutoff) and the morning saturation is clamped to 70 (legacy briefly
+reached 78 at 06:00). Both only change values in the last few minutes
+before bedtime / first hour after wake by ≤ 200 K / ≤ 8 sat points.
+
 ## D-2026-07 · Pure-Python engine package
 
 **Decision.** Everything computable without HA (mode resolution, graph BFS,
