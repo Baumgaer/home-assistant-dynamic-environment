@@ -757,6 +757,16 @@ def check_error_log() -> None:
     for line in hits[:12]:
         print("  ", line)
     assert not hits, "integration errors in the HA error log"
+    # HA 2026 turns blocking I/O on the loop into warnings — none are legal
+    blocking = [
+        line
+        for line in text.splitlines()
+        if "dynamic_environment" in line and "blocking" in line.lower()
+    ]
+    print("blocking-call hits:", len(blocking))
+    for line in blocking[:12]:
+        print("  ", line)
+    assert not blocking, "blocking calls detected for the integration"
 
 
 def main() -> int:
