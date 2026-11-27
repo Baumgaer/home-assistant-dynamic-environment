@@ -1,0 +1,60 @@
+# Beispiel-Regelwerk — copy to
+#   <config>/dynamic_environment/rulesets-nutzer/beispiel.yaml
+# then call the service dynamic_environment.reload.
+# Every rule below is valid DSL (see docs/regeln.md); delete what you do
+# not need. German keys are the language of the DSL, comments may be English.
+
+# 1) Shading: close the kitchen blind while afternoon sun hits the counter.
+- id: kueche-sonst-schattig
+  domain: beschattung
+  scope: flaeche
+  when:
+    sonne.elevation: [15, 55]
+    sonne.azimut: [200, 300]        # west-ish
+    wetter.zustand: [sunny, partlycloudy]
+    flaeche.lux: { ueber: blend_lux_max }
+  then: { position: 60, grund: kuechenlicht }
+  aufhebung:
+    wenn:
+      - sonne.elevation: { unter: 10 }
+      - wetter.zustand: [cloudy, rainy, snowy]
+    zurueck: offen
+
+# 2) Lighting: reading nook dimmer than the circadian cap in the evening.
+- id: leseplatz-daemmerung
+  domain: licht
+  scope: flaeche
+  when:
+    sonne.elevation: { unter: 4 }
+    flaeche.belegt: true
+    haus.modus: !not [Manuell, Schlafen]
+  then: { an: true, dimm_frac: 0.55, grund: leseplatz }
+
+# 3) Heating: warm the bathroom before the early riser gets up (weekday
+#    only — dates/time profiles land with the v2 scheduler, so emulate via
+#    an occupancy-independent window rule).
+- id: bad-morgens
+  domain: heizung
+  scope: flaeche
+  when:
+    flaeche.klasse: bewohnt
+    haus.anwesend: true
+  then: { preset: comfort, grund: morgenroutine }
+
+# 4) Tasks: never let the vacuum run after the household asked for quiet.
+- id: sauger-ruhe
+  domain: aufgaben
+  scope: flaeche
+  when:
+    flaeche.rücksicht: true
+  then: { an: false, grund: rücksicht }
+
+# 5) Notifications: announce door events loudly while somebody is home,
+#    house scope = once per tick regardless of area.
+- id: tuer-klingel-ersatz
+  domain: benachrichtigung
+  scope: haus
+  when:
+    haus.anwesend: true
+  then:
+    { meldung: "Besuch?", dringlichkeit: info, grund: klingel }

@@ -30,7 +30,8 @@ flowchart LR
 - **Rules** are declarative YAML (`when`/`then`/`aufhebung`) interpreted by a
   guarded engine; user rulesets live in
   `<config>/dynamic_environment/rulesets-nutzer/` and survive updates.
-  Full DSL reference: [docs/regeln.md](docs/regeln.md).
+  Full DSL reference: [docs/regeln.md](docs/regeln.md),
+  copy-paste starting point: `docs/beispiel-regelwerk.yaml`.
 - **Domain controllers** know only their typed roles (hauptlicht, rolladen,
   thermostate …) and the resolved intent — membership is opt-out, validation
   replaces convention.
