@@ -19,6 +19,7 @@ controllers** instead of a tree of template scripts.
 - **Rules** are declarative YAML (`when`/`then`/`aufhebung`) interpreted by a
   guarded engine; user rulesets live in
   `<config>/dynamic_environment/rulesets-nutzer/` and survive updates.
+  Full DSL reference: [docs/regeln.md](docs/regeln.md).
 - **Domain controllers** know only their typed roles (hauptlicht, rolladen,
   thermostate …) and the resolved intent — membership is opt-out, validation
   replaces convention.
