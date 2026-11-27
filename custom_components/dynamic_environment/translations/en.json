@@ -122,5 +122,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "ruleset_errors": {
+      "title": "Ruleset files are broken",
+      "description": "These rulesets failed to load and are ignored (the last valid version of a file stays loaded, if any):\n\n{errors}\n\nCall the `dynamic_environment.reload` service after fixing."
+    }
   }
 }

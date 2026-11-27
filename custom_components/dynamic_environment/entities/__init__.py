@@ -29,6 +29,8 @@ class DEEntityBase(Entity):
         self._suffix = suffix
         self._attr_name = entity_name(*name_parts)
         self._attr_unique_id = f"{DOMAIN}:{coord.entry.entry_id}:{suffix}"
+        # no device_info on purpose: a device name equal to the name prefix
+        # would strip it from generated entity ids and break D-2026-06
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self.coord.async_subscribe(self._on_tick))

@@ -489,6 +489,20 @@ def check_user_ruleset() -> None:
     time.sleep(3)
 
 
+def check_diagnostics() -> None:
+    status, entries = req("GET", "/api/config/config_entries/entry")
+    assert status == 200
+    entry = next(e for e in entries if e["domain"] == "dynamic_environment")
+    status, data = req("GET", f"/api/diagnostics/config_entry/{entry['entry_id']}")
+    assert status == 200, (status, data)
+    data = data.get("data", data)
+    must = {"global", "areas", "graph", "rules", "house", "runtime"}
+    missing = must - set(data)
+    assert not missing, f"diagnostics missing sections: {missing}"
+    assert not data["rules"]["errors"], data["rules"]["errors"]
+    print(f"diagnostics ok ({len(data['rules']['loaded'])} rules loaded)")
+
+
 def check_error_log() -> None:
     status, log = req("GET", "/api/error_log", expect_json=False)
     assert status == 200, status
@@ -513,6 +527,7 @@ def main() -> int:
     import_full_config()
     check_lighting_behavior()
     check_user_ruleset()
+    check_diagnostics()
     check_error_log()
     print("SMOKE GREEN")
     return 0

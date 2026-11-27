@@ -18,6 +18,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceNotFound
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_added_domain,
@@ -28,6 +29,7 @@ from homeassistant.helpers.event import (
 from .const import (
     BOUNDS,
     CLASS_TRANSIT,
+    DOMAIN,
     FACT_AREA_ABGELEITET,
     FACT_AREA_BELEGT,
     FACT_AREA_BELEGT_SEIT,
@@ -142,8 +144,27 @@ class DynamicEnvironmentCoordinator:
         await self.hass.async_add_executor_job(
             self.rules.load, str(self.hass.config.path())
         )
+        self._sync_ruleset_issue()
         await self._async_subscribe()
         await self._tick()
+
+    def _sync_ruleset_issue(self) -> None:
+        """Surface broken user rulesets as a repairs issue (P6 polish)."""
+        _LOGGER.debug("sync ruleset issue: errors=%s", self.rules.errors)
+        if self.rules.errors:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                "ruleset_errors",
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="ruleset_errors",
+                translation_placeholders={
+                    "errors": "\n".join(f"- {e}" for e in self.rules.errors)
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, "ruleset_errors")
 
     def config_changed(self, _config: HouseConfig) -> None:
         """Store listener: config layout changed → rebuild + re-evaluate."""
@@ -687,6 +708,7 @@ class DynamicEnvironmentCoordinator:
         await self.hass.async_add_executor_job(
             self.rules.load, str(self.hass.config.path())
         )
+        self._sync_ruleset_issue()
         await self._tick()
         return list(self.rules.errors)
 

@@ -122,5 +122,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "ruleset_errors": {
+      "title": "Regelwerk-Dateien fehlerhaft",
+      "description": "Folgende Regelwerke konnten nicht geladen werden und werden ignoriert (die zuletzt gültige Version der Datei bleibt geladen, falls vorhanden):\n\n{errors}\n\nNach dem Korrigieren den Dienst `dynamic_environment.reload` aufrufen."
+    }
   }
 }
