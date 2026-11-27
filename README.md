@@ -12,6 +12,17 @@ controllers** instead of a tree of template scripts.
 
 ## Core ideas
 
+```mermaid
+flowchart LR
+    E[(Entity states)] --> F[Facts<br/>per area + house]
+    F --> M[Modes<br/>haus → raum → transit]
+    F --> R[Rules<br/>when / then / aufhebung]
+    M --> R
+    R --> C[Domain controllers<br/>licht · beschattung · heizung<br/>aufgaben · benachrichtigung]
+    M --> C
+    C --> S[Service calls<br/>with override awareness]
+```
+
 - **Facts** — normalized room/global sensors are the only language rules read.
 - **Modes** (`Auto`, `Energiespar`, `Abwesenheit`, `Schlafen`, `Konzentriert`,
   `Ambiente`, `Party`, `Manuell`) are policy sets resolved on three levels

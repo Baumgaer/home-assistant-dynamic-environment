@@ -266,12 +266,14 @@ def run_config_flow() -> None:
             flow = out["flow_id"]
         return out
 
-    submit({})  # user step
-    assert submit({})["step_id"] == "global"  # global (no weather/security)
+    out = submit({})  # user step
+    assert out["step_id"] == "global", out
+    out = submit({})  # global (no weather/security)
+    assert out["step_id"] == "bereiche", out
     out = submit({"bereiche": ["wohnzimmer", "kuche", "flur"]})
     assert out["step_id"] == "area_klasse", out
     for i, klasse in enumerate(("bewohnt", "gemischt", "transit")):
-        assert submit({"klasse": [klasse]})["step_id"] == "area_rollen"
+        assert submit({"klasse": klasse})["step_id"] == "area_rollen"
         submit({})  # accept discovery defaults
         out = submit(
             {"dom_licht": True, "dom_heizung": i == 0, "dom_beschattung": True}
