@@ -226,3 +226,22 @@ instance.
   the same); the smoke test therefore ends override windows by emptying
   the room, which is exactly the legacy "empty room is a fresh start"
   path (fixed in `licht.tick` alongside).
+
+## D-2026-15 · Tasks (cleaning) v1: single-lane scheduler
+
+**Decision.** The `aufgaben` domain ships as one house-wide scheduler with
+a single lane: at most one vacuum runs at a time; candidate areas (empty,
+no rücksicht, cleaner role present, inside `zeit_start_stunde`/
+`zeit_ende_stunde`, last finish older than `intervall_stunden`) are
+ordered oldest-finished-first. A run ends on docked/idle after having
+cleaned, on `max_laufzeit` (forced `return_to_base`), on a never-left
+dock (10 min grace), or when rücksicht/the time window close — the end
+also purges the entity's issue-dedup cache (D-2026-13) so the next run
+re-issues. Rule intents: `an: false` stops a run, `an: true` re-queues.
+
+**Why.** The plan (§5) calls for one queue scheduler for all task
+domains; cleaning is the only v1 task type, so the queue collapses to a
+priority order over areas plus a single active-run lock. Run
+bookkeeping is intentionally in-memory — a restart shifts the next run
+by at most one interval, and persisting it would mean a new store
+section for no real benefit in v1.

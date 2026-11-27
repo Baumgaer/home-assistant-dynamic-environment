@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .aufgaben import AufgabenController
 from .base import AreaView, DomainController, HouseView
 from .benachrichtigung import BenachrichtigungController
 from .beschattung import BeschattungController
@@ -25,6 +26,7 @@ CONTROLLER_CLASSES = (
     LichtController,
     BeschattungController,
     HeizungController,
+    AufgabenController,
     BenachrichtigungController,
 )
 

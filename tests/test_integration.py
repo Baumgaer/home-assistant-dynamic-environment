@@ -322,3 +322,44 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
     )
     assert result["type"] == "abort"
     assert result["reason"] == "single_entry_allowed"
+
+
+async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "turn_on")
+    home = async_mock_service(hass, "vacuum", "return_to_base")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    # the setup tick already saw an empty room and started a run
+    await coord.force_recompute()
+    assert start, "empty area inside the time window must be cleaned"
+    start.clear()
+
+    # running: single lane, nothing re-issued
+    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    await coord.force_recompute()
+    await coord.force_recompute()
+    assert not start and not home
+
+    # docked again → run finished; the interval blocks an immediate retry
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord.force_recompute()
+    await coord.force_recompute()
+    assert not start
+
+    # occupied → not cleaned even when explicitly re-queued
+    controller = coord._controller_for("aufgaben")
+    assert controller is not None
+    controller._zuletzt.clear()
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+    assert not start, "occupied area must not be cleaned"
+
+    # empty again → the queue picks it up
+    hass.states.async_set("binary_sensor.praesenz_wz", "off")
+    await coord.force_recompute()
+    assert start, "empty area must be cleaned again after re-queue"

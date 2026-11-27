@@ -4,10 +4,11 @@ Rules-driven control for the whole house: lighting, shading, heating, tasks
 and notifications — with a world model of **facts → modes → rules →
 controllers** instead of a tree of template scripts.
 
-> ⚠️ Early development (P0–P5 of [docs/PLAN.md](docs/PLAN.md)). Not yet fit
-> for a production home. The German-first rule DSL, mode names and entity
-> scheme are defined there; [docs/decisions.md](docs/decisions.md) records
-> design decisions.
+> ⚠️ Early development. All functional phases P0–P5 of
+> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by tests plus an
+> end-to-end smoke test, but the system has not run in a real house yet.
+> The German-first rule DSL, mode names and entity scheme are defined in
+> the plan; [docs/decisions.md](docs/decisions.md) records design decisions.
 
 ## Core ideas
 
@@ -39,7 +40,13 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 
 uv run pytest            # unit + integration tests
 uv run ruff check .      # lint
+
+scripts/run_test_instance.sh    # throwaway HA on :8123 with a mock house
+scripts/smoke_test.py           # end-to-end against it (flows, services,
+                                # live lighting behavior)
 ```
+
+`scripts/run_test_instance.sh clean` removes the scratch instance.
 
 Commit messages follow Conventional Commits; see
 [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -11,6 +11,7 @@ from custom_components.dynamic_environment.const import (
     CLASS_BEWOHNT,
     CLASS_GEMISCHT,
     CLASS_TRANSIT,
+    DOMAIN_AUFGABEN,
     DOMAIN_BENACHRICHTIGUNG,
     DOMAIN_BESCHATTUNG,
     DOMAIN_HEIZUNG,
@@ -39,6 +40,7 @@ def raw_for_test_house() -> dict:
                     DOMAIN_LICHT: True,
                     DOMAIN_HEIZUNG: True,
                     DOMAIN_BENACHRICHTIGUNG: True,
+                    DOMAIN_AUFGABEN: True,
                 },
                 "teilnahme": [
                     "light.wz_decke",
@@ -46,6 +48,7 @@ def raw_for_test_house() -> dict:
                     "binary_sensor.praesenz_wz",
                     "sensor.lux_wz",
                     "climate.wz_thermostat",
+                    "vacuum.staubsauger",
                 ],
                 "rollen": {
                     "hauptlicht": ["light.wz_decke", "light.wz_stehlampe"],
@@ -53,8 +56,13 @@ def raw_for_test_house() -> dict:
                     "helligkeit": ["sensor.lux_wz"],
                     "thermostate": ["climate.wz_thermostat"],
                     "push_ziel": ["notify.mobile_app_rene"],
+                    "cleaner": ["vacuum.staubsauger"],
                 },
-                "schranken": {"lux_min": 45.0},
+                "schranken": {
+                    "lux_min": 45.0,
+                    "zeit_start_stunde": 0.0,
+                    "zeit_ende_stunde": 24.0,
+                },
             },
             "kuche": {
                 "klasse": CLASS_GEMISCHT,

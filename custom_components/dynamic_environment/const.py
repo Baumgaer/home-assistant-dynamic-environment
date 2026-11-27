@@ -271,6 +271,9 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("eco_verzug_min", DOMAIN_HEIZUNG, 30, 0, 240, unit="min"),
         # -- aufgaben ----------------------------------------------------------
         BoundSpec("max_laufzeit", DOMAIN_AUFGABEN, 120, 5, 480, unit="min"),
+        BoundSpec("zeit_start_stunde", DOMAIN_AUFGABEN, 10, 0, 23, unit="h"),
+        BoundSpec("zeit_ende_stunde", DOMAIN_AUFGABEN, 20, 1, 24, unit="h"),
+        BoundSpec("intervall_stunden", DOMAIN_AUFGABEN, 24, 1, 168, unit="h"),
         # -- benachrichtigung --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_BENACHRICHTIGUNG, 25, 0, 100, unit="%"),
     )
