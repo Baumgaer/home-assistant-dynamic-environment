@@ -105,7 +105,7 @@ def _state_auf(state: str | None) -> bool | None:
 def _state_float(state: str | None) -> float | None:
     try:
         return float(state)  # type: ignore[arg-type]
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return None
 
 
