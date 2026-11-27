@@ -4,13 +4,17 @@
 # Uses the dev venv (.venv, pinned to the production HA version) and a
 # scratch config dir under /tmp. Nothing here touches a real instance.
 #
-#   scripts/run_test_instance.sh          # http://localhost:8124
+#   scripts/run_test_instance.sh          # http://localhost:8123
 #   scripts/run_test_instance.sh clean    # stop and remove everything
+#
+# The generated configuration.yaml contains a mock house backend: three
+# template lights backed by input_booleans, which scripts/smoke_test.py
+# drives end-to-end. HA 2026 ignores yaml http ports (the server port
+# lives in UI storage), so the instance listens on 8123.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONF="${DE_CONF_DIR:-/tmp/opencode/ha-test}"
-PORT="${DE_TEST_PORT:-8123}"
 HASS="$REPO/.venv/bin/hass"
 
 case "${1:-run}" in
@@ -30,12 +34,62 @@ ln -sfn "$REPO/custom_components/dynamic_environment" \
         "$CONF/custom_components/dynamic_environment"
 
 if [[ ! -f "$CONF/configuration.yaml" ]]; then
-    # deliberately minimal: `config:` pulls in extra components and ffmpeg
-    # noise; HA 2026 ignores yaml http ports (server port lives in UI
-    # storage), so the instance comes up on 8123 unless changed there.
-    printf 'http:\nauth:\nonboarding:\nperson:\nsun:\n' >"$CONF/configuration.yaml"
+    cat >"$CONF/configuration.yaml" <<'YAML'
+http:
+auth:
+onboarding:
+person:
+sun:
+logger:
+  logs:
+    custom_components.dynamic_environment: debug
+
+# mock house backend for scripts/smoke_test.py
+input_boolean:
+  tpl_wz_decke:
+    name: wz_decke backend
+  tpl_wz_stehlampe:
+    name: wz_stehlampe backend
+  tpl_kueche_decke:
+    name: kueche_decke backend
+template:
+  - light:
+      - name: wz_decke
+        unique_id: tpl_wz_decke
+        state: "{{ is_state('input_boolean.tpl_wz_decke', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.tpl_wz_decke
+        turn_off:
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.tpl_wz_decke
+      - name: wz_stehlampe
+        unique_id: tpl_wz_stehlampe
+        state: "{{ is_state('input_boolean.tpl_wz_stehlampe', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.tpl_wz_stehlampe
+        turn_off:
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.tpl_wz_stehlampe
+      - name: kueche_decke
+        unique_id: tpl_kueche_decke
+        state: "{{ is_state('input_boolean.tpl_kueche_decke', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.tpl_kueche_decke
+        turn_off:
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.tpl_kueche_decke
+YAML
 fi
 
-echo "starting HA on http://localhost:$PORT (config: $CONF) — Ctrl-C stops it"
+echo "starting HA (config: $CONF) — Ctrl-C stops it; then run scripts/smoke_test.py"
 cd "$CONF"
 exec "$HASS" --config "$CONF"
