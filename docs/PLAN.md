@@ -1,0 +1,346 @@
+# Dynamic Environment — Build Plan
+
+HA integration (repo: `home-assistant-dynamic-environment`, domain: `dynamic_environment`)
+that controls an entire house via rules: lighting, shading, heating, tasks and more.
+Designed as a personal system with an option to go public (Marketplace, formerly HACS).
+
+> **Language note:** This document is written in English, but UI strings and first-level
+> identifiers (modes, roles, rule-DSL keywords such as `aufhebung`) are German-first —
+> the DSL is our own invention and can be flipped to English keywords at any time without
+> touching the semantics.
+
+Starting point: the legacy system (scripts.yaml/automations.yaml, label-driven) is **not**
+migrated — tabula rasa. The legacy system stays active until parity is reached, then
+switches off.
+
+---
+
+## 1. Architecture: layers instead of a script tree
+
+```
+Facts (world model)  →  Mode resolution  →  Rules (YAML)  →  Domain controllers  →  Devices
+                            ▲                                        ▲
+                     Alarmo bridge                            manual override
+```
+
+- **Facts** are normalized sensors (room/global) — the only language rules read.
+- **Modes** are policy sets, not logic. Domains react to the resolved mode.
+- **Rules** are declarative YAML files (`when/then`), interpreted by a guarded engine.
+- **Domain controllers** only know their own devices (typed roles) and the intent.
+- **Override**: manually operating a device sets an override window (time-based, not a label).
+
+**No labels as configuration.** Membership = opt-out from the area's disposition,
+roles = typed assignments in the integration's UI, graph = edge list.
+Validation replaces convention (the `minimum_brightnes` class of bugs becomes impossible).
+
+---
+
+## 2. Mode hierarchy (3 levels)
+
+| Level | Entity | Options | Resolution when Auto |
+|---|---|---|---|
+| **House** | `select.dynamic_environment_hausmodus` | `Auto` \| `Energiespar` \| `Abwesenheit` \| `Schlafen` \| `Manuell` | Source priority: `Manuell` (freezes) > Alarmo > time > presence |
+| **Room** (inhabited) | `select.dynamic_environment_<raum>_modus` | `Folge Haus` (default) \| all modes \| `Manuell` | `Folge Haus` = inherit; anything else = own will |
+| **Transit** | `select.dynamic_environment_<flaeche>_modus` | `Auto (leiten ab)` (default) \| all modes \| `Manuell` | `Schlafen` when all inhabited rooms sleep, otherwise the most active mode |
+
+`Manuell` at room/area level = domains of that area are off; at house level =
+mode resolution is frozen. Rules always reference an explicit level
+(`haus.modus`, `flaeche.modus`).
+
+### Mode registry (configurable, with activity rank for transit derivation)
+
+| Mode | Rank | Note |
+|---|---|---|
+| Schlafen | 0 | |
+| Eco / Energiespar | 1 | |
+| Auto | 2 | |
+| Konzentriert | 3 | |
+| Ambiente | 4 | |
+| Party | 5 | |
+| Manuell | — | rankless, override only |
+
+---
+
+## 3. Area classes
+
+| Class | Examples | Auto behavior |
+|---|---|---|
+| `bewohnt` (inhabited) | bedroom, living room | `Folge Haus` |
+| `gemischt` (mixed) | kitchen, dining room, office | starts transit-derived; after `aufenthalt_hoch_min` (default 10) of continuous presence → behaves like `bewohnt`; falls back after `aufenthalt_rueck_min` absence (default 15, hysteresis) |
+| `transit` | hallway, bathroom, stairs, storage | purely derived; never blinding; never self-triggers cleaning; heating: frost protection only |
+
+"Promotion" means: the area counts as inhabited in the transit aggregation.
+
+---
+
+## 4. Person model and `rücksicht` (consideration)
+
+Facts: `personen_im_raum`, `betten_belegt` (beds with sides, tied to persons),
+`person_wach` (bed-side change + motion, time-confirmed).
+
+```
+rücksicht = (personen_im_raum >= 2) AND (>=1 awake) AND (>=1 still asleep)
+```
+
+While active, each domain is capped — no full day-mode switch:
+
+| Domain | Cap |
+|---|---|
+| Lighting | task/ambient lights on the awake side only, brightness cap `rücksicht_dimm_pct` (~12 %), main lights forbidden |
+| Shading | blinds stay closed |
+| Heating | `eco + rücksicht_delta` (~+1 K) only; full reheat waits for the *latest* wake time of the still-sleeping persons |
+| Notifications | speakers `nie`, push only `kritisch` |
+| Tasks | cleaning/run blocked |
+
+Ends when: all beds empty / second person awake / timeout `rücksicht_max_min`.
+Wake times are per person: `number.weckzeit_<person>` (+ weekend variant).
+
+---
+
+## 5. Domain catalog
+
+| Domain | Version | Facts | Roles | Bounds (number entities) |
+|---|---|---|---|---|
+| Lighting | **v1** | mode, presence, zones, lux, circadian, rücksicht, override | hauptlicht, ambientlicht, tasklicht, nachtlicht, praesenz, helligkeit | lux_min/max, dimm_deckel_nacht, override_dauer, rücksicht_dimm_pct |
+| Shading | **v1** | sonne.elevation/azimut, wetter.zustand, lux, mode, windows | rolladen (+direction), fensterkontakt | blend_lux_min/max, sonnenwinkel_min/max, time window |
+| Heating | **v1** | see section 6 | thermostate, fensterkontakt | eco_delta, eco_tief_delta, schlaf_delta, eco_tief_min, kurz_weg_min, rueckhol_puffer_min, preset_halt_min, absenk_hysterese_k, frostschutz_min, rücksicht_delta |
+| Tasks | **v1** | graph+barriers, time windows, presence, energiepreis (hard) | cleaner, power_sensor, kontakt | max_laufzeit, nachtruhe, time windows |
+| Notifications | **v1** | presence per room, at-home, person→notify mapping | speaker, push_ziel | stillzeit (from/to), ducking_level |
+| Ventilation | v2 | co2, humidity, dew point, rain/wind, windows | co2, feuchte, ventilator, fenster | co2_schwelle_ppm, luefte_min, **luefte_max**, feuchte_max, freigabe_min_aussen |
+| Media | v2 | tv_playing, mode, presence, rücksicht | speaker, tv | ducking_level |
+| Climate devices | v2 | humidity, pm, temperature | reiniger, entfeuchter | feuchte_schwelle |
+| Energy/charging | v2 | energiepreis (hard), pv (hard), soc | lader, consumption sensor | min_soc, preis_schwelle |
+
+**Actor domains** (lighting, shading, heating, ventilation, media) regulate a state
+continuously. **Task domains** (cleaning, laundry, EV charging, later mower/irrigation)
+work through a queue with priorities, time windows and barrier/price conditions —
+one scheduler, multiple task types.
+
+Deliberately out of scope: alarm logic (Alarmo; consumed as fact `sicherheit` only),
+safety-critical detectors (smoke/water = own automations; at most they provide facts).
+
+---
+
+## 6. Heating strategy (sweet spot)
+
+Presets: `comfort` / `eco` / `eco_tief` / `schlaf` / `frost`.
+
+**Setback ladder** (the setback dilemma: deep only pays off when long):
+
+| Situation | Action |
+|---|---|
+| away briefly (< `kurz_weg_min` ~30) | nothing |
+| inhabited, empty > `eco_verzug_min` | eco |
+| area class `transit` | frost (non-configurable) |
+| `haus.modus = Abwesenheit` | eco_tief (from `eco_tief_min`) |
+| `haus.modus = Schlafen` | schlaf (moderate) |
+
+**Reheat:** `vorlauf_min = (comfort − ist) / aufheiz_rate * 60 + rueckhol_puffer_min`.
+`aufheiz_rate` (K/h) is learned per room (ΔT/duration of genuine eco→comfort
+transitions, rolling average, exposed as a sensor). `erwartete_praesenz_ab` per person
+(wake times) plus a graph bonus (presence in the hallway = "here any second").
+Reheat schedules against the *latest* person still asleep — `rücksicht` bridges the gap.
+
+**Anti-thrash:** `preset_halt_min`, `absenk_hysterese_k`, `aenderungen_max_tag`.
+
+**Energy price = hard fact** (`energiepreis`, filled manually/externally). The cheap-window
+rule ships as a disabled example; no tariff connector in v1.
+
+Gate chain: `haus.modus` (baseline) → `flaeche.modus` (modification) → presence
+(refinement) → class/frost-protection floor (non-configurable).
+
+---
+
+## 7. Notifications: urgency × mode
+
+Every message carries `dringlichkeit ∈ {info, wichtig, kritisch}`. Modes define
+channel grants; callers never query the mode themselves.
+
+```yaml
+kanal_freigabe:
+  Auto:         { push: info,     speaker: info }
+  Konzentriert: { push: wichtig,  speaker: nie }
+  Schlafen:     { push: kritisch, speaker: nie }
+  Abwesenheit:  { push: info,     speaker: nie }
+stillzeit: ["22:30", "06:30"]
+zurueckhaltung: { default: sammlung }   # morning digest possible
+```
+
+`ducking_level`: target volume (percent) to duck running media during announcements
+or doorbell, per area.
+
+---
+
+## 8. Fact catalog
+
+| Category | Facts |
+|---|---|
+| Area | class, mode (3 levels), occupied, occupied_since, lux, temp_ist, preset_ist |
+| Persons | personen_im_raum, bett_seiten_belegt, person_wach, rücksicht |
+| House | haus.modus, at-home, security (Alarmo fact) |
+| Environment | wetter.zustand (chosen weather entity), sun.elevation/azimuth, aussen_lux, temp_aussen; co2/humidity/rain/wind (v2) |
+| Energy | energiepreis (hard, optional) |
+| Infrastructure | graph edges + barrier states, aufheiz_rate (learned), expected wake time per person |
+
+---
+
+## 9. Rule YAML
+
+Storage: shipped default rulesets in the repo (`rulesets_hausintern/`),
+user rulesets in `<config>/dynamic_environment/rulesets-nutzer/*.yaml`
+(survive updates, versionable via git).
+
+```yaml
+- id: blendfrei                      # anti-glare
+  domain: beschattung
+  scope: flaeche
+  when:
+    sonne.elevation: [10, 45]
+    wetter.zustand: [sunny, partlycloudy]
+    flaeche.lux: { ueber: blend_lux_min }   # reference to a number-entity bound
+    flaeche.belegt: true
+    haus.modus: !not [Manuell]
+  then: { position: 40, grund: blendfrei }
+  aufhebung:                          # release/restore behavior
+    wenn: [{ sonne.elevation: { unter: 10 } }, { flaeche.belegt: false }]
+    zurueck: offen
+```
+
+```yaml
+- id: heizung_eco
+  domain: heizung
+  scope: flaeche
+  when:
+    haus.modus: [Abwesenheit, Energiespar]
+    oder: { flaeche.belegt_seit_min: { ueber: eco_verzug_min } }
+  then: { preset: eco }
+```
+
+```yaml
+- id: rueckholung                     # reheat
+  domain: heizung
+  scope: flaeche
+  when:
+    erwartet_ab_min: { unter: vorlauf_min }
+    flaeche.preset: [eco, eco_tief, schlaf]
+  then: { preset: comfort, grund: rueckholung }
+```
+
+Semantics: lists = sets, `!not` negates, `oder:` for disjunction, bound references as
+bare words (resolved per area), `aufhebung` defines the restore behavior.
+
+---
+
+## 10. Config entry / config flow
+
+```
+Entry "Dynamic Environment"
+├─ global
+│  ├─ haus.modus (select) + sources (Alarmo bridge on/off, time profiles)
+│  ├─ personen: [person.x …] + weckzeit_x / weckzeit_wochenende_x
+│  └─ flaechen:
+│     └─ <area_id>
+│        ├─ klasse: bewohnt | gemischt | transit
+│        ├─ enabled_domains: { licht: ✓, beschattung: ✓, heizung: ✗ }
+│        ├─ teilnahme: discovered − excluded (multi-select)
+│        ├─ rollen: hauptlicht[], ambientlicht[], tasklicht[], nachtlicht[],
+│        │          praesenz[], helligkeit[], thermostate[], speaker[] …
+│        ├─ zonen: { name: { praesenz: [], lampen: [] } }
+│        └─ schranken: number entities (per active domain)
+└─ graph (own level, not per area)
+   └─ kanten: [ { sensor: binary_sensor.tuer_x, zwischen: [flur, kueche] } ]
+```
+
+Config flow steps:
+1. Create (name) — **no legacy import**
+2. Add areas + choose class
+3. Per area: discovery proposal (filtered by device_class) → exclude
+4. Per area: assign roles
+5. Per area: zones (inhabited/mixed only)
+6. Connections graph, global (edges; island warnings)
+7. Per area: domain switches (+ house default)
+8. Per area: bounds (number, min/max/step, active domains only)
+9. Later: read-only rules view, export/import buttons
+
+**Export/import** (service `dynamic_environment.export` → one YAML dump of the entry
+plus rulesets) = moving-house insurance.
+
+Alarmo is a fact source only (bridge sensor from the alarm_armed trigger + mode);
+the integration never arms the alarm itself.
+
+---
+
+## 11. Repo structure
+
+```
+home-assistant-dynamic-environment/
+├── .gitignore · LICENSE · README.md · hacs.json
+├── custom_components/dynamic_environment/
+│   ├── manifest.json · __init__.py · const.py        # registries: modes, area classes, roles, defaults
+│   ├── config_flow.py
+│   ├── coordinator.py            # world model, mode resolution, graph state
+│   ├── engine/
+│   │   ├── __init__.py
+│   │   ├── modes.py              # house→room→transit, aggregation, hysteresis
+│   │   ├── rules.py              # interpreter (when/then, !not, oder, gates)
+│   │   ├── graph.py              # adjacency + BFS (barriers)
+│   │   ├── persons.py            # bed sides, person_wach, rücksicht
+│   │   └── circadian.py          # central, for all domains
+│   ├── domains/
+│   │   ├── __init__.py · base.py                     # interface: facts_in → intent_out
+│   │   ├── licht.py · beschattung.py · heizung.py
+│   │   ├── benachrichtigung.py
+│   │   └── aufgaben.py                               # queue: cleaner/laundry/EV
+│   ├── entities/
+│   │   ├── __init__.py
+│   │   ├── select.py             # modes (3 levels)
+│   │   ├── number.py             # bounds + wake times
+│   │   ├── switch.py             # domain enables
+│   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate, derived mode
+│   │   └── binary_sensor.py      # occupied, rücksicht, weather facts …
+│   ├── rulesets_hausintern/
+│   │   └── circadian.yaml · grundlicht.yaml · nachtruhe.yaml · heizung_grund.yaml
+│   ├── services.yaml             # reload, recompute, export, import
+│   ├── strings.json + translations/{de,en}.json
+│   └── icons.json
+├── dashboards/dynamic_environment.yaml               # Lovelace card (P6)
+├── docs/
+│   └── PLAN.md · regeln.md · flaechen.md · heizung.md · benachrichtigung.md
+└── tests/
+    ├── test_rules.py · test_modes.py · test_graph.py · test_persons.py
+
+# At runtime (not in the repo):
+<config>/dynamic_environment/
+├── rulesets-nutzer/*.yaml
+└── export_<datum>.yaml
+```
+
+Entity naming scheme: `select.dynamic_environment_<flaeche>_modus`,
+`number.dynamic_environment_<flaeche>_lux_max`, `sensor.dynamic_environment_<flaeche>_aufheizrate`.
+
+---
+
+## 12. Phases
+
+| Phase | Content | Result |
+|---|---|---|
+| P0 | Repo skeleton, manifest, const registries, empty flow pages | commitable scaffold |
+| P1 | Entry + config flow (areas, discovery, roles, graph), coordinator, reload service | system "sees" the house, does nothing |
+| P2 | Mode hierarchy + entities + Alarmo bridge + rücksicht | modes incl. transit derivation usable |
+| P3 | Lighting domain (parity with legacy) + override windows + bounds | legacy lighting off → new one on (reversible) |
+| P4 | Rule interpreter + default rulesets + tasks (cleaning) + notifications | declarative rules live |
+| P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool |
+| P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) |
+
+---
+
+## 13. Open points
+
+1. **Alarmo**: custom modes are definable in its UI; verify distinguishable panel
+   states for the bridge during build (docs/code check).
+2. **Weather entity choice** in the config flow (forecast quality of the available source).
+3. **aufheiz_rate learning**: filter edge conditions (windows open during reheat,
+   manual preset changes) as measurement errors.
+4. **person_wach detection**: check reliability of bed-side sensors, otherwise fall
+   back to motion + time window.
+5. i18n: German first, EN strings for the marketplace only in P6.
