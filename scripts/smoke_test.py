@@ -71,6 +71,15 @@ def req(
             return resp.status, (json.loads(raw) if expect_json and raw else None)
     except urllib.error.HTTPError as err:
         raw = err.read()
+        if err.code == 401 and not getattr(req, "_retrying", False):
+            # long-lived tokens occasionally go stale after instance
+            # restarts — one transparent re-login, then retry
+            req._retrying = True
+            try:
+                force_relogin()
+                return req(method, path, body, expect_json=expect_json, form=form)
+            finally:
+                req._retrying = False
         try:
             return err.code, json.loads(raw)
         except Exception:
@@ -140,6 +149,15 @@ def login_flow() -> str:
     )
     assert status == 200, (status, out)
     return out["access_token"]
+
+
+def force_relogin() -> None:
+    """Drop the cached token and run the login flow again."""
+    global TOKEN
+    TOKEN_FILE.unlink(missing_ok=True)
+    TOKEN = login_flow()
+    TOKEN_FILE.write_text(TOKEN, "utf-8")
+    print("re-logged in, token refreshed")
 
 
 def onboard_and_login() -> None:
