@@ -33,7 +33,7 @@ EXPECTED_KEYS = {
         "away_in",
         "reheat_rate",
     },
-    "binary_sensor": {"occupied", "consideration", "override"},
+    "binary_sensor": {"occupied", "consideration", "sleeping", "override"},
 }
 
 

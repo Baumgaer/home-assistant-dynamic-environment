@@ -41,6 +41,7 @@ from .const import (
     FACT_AREA_OVERRIDE,
     FACT_AREA_PEOPLE,
     FACT_AREA_PRESET,
+    FACT_AREA_SLEEPING,
     FACT_AREA_TEMP,
     FACT_AT_HOME,
     FACT_ENERGY_PRICE,
@@ -201,6 +202,7 @@ class DynamicEnvironmentCoordinator:
         watched = {"sun.sun"}
         g = cfg.global_
         watched.update(p.person for p in g.persons)
+        watched.update(p.alarm for p in g.persons if p.alarm)
         watched.update(b.entity for p in g.persons for b in p.bed_sides)
         if g.weather_entity:
             watched.add(g.weather_entity)
@@ -427,12 +429,25 @@ class DynamicEnvironmentCoordinator:
 
         rt.people_in_room = min(self.house.people_home, 2) if rt.occupied else 0
 
-        # wake state per bed side located in this area
-        bed_sides = []
+        # wake state per bed side in this area, plus the night-end
+        # derivation (D-2026-24): sleep zones, alarm entities, bedrooms
+        bed_sides: list[BedInfo] = []
+        sleeping = False
+        for name, zone in area.zones.items():
+            if zone.sleep and rt.zone_occupied.get(name):
+                # "someone sleeps here" without a person-bound bed side
+                bed_sides.append(BedInfo(occupied=True, awake=False))
+                sleeping = True
+        away_candidates: list[float] = []
         for person in cfg.global_.persons:
+            alarm_on = False
+            if person.alarm and (alarm_state := st.get(person.alarm)):
+                alarm_on = bool(_state_auf(alarm_state.state))
+            belongs_here = person.bedroom == rt.area_id
             for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
+                belongs_here = True
                 key = f"{person.person}:{bed.name}"
                 state = st.get(bed.entity)
                 belegt_bett = bool(_state_auf(state.state if state else None))
@@ -440,29 +455,31 @@ class DynamicEnvironmentCoordinator:
                 if ws is None:
                     ws = rt.awake[key] = PersonAwakeState()
                 ws.update(
-                    bett_belegt=belegt_bett,
-                    motion=rt.occupied,
+                    bed_occupied=belegt_bett,
+                    motion=rt.occupied or alarm_on,
                     now_min=minutes_of(now),
                 )
+                if alarm_on:
+                    ws.awake = True  # the alarm went off — they are up
                 bed_sides.append(BedInfo(occupied=belegt_bett, awake=ws.awake))
+                if belegt_bett and not ws.awake:
+                    sleeping = True
+            if belongs_here:
+                if alarm_on:
+                    away_candidates.append(0.0)  # night just ended
+                else:
+                    target = wake_time(
+                        person.wake_time, person.wake_time_weekend, now.date()
+                    )
+                    away_candidates.append(minutes_until(target, now))
+        rt.sleeping = sleeping
         rt.consideration.update(
             now_min=minutes_of(now),
             people_in_room=rt.people_in_room,
             bed_sides=bed_sides,
             max_min=cfg.global_.consideration_max_min,
         )
-
-        erwartet = None
-        for person in cfg.global_.persons:
-            for bed in person.bed_sides:
-                if self._bed_areas.get(bed.entity) != rt.area_id:
-                    continue
-                target = wake_time(
-                    person.wake_time, person.wake_time_weekend, now.date()
-                )
-                delta = minutes_until(target, now)
-                erwartet = delta if erwartet is None else min(erwartet, delta)
-        rt.away_in_min = erwartet
+        rt.away_in_min = min(away_candidates) if away_candidates else None
 
         rt.promoted = modes_engine.update_mixed_promotion(
             _as_mode_state(rt, area),
@@ -535,6 +552,7 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_current,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PEOPLE}": rt.people_in_room,
             f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_SLEEPING}": rt.sleeping,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": rt.override_bis is not None,
             f"{FACT_AREA_PREFIX}{FACT_AREA_AWAY_IN}": rt.away_in_min,
         }
@@ -583,6 +601,7 @@ class DynamicEnvironmentCoordinator:
             preset_current=rt.preset_current,
             people_in_room=rt.people_in_room,
             consideration=rt.consideration.active,
+            sleeping=rt.sleeping,
             override=rt.override_active(now),
             away_in_min=rt.away_in_min,
             reheat_rate=rt.reheat_rate,

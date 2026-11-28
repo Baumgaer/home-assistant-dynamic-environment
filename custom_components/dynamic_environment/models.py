@@ -52,7 +52,9 @@ from .const import (
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
     MODE_REGISTRY,
+    PERSON_CONF_ALARM,
     PERSON_CONF_BED_SIDES,
+    PERSON_CONF_BEDROOM,
     PERSON_CONF_PERSON,
     PERSON_CONF_WAKE_TIME,
     PERSON_CONF_WAKE_TIME_WEEKEND,
@@ -87,6 +89,12 @@ class PersonConfig:
     wake_time: str = "07:00"  # HH:MM
     wake_time_weekend: str = "08:30"
     bed_sides: list[BedSide] = field(default_factory=list)
+    #: alarm-clock entity (binary_sensor/alarm_control_panel/…); ``on``
+    #: means the alarm went off — the person's night is over (D-2026-24)
+    alarm: str = ""
+    #: area id of the person's bedroom; drives the night-end derivation
+    #: of that area even without configured bed sides (D-2026-24)
+    bedroom: str = ""
 
 
 @dataclass(slots=True)
@@ -95,6 +103,9 @@ class ZoneConfig:
 
     presence: list[str] = field(default_factory=list)
     lights: list[str] = field(default_factory=list)
+    #: occupied means "someone sleeps here" — feeds consideration and the
+    #: ``area.sleeping`` fact even without person bed sides (D-2026-24)
+    sleep: bool = False
 
 
 @dataclass(slots=True)
@@ -241,6 +252,8 @@ _PERSON_SCHEMA = vol.Schema(
         vol.Optional(PERSON_CONF_WAKE_TIME, default="07:00"): _HHMM,
         vol.Optional(PERSON_CONF_WAKE_TIME_WEEKEND, default="08:30"): _HHMM,
         vol.Optional(PERSON_CONF_BED_SIDES, default=list): [_BED_SCHEMA],
+        vol.Optional(PERSON_CONF_ALARM, default=""): vol.Any("", _ENTITY_ID),
+        vol.Optional(PERSON_CONF_BEDROOM, default=""): str,
     }
 )
 
@@ -248,6 +261,7 @@ _ZONE_SCHEMA = vol.Schema(
     {
         vol.Optional("presence", default=list): [_ENTITY_ID],
         vol.Optional("lights", default=list): [_ENTITY_ID],
+        vol.Optional("sleep", default=False): bool,
     }
 )
 
@@ -369,6 +383,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     BedSide(name=b["name"], side=b["side"], entity=b["entity"])
                     for b in p[PERSON_CONF_BED_SIDES]
                 ],
+                alarm=p[PERSON_CONF_ALARM],
+                bedroom=p[PERSON_CONF_BEDROOM],
             )
             for p in g[CONF_PERSONS]
         ],
@@ -409,7 +425,11 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                 for w in a[CONF_WINDOWS]
             ],
             zones={
-                name: ZoneConfig(presence=list(z["presence"]), lights=list(z["lights"]))
+                name: ZoneConfig(
+                    presence=list(z["presence"]),
+                    lights=list(z["lights"]),
+                    sleep=z["sleep"],
+                )
                 for name, z in a[CONF_ZONES].items()
             },
             bounds=dict(a[CONF_BOUNDS]),
@@ -445,6 +465,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         {"name": b.name, "side": b.side, "entity": b.entity}
                         for b in p.bed_sides
                     ],
+                    PERSON_CONF_ALARM: p.alarm,
+                    PERSON_CONF_BEDROOM: p.bedroom,
                 }
                 for p in config.global_.persons
             ],
@@ -479,7 +501,11 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     for w in a.windows
                 ],
                 CONF_ZONES: {
-                    name: {"presence": list(z.presence), "lights": list(z.lights)}
+                    name: {
+                        "presence": list(z.presence),
+                        "lights": list(z.lights),
+                        "sleep": z.sleep,
+                    }
                     for name, z in a.zones.items()
                 },
                 CONF_BOUNDS: dict(a.bounds),
@@ -505,6 +531,12 @@ def _validate_semantics(config: HouseConfig) -> None:
         for area in edge.between:
             if area not in known:
                 errors.append(f"graph edge {edge.sensor}: unknown area '{area}'")
+    for person in config.global_.persons:
+        if person.bedroom and person.bedroom not in known:
+            errors.append(
+                f"person '{person.person}': bedroom '{person.bedroom}' "
+                "is not a configured area"
+            )
     for area_id, area in config.areas.items():
         for role, entities in area.roles.items():
             spec = ROLE_REGISTRY.get(role)
@@ -517,7 +549,9 @@ def _validate_semantics(config: HouseConfig) -> None:
                         f"area '{area_id}' role '{role}': '{ent}' is not an entity id"
                     )
         for zone_name, zone in area.zones.items():
-            if area.area_class == "transit" and (zone.lights or zone.presence):
+            if area.area_class == "transit" and (
+                zone.lights or zone.presence or zone.sleep
+            ):
                 errors.append(
                     f"area '{area_id}': transit areas must not define "
                     f"zones ('{zone_name}')"

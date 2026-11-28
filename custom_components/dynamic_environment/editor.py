@@ -336,6 +336,12 @@ EDITOR_FACTS: Facts = (
         "label": "Consideration active",
     },
     {
+        "key": "area.sleeping",
+        "scope": "area",
+        "type": "bool",
+        "label": "Someone sleeps here (asleep bed or sleep zone)",
+    },
+    {
         "key": "area.override",
         "scope": "area",
         "type": "bool",

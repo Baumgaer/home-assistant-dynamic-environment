@@ -34,6 +34,8 @@ def sample_raw() -> dict:
                             "entity": "binary_sensor.bett_rene_links",
                         }
                     ],
+                    "alarm": "binary_sensor.wecker_rene",
+                    "bedroom": "living_room",
                 }
             ],
             "time_profiles": [{"start": "22:30", "end": "06:30", "mode": "Sleep"}],
@@ -55,6 +57,7 @@ def sample_raw() -> dict:
                     "sofa": {
                         "presence": ["binary_sensor.zone_sofa"],
                         "lights": ["light.living_room_2"],
+                        "sleep": True,
                     }
                 },
                 "bounds": {"lux_min": 45.0},
@@ -88,6 +91,9 @@ def test_round_trip_is_stable():
     assert (
         config.global_.persons[0].bed_sides[0].entity == "binary_sensor.bett_rene_links"
     )
+    assert config.global_.persons[0].alarm == "binary_sensor.wecker_rene"
+    assert config.global_.persons[0].bedroom == "living_room"
+    assert config.areas["living_room"].zones["sofa"].sleep is True
 
 
 def test_semantic_validation():
@@ -98,6 +104,16 @@ def test_semantic_validation():
 
     raw = sample_raw()
     raw["areas"]["hallway"]["zones"] = {"bad": {"presence": ["binary_sensor.x"]}}
+    with pytest.raises(ConfigError, match="transit areas must not define"):
+        parse(raw)
+
+    raw = sample_raw()
+    raw["global"]["persons"][0]["bedroom"] = "nixda"
+    with pytest.raises(ConfigError, match="bedroom"):
+        parse(raw)
+
+    raw = sample_raw()
+    raw["areas"]["hallway"]["zones"] = {"schlaf": {"sleep": True}}
     with pytest.raises(ConfigError, match="transit areas must not define"):
         parse(raw)
 

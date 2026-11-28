@@ -574,3 +574,47 @@ bounds), *People & sleep*, *Windows* (the D-2026-20 dialog) and *Rules*
 **Verification.** `tests/test_editor.py::test_editor_config_api`:
 area add/drop with entity lifecycle, 422-without-side-effects, persons
 and zones round trip.
+
+## D-2026-24 · When does the night end? Alarms, bedrooms and sleep zones
+
+**Context.** User feedback: the compass alone doesn't tell the system
+when people get up, and zones could not be configured anywhere —
+including the one piece of info a zone exists for: "here, someone
+sleeps".
+
+**Decision.** Three additive sources, all editable, all optional:
+
+- **`person.alarm`** — an alarm-clock entity (`binary_sensor`,
+  `alarm_control_panel`, …). While it is on (HA on-states), that
+  person's night is over: their bed sides count as awake, the bedroom's
+  `away_in_min` becomes 0 (reheat lead fires immediately), and the alarm
+  doubles as motion for the wake detection. When the alarm entity turns
+  off, the `wake_time` heuristic takes over again. The entity is added
+  to the watch set, so this reacts instantly.
+- **`person.bedroom`** — the area id where the person sleeps. The area's
+  night-end derivation (`away_in_min`) now applies to the *assigned*
+  area even without bed-side sensors; bed sides keep their extra role in
+  the consideration computation.
+- **`zone.sleep`** — a zone flagged as sleep zone means: occupied →
+  someone sleeps in this area. It synthesizes a sleeping bed side for
+  the consideration computation (guest on the sofa corner now dims the
+  rest of the room once a second person is up and about) and feeds the
+  new boolean **`area.sleeping`** fact — true for an asleep bed side or
+  an occupied sleep zone — surfaced as
+  `binary_sensor.dynamic_environment_<area>_sleeping` and as a rule
+  fact.
+
+Both new person fields and the zone flag round-trip through
+parse/dump/diagnostics; `person.bedroom` must name a configured area
+(semantic validation), and sleep zones obey the existing
+"no zones in transit areas" rule.
+
+**Fix.** The coordinator fed the wake-state update as `bett_belegt=`
+while `PersonAwakeState.update` expects `bed_occupied=` — a latent
+`TypeError` for every configured bed side (bed sides had never been
+integration-tested). Now covered by a real integration test.
+
+**Verification.** `test_sleeping_zone_and_alarm_end_the_night` (bed
+side → sleeping, sleep zone → sleeping, alarm on → `away_in_min == 0`,
+alarm off → wake-time heuristic resumes); models round trip + semantic
+validation for the new fields.

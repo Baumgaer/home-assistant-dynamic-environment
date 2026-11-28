@@ -253,6 +253,9 @@
       },
       "override": {
         "name": "{area} Manuelle Übersteuerung"
+      },
+      "sleeping": {
+        "name": "{area} Schlafend"
       }
     }
   },

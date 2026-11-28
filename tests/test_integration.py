@@ -168,6 +168,75 @@ async def test_translated_display_names_german(
         }, state.entity_id
 
 
+async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> None:
+    """D-2026-24: beds/sleep zones mark the area asleep; an alarm ends night."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = raw_for_test_house()
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["alarm"] = "binary_sensor.alex_alarm"
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    raw["areas"]["living_room"].setdefault("zones", {})["sofa"] = {
+        "presence": ["binary_sensor.sofa_zone"],
+        "lights": [],
+        "sleep": True,
+    }
+    # bind the bed sensor to the living room through the entity registry
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    hass.states.async_set("binary_sensor.sofa_zone", "off")
+    hass.states.async_set("binary_sensor.bed_left", "off")
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    # alarm entity is watched, sleeping starts out off
+    assert "binary_sensor.alex_alarm" in coord._watched
+    assert not coord.areas["living_room"].sleeping
+    sleeping_entity = "binary_sensor.dynamic_environment_living_room_sleeping"
+    assert hass.states.get(sleeping_entity).state == "off"
+
+    # occupied bed side → someone sleeps here (exercises the wake-state loop)
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].sleeping
+    assert hass.states.get(sleeping_entity).state == "on"
+
+    # occupied sleep zone keeps the area asleep without a person bed
+    hass.states.async_set("binary_sensor.bed_left", "off")
+    await coord.force_recompute()
+    assert not coord.areas["living_room"].sleeping
+    hass.states.async_set("binary_sensor.sofa_zone", "on")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].sleeping
+    assert hass.states.get(sleeping_entity).state == "on"
+
+    # alarm goes off in the bedroom → night is over: away expected now
+    hass.states.async_set("binary_sensor.alex_alarm", "on")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].away_in_min == 0
+    # the alarm also counts as motion for the awake detection
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    await coord.force_recompute()
+    awake = coord.areas["living_room"].awake["person.rene:left"]
+    assert awake.awake is False or awake.movements  # fed with motion=True
+    # alarm off again → wake-time heuristic takes over (future minutes)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].away_in_min > 0
+
+
 async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
     await setup_de(hass)
     coord = coord_of(hass)

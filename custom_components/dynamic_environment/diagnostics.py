@@ -35,6 +35,8 @@ async def async_get_config_entry_diagnostics(
                         {"name": b.name, "side": b.side, "entity": b.entity}
                         for b in p.bed_sides
                     ],
+                    "alarm": p.alarm,
+                    "bedroom": p.bedroom,
                 }
                 for p in cfg.global_.persons
             ],
@@ -47,7 +49,7 @@ async def async_get_config_entry_diagnostics(
                 "domains": dict(area.domains),
                 "roles": dict(area.roles),
                 "membership": list(area.membership),
-                "zones": list(area.zones),
+                "zones": {name: {"sleep": z.sleep} for name, z in area.zones.items()},
                 "bounds": dict(area.bounds),
                 "learned": dict(area.learned),
             }

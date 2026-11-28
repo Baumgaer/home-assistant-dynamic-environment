@@ -253,6 +253,9 @@
       },
       "override": {
         "name": "{area} Manual Override"
+      },
+      "sleeping": {
+        "name": "{area} Sleeping"
       }
     }
   },

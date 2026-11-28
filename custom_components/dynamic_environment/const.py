@@ -332,6 +332,8 @@ PERSON_CONF_PERSON: Final = "person"
 PERSON_CONF_WAKE_TIME: Final = "wake_time"  # HH:MM default; entity override optional
 PERSON_CONF_WAKE_TIME_WEEKEND: Final = "wake_time_weekend"
 PERSON_CONF_BED_SIDES: Final = "bed_sides"  # [{name, side, entity}]
+PERSON_CONF_ALARM: Final = "alarm"  # alarm-clock entity, on = person is up
+PERSON_CONF_BEDROOM: Final = "bedroom"  # area id where this person sleeps
 
 # ---------------------------------------------------------------------------
 # Entity naming scheme (docs/PLAN.md §11)
@@ -400,6 +402,7 @@ FACT_AREA_TEMP: Final = "temperature"
 FACT_AREA_PRESET: Final = "preset"
 FACT_AREA_PEOPLE: Final = "people_in_room"
 FACT_AREA_CONSIDERATION: Final = "consideration"
+FACT_AREA_SLEEPING: Final = "sleeping"
 FACT_AREA_OVERRIDE: Final = "override"
 FACT_AREA_AWAY_IN: Final = "away_in_min"
 

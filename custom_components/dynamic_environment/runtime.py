@@ -34,6 +34,8 @@ class AreaRuntime:
     away_in_min: float | None = None
     reheat_rate: float | None = None  # learned K/h (heating)
     zone_occupied: dict[str, bool] = field(default_factory=dict)
+    #: someone sleeps here (asleep bed side or occupied sleep zone, D-2026-24)
+    sleeping: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_bis: datetime | None = None

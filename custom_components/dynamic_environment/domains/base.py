@@ -57,6 +57,8 @@ class AreaView:
     override: bool
     away_in_min: float | None
     reheat_rate: float | None
+    #: someone sleeps here (D-2026-24); consideration stays the dimming cue
+    sleeping: bool = False
     zone_occupied: Mapping[str, bool] = field(default_factory=dict)
     bounds: Mapping[str, float] = field(default_factory=dict)
     now: datetime | None = None
