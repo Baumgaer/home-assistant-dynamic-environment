@@ -305,7 +305,7 @@ home-assistant-dynamic-environment/
 │   └── icons.json
 ├── dashboards/dynamic_environment.yaml               # Lovelace card (P6)
 ├── docs/
-│   └── PLAN.md · regeln.md · flaechen.md · heizung.md · benachrichtigung.md
+│   └── PLAN.md · RULES.md · LEGACY-PARITY.md
 └── tests/
     ├── test_rules.py · test_modes.py · test_graph.py · test_persons.py
 

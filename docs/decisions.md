@@ -64,7 +64,7 @@ a sun-elevation curve would change perceived behavior on day one. The lux
 smoothing in particular encodes hard-won tuning (storm = react fast, dawn =
 don't flicker) that the new system must not lose.
 
-**Addendum (Gegenprüfung).** Point-for-point against the legacy
+**Addendum (legacy parity cross-check).** Point-for-point against the legacy
 `scripts.yaml` formulas (pinned in `test_circadian_legacy_table`): ramps
 and anchors match exactly; two intentional deviations — the descent hits
 the floor exactly at 21:30 (legacy's `/10` descent left a ~5 % step at the

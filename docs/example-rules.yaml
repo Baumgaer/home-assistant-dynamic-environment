@@ -1,7 +1,7 @@
 # Beispiel-Regelwerk — copy to
 #   <config>/dynamic_environment/rulesets-nutzer/beispiel.yaml
 # then call the service dynamic_environment.reload.
-# Every rule below is valid DSL (see docs/regeln.md); delete what you do
+# Every rule below is valid DSL (see docs/RULES.md); delete what you do
 # not need. German keys are the language of the DSL, comments may be English.
 
 # 1) Shading: close the kitchen blind while afternoon sun hits the counter.

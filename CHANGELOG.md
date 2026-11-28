@@ -33,7 +33,7 @@ First development milestone: all functional phases P0–P6 of
 ### Known limitations
 
 - Not yet operated in a real house; bounds fine-tuning is open
-  (docs/ENTGEGENPRUEFUNG.md).
+  (docs/LEGACY-PARITY.md).
 - An import that adds/removes areas needs one config-entry reload for the
   entity platforms (D-2026-05 addendum).
 - Speaker ducking is reserved (`ducking_level`) but not wired yet.

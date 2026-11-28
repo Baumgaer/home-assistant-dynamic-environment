@@ -34,8 +34,8 @@ whether a command writes: ask first and name the command.
 - **The plan** lives in [`docs/PLAN.md`](docs/PLAN.md). It is the single source of
   truth for architecture, data model, rule DSL, and phases (P0–P6). Significant
   design decisions must be reflected there.
-- **Detailed feature docs** live in `docs/` (e.g. `regeln.md`, `flaechen.md`,
-  `heizung.md`, `benachrichtigung.md`).
+- **Detailed feature docs** live in `docs/` (`RULES.md` for the rule DSL,
+  `LEGACY-PARITY.md` for the cross-check against the legacy system).
 - The integration code lives under `custom_components/dynamic_environment/`,
   user-facing runtime config (`<config>/dynamic_environment/`) is documented in
   the plan and never committed.

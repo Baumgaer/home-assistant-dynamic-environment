@@ -176,15 +176,15 @@ def test_shipped_docs_examples_compile() -> None:
 
     root = Path(__file__).resolve().parent.parent
 
-    beispiel = root / "docs" / "beispiel-regelwerk.yaml"
-    rules = load_rules(beispiel.read_text("utf-8"), source=str(beispiel))
+    example = root / "docs" / "example-rules.yaml"
+    rules = load_rules(example.read_text("utf-8"), source=str(example))
     assert len(rules) >= 3
 
-    doc = (root / "docs" / "regeln.md").read_text("utf-8")
+    doc = (root / "docs" / "RULES.md").read_text("utf-8")
     blocks = re.findall(r"```yaml\n(.*?)```", doc, re.S)
     assert len(blocks) >= 2
     for i, block in enumerate(blocks):
-        assert load_rules(block, source=f"regeln.md block {i}")
+        assert load_rules(block, source=f"RULES.md block {i}")
 
 
 def test_readme_teaser_rule_compiles() -> None:
