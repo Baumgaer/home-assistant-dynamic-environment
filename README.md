@@ -91,5 +91,6 @@ scripts/run_test_instance.sh clean     # remove the scratch instance
 
 Commit messages follow Conventional Commits; see
 [CONTRIBUTING.md](CONTRIBUTING.md). Design decisions are logged in
-[docs/decisions.md](docs/decisions.md) and the legacy-system comparison in
+[docs/decisions.md](docs/decisions.md), releases in
+[CHANGELOG.md](CHANGELOG.md) and the legacy-system comparison in
 [docs/ENTGEGENPRUEFUNG.md](docs/ENTGEGENPRUEFUNG.md).
