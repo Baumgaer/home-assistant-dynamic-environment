@@ -459,6 +459,58 @@ async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
     assert calls[0].data["message"] == "Wasser!"
 
 
+async def test_broken_ruleset_surfaces_repair_issue(hass: HomeAssistant) -> None:
+    """A broken user ruleset appears in repairs and vanishes once fixed."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.dynamic_environment.const import (
+        DATA_DIR,
+        RULESETS_USER_DIR,
+    )
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    kaputt = user / "kaputt.yaml"
+    try:
+        kaputt.write_text("- id: kaputt\n  domain: licht\n   then: [\n", "utf-8")
+        errors = await coord.async_reload_rules()
+        assert errors
+        registry = ir.async_get(hass)
+        issue = registry.async_get_issue(DOMAIN, "ruleset_errors")
+        assert issue is not None
+        assert "kaputt" in issue.translation_placeholders["errors"]
+
+        kaputt.unlink()
+        assert await coord.async_reload_rules() == []
+        assert registry.async_get_issue(DOMAIN, "ruleset_errors") is None
+    finally:
+        kaputt.unlink(missing_ok=True)
+        await coord.async_reload_rules()
+
+
+async def test_diagnostics_expose_config_and_runtime(hass: HomeAssistant) -> None:
+    from custom_components.dynamic_environment.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    entry = await setup_de(hass)
+    hass.states.async_set("person.rene", "home")
+    await coord_of(hass).force_recompute()
+
+    data = await async_get_config_entry_diagnostics(hass, entry)
+    assert "wohnzimmer" in data["areas"]
+    assert data["rules"]["errors"] == []
+    assert data["rules"]["loaded"]  # the hausintern rulesets are listed
+    assert data["house"]["at_home"] is True
+    assert data["runtime"]["wohnzimmer"]["mode"] == "Auto"
+
+
 async def test_export_import_roundtrip(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
