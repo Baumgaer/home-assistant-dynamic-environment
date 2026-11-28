@@ -95,6 +95,79 @@ async def test_setup_creates_named_entities(hass: HomeAssistant) -> None:
                 assert state.state == expected, (entity_id, state.state)
 
 
+async def test_translated_display_names(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """Display names are translated, area-prefixed, and free of the
+    ``dynamic_environment`` prefix; entity_ids stay stable (D-2026-22)."""
+    area_registry.async_create("Living Room")
+    await setup_de(hass)
+    expected = {
+        "select.dynamic_environment_house_mode": "House mode",
+        "select.dynamic_environment_living_room_mode": "Living Room Mode",
+        "number.dynamic_environment_living_room_lux_max": "Living Room Max Brightness",
+        "number.dynamic_environment_living_room_eco_delta": "Living Room Eco Reduction",
+        "switch.dynamic_environment_living_room_lighting": "Living Room Lighting",
+        "binary_sensor.dynamic_environment_living_room_occupied": (
+            "Living Room Occupied"
+        ),
+        "binary_sensor.dynamic_environment_living_room_manual_override": (
+            "Living Room Manual Override"
+        ),
+        "sensor.dynamic_environment_living_room_away_in": (
+            "Living Room Expected Away In"
+        ),
+        "sensor.dynamic_environment_house_mode_source": "House Mode Source",
+    }
+    for entity_id, name in expected.items():
+        state = hass.states.get(entity_id)
+        assert state is not None, f"missing {entity_id}"
+        assert state.attributes["friendly_name"] == name, entity_id
+        assert "dynamic_environment" not in state.attributes["friendly_name"]
+
+
+async def test_translated_display_names_german(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """Every entity shows the German name when the instance language is de."""
+    hass.config.language = "de"
+    area_registry.async_create("Living Room")
+    await setup_de(hass)
+    expected = {
+        "select.dynamic_environment_house_mode": "Hausmodus",
+        "select.dynamic_environment_living_room_mode": "Living Room Modus",
+        "number.dynamic_environment_living_room_lux_max": "Living Room Max. Helligkeit",
+        "number.dynamic_environment_living_room_eco_delta": (
+            "Living Room Eco-Absenkung"
+        ),
+        "number.dynamic_environment_living_room_ducking_level": (
+            "Living Room Benachrichtigungs-Ducking"
+        ),
+        "switch.dynamic_environment_living_room_lighting": "Living Room Beleuchtung",
+        "binary_sensor.dynamic_environment_living_room_manual_override": (
+            "Living Room Manuelle Übersteuerung"
+        ),
+        "sensor.dynamic_environment_house_mode_source": "Hausmodus-Quelle",
+    }
+    for entity_id, name in expected.items():
+        state = hass.states.get(entity_id)
+        assert state is not None, f"missing {entity_id}"
+        assert state.attributes["friendly_name"] == name, (
+            entity_id,
+            state.attributes["friendly_name"],
+        )
+    # no entity anywhere keeps the technical prefix or an English fallback
+    for state in hass.states.async_all():
+        if "dynamic_environment" not in state.entity_id:
+            continue
+        friendly = state.attributes["friendly_name"]
+        assert "dynamic_environment" not in friendly, state.entity_id
+        assert friendly not in {
+            "Living Room Shading Position",
+            "Living Room Notification Ducking",
+        }, state.entity_id
+
+
 async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
     await setup_de(hass)
     coord = coord_of(hass)

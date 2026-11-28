@@ -6,6 +6,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Entities have friendly, translated names now (D-2026-22).** The UI
+  shows e.g. "Living Room Max Brightness" / "Wohnzimmer Max. Helligkeit"
+  — the `dynamic_environment` prefix is gone from display names while
+  entity_ids stay exactly as before (registry-anchored, language
+  independent).
 - **Rule set minimised (D-2026-21): the integration ships no rules
   anymore.** The four baseline rules became config-driven controller
   behaviour — transit presence light (new bound `transit_dim_frac`),

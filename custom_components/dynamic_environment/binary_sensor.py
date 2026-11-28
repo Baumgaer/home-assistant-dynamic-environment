@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
-from .entities import DEEntityBase
+from .entities import DEEntityBase, async_precreate
 
 
 async def async_setup_entry(
@@ -32,6 +32,7 @@ async def async_setup_entry(
                 Override(coord, area_id),
             ]
         )
+    async_precreate(hass, entry, "binary_sensor", entities)
     async_add_entities(entities)
 
 
@@ -39,7 +40,14 @@ class AreaOccupiedSensor(DEEntityBase, BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.OCCUPANCY
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:occupied", area_id, "occupied")
+        super().__init__(
+            coord,
+            f"{area_id}:occupied",
+            "occupied",
+            area_id,
+            "occupied",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property
@@ -51,7 +59,14 @@ class Consideration(DEEntityBase, BinarySensorEntity):
     _attr_icon = "mdi:sleep"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:consideration", area_id, "consideration")
+        super().__init__(
+            coord,
+            f"{area_id}:consideration",
+            "consideration",
+            area_id,
+            "consideration",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property
@@ -63,7 +78,15 @@ class Override(DEEntityBase, BinarySensorEntity):
     _attr_icon = "mdi:hand-back-right"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:override", area_id, "manual", "override")
+        super().__init__(
+            coord,
+            f"{area_id}:override",
+            "override",
+            area_id,
+            "manual",
+            "override",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property

@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import BOUNDS, BOUNDS_BY_DOMAIN, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
-from .entities import DEEntityBase
+from .entities import DEEntityBase, async_precreate
 from .models import ConfigError
 
 
@@ -24,6 +24,7 @@ async def async_setup_entry(
         for domain in (d for d in area.domains if area.domain_enabled(d)):
             for bound_name in BOUNDS_BY_DOMAIN.get(domain, ()):
                 entities.append(Bound(coord, area_id, bound_name))
+    async_precreate(hass, entry, "number", entities)
     async_add_entities(entities)
 
 
@@ -36,7 +37,14 @@ class Bound(DEEntityBase, NumberEntity):
         self, coord: DynamicEnvironmentCoordinator, area_id: str, bound: str
     ) -> None:
         spec = BOUNDS[bound]
-        super().__init__(coord, f"{area_id}:bound:{bound}", area_id, bound)
+        super().__init__(
+            coord,
+            f"{area_id}:bound:{bound}",
+            f"bound_{bound}",
+            area_id,
+            bound,
+            area_id=area_id,
+        )
         self._area_id = area_id
         self._bound = bound
         self._attr_native_min_value = spec.min

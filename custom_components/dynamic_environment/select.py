@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import CLASS_TRANSIT, DOMAIN, MODE_MANUAL
 from .coordinator import DynamicEnvironmentCoordinator
 from .engine.modes import house_options, room_options, transit_options
-from .entities import DEEntityBase
+from .entities import DEEntityBase, async_precreate
 
 
 async def async_setup_entry(
@@ -22,6 +22,7 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [HouseModeSelect(coord)]
     for area_id in coord.config.areas:
         entities.append(AreaModeSelect(coord, area_id))
+    async_precreate(hass, entry, "select", entities)
     async_add_entities(entities)
 
 
@@ -29,10 +30,9 @@ class HouseModeSelect(DEEntityBase, SelectEntity):
     """``select.dynamic_environment_house_mode``."""
 
     _attr_icon = "mdi:home-floor-a"
-    _attr_translation_key = "house_mode"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
-        super().__init__(coord, "house:mode", "house_mode")
+        super().__init__(coord, "house:mode", "house_mode", "house_mode")
         self._attr_options = house_options()
 
     @property
@@ -48,10 +48,10 @@ class HouseModeSelect(DEEntityBase, SelectEntity):
 class AreaModeSelect(DEEntityBase, SelectEntity):
     """Per-area mode select with the class-dependent sentinel option."""
 
-    _attr_translation_key = "area_mode"
-
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:mode", area_id, "mode")
+        super().__init__(
+            coord, f"{area_id}:mode", "area_mode", area_id, "mode", area_id=area_id
+        )
         self._area_id = area_id
         klass = coord.config.areas[area_id].area_class
         options = transit_options() if klass == CLASS_TRANSIT else room_options()

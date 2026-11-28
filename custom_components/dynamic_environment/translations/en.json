@@ -106,7 +106,7 @@
         }
       },
       "area_mode": {
-        "name": "Area mode",
+        "name": "{area} Mode",
         "state": {
           "Auto": "Auto",
           "Eco": "Eco",
@@ -119,6 +119,140 @@
           "Follow house": "Follow house",
           "Auto (derive)": "Auto (derive)"
         }
+      }
+    },
+    "number": {
+      "bound_lux_min": {
+        "name": "{area} Min Brightness"
+      },
+      "bound_lux_max": {
+        "name": "{area} Max Brightness"
+      },
+      "bound_night_dim_cap": {
+        "name": "{area} Night Dim Ceiling"
+      },
+      "bound_override_duration": {
+        "name": "{area} Override Duration"
+      },
+      "bound_consideration_dim_pct": {
+        "name": "{area} Consideration Dimming"
+      },
+      "bound_transit_dim_frac": {
+        "name": "{area} Transit Dimming"
+      },
+      "bound_shade_position": {
+        "name": "{area} Shading Position"
+      },
+      "bound_shade_lux_min": {
+        "name": "{area} Shading Min Light"
+      },
+      "bound_shade_lux_max": {
+        "name": "{area} Shading Max Light"
+      },
+      "bound_night_blind_position": {
+        "name": "{area} Night Blind Position"
+      },
+      "bound_eco_delta": {
+        "name": "{area} Eco Reduction"
+      },
+      "bound_eco_deep_delta": {
+        "name": "{area} Deep-Eco Reduction"
+      },
+      "bound_sleep_delta": {
+        "name": "{area} Sleep Reduction"
+      },
+      "bound_eco_deep_min": {
+        "name": "{area} Deep-Eco After"
+      },
+      "bound_quick_trip_min": {
+        "name": "{area} Quick-Trip Window"
+      },
+      "bound_resume_buffer_min": {
+        "name": "{area} Reheat Buffer"
+      },
+      "bound_preset_hold_min": {
+        "name": "{area} Preset Hold Time"
+      },
+      "bound_setback_hysteresis_k": {
+        "name": "{area} Setback Hysteresis"
+      },
+      "bound_max_changes_per_day": {
+        "name": "{area} Max Changes per Day"
+      },
+      "bound_frost_min": {
+        "name": "{area} Frost Guard Minimum"
+      },
+      "bound_consideration_delta": {
+        "name": "{area} Consideration Reduction"
+      },
+      "bound_eco_delay_min": {
+        "name": "{area} Eco Delay"
+      },
+      "bound_reheat_lead_min": {
+        "name": "{area} Reheat Lead Time"
+      },
+      "bound_max_runtime": {
+        "name": "{area} Max Runtime"
+      },
+      "bound_start_hour": {
+        "name": "{area} Task Window Start"
+      },
+      "bound_end_hour": {
+        "name": "{area} Task Window End"
+      },
+      "bound_interval_hours": {
+        "name": "{area} Min Interval"
+      },
+      "bound_ducking_level": {
+        "name": "{area} Notification Ducking"
+      }
+    },
+    "switch": {
+      "domain_lighting": {
+        "name": "{area} Lighting"
+      },
+      "domain_shading": {
+        "name": "{area} Shading"
+      },
+      "domain_heating": {
+        "name": "{area} Heating"
+      },
+      "domain_tasks": {
+        "name": "{area} Tasks"
+      },
+      "domain_notifications": {
+        "name": "{area} Notifications"
+      }
+    },
+    "sensor": {
+      "house_mode_source": {
+        "name": "House Mode Source"
+      },
+      "derived_mode": {
+        "name": "{area} Derived Mode"
+      },
+      "lux": {
+        "name": "{area} Brightness"
+      },
+      "occupied_for": {
+        "name": "{area} Occupied Duration"
+      },
+      "away_in": {
+        "name": "{area} Expected Away In"
+      },
+      "reheat_rate": {
+        "name": "{area} Reheat Rate"
+      }
+    },
+    "binary_sensor": {
+      "occupied": {
+        "name": "{area} Occupied"
+      },
+      "consideration": {
+        "name": "{area} Consideration"
+      },
+      "override": {
+        "name": "{area} Manual Override"
       }
     }
   },

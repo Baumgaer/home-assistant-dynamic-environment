@@ -336,13 +336,14 @@ PERSON_CONF_BED_SIDES: Final = "bed_sides"  # [{name, side, entity}]
 # ---------------------------------------------------------------------------
 # Entity naming scheme (docs/PLAN.md §11)
 # ---------------------------------------------------------------------------
-#: Every entity is named ``Dynamic Environment <area> <merkmal>``; the
-#: entity_id therefore becomes ``<platform>.dynamic_environment_<area>_<merkmal>``.
+#: Every entity keeps the entity_id prefix ``dynamic_environment_<area>_<trait>``
+#: for greppability and collision-safety (D-2026-06). The *display* name is
+#: separate: translated per trait with an ``{area}`` placeholder (D-2026-22).
 ENTITY_NAME_PREFIX: Final = "dynamic_environment"
 
 
-def entity_name(*parts: str) -> str:
-    """Build the canonical entity name from lowercase parts."""
+def technical_name(*parts: str) -> str:
+    """Build the entity_id-driving name from lowercase parts (D-2026-06)."""
     return " ".join((ENTITY_NAME_PREFIX, *parts))
 
 

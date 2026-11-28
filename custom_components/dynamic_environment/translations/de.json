@@ -106,7 +106,7 @@
         }
       },
       "area_mode": {
-        "name": "Bereichsmodus",
+        "name": "{area} Modus",
         "state": {
           "Auto": "Auto",
           "Eco": "Energiespar",
@@ -119,6 +119,140 @@
           "Follow house": "Dem Haus folgen",
           "Auto (derive)": "Auto (leiten ab)"
         }
+      }
+    },
+    "number": {
+      "bound_lux_min": {
+        "name": "{area} Min. Helligkeit"
+      },
+      "bound_lux_max": {
+        "name": "{area} Max. Helligkeit"
+      },
+      "bound_night_dim_cap": {
+        "name": "{area} Nacht-Dimmgrenze"
+      },
+      "bound_override_duration": {
+        "name": "{area} Override-Dauer"
+      },
+      "bound_consideration_dim_pct": {
+        "name": "{area} Rücksicht-Dimmung"
+      },
+      "bound_transit_dim_frac": {
+        "name": "{area} Durchgangs-Dimmung"
+      },
+      "bound_shade_position": {
+        "name": "{area} Beschattungsposition"
+      },
+      "bound_shade_lux_min": {
+        "name": "{area} Beschattung min. Licht"
+      },
+      "bound_shade_lux_max": {
+        "name": "{area} Beschattung max. Licht"
+      },
+      "bound_night_blind_position": {
+        "name": "{area} Nacht-Rollladenposition"
+      },
+      "bound_eco_delta": {
+        "name": "{area} Eco-Absenkung"
+      },
+      "bound_eco_deep_delta": {
+        "name": "{area} Eco-Tief-Absenkung"
+      },
+      "bound_sleep_delta": {
+        "name": "{area} Nachtabsenkung"
+      },
+      "bound_eco_deep_min": {
+        "name": "{area} Eco-Tief nach"
+      },
+      "bound_quick_trip_min": {
+        "name": "{area} Kurz-Weg-Fenster"
+      },
+      "bound_resume_buffer_min": {
+        "name": "{area} Wiederaufheiz-Puffer"
+      },
+      "bound_preset_hold_min": {
+        "name": "{area} Preset-Haltezeit"
+      },
+      "bound_setback_hysteresis_k": {
+        "name": "{area} Absenk-Hysterese"
+      },
+      "bound_max_changes_per_day": {
+        "name": "{area} Max. Änderungen pro Tag"
+      },
+      "bound_frost_min": {
+        "name": "{area} Frostschutz-Minimum"
+      },
+      "bound_consideration_delta": {
+        "name": "{area} Rücksicht-Absenkung"
+      },
+      "bound_eco_delay_min": {
+        "name": "{area} Eco-Verzögerung"
+      },
+      "bound_reheat_lead_min": {
+        "name": "{area} Vorheiz-Vorlauf"
+      },
+      "bound_max_runtime": {
+        "name": "{area} Max. Laufzeit"
+      },
+      "bound_start_hour": {
+        "name": "{area} Aufgabenfenster Beginn"
+      },
+      "bound_end_hour": {
+        "name": "{area} Aufgabenfenster Ende"
+      },
+      "bound_interval_hours": {
+        "name": "{area} Mindestabstand"
+      },
+      "bound_ducking_level": {
+        "name": "{area} Benachrichtigungs-Ducking"
+      }
+    },
+    "switch": {
+      "domain_lighting": {
+        "name": "{area} Beleuchtung"
+      },
+      "domain_shading": {
+        "name": "{area} Sonnenschutz"
+      },
+      "domain_heating": {
+        "name": "{area} Heizung"
+      },
+      "domain_tasks": {
+        "name": "{area} Aufgaben"
+      },
+      "domain_notifications": {
+        "name": "{area} Benachrichtigungen"
+      }
+    },
+    "sensor": {
+      "house_mode_source": {
+        "name": "Hausmodus-Quelle"
+      },
+      "derived_mode": {
+        "name": "{area} Abgeleiteter Modus"
+      },
+      "lux": {
+        "name": "{area} Helligkeit"
+      },
+      "occupied_for": {
+        "name": "{area} Belegungsdauer"
+      },
+      "away_in": {
+        "name": "{area} Erwartete Abwesenheit in"
+      },
+      "reheat_rate": {
+        "name": "{area} Aufheizrate"
+      }
+    },
+    "binary_sensor": {
+      "occupied": {
+        "name": "{area} Belegt"
+      },
+      "consideration": {
+        "name": "{area} Rücksicht"
+      },
+      "override": {
+        "name": "{area} Manuelle Übersteuerung"
       }
     }
   },

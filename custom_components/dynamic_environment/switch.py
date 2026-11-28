@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, V1_DOMAINS
 from .coordinator import DynamicEnvironmentCoordinator
-from .entities import DEEntityBase
+from .entities import DEEntityBase, async_precreate
 
 
 async def async_setup_entry(
@@ -23,6 +23,7 @@ async def async_setup_entry(
         for area_id in coord.config.areas
         for domain in V1_DOMAINS
     ]
+    async_precreate(hass, entry, "switch", entities)
     async_add_entities(entities)
 
 
@@ -32,7 +33,14 @@ class DomainSwitch(DEEntityBase, SwitchEntity):
     def __init__(
         self, coord: DynamicEnvironmentCoordinator, area_id: str, domain: str
     ) -> None:
-        super().__init__(coord, f"{area_id}:domain:{domain}", area_id, domain)
+        super().__init__(
+            coord,
+            f"{area_id}:domain:{domain}",
+            f"domain_{domain}",
+            area_id,
+            domain,
+            area_id=area_id,
+        )
         self._area_id = area_id
         self._domain = domain
 

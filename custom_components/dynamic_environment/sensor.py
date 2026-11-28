@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CLASS_TRANSIT, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
-from .entities import DEEntityBase
+from .entities import DEEntityBase, async_precreate
 
 
 async def async_setup_entry(
@@ -35,6 +35,7 @@ async def async_setup_entry(
         )
         if area.area_class == CLASS_TRANSIT:
             entities.append(DerivedModeSensor(coord, area_id))
+    async_precreate(hass, entry, "sensor", entities)
     async_add_entities(entities)
 
 
@@ -44,7 +45,9 @@ class HouseSourceSensor(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:source-branch"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
-        super().__init__(coord, "house:source", "house_mode", "source")
+        super().__init__(
+            coord, "house:source", "house_mode_source", "house_mode", "source"
+        )
 
     @property
     def native_value(self) -> str:
@@ -57,7 +60,15 @@ class DerivedModeSensor(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:call-split"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:derived", area_id, "derived", "mode")
+        super().__init__(
+            coord,
+            f"{area_id}:derived",
+            "derived_mode",
+            area_id,
+            "derived",
+            "mode",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property
@@ -73,7 +84,9 @@ class AreaLuxSensor(DEEntityBase, SensorEntity):
     _attr_native_unit_of_measurement = "lx"  # UnitOfIlluminance removed in 2026.x
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:lux", area_id, "lux")
+        super().__init__(
+            coord, f"{area_id}:lux", "lux", area_id, "lux", area_id=area_id
+        )
         self._area_id = area_id
 
     @property
@@ -91,7 +104,15 @@ class OccupiedForSensor(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:timer-outline"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:occupied_for", area_id, "occupied", "for")
+        super().__init__(
+            coord,
+            f"{area_id}:occupied_for",
+            "occupied_for",
+            area_id,
+            "occupied",
+            "for",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property
@@ -108,7 +129,15 @@ class AwayInSensor(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:alarm-check"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:away_in", area_id, "away", "in")
+        super().__init__(
+            coord,
+            f"{area_id}:away_in",
+            "away_in",
+            area_id,
+            "away",
+            "in",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property
@@ -125,7 +154,14 @@ class ReheatRateSensor(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:thermometer-chevron-up"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:reheat_rate", area_id, "reheat_rate")
+        super().__init__(
+            coord,
+            f"{area_id}:reheat_rate",
+            "reheat_rate",
+            area_id,
+            "reheat_rate",
+            area_id=area_id,
+        )
         self._area_id = area_id
 
     @property

@@ -320,6 +320,10 @@ home-assistant-dynamic-environment/
 
 Entity naming scheme: `select.dynamic_environment_<area>_mode`,
 `number.dynamic_environment_<area>_lux_max`, `sensor.dynamic_environment_<area>_reheat_rate`.
+The entity_id prefix stays language-independent (D-2026-06, anchored via
+entity-registry pre-registration); the *display* name is translated per
+trait with the area name as `{area}` placeholder — "Living Room Max
+Brightness" / "Wohnzimmer Max. Helligkeit" (D-2026-22).
 
 ---
 

@@ -499,3 +499,41 @@ night-light-only, night-rest hysteresis + guards, bound-0 disable); night
 rest and transit presence light wired through the real coordinator in
 `test_integration.py`; diagnostics now pin `rules.loaded == []`. 100 tests
 green.
+
+## D-2026-22 · Translated display names, integration name out of the UI
+
+**Context.** User feedback on 0.1.0: entity names like
+`dynamic_environment Living Room lux_max` are unreadable, repeat the
+integration name and are not translated ("Friendly Names z. B.
+»Wohnzimmer Max. Helligkeit«").
+
+**Decision.** Split the two jobs the old technical name did alone:
+
+- **entity_id** keeps the `dynamic_environment_<area>_<trait>` scheme
+  (D-2026-06) — greppable, collision-safe, *identical in every language*.
+  It is anchored by pre-creating the entity-registry entries with an
+  explicit `suggested_object_id` (`entities.async_precreate`) before the
+  platform adds the entities. Without that anchor HA would slug fresh
+  entity_ids from the *translated* name whenever
+  `hass.config.language ∈ NATIVE_ENTITY_IDS` (e.g. `de`).
+- **Display name** is resolved from the per-trait `translation_key`
+  (`entity.<platform>.<key>.name` in `strings.json`) with the HA area
+  registry name as `{area}` placeholder. No `_attr_name` — HA's
+  `Entity.name` prefers an explicit `_attr_name` over translations.
+
+All 41 entity kinds (28 bounds, 5 domain switches, 2 selects, 6 sensors,
+3 binary sensors) got EN names in `strings.json`/`en.json` and DE names
+in `de.json`; the previously dead `select.*.name` entries became live.
+`entity_name()` → `technical_name()` (entity_id anchor only).
+
+**Notes.** `original_name`/friendly_name refresh on the next entry
+reload for existing installs; entity_ids never change (registry wins on
+unique_id). Area renames reflect after an integration reload.
+`tests/test_naming.py` pins parity: every translation key exists in all
+three i18n files with matching `{area}` placeholders; EN `strings.json`
+is the master for `en.json`.
+
+**Verification.** New integration tests assert EN and (with
+`hass.config.language = "de"`) DE friendly_names with stable ids; smoke
+run against a fresh German instance shows all 92 entities German-named,
+zero `dynamic_environment` strings in display names. 107 tests green.
