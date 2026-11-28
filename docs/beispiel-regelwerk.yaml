@@ -13,7 +13,7 @@
     sonne.azimut: [200, 300]        # west-ish
     wetter.zustand: [sunny, partlycloudy]
     flaeche.lux: { ueber: blend_lux_max }
-  then: { position: 60, grund: kuechenlicht }
+  then: { position: 60, grund: sonnenschutz }
   aufhebung:
     wenn:
       - sonne.elevation: { unter: 10 }

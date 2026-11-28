@@ -5,7 +5,7 @@ and notifications — with a world model of **facts → modes → rules →
 controllers** instead of a tree of template scripts.
 
 > ⚠️ Early development. All functional phases P0–P5 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by 51 tests plus
+> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by 53 tests plus
 > an end-to-end smoke test that drives lighting, shading, heating and
 > cleaning against real backend entities — but the system has not run in a
 > real house yet. The German-first rule DSL, mode names and entity scheme

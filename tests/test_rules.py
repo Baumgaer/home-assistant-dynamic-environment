@@ -167,3 +167,34 @@ def test_und_splices_and_semantics():
     )
     assert rule.matches(facts())
     assert not rule.matches(facts(**{"haus.modus": "Party"}))
+
+
+def test_shipped_docs_examples_compile() -> None:
+    """The copy-paste artifacts stay in sync with the real DSL."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    beispiel = root / "docs" / "beispiel-regelwerk.yaml"
+    rules = load_rules(beispiel.read_text("utf-8"), source=str(beispiel))
+    assert len(rules) >= 3
+
+    doc = (root / "docs" / "regeln.md").read_text("utf-8")
+    blocks = re.findall(r"```yaml\n(.*?)```", doc, re.S)
+    assert len(blocks) >= 2
+    for i, block in enumerate(blocks):
+        assert load_rules(block, source=f"regeln.md block {i}")
+
+
+def test_readme_teaser_rule_compiles() -> None:
+    """The README teaser is a real rule, not pseudocode."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    readme = (root / "README.md").read_text("utf-8")
+    block = re.search(r"```yaml\n(.*?)```", readme, re.S)
+    assert block is not None
+    (rule,) = load_rules(block.group(1), source="README.md")
+    assert rule.domain == "licht"
