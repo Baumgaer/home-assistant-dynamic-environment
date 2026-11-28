@@ -291,11 +291,6 @@ def run_config_flow() -> None:
 
 
 def check_entities() -> None:
-    status, all_states = req("GET", "/api/states")
-    assert status == 200, status
-    ids = {s["entity_id"] for s in all_states}
-    de = sorted(e for e in ids if "dynamic_environment" in e)
-    print(f"{len(de)} dynamic_environment entities")
     must = [
         "select.dynamic_environment_hausmodus",
         "select.dynamic_environment_wohnzimmer_modus",
@@ -305,7 +300,19 @@ def check_entities() -> None:
         "binary_sensor.dynamic_environment_wohnzimmer_belegt",
         "sensor.dynamic_environment_wohnzimmer_lux",
     ]
-    missing = [m for m in must if m not in ids]
+    # platform entities appear shortly after the entry loads — poll instead
+    # of racing the event loop (the editor panel registration can add a beat)
+    deadline = time.time() + 60
+    while True:
+        status, all_states = req("GET", "/api/states")
+        assert status == 200, status
+        ids = {s["entity_id"] for s in all_states}
+        missing = [m for m in must if m not in ids]
+        if not missing or time.time() > deadline:
+            break
+        time.sleep(2)
+    de = sorted(e for e in ids if "dynamic_environment" in e)
+    print(f"{len(de)} dynamic_environment entities")
     assert not missing, f"missing: {missing}"
 
 
@@ -819,6 +826,34 @@ def check_error_log() -> None:
     assert not blocking, "blocking calls detected for the integration"
 
 
+def check_editor_api() -> None:
+    base = "/api/dynamic_environment_editor"
+    status, schema = req("GET", f"{base}/schema")
+    assert status == 200, status
+    assert any(f["key"] == "sonne.azimut" for f in schema["fakten"]), "no azimut fact"
+    ids = [d["id"] for d in schema["domaenen"]]
+    assert "beschattung" in ids and "licht" in ids, ids
+    status, listen = req("GET", f"{base}/rulesets")
+    assert status == 200 and listen["hausintern"], listen
+    # a broken rule must be refused with 400 and never touch the disk
+    kaputt = {
+        "regeln": [
+            {
+                "id": "editor-smoke",
+                "domain": "licht",
+                "scope": "flaeche",
+                "when": {"flaeche.lux": {"moechtegern": 5}},
+                "then": {"an": True},
+            }
+        ]
+    }
+    status, out = req("POST", f"{base}/ruleset/editor-smoke.yaml", kaputt)
+    assert status == 400 and out.get("fehler"), (status, out)
+    status, _ = req("GET", f"{base}/ruleset/editor-smoke.yaml")
+    assert status == 404, "broken file must not have been written"
+    print("editor api ok (schema, read-only list, 400 on invalid)")
+
+
 def main() -> int:
     onboard_and_login()
     create_mock_house()
@@ -828,6 +863,7 @@ def main() -> int:
     import_full_config()
     check_lighting_behavior()
     check_user_ruleset()
+    check_editor_api()
     check_override_window()
     check_domain_backends()
     check_aufgaben_live()
