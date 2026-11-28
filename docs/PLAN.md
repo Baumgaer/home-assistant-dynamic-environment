@@ -322,26 +322,35 @@ Entity naming scheme: `select.dynamic_environment_<flaeche>_modus`,
 
 ## 12. Phases
 
-| Phase | Content | Result |
-|---|---|---|
-| P0 | Repo skeleton, manifest, const registries, empty flow pages | commitable scaffold |
-| P1 | Entry + config flow (areas, discovery, roles, graph), coordinator, reload service | system "sees" the house, does nothing |
-| P2 | Mode hierarchy + entities + Alarmo bridge + rücksicht | modes incl. transit derivation usable |
-| P3 | Lighting domain (parity with legacy) + override windows + bounds | legacy lighting off → new one on (reversible) |
-| P4 | Rule interpreter + default rulesets + tasks (cleaning) + notifications | declarative rules live |
-| P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool |
-| P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) |
+| Phase | Content | Result | Status (2026-11-28) |
+|---|---|---|---|
+| P0 | Repo skeleton, manifest, const registries, empty flow pages | commitable scaffold | ✅ |
+| P1 | Entry + config flow (areas, discovery, roles, graph), coordinator, reload service | system "sees" the house, does nothing | ✅ flow E2E in tests + live smoke |
+| P2 | Mode hierarchy + entities + Alarmo bridge + rücksicht | modes incl. transit derivation usable | ✅ 84 entities live; bridge per D-2026-04 |
+| P3 | Lighting domain (parity with legacy) + override windows + bounds | legacy lighting off → new one on (reversible) | ✅ live incl. override window + circadian pinned to legacy table |
+| P4 | Rule interpreter + default rulesets + tasks (cleaning) + notifications | declarative rules live | ✅ live incl. user rulesets + demo vacuum |
+| P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool | ✅ live against demo cover/climate; import roundtrip tested |
+| P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) | ✅ repairs + diagnostics + dashboard; CI workflow |
+
+Verification baseline: 54 tests (unit + PHCC integration), end-to-end smoke
+green from a fresh instance boot, docs examples compile against the real DSL.
 
 ---
 
 ## 13. Open points
 
-1. **Alarmo**: custom modes are definable in its UI; verify distinguishable panel
-   states for the bridge during build (docs/code check).
-2. **Weather entity choice** in the config flow (forecast quality of the available source).
+1. **Alarmo**: ~~verify distinguishable panel states~~ — resolved at build
+   (D-2026-04): the reference instance has no Alarmo/alarm panel at all, so the
+   bridge is a generic optional `security_entity` (disabled by default) and is
+   covered by an integration test instead of live Alarmo states.
+2. **Weather entity choice** in the config flow (forecast quality of the available
+   source) — still a user decision; the flow accepts any `weather.*` entity.
 3. **aufheiz_rate learning**: ~~filter edge conditions~~ — implemented: ramps are
    dropped when a window contact opens or an override window is active during
    the warm-up (`heizung._verunreinigt`).
 4. **person_wach detection**: check reliability of bed-side sensors, otherwise fall
-   back to motion + time window.
-5. i18n: German first, EN strings for the marketplace only in P6.
+   back to motion + time window. The fallback *is* the implementation (motion +
+   weckzeit window confirm the bed sensor); only long-term sensor reliability in
+   the real house remains to be seen.
+5. ~~i18n: German first, EN strings for the marketplace only in P6~~ — done in P6
+   (strings.json German-first, full EN translation, parity enforced by tests).
