@@ -1,0 +1,279 @@
+"""Controller baselines (D-2026-21) — pure unit tests, no HA harness.
+
+These behaviours used to ship as built-in rulesets and now live in the
+domain controllers: the return-expected reheat in the heating ladder,
+night-light-only under consideration, presence light for transit rooms
+and the night rest for blinds-role covers. The wiring through the whole
+coordinator is covered in ``test_integration.py``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from custom_components.dynamic_environment.const import BOUNDS
+from custom_components.dynamic_environment.domains.base import AreaView, HouseView
+from custom_components.dynamic_environment.domains.heating import (
+    PRESET_COMFORT,
+    PRESET_ECO,
+    PRESET_ECO_TIEF,
+    PRESET_FROST,
+    PRESET_SCHLAF,
+    HeatingController,
+)
+from custom_components.dynamic_environment.domains.lighting import LightingController
+from custom_components.dynamic_environment.domains.shading import ShadingController
+
+DEFAULTS = {name: spec.default for name, spec in BOUNDS.items()}
+NOW = datetime(2026, 6, 21, 22, 0)
+
+
+def view(**kwargs) -> AreaView:
+    base = {
+        "area_id": "bedroom",
+        "area_class": "inhabited",
+        "mode": "Auto",
+        "house_mode": "Auto",
+        "occupied": False,
+        "occupied_for_min": None,
+        "lux": None,
+        "temperature": 20.0,
+        "preset_current": None,
+        "people_in_room": 0,
+        "consideration": False,
+        "override": False,
+        "away_in_min": None,
+        "reheat_rate": None,
+        "bounds": DEFAULTS,
+        "now": NOW,
+    }
+    base.update(kwargs)
+    return AreaView(**base)
+
+
+class FakeArea:
+    def __init__(self, roles: dict[str, list[str]]) -> None:
+        self._roles = roles
+
+    def role(self, name: str) -> list[str]:
+        return list(self._roles.get(name, []))
+
+
+class FakeCoord:
+    """Everything the controllers touch — and record."""
+
+    def __init__(self, roles: dict[str, list[str]] | None = None) -> None:
+        self.config = type("C", (), {"areas": {"bedroom": FakeArea(roles or {})}})()
+        self.empty_min: float | None = None
+        self.commands: list[tuple[str, str, dict]] = []
+        self.hass = type(
+            "H", (), {"states": type("S", (), {"get": lambda self, eid: None})()}
+        )()
+
+    def empty_minutes(self, area_id: str) -> float | None:
+        return self.empty_min
+
+    def comfort_temp(self, area_id: str) -> float:
+        return 21.0
+
+
+class Recorder:
+    """Records service commands instead of talking to HA."""
+
+    async def issue(self, domain: str, service: str, **payload) -> bool:
+        self.coord.commands.append((domain, service, payload))
+        return True
+
+    def commands_out(self, service: str) -> list[dict]:
+        return [c[2] for c in self.coord.commands if c[1] == service]
+
+
+# --------------------------------------------------------------------- heating
+def eco_held_controller() -> HeatingController:
+    """Ladder pre-armed with an eco hold (the kurz_weg state)."""
+    controller = HeatingController(FakeCoord())
+    controller._zuletzt["bedroom"] = (PRESET_ECO, 19.0)
+    return controller
+
+
+def test_reheat_upgrades_eco_hold_when_return_is_expected() -> None:
+    controller = eco_held_controller()
+    assert controller._stufenleiter(view(away_in_min=40)) == PRESET_COMFORT
+    assert controller._stufenleiter(view(away_in_min=200)) == PRESET_ECO
+    assert controller._stufenleiter(view()) == PRESET_ECO  # no wake time known
+
+
+def test_reheat_upgrades_sleep_and_deep_setback() -> None:
+    controller = HeatingController(FakeCoord())
+    assert (
+        controller._stufenleiter(view(house_mode="Sleep", away_in_min=30))
+        == PRESET_COMFORT
+    )
+    assert (
+        controller._stufenleiter(view(house_mode="Away", away_in_min=30))
+        == PRESET_COMFORT
+    )
+
+
+def test_reheat_respects_manual_mode() -> None:
+    controller = eco_held_controller()
+    held = view(house_mode="Manual", away_in_min=10)
+    assert controller._stufenleiter(held) == PRESET_ECO
+
+
+def test_reheat_never_touches_the_transit_floor() -> None:
+    controller = HeatingController(FakeCoord())
+    passed = view(area_class="transit", away_in_min=5)
+    assert controller._stufenleiter(passed) == PRESET_FROST
+
+
+def test_reheat_lead_is_learned_rate_floored_by_the_bound() -> None:
+    # 4 K short at 10 K/h → 24 min + 20 min buffer = 44 min < 45 min bound
+    controller = eco_held_controller()
+    close = view(away_in_min=45, temperature=17.0, reheat_rate=10.0)
+    assert controller._stufenleiter(close) == PRESET_COMFORT
+    # bound switched off → only the learned 44 min ramp decides
+    tight = view(
+        away_in_min=45,
+        temperature=17.0,
+        reheat_rate=10.0,
+        bounds={**DEFAULTS, "reheat_lead_min": 0},
+    )
+    assert controller._stufenleiter(tight) == PRESET_ECO
+    earlier = view(
+        away_in_min=43,
+        temperature=17.0,
+        reheat_rate=10.0,
+        bounds={**DEFAULTS, "reheat_lead_min": 0},
+    )
+    assert controller._stufenleiter(earlier) == PRESET_COMFORT
+
+
+def test_plain_ladder_still_holds_setback() -> None:
+    controller = HeatingController(FakeCoord())
+    controller._zuletzt["bedroom"] = (PRESET_SCHLAF, 18.5)
+    assert controller._stufenleiter(view()) == PRESET_SCHLAF
+    controller = HeatingController(FakeCoord())
+    assert controller._stufenleiter(view(house_mode="Away")) == PRESET_ECO_TIEF
+
+
+# -------------------------------------------------------------------- lighting
+class RecordingLighting(Recorder, LightingController):
+    pass
+
+
+async def test_consideration_night_light_only() -> None:
+    controller = RecordingLighting(
+        FakeCoord(
+            {"main_light": ["light.bed_main"], "night_light": ["light.bed_night"]}
+        )
+    )
+    await controller._consideration_look(view(occupied=True, consideration=True))
+    off = controller.commands_out("turn_off")
+    on = controller.commands_out("turn_on")
+    assert [c["entity_id"] for c in off] == [["light.bed_main"]]
+    assert on[0]["entity_id"] == ["light.bed_night"]
+    assert on[0]["brightness_pct"] == DEFAULTS["consideration_dim_pct"]
+
+
+async def test_consideration_forbids_main_lights_but_caps_the_rest() -> None:
+    only_main = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await only_main._consideration_look(view(occupied=True, consideration=True))
+    assert only_main.coord.commands == []  # §5: nothing gentle to offer
+    ambient = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    await ambient._consideration_look(view(occupied=True, consideration=True))
+    on = ambient.commands_out("turn_on")
+    assert on, "the capped look must still light the room"
+    assert on[0]["brightness_pct"] <= DEFAULTS["consideration_dim_pct"]
+
+
+async def test_consideration_in_a_lightless_room_issues_nothing() -> None:
+    controller = RecordingLighting(FakeCoord())
+    await controller._consideration_look(view(occupied=True, consideration=True))
+    assert controller.coord.commands == []
+
+
+# --------------------------------------------------------------------- shading
+def night_controller(
+    elevation: float | None,
+    roles: dict[str, list[str]] | None = None,
+    house_mode: str = "Auto",
+) -> ShadingController:
+    class RecordingShading(Recorder, ShadingController):
+        pass
+
+    controller = RecordingShading(
+        FakeCoord(
+            roles if roles is not None else {"blinds": ["cover.bed_blind"]},
+        )
+    )
+    controller._house = HouseView(
+        mode=house_mode,
+        source="presence",
+        at_home=True,
+        security_mode=None,
+        elevation=elevation,
+        azimuth=180.0,
+        weather_state=None,
+        outdoor_lux=None,
+        outdoor_temperature=None,
+        energy_price=None,
+        people_home=1,
+        night_rest=False,
+        now=NOW,
+    )
+    return controller
+
+
+def positions(controller: ShadingController) -> list[int]:
+    return [c["position"] for c in controller.commands_out("set_cover_position")]  # type: ignore[attr-defined]
+
+
+async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
+    controller = night_controller(-10.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [100]
+    await controller._night_rest(view())  # identical → nothing re-sent
+    controller.coord.commands.clear()
+
+    controller._house = night_controller(-1.0)._house  # twilight band: hold
+    await controller._night_rest(view())
+    assert positions(controller) == []
+
+    controller._house = night_controller(5.0)._house  # civil dawn: open again
+    await controller._night_rest(view())
+    assert positions(controller) == [0]
+
+
+async def test_night_rest_never_opens_without_a_prior_dusk_decision() -> None:
+    controller = night_controller(5.0)
+    await controller._night_rest(view())
+    assert positions(controller) == []
+
+
+@pytest.mark.parametrize(
+    ("elevation", "roles", "house_mode", "override"),
+    [
+        (-10.0, {}, "Auto", False),  # no blinds role → nothing to close
+        (None, None, "Auto", False),  # no sun entity
+        (-10.0, None, "Manual", False),  # Manual house mode
+        (-10.0, None, "Auto", True),  # manual override window
+    ],
+)
+async def test_night_rest_guards(
+    elevation: float | None,
+    roles: dict[str, list[str]] | None,
+    house_mode: str,
+    override: bool,
+) -> None:
+    controller = night_controller(elevation, roles, house_mode)
+    await controller._night_rest(view(override=override, house_mode=house_mode))
+    assert positions(controller) == []
+
+
+async def test_night_rest_bound_zero_disables() -> None:
+    controller = night_controller(-10.0)
+    await controller._night_rest(view(bounds={**DEFAULTS, "night_blind_position": 0}))
+    assert positions(controller) == []

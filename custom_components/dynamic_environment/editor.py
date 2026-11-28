@@ -435,10 +435,6 @@ def _user_dir(hass: HomeAssistant) -> Path:
     return Path(hass.config.path(DATA_DIR, RULESETS_USER_DIR))
 
 
-def _builtin_dir() -> Path:
-    return Path(__file__).parent / "rulesets_builtin"
-
-
 def _safe_name(name: str) -> str:
     if not _FILE_RE.fullmatch(name) or ".." in name:
         raise ValueError(f"invalid file name: {name!r}")
@@ -507,10 +503,8 @@ class RulesetsView(_EditorView):
         self._guard(request)
         hass = request.app["hass"]
         user_dir = _user_dir(hass)
-        user, builtin = await hass.async_add_executor_job(
-            lambda: (_list_dir(user_dir), _list_dir(_builtin_dir()))
-        )
-        return self.json({"user": user, "builtin": builtin})
+        (user,) = await hass.async_add_executor_job(lambda: (_list_dir(user_dir),))
+        return self.json({"user": user})
 
 
 class RulesetView(_EditorView):
@@ -525,12 +519,10 @@ class RulesetView(_EditorView):
         except ValueError as err:
             return self._fail(str(err))
         path = _user_dir(hass) / name
-        builtin = _builtin_dir() / name
 
         def read() -> str | None:
-            for candidate in (path, builtin):
-                if candidate.is_file():
-                    return candidate.read_text("utf-8")
+            if path.is_file():
+                return path.read_text("utf-8")
             return None
 
         text = await hass.async_add_executor_job(read)
@@ -543,7 +535,6 @@ class RulesetView(_EditorView):
                 "text": text,
                 "rules": rules,
                 "errors": errors,
-                "read_only": not path.exists(),  # built-in file: read-only
             }
         )
 

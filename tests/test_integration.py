@@ -58,8 +58,9 @@ def seed_entity_states(hass: HomeAssistant, raw: dict) -> None:
             hass.states.async_set(entity_id, "unknown")
 
 
-async def setup_de(hass: HomeAssistant) -> MockConfigEntry:
-    raw = raw_for_test_house()
+async def setup_de(hass: HomeAssistant, raw: dict | None = None) -> MockConfigEntry:
+    if raw is None:
+        raw = raw_for_test_house()
     seed_entity_states(hass, raw)
     entry = MockConfigEntry(domain=DOMAIN, title="Dynamic Environment", data=raw)
     entry.add_to_hass(hass)
@@ -509,7 +510,7 @@ async def test_diagnostics_expose_config_and_runtime(hass: HomeAssistant) -> Non
     data = await async_get_config_entry_diagnostics(hass, entry)
     assert "living_room" in data["areas"]
     assert data["rules"]["errors"] == []
-    assert data["rules"]["loaded"]  # the builtin rulesets are listed
+    assert data["rules"]["loaded"] == []  # D-2026-21: the integration ships no rules
     assert data["house"]["at_home"] is True
     assert data["runtime"]["living_room"]["mode"] == "Auto"
 
@@ -919,6 +920,96 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     coord.async_set_select(None, "Manual")
     await coord.force_recompute()
     assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
+
+
+def _cover_targets(call) -> list[str]:
+    eids = call.data["entity_id"]
+    return eids if isinstance(eids, list) else [eids]
+
+
+async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
+    """D-2026-21 baseline: blinds-role covers close at deep dusk, open at
+    civil dawn — hysteresis held in the twilight band, no rule involved."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def blind_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon" if elevation > 0 else "below_horizon",
+            {"azimuth": 180.0, "elevation": elevation},
+        )
+
+    # deep dusk → close
+    sun(-10.0)
+    await coord.force_recompute()
+    assert blind_moves() == [100]
+
+    # identical situation → nothing is re-sent
+    moves.clear()
+    await coord.force_recompute()
+    assert blind_moves() == []
+
+    # twilight band (-4 … +2) → hold the decision
+    moves.clear()
+    sun(-1.0)
+    await coord.force_recompute()
+    assert blind_moves() == []
+
+    # civil dawn → open again
+    moves.clear()
+    sun(5.0)
+    await coord.force_recompute()
+    assert blind_moves() == [0]
+
+    # a vented room is never driven shut
+    moves.clear()
+    hass.states.async_set("binary_sensor.kitchen_window", "on")
+    sun(-10.0)
+    await coord.force_recompute()
+    assert blind_moves() == []
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    # Manual house mode freezes night rest too
+    moves.clear()
+    sun(-12.0)
+    coord.async_set_select(None, "Manual")
+    await coord.force_recompute()
+    assert blind_moves() == []
+
+
+async def test_transit_presence_light_baseline(hass: HomeAssistant) -> None:
+    """D-2026-21 baseline: a passing-through presence lights transit rooms
+    regardless of lux — slightly below the circadian profile."""
+    ons = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    raw = raw_for_test_house()
+    hall = raw["areas"]["hallway"]
+    hall["roles"]["main_light"] = ["light.hallway_strip"]
+    hall["roles"]["illuminance"] = ["sensor.lux_hallway"]
+    hall["membership"] += ["light.hallway_strip", "sensor.lux_hallway"]
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("sensor.lux_hallway", "5000")  # far above lux_max
+
+    await coord.force_recompute()
+    assert not [c for c in ons if "light.hallway_strip" in c.data["entity_id"]]
+
+    hass.states.async_set("binary_sensor.hallway_motion", "on")
+    await coord.force_recompute()
+    lit = [c for c in ons if "light.hallway_strip" in c.data["entity_id"]]
+    assert lit, "the passage stayed dark despite presence"
+    assert lit[-1].data["brightness_pct"] <= 95  # transit_dim_frac 0.9 applied
 
 
 async def test_window_model_roundtrip_and_validation() -> None:

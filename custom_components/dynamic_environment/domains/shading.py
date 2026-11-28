@@ -7,7 +7,9 @@ themselves from the sun: a window engages when the sun actually hits its
 glass (its azimuth sector, positive elevation, sun-friendly weather), and
 the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target), clamped to the
-window's ``pos_min``..``pos_max``. Global guards: never move while a window
+window's ``pos_min``..``pos_max``. Blinds-role covers get the config-driven
+*night rest* (D-2026-21): closed from deep dusk to civil dusk unless
+``night_blind_position`` is 0. Global guards: never move while a window
 contact in the area is open, never in a manual override or Manual house
 mode, never re-send an unchanged position.
 """
@@ -27,6 +29,10 @@ RETURN_POSITION = {"open": 0, "closed": 100}
 
 #: below this the sun only grazes the glass — not worth moving anything
 SUN_MIN_ELEVATION = 2.0
+#: night rest (D-2026-21): blinds close once the sun sinks below …
+NIGHT_CLOSE_ELEVATION = -4.0
+#: … and stay closed until it rises above this again (deep dusk → civil dawn)
+NIGHT_OPEN_ELEVATION = 2.0
 #: weather states that put real sun on a facade
 SUNNY_STATES = frozenset({"sunny", "partlycloudy"})
 #: no illuminance sensor in the room → shade on the sun alone
@@ -51,6 +57,7 @@ class ShadingController(DomainController):
         if intent is not None:
             if not self.role(view.area_id, ROLE_BLINDS):
                 return
+            self.forget(view.area_id, "nacht")  # rule owns the blinds now
             if self._window_open(view.area_id):
                 return  # do not grind the blinds of a vented room
             if "position" in intent.action:
@@ -60,6 +67,7 @@ class ShadingController(DomainController):
                 )
             return
         await self._auto_shade(view)
+        await self._night_rest(view)
 
     async def release(self, view: AreaView, token: str) -> None:
         position = RETURN_POSITION.get(token)
@@ -120,6 +128,39 @@ class ShadingController(DomainController):
         delta = abs(((house.azimuth - window.azimuth + 540) % 360) - 180)
         return delta <= window.sector / 2
 
+    # ---------------------------------------------------------- night rest
+    async def _night_rest(self, view: AreaView) -> None:
+        """Night rest for blinds-role covers — the former night_rest rule (D-2026-21).
+
+        Close at deep dusk (``NIGHT_CLOSE_ELEVATION``), hold through the
+        twilight band, open again at civil dawn. ``night_blind_position``
+        sets the closing position; 0 disables the baseline. Blinds-role and
+        window covers are disjoint (the config flow dedups, D-2026-20), so
+        this never fights the sun-driven window pass.
+        """
+        covers = self.role(view.area_id, ROLE_BLINDS)
+        house = self._house
+        if not covers or house is None or house.elevation is None:
+            return
+        position = int(view.bound("night_blind_position"))
+        if position <= 0:
+            return
+        if view.override or view.house_mode == MODE_MANUAL:
+            return
+        if self._window_open(view.area_id):
+            return
+        if house.elevation <= NIGHT_CLOSE_ELEVATION:
+            want = True
+        elif house.elevation >= NIGHT_OPEN_ELEVATION:
+            want = False
+        else:
+            return  # twilight band: hold whatever the last decision was
+        closed = self.remember(view.area_id, "nacht")
+        if closed is want or (closed is None and not want):
+            return  # unchanged, or no dusk decision yet → never open blindly
+        if await self._positions(covers, position if want else 0):
+            self.mark(view.area_id, "nacht", want)
+
     # ----------------------------------------------------------- intent path
     def _window_open(self, area_id: str) -> bool:
         states = self.coord.hass.states
@@ -129,8 +170,8 @@ class ShadingController(DomainController):
                 return True
         return False
 
-    async def _positions(self, covers: list[str], position: int) -> None:
-        await self.issue(
+    async def _positions(self, covers: list[str], position: int) -> bool:
+        return await self.issue(
             "cover",
             "set_cover_position",
             entity_id=covers,

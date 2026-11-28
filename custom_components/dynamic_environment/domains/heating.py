@@ -4,7 +4,10 @@ Presets: ``comfort`` / ``eco`` / ``eco_deep`` / ``sleep`` / ``frost``.
 The controller computes the target temperature per preset from the configured
 deltas and drives ``climate.set_temperature`` (works across devices, unlike
 device-specific preset names). ``reheat_rate`` (K/h) is learned per area from
-genuine warm-up ramps and persisted through the coordinator.
+genuine warm-up ramps and persisted through the coordinator. The reheat
+baseline (D-2026-21, formerly the shipped ``reheat`` rule) lives in the
+ladder: any setback preset is upgraded to comfort once presence is expected
+within the lead time — the learned ramp, floored by ``reheat_lead_min``.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from ..const import (
     DOMAIN_HEATING,
     MODE_AWAY,
     MODE_ECO,
+    MODE_MANUAL,
     MODE_SLEEP,
     ROLE_THERMOSTATS,
     ROLE_WINDOW_CONTACT,
@@ -112,29 +116,41 @@ class HeatingController(DomainController):
             if view.occupied:
                 return PRESET_COMFORT  # someone is there despite the flag
             # deep setback, but consideration keeps the sleeping side at eco
-            return PRESET_ECO if view.consideration else PRESET_ECO_TIEF
-        if view.house_mode == MODE_SLEEP:
-            return PRESET_SCHLAF if not view.occupied else PRESET_ECO
-        if view.house_mode == MODE_ECO:
-            return PRESET_ECO if not view.occupied else PRESET_COMFORT
-        # Auto: presence refinement
-        if view.occupied:
+            preset = PRESET_ECO if view.consideration else PRESET_ECO_TIEF
+        elif view.house_mode == MODE_SLEEP:
+            preset = PRESET_SCHLAF if not view.occupied else PRESET_ECO
+        elif view.house_mode == MODE_ECO:
+            if view.occupied:
+                return PRESET_COMFORT
+            preset = PRESET_ECO
+        elif view.occupied:  # Auto: presence refinement
             return PRESET_COMFORT
-        # Reheat against the *latest* person still asleep (consideration bridges)
-        ramp = self._vorlauf(view, PRESET_ECO)
-        if view.away_in_min is not None and view.away_in_min <= ramp:
+        else:
+            # empty longer than eco_verzug → eco
+            empty_min = self.coord.empty_minutes(view.area_id)
+            if empty_min is not None and empty_min >= view.bound("eco_delay_min"):
+                preset = PRESET_ECO
+            elif self._zuletzt.get(view.area_id, (None,))[0] in (
+                PRESET_ECO,
+                PRESET_ECO_TIEF,
+                PRESET_SCHLAF,
+            ):
+                preset = self._zuletzt[view.area_id][0]  # hold during kurz_weg
+            else:
+                return PRESET_COMFORT
+        # Reheat baseline (D-2026-21, used to ship as the ``reheat`` rule):
+        # presence expected within the lead time → preheat. The lead time is
+        # the learned ramp (§6, §13) floored by ``reheat_lead_min``.
+        if view.house_mode != MODE_MANUAL and self._return_expected(view, preset):
             return PRESET_COMFORT
-        # empty longer than eco_verzug → eco
-        empty_min = self.coord.empty_minutes(view.area_id)
-        if empty_min is not None and empty_min >= view.bound("eco_delay_min"):
-            return PRESET_ECO
-        if self._zuletzt.get(view.area_id, (None,))[0] in (
-            PRESET_ECO,
-            PRESET_ECO_TIEF,
-            PRESET_SCHLAF,
-        ):
-            return self._zuletzt[view.area_id][0]  # hold during kurz_weg
-        return PRESET_COMFORT
+        return preset
+
+    def _return_expected(self, view: AreaView, preset: str) -> bool:
+        """Presence is due before the setback could be warmed back in time."""
+        if view.away_in_min is None:
+            return False
+        lead = max(view.bound("reheat_lead_min"), self._vorlauf(view, preset))
+        return view.away_in_min <= lead
 
     def _delta(self, view: AreaView, preset: str) -> float:
         return {

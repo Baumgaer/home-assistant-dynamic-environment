@@ -250,10 +250,16 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("night_dim_cap", DOMAIN_LIGHTING, 20, 0, 100, unit="%"),
         BoundSpec("override_duration", DOMAIN_LIGHTING, 90, 0, 720, unit="min"),
         BoundSpec("consideration_dim_pct", DOMAIN_LIGHTING, 12, 0, 100, unit="%"),
+        BoundSpec(
+            "transit_dim_frac", DOMAIN_LIGHTING, 0.9, 0.1, 1.0, step=0.05
+        ),  # D-2026-21
         # -- shading ----------------------------------------------------
         BoundSpec("shade_position", DOMAIN_SHADING, 40, 0, 100, unit="%"),
         BoundSpec("shade_lux_min", DOMAIN_SHADING, 2000, 0, 100000, unit="lx"),
         BoundSpec("shade_lux_max", DOMAIN_SHADING, 20000, 0, 200000, unit="lx"),
+        BoundSpec(
+            "night_blind_position", DOMAIN_SHADING, 100, 0, 100, unit="%"
+        ),  # 0 disables night rest (D-2026-21)
         # -- heating ---------------------------------------------------------
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),
         BoundSpec("eco_deep_delta", DOMAIN_HEATING, 5.0, 0, 10, step=0.5, unit="K"),
@@ -269,6 +275,9 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("frost_min", DOMAIN_HEATING, 5.0, 0, 15, step=0.5, unit="°C"),
         BoundSpec("consideration_delta", DOMAIN_HEATING, 1.0, 0, 5, step=0.5, unit="K"),
         BoundSpec("eco_delay_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
+        BoundSpec(
+            "reheat_lead_min", DOMAIN_HEATING, 45, 0, 240, unit="min"
+        ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
         BoundSpec("start_hour", DOMAIN_TASKS, 10, 0, 23, unit="h"),

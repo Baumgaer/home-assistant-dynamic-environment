@@ -251,12 +251,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     super();
     this._state = {
       schema: null,
-      files: { nutzer: [], hausintern: [] },
-      file: null, // { name, rules[], errors[], isNew, readOnly }
+      files: { user: [] },
+      file: null, // { name, rules[], errors[], isNew }
       dirty: false,
       expert: false,
       expertText: "",
-      status: null, // {kind:'ok'|'fehler', text}
+      status: null, // {kind:'ok'|'error', text}
       collapsed: new Set(),
       loaded: false,
     };
@@ -518,7 +518,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._$status.style.display = "none";
     }
     this._$dirty.textContent = z.dirty ? "· unsaved changes" : "";
-    const editable = Boolean(z.file) && !z.file.readOnly;
+    const editable = Boolean(z.file);
     this._$("save").style.display = editable ? "" : "none";
     this._$("expert").style.display = z.file ? "" : "none";
     this._buildFileRow();
@@ -539,14 +539,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const noneOpt = new Option("— none —", "");
     if (!z.files.user.length) groupA.appendChild(noneOpt);
     picker.appendChild(groupA);
-    const groupB = document.createElement("optgroup");
-    groupB.label = "Built-in (read-only)";
-    for (const d of z.files.builtin) {
-      groupB.appendChild(new Option(d.file, `!${d.file}`));
-    }
-    picker.appendChild(groupB);
     if (z.file) {
-      const value = (z.file.readOnly ? "!" : "") + z.file.name;
+      const value = z.file.name;
       if (![...picker.options].some((o) => o.value === value)) {
         // unsaved or just-created file — show it in the picker anyway
         groupA.insertBefore(new Option(`${z.file.name} (new)`, value), groupA.firstChild);
@@ -559,7 +553,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
     el.appendChild(
       button("＋ New file", { onclick: () => this._newFile() }),
       button("🗑 Delete", { class: "de-danger", onclick: () => this._deleteFile() }),
-      button("📋 Copy built-in …", { onclick: () => this._copy() }),
     );
   }
 
@@ -576,7 +569,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return;
     }
     content.appendChild(
-      hint(z.schema.hint + (z.file.readOnly ? " · Built-in files are read-only — use “copy”." : "")),
+      hint(z.schema.hint),
     );
 
     if (z.expert) {
@@ -602,9 +595,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       content.appendChild(this._ruleCard(rule, index));
     });
 
-    if (!z.file.readOnly) {
-      content.appendChild(button("＋ New rule", { class: "de-primary", onclick: () => this._addRule() }));
-    }
+    content.appendChild(button("＋ New rule", { class: "de-primary", onclick: () => this._addRule() }));
   }
 
     _renderDirtyOnly() {
@@ -633,17 +624,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
     const actions = document.createElement("div");
     actions.className = "de-actions";
-    if (!z.file.readOnly) {
-      actions.append(
-        iconButton("↑", index > 0 ? () => this._moveRule(index, -1) : null, "up"),
-        iconButton("↓", index < z.file.rules.length - 1 ? () => this._moveRule(index, 1) : null, "down"),
-        iconButton("⧉", () => this._copyRule(index), "duplicate"),
-        iconButton("🗑", () => {
-          z.file.rules.splice(index, 1);
-          this._markDirty();
-        }, "delete"),
-      );
-    }
+    actions.append(
+      iconButton("↑", index > 0 ? () => this._moveRule(index, -1) : null, "up"),
+      iconButton("↓", index < z.file.rules.length - 1 ? () => this._moveRule(index, 1) : null, "down"),
+      iconButton("⧉", () => this._copyRule(index), "duplicate"),
+      iconButton("🗑", () => {
+        z.file.rules.splice(index, 1);
+        this._markDirty();
+      }, "delete"),
+    );
     head.appendChild(actions);
     card.appendChild(head);
     if (z.collapsed.has(index)) return card;
@@ -658,30 +647,28 @@ class DynamicEnvironmentEditor extends HTMLElement {
       field("Rule name", textInput(rule.id, (v) => {
         rule.id = v;
         this._markDirty();
-      }, "e.g. evening_dusk", z.file.readOnly)),
+      }, "e.g. evening_dusk")),
       field("Scope", selectBox([{ id: "area", label: "Per room" }, { id: "house", label: "Whole house" }], rule.scope, (v) => {
         rule.scope = v;
         this._markDirty();
-      }, z.file.readOnly)),
+      })),
       field("Domain", selectBox(z.schema.domains, rule.domain, (v) => {
         rule.domain = v;
         this._markDirty();
-      }, z.file.readOnly)),
+      })),
     );
     body.appendChild(row);
 
     // conditions
     body.appendChild(sectionLabel("When — all conditions must match"));
     rule.conditions.forEach((b, i) => body.appendChild(this._conditionRow(rule.conditions, i, rule)));
-    const oderBox = document.createElement("div");
-    oderBox.className = "de-row";
-    if (!z.file.readOnly) {
-      oderBox.append(
-        button("+ Condition", { onclick: () => { rule.conditions.push({ key: "area.occupied", neg: false, kind: "is", value: true }); this._markDirty(); } }),
-        button("+ OR group", { onclick: () => { rule.or.push({ conditions: [{ key: "house.at_home", neg: false, kind: "is", value: true }], or: [] }); this._markDirty(); } }),
-      );
-    }
-    body.appendChild(oderBox);
+    const condBtnRow = document.createElement("div");
+    condBtnRow.className = "de-row";
+    condBtnRow.append(
+      button("+ Condition", { onclick: () => { rule.conditions.push({ key: "area.occupied", neg: false, kind: "is", value: true }); this._markDirty(); } }),
+      button("+ OR group", { onclick: () => { rule.or.push({ conditions: [{ key: "house.at_home", neg: false, kind: "is", value: true }], or: [] }); this._markDirty(); } }),
+    );
+    body.appendChild(condBtnRow);
 
     // or groups
     rule.or.forEach((group, gi) => {
@@ -690,14 +677,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const boxHead = document.createElement("div");
       boxHead.className = "de-group-head";
       boxHead.appendChild(document.createTextNode(`Additionally: at least one condition from OR group ${gi + 1}`));
-      if (!z.file.readOnly) {
-        boxHead.appendChild(button("–", { onclick: () => { rule.or.splice(gi, 1); this._markDirty(); } }));
-      }
+      boxHead.appendChild(button("–", { onclick: () => { rule.or.splice(gi, 1); this._markDirty(); } }));
       box.appendChild(boxHead);
       group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
-      if (!z.file.readOnly) {
-        box.appendChild(button("+ Condition in group", { onclick: () => { group.conditions.push({ key: "area.lux", neg: false, kind: "is", value: 50 }); this._markDirty(); } }));
-      }
+      box.appendChild(button("+ Condition in group", { onclick: () => { group.conditions.push({ key: "area.lux", neg: false, kind: "is", value: 50 }); this._markDirty(); } }));
       body.appendChild(box);
     });
 
@@ -710,7 +693,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
     }
     body.appendChild(
-      field("Reason (free text, shown in diagnostics)", textInput(rule.reason, (v) => { rule.reason = v; this._markDirty(); }, "e.g. dusk", z.file.readOnly)),
+      field("Reason (free text, shown in diagnostics)", textInput(rule.reason, (v) => { rule.reason = v; this._markDirty(); }, "e.g. dusk")),
     );
 
     // release
@@ -718,12 +701,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (tokens || rule.release) {
       body.appendChild(sectionLabel("Release — optional return"));
       if (!rule.release) {
-        if (!z.file.readOnly) {
-          body.appendChild(button("+ Add release", { onclick: () => {
-            rule.release = { when: [], return: z.schema.release[rule.domain]?.[0] ?? "open" };
-            this._markDirty();
-          } }));
-        }
+        body.appendChild(button("+ Add release", { onclick: () => {
+          rule.release = { when: [], return: z.schema.release[rule.domain]?.[0] ?? "open" };
+          this._markDirty();
+        } }));
       } else {
         // build the builder-groups once from the raw `when`; edits live on
         // the group models themselves so re-renders must not rebuild them
@@ -737,10 +718,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
           const boxHead = document.createElement("div");
           boxHead.className = "de-group-head";
           boxHead.appendChild(document.createTextNode(gi === 0 ? "Release, when:" : "… or when:"));
-          if (!z.file.readOnly) boxHead.appendChild(button("–", { onclick: () => { group.conditions.length = 0; this._markDirty(); } }));
+          boxHead.appendChild(button("–", { onclick: () => { group.conditions.length = 0; this._markDirty(); } }));
           box.appendChild(boxHead);
           group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
-          if (!z.file.readOnly) box.appendChild(button("+ Condition", { onclick: () => { group.conditions.push({ key: "sun.elevation", neg: false, kind: "range", values: [0, 5] }); this._markDirty(); } }));
+          box.appendChild(button("+ Condition", { onclick: () => { group.conditions.push({ key: "sun.elevation", neg: false, kind: "range", values: [0, 5] }); this._markDirty(); } }));
           body.appendChild(box);
         }
         const retRow = document.createElement("div");
@@ -749,11 +730,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
           field("Return", selectBox((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
             rule.release.return = v;
             this._markDirty();
-          }, z.file.readOnly)),
+          })),
         );
-        if (!z.file.readOnly) {
-          retRow.appendChild(button("Remove release", { class: "de-danger", onclick: () => { rule.release = null; this._markDirty(); } }));
-        }
+        retRow.appendChild(button("Remove release", { class: "de-danger", onclick: () => { rule.release = null; this._markDirty(); } }));
         body.appendChild(retRow);
       }
     }
@@ -770,22 +749,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (b.raw) {
       const chip2 = document.createElement("span");
       chip2.className = "de-chip-status";
-      chip2.textContent = "erweiterte Condition (YAML): " + JSON.stringify(b.raw);
+      chip2.textContent = "advanced condition (raw YAML): " + JSON.stringify(b.raw);
       row.appendChild(chip2);
-      if (!z.file.readOnly) row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
+      row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
       return row;
     }
     const factList = z.schema.facts;
     const faktSel = document.createElement("select");
     for (const scope of ["area", "house"]) {
       const og = document.createElement("optgroup");
-      og.label = scope === "area" ? "Raum" : "House / Sun / Wetter";
+      og.label = scope === "area" ? "Room" : "House / Sun / Weather";
       for (const f of factList.filter((x) => x.scope === scope)) og.appendChild(new Option(f.label, f.key));
       faktSel.appendChild(og);
     }
     faktSel.value = b.key;
     if (!faktSel.value) faktSel.value = "area.occupied";
-    faktSel.disabled = !!z.file.readOnly;
     faktSel.addEventListener("change", () => {
       const schema = schemaFor(b.key = faktSel.value, z.schema);
       b.neg = false;
@@ -804,7 +782,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const opSel = document.createElement("select");
       for (const op of ops) opSel.appendChild(new Option(OPERATOR_LABEL[op] ?? op, op));
       opSel.value = b.kind === "range" ? "between" : b.kind === "list" ? "in" : b.kind === "compare" ? b.op : "is";
-      opSel.disabled = !!z.file.readOnly;
       opSel.addEventListener("change", () => {
         const op = opSel.value;
         if (op === "between") { b.kind = "range"; b.values = b.values ?? [0, 10]; }
@@ -818,7 +795,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
     row.appendChild(this._valueControl(b, schema));
 
-    if (schema.helper && !z.file.readOnly) {
+    if (schema.helper) {
       row.appendChild(
         button(schema.helper === "azimuth" ? "Sun compass" : "Sun elevation presets", {
           class: "de-dialog-helper",
@@ -831,23 +808,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const kbox = document.createElement("input");
     kbox.type = "checkbox";
     kbox.checked = !!b.neg;
-    kbox.disabled = !!z.file.readOnly;
     kbox.addEventListener("change", () => { b.neg = kbox.checked; this._markDirty(); });
     neg.append(kbox, document.createTextNode(" not"));
     row.appendChild(neg);
-    if (!z.file.readOnly) row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
+    row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
     return row;
   }
 
   _valueControl(b, schema) {
     const wrap = document.createElement("span");
     wrap.className = "de-row";
-    const readOnly = !!this._state.file.readOnly;
     if (schema.type === "bool") {
       const sel = document.createElement("select");
       sel.append(new Option("yes", "1"), new Option("no", "0"));
       sel.value = (b.kind === "is" ? b.value : true) ? "1" : "0";
-      sel.disabled = readOnly;
       sel.addEventListener("change", () => { b.kind = "is"; b.value = sel.value === "1"; this._markDirty(); });
       wrap.appendChild(sel);
       return wrap;
@@ -868,7 +842,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const box = document.createElement("input");
         box.type = "checkbox";
         box.checked = b.values.includes(opt);
-        box.disabled = readOnly;
         box.addEventListener("change", () => {
           if (box.checked) b.values.push(opt); else b.values = b.values.filter((x) => x !== opt);
           this._markDirty();
@@ -880,14 +853,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return wrap;
     }
     if (schema.type === "text") {
-      const el = textInput(b.value ?? "", (v) => { b.kind = "is"; b.value = v; this._markDirty(); }, "value", readOnly);
+      const el = textInput(b.value ?? "", (v) => { b.kind = "is"; b.value = v; this._markDirty(); }, "value");
       wrap.appendChild(el);
       return wrap;
     }
     // numeric (number / degrees)
     if (b.kind === "range") {
-      const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, readOnly, "from");
-      const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, readOnly, "to");
+      const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, false, "from");
+      const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, false, "to");
       wrap.append(lo, document.createTextNode("–"), hi);
       return wrap;
     }
@@ -896,9 +869,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
     if (b.kind === "is") {
       if (schema.type === "degrees" || schema.type === "number") {
-        wrap.append(numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema, readOnly));
+        wrap.append(numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema));
       } else {
-        wrap.append(textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "value", readOnly));
+        wrap.append(textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "value"));
       }
       return wrap;
     }
@@ -908,20 +881,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const kbox = document.createElement("input");
     kbox.type = "checkbox";
     kbox.checked = !!b.bound;
-    kbox.disabled = readOnly;
     kbox.addEventListener("change", () => { b.bound = kbox.checked; this._markDirty(); });
     boundBox.append(kbox, document.createTextNode("threshold"));
     if (b.bound) {
-      wrap.append(boundBox, textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "lux_min", readOnly));
+      wrap.append(boundBox, textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "lux_min"));
     } else {
-      wrap.append(boundBox, numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema, readOnly));
+      wrap.append(boundBox, numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema));
     }
     return wrap;
   }
 
   _actionRow(rule, fieldSchema) {
     const z = this._state;
-    const readOnly = !!z.file.readOnly;
     const row = document.createElement("div");
     row.className = "de-row";
     const isSet = Object.prototype.hasOwnProperty.call(rule.intent, fieldSchema.key);
@@ -929,7 +900,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = isSet;
-      box.disabled = readOnly;
       box.addEventListener("change", () => {
         if (box.checked) rule.intent[fieldSchema.key] = fieldSchema.opts ? fieldSchema.opts[0] : Number(fieldSchema.min ?? 0);
         else delete rule.intent[fieldSchema.key];
@@ -943,20 +913,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const sel = document.createElement("select");
       sel.append(new Option("on", "1"), new Option("off", "0"));
       sel.value = rule.intent[fieldSchema.key] ? "1" : "0";
-      sel.disabled = readOnly;
       sel.addEventListener("change", () => { rule.intent[fieldSchema.key] = sel.value === "1"; this._markDirty(); });
       row.appendChild(sel);
     } else if (fieldSchema.opts) {
       const sel = document.createElement("select");
       for (const opt of fieldSchema.opts) sel.appendChild(new Option(opt, opt));
       sel.value = rule.intent[fieldSchema.key];
-      sel.disabled = readOnly;
       sel.addEventListener("change", () => { rule.intent[fieldSchema.key] = sel.value; this._markDirty(); });
       row.appendChild(sel);
     } else if (fieldSchema.type === "text") {
-      row.appendChild(textInput(String(rule.intent[fieldSchema.key] ?? ""), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, "…", readOnly));
+      row.appendChild(textInput(String(rule.intent[fieldSchema.key] ?? ""), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, "…"));
     } else {
-      row.appendChild(numberInput(Number(rule.intent[fieldSchema.key] ?? 0), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, fieldSchema, readOnly));
+      row.appendChild(numberInput(Number(rule.intent[fieldSchema.key] ?? 0), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, fieldSchema));
     }
     return row;
   }
@@ -1038,7 +1006,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   async _newFile() {
     const name = window.prompt("File name (ends in .yaml):", "my-ruleset.yaml");
     if (!name) return;
-    this._state.file = { name, rules: [], errors: [], isNew: true, readOnly: false, text: "" };
+    this._state.file = { name, rules: [], errors: [], isNew: true, text: "" };
     this._state.expert = false;
     this._state.dirty = true;
     this._showStatus(null);
@@ -1047,8 +1015,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   async _pickFile(value) {
     if (!value) { this._state.file = null; this._render(); return; }
-    const readOnly = value.startsWith("!");
-    const name = readOnly ? value.slice(1) : value;
+    const name = value;
     const resp = await this._api(`ruleset/${encodeURIComponent(name)}`);
     if (!resp.ok) {
       this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load the file." });
@@ -1057,10 +1024,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._state.file = {
       name: resp.data.file,
       rules: (resp.data.rules || []).map(ruleFromRaw),
-      fehler: resp.data.errors || [],
+      errors: resp.data.errors || [],
       text: resp.data.text,
       isNew: false,
-      readOnly: readOnly || resp.data.read_only,
     };
     this._state.expert = false;
     this._state.dirty = false;
@@ -1070,7 +1036,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   async _deleteFile() {
     const z = this._state;
-    if (!z.file || z.file.readOnly) return;
+    if (!z.file) return;
     if (!window.confirm(`${z.file.name}  really delete?`)) return;
     const resp = await this._api(`ruleset/${encodeURIComponent(z.file.name)}`, { method: "DELETE" });
     if (!resp.ok) {
@@ -1084,32 +1050,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._render();
   }
 
-  async _copy() {
-    const z = this._state;
-    const names = z.files.builtin.map((d) => d.file);
-    if (!names.length) return;
-    const src = window.prompt(`Which built-in ruleset to copy?\n${names.join("\n")}`, names[0]);
-    if (!src) return;
-    const resp = await this._api(`ruleset/${encodeURIComponent(src)}`);
-    if (!resp.ok) return;
-    const dst = (window.prompt("Save as new file named:", "copy-" + src) || "").trim();
-    if (!dst) return;
-    z.file = {
-      name: dst.endsWith(".yaml") ? dst : `${dst}.yaml`,
-      rules: (resp.data.rules || []).map(ruleFromRaw),
-      errors: [],
-      text: "",
-      isNew: true,
-      readOnly: false,
-    };
-    z.dirty = true;
-    this._showStatus(null);
-    this._render();
-  }
 
   async _save() {
     const z = this._state;
-    if (!z.file || z.file.readOnly) return;
+    if (!z.file) return;
     let body;
     if (z.expert) body = { text: z.expertText };
     else body = { rules: z.file.rules.map(rawFromRule) };
@@ -1118,8 +1062,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
-      const fehler = resp.data?.errors || [resp.data?.message || "Unknown error"];
-      this._showStatus({ kind: "error", text: "Not saved — " + fehler.join(" · ") });
+      const errors = resp.data?.errors || [resp.data?.message || "Unknown error"];
+      this._showStatus({ kind: "error", text: "Not saved — " + errors.join(" · ") });
       this._render();
       return;
     }

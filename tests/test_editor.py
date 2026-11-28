@@ -29,8 +29,6 @@ async def _base_platforms(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "persistent_notification", {})
 
 
-BUILTIN = Path(editor.__file__).parent / "rulesets_builtin"
-
 PROBE_MATCHER: dict[str, Any] = {
     "bool": True,
     "number": {"between": [0, 1]},
@@ -87,17 +85,6 @@ def test_area_bound_and_release_round_trip() -> None:
     assert errors == []
     # fixed point: serializing the parsed model again yields identical text
     assert editor.dump_rules_yaml(first) == text
-
-
-@pytest.mark.parametrize("path", sorted(BUILTIN.glob("*.yaml")), ids=lambda p: p.name)
-def test_shipped_rulesets_survive_editor_round_trip(path: Path) -> None:
-    text = path.read_text("utf-8")
-    rules, errors = editor.parse_rules_yaml(text)
-    assert errors == [], errors
-    again = editor.dump_rules_yaml(rules)
-    load_rules(again, source=f"roundtrip {path.name}")
-    again2, _ = editor.parse_rules_yaml(again)
-    assert editor.dump_rules_yaml(again2) == again  # stable after one pass
 
 
 def test_schema_facts_compile_against_the_interpreter() -> None:
@@ -190,7 +177,8 @@ async def test_editor_api_round_trip(
     resp = await client.get(f"{base}/rulesets")
     assert resp.status == 200
     listen = await resp.json()
-    assert listen["builtin"], "shipped rulesets must be listed read-only"
+    # D-2026-21: the integration ships no rules — only the user's own files
+    assert listen["user"] == [] and "builtin" not in listen
 
     payload = {
         "rules": [
@@ -217,7 +205,7 @@ async def test_editor_api_round_trip(
         resp = await client.get(f"{base}/ruleset/editor-test.yaml")
         assert resp.status == 200
         daten = await resp.json()
-        assert daten["read_only"] is False
+        assert "read_only" not in daten  # user files are always editable
         assert daten["rules"][0]["then"]["reason"] == "editor"
 
         # broken rules are refused and never written

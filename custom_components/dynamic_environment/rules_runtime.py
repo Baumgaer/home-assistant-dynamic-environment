@@ -1,11 +1,15 @@
-"""Rules runtime: loads shipped + user rulesets, evaluates them per tick and
-tracks ``release`` activations (plan §9, decisions D-2026-09)."""
+"""Rules runtime: loads user rulesets, evaluates them per tick and tracks
+``release`` activations (plan §9, decisions D-2026-09).
+
+Since D-2026-21 the integration ships **no** rules: the domain baselines are
+config-driven controller behaviour. The DSL exists for user rules — mode
+transitions and one-off overrides layered on top of the controllers.
+"""
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -46,28 +50,19 @@ class RulesRuntime:
 
     # -- loading -------------------------------------------------------------
     def load(self, hass_config_dir: str | Path) -> None:
-        """Load shipped rulesets, then user rulesets (user overrides)."""
+        """Load the user rulesets (D-2026-21: the integration ships none)."""
         self.errors = []
         rules: list[Rule] = []
-        sources: list[tuple[str, str]] = []
-        try:
-            pkg = files("custom_components.dynamic_environment") / "rulesets_builtin"
-            for item in sorted(pkg.iterdir(), key=lambda p: p.name):
-                if item.suffix == ".yaml" and not item.name.startswith("."):
-                    sources.append((f"builtin/{item.name}", item.read_text("utf-8")))
-        except (FileNotFoundError, OSError):  # pragma: no cover - packaging defect
-            _LOGGER.warning("built-in rulesets not found")
         user_dir = Path(hass_config_dir) / DATA_DIR / RULESETS_USER_DIR
         if user_dir.is_dir():
             for path in sorted(user_dir.glob("*.yaml")):
-                sources.append((f"user/{path.name}", path.read_text("utf-8")))
-        for source, text in sources:
-            try:
-                rules.extend(load_rules(text, source=source))
-            except RuleError as err:
-                # a broken user file must not take the whole engine down
-                self.errors.append(str(err))
-                _LOGGER.error("ruleset %s rejected: %s", source, err)
+                source = f"user/{path.name}"
+                try:
+                    rules.extend(load_rules(path.read_text("utf-8"), source=source))
+                except RuleError as err:
+                    # a broken user file must not take the whole engine down
+                    self.errors.append(str(err))
+                    _LOGGER.error("ruleset %s rejected: %s", source, err)
         self.rules = rules
 
     def by_domain(self, domain: str) -> list[Rule]:

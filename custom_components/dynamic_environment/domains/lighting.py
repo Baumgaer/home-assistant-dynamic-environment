@@ -11,8 +11,11 @@ Behavior per area (unless a rule intent overrides):
 - ``Eco``: active-zone lights only; ``Focus``: main/task
   lights, no ambient; ``Ambience``/``Party``: ambient lights;
   ``Sleep``: night lights only while occupied and dark; ``Away``: off.
-- While ``consideration`` is active: main lights are forbidden and everything is
-  capped to ``consideration_dim_pct``.
+- ``transit`` areas: presence light regardless of lux, at
+  ``transit_dim_frac`` of the circadian profile (D-2026-21 baseline).
+- While ``consideration`` is active: night lights only at
+  ``consideration_dim_pct``; without night lights the main lights are
+  forbidden and everything is capped to ``consideration_dim_pct``.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ..const import (
+    CLASS_TRANSIT,
     DOMAIN_LIGHTING,
     MODE_AMBIENCE,
     MODE_AUTO,
@@ -113,6 +117,18 @@ class LightingController(DomainController):
             await self._nacht(view)
             return
 
+        if view.consideration:
+            # Baseline that used to ship as the consideration_cap rule
+            # (D-2026-21): someone sleeps nearby — night lights only.
+            await self._consideration_look(view)
+            return
+        if view.area_class == CLASS_TRANSIT:
+            # Presence light for transit rooms ignores lux (used to be the
+            # transit_auto rule): passing through always lights the way,
+            # slightly below the circadian cap.
+            await self._auto_look(view, full=True, dim=view.bound("transit_dim_frac"))
+            return
+
         if view.mode == MODE_AUTO and view.lux is not None:
             if view.lux >= view.bound("lux_max"):
                 await self._aus(view)
@@ -186,7 +202,28 @@ class LightingController(DomainController):
         ):
             self.mark(view.area_id, "nacht", (tuple(nacht), cap))
 
-    async def _auto_look(self, view: AreaView, *, full: bool) -> None:
+    async def _consideration_look(self, view: AreaView) -> None:
+        """Consideration: night lights only at the dim bound, everything else off."""
+        nacht = self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        if not nacht:
+            # nothing gentle to offer: fall back to the capped look,
+            # which already forbids the main lights (§5)
+            await self._auto_look(view, full=True)
+            return
+        pct = view.bound("consideration_dim_pct")
+        others = [e for e in self._all_lights(view.area_id) if e not in nacht]
+        if others and await self.issue("light", "turn_off", entity_id=others):
+            self.mark(view.area_id, "on", False)
+        if await self.issue(
+            "light",
+            "turn_on",
+            entity_id=nacht,
+            brightness_pct=pct,
+            transition=TRANSITION,
+        ):
+            self.mark(view.area_id, "on", True)
+
+    async def _auto_look(self, view: AreaView, *, full: bool, dim: float = 1.0) -> None:
         circ = circadian_for(view.now)  # type: ignore[arg-type]
         haupt = set(self.role(view.area_id, ROLE_MAIN_LIGHT))
         task = set(self.role(view.area_id, ROLE_TASK_LIGHT))
@@ -229,7 +266,7 @@ class LightingController(DomainController):
                 return
             for lamp in active_lamps:
                 entry = {
-                    "brightness_pct": self._cap(view, circ.brightness_pct),
+                    "brightness_pct": self._cap(view, circ.brightness_pct * dim),
                     "color_temp_kelvin": round(circ.color_temp_k),
                 }
                 if view.consideration and lamp in haupt:

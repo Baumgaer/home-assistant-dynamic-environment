@@ -474,7 +474,7 @@ def check_lighting_behavior() -> None:
 
 
 def check_user_ruleset() -> None:
-    """A user ruleset must override the shipped behavior after reload."""
+    """A user ruleset must override the controller behaviour after reload."""
     import yaml
 
     drop = CONF / "dynamic_environment" / "rulesets-user"
@@ -919,7 +919,8 @@ def check_editor_api() -> None:
     ids = [d["id"] for d in schema["domains"]]
     assert "shading" in ids and "lighting" in ids, ids
     status, listen = req("GET", f"{base}/rulesets")
-    assert status == 200 and listen["builtin"], listen
+    assert status == 200 and isinstance(listen["user"], list), listen
+    assert "builtin" not in listen, "the integration no longer ships rulesets"
     # a broken rule must be refused with 400 and never touch the disk
     kaputt = {
         "rules": [
