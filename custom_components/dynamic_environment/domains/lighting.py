@@ -140,7 +140,7 @@ class LightingController(DomainController):
     def _zones_lights(self, view: AreaView) -> tuple[list[str], list[str]]:
         """(lights of occupied zones, remaining room lights)."""
         active_lamps: list[str] = []
-        for zone, occupied in view.zone_belegt.items():
+        for zone, occupied in view.zone_occupied.items():
             zone_cfg = self.coord.config.areas[view.area_id].zones.get(zone)
             if zone_cfg and occupied:
                 active_lamps.extend(e for e in zone_cfg.lights if e not in active_lamps)

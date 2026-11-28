@@ -51,13 +51,13 @@ class AreaView:
     occupied_for_min: float | None
     lux: float | None
     temperature: float | None
-    preset_ist: str | None
+    preset_current: str | None
     people_in_room: int
     consideration: bool
     override: bool
     away_in_min: float | None
     reheat_rate: float | None
-    zone_belegt: Mapping[str, bool] = field(default_factory=dict)
+    zone_occupied: Mapping[str, bool] = field(default_factory=dict)
     bounds: Mapping[str, float] = field(default_factory=dict)
     now: datetime | None = None
 
@@ -73,7 +73,7 @@ class DomainController(ABC):
     def __init__(self, coordinator: DynamicEnvironmentCoordinator) -> None:
         self.coord = coordinator
         #: last issued command per (area, kind) for cheap dedup
-        self._letzte_commands: dict[tuple[str, str], Any] = {}
+        self._last_commands: dict[tuple[str, str], Any] = {}
 
     # -- helpers ------------------------------------------------------------
     def role(self, area_id: str, role: str) -> list[str]:
@@ -99,7 +99,7 @@ class DomainController(ABC):
         entities = sorted(target) if isinstance(target, list) else [target]
         key = (domain, service, tuple(entities))
         signature = repr(sorted((k, v) for k, v in payload.items() if k != "entity_id"))
-        if self._letzte_commands.get(key) == signature:
+        if self._last_commands.get(key) == signature:
             return True
         # never fire at entities that do not exist: HA only *warns* for a
         # missing target and no-ops, so the cached entry would swallow the
@@ -112,22 +112,22 @@ class DomainController(ABC):
         wanted = set(entities)
         for stale in [
             k
-            for k in self._letzte_commands
+            for k in self._last_commands
             if len(k) == 3 and k[0] == domain and k[2] and wanted & set(k[2])
         ]:
-            del self._letzte_commands[stale]
-        self._letzte_commands[key] = signature
+            del self._last_commands[stale]
+        self._last_commands[key] = signature
         await self.coord.async_issue(domain, service, payload)
         return True
 
     def remember(self, area_id: str, kind: str) -> Any:
-        return self._letzte_commands.get((area_id, kind))
+        return self._last_commands.get((area_id, kind))
 
     def forget(self, area_id: str, kind: str) -> None:
-        self._letzte_commands.pop((area_id, kind), None)
+        self._last_commands.pop((area_id, kind), None)
 
     def mark(self, area_id: str, kind: str, value: Any) -> None:
-        self._letzte_commands[(area_id, kind)] = value
+        self._last_commands[(area_id, kind)] = value
 
     def purge_entity_cache(self, entity_ids: list[str]) -> None:
         """Drop the ``issue`` dedup entries targeting these entities.
@@ -138,10 +138,10 @@ class DomainController(ABC):
         wanted = set(entity_ids)
         for key in [
             k
-            for k in self._letzte_commands
+            for k in self._last_commands
             if len(k) == 3 and k[2] and wanted & set(k[2])
         ]:
-            del self._letzte_commands[key]
+            del self._last_commands[key]
 
     # -- lifecycle ------------------------------------------------------------
     @abstractmethod

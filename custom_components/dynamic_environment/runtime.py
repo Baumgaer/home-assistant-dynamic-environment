@@ -29,11 +29,11 @@ class AreaRuntime:
     comfort_temp: float | None = None  # observed comfort reference (heating)
     smoother: LuxSmoother = field(default_factory=LuxSmoother)
     temperature: float | None = None
-    preset_ist: str | None = None
+    preset_current: str | None = None
     people_in_room: int = 0
     away_in_min: float | None = None
     reheat_rate: float | None = None  # learned K/h (heating)
-    zone_belegt: dict[str, bool] = field(default_factory=dict)
+    zone_occupied: dict[str, bool] = field(default_factory=dict)
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_bis: datetime | None = None

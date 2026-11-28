@@ -174,7 +174,7 @@ or doorbell, per area.
 
 | Category | Facts |
 |---|---|
-| Area | class, mode (3 levels), occupied, occupied_since, lux, temperature, preset_ist |
+| Area | class, mode (3 levels), occupied, occupied_since, lux, temperature, preset |
 | Persons | people_in_room, bett_seiten_occupied, person_awake, consideration |
 | House | house.mode, at-home, security (Alarmo fact) |
 | Environment | weather.state (chosen weather entity), sun.elevation/azimuth, outdoor_lux, outdoor_temperature; co2/humidity/rain/wind (v2) |

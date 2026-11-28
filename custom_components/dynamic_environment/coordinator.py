@@ -185,7 +185,7 @@ class DynamicEnvironmentCoordinator:
                 rt.select_value = (
                     MODE_DERIVE if area.area_class == CLASS_TRANSIT else MODE_FOLLOW
                 )
-            rt.zone_belegt = dict.fromkeys(area.zones, False)
+            rt.zone_occupied = dict.fromkeys(area.zones, False)
             new[area_id] = rt
         self.areas = new
         registry = er.async_get(self.hass)
@@ -393,7 +393,7 @@ class DynamicEnvironmentCoordinator:
                 for e in zone.presence
             ]
             zone_values[name] = any(v for v in z if v is not None)
-        rt.zone_belegt = zone_values
+        rt.zone_occupied = zone_values
         occupied = any(auf_values) or any(zone_values.values())
         last_flip = self._umschaltzeiten.get(rt.area_id)
         if occupied != rt.occupied or last_flip is None:
@@ -414,7 +414,7 @@ class DynamicEnvironmentCoordinator:
 
         thermostats = area.role(ROLE_THERMOSTATS)
         if thermostats and (ts := st.get(thermostats[0])):
-            rt.preset_ist = ts.attributes.get("preset_mode") or ts.state
+            rt.preset_current = ts.attributes.get("preset_mode") or ts.state
             rt.temperature = _state_float(ts.attributes.get("current_temperature"))
             target = _state_float(ts.attributes.get("temperature"))
             if (
@@ -532,7 +532,7 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_OCCUPIED_FOR}": rt.presence_min,
             f"{FACT_AREA_PREFIX}{FACT_AREA_LUX}": rt.lux,
             f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temperature,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_ist,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_current,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PEOPLE}": rt.people_in_room,
             f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": rt.override_bis is not None,
@@ -580,13 +580,13 @@ class DynamicEnvironmentCoordinator:
             occupied_for_min=rt.presence_min,
             lux=rt.lux,
             temperature=rt.temperature,
-            preset_ist=rt.preset_ist,
+            preset_current=rt.preset_current,
             people_in_room=rt.people_in_room,
             consideration=rt.consideration.active,
             override=rt.override_active(now),
             away_in_min=rt.away_in_min,
             reheat_rate=rt.reheat_rate,
-            zone_belegt=dict(rt.zone_belegt),
+            zone_occupied=dict(rt.zone_occupied),
             bounds={name: self.bound(area_id, name) for name in BOUNDS},
             now=now,
         )
