@@ -330,3 +330,42 @@ intent-egress edges only — the engine itself stays unitless). Found by the
 live smoke after a scratch instance was flipped to US units during
 onboarding click-through: the eco intent computed 68 − 2 = 66 and drove
 the demo climate to 66 °F.
+
+## D-2026-18 · Rule editor: build-step-free panel, server-side YAML, sun compass
+
+**Decision.** Users must never be forced to hand-write rule YAML. The
+editor is a `panel_custom` integration panel (`require_admin`) whose UI is
+plain ES-module JavaScript shipped inside the package — no bundler, no
+npm dependency, no build step in CI; HA loads it straight from a static
+path. A small authenticated REST API (`/api/dynamic_environment_editor`)
+lists, reads, validates and writes user rulesets; the built-in
+`rulesets_hausintern/` files are exposed read-only and can be copied.
+
+**Decision (round trip).** The browser edits structured JSON and never
+generates YAML itself: the server serializes with a matching dumper and —
+this is the load-bearing part — writes are rejected unless
+`load_rules()` accepts the result, so the editor cannot push a broken
+file into the engine (and into the repairs issue). The `!not` tag
+travels as the JSON-safe dict `{"!not": …}` in both directions.
+
+**Decision (schema pin).** `GET …/schema` serves the machine-readable
+DSL description (facts × scope, operators per type, per-domain `then`
+keys, `aufhebung` tokens) that the UI renders from. Tests pin that schema
+against the real interpreter (every fact + probe matcher must compile as
+a rule) and against the fact tables of docs/RULES.md, so the editor
+cannot silently drift away from the engine or the docs.
+
+**Decision (sonnenkompass).** Sun azimuth conditions are the one DSL
+piece people cannot fill out blind — most users have no compass and no
+feel for azimuth degrees. The editor therefore offers a dialog where a
+draggable facade needle (or one of eight direction chips) becomes the
+matcher: sector ±45° (main side) or ±90° (both sides of the wall), the
+day's sun path computed from the instance's latitude, the live position
+from `sun.sun`, and a plain-text answer ("today direct sun roughly
+08:50–15:30"). A sector wrapping over north is emitted as the `oder`
+pair the DSL expects — knowledge the user should not need.
+
+**Consequence.** Two extra files ride along in the package
+(`editor.py`, `editor_panel/`); they stay admin-only and are never
+required for rule execution. The panel JS is intentionally not
+transpiled — HA's browser baseline already covers ES modules.

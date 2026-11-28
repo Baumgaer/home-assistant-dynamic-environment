@@ -8,7 +8,7 @@ and notifications for Home Assistant — driven by a world model of
 
 [![CI][ci-shield]][ci-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 59 passing][tests-shield]][tests-link]
+[![Tests: 79 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -17,7 +17,7 @@ and notifications for Home Assistant — driven by a world model of
 </div>
 
 > ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 59 tests green, an
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 79 tests green, an
 > end-to-end smoke test against a live instance, and a point-for-point
 > [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
 > house yet; the HACS publication is still pending.
@@ -96,8 +96,9 @@ Operators are German (`unter`, `ueber`, `zwischen`), lists are ranges or set
 membership, `!not` negates, later rules win. User rulesets in
 `<config>/dynamic_environment/rulesets-nutzer/` survive updates; a broken
 file shows up in **Settings → Repairs** and never takes the engine down.
-Full reference: [docs/RULES.md](docs/RULES.md) · copy-paste start:
-[docs/example-rules.yaml](docs/example-rules.yaml).
+You never have to type any of this: the built-in **rule editor** builds it
+from dropdowns (see below). Full reference: [docs/RULES.md](docs/RULES.md) ·
+copy-paste start: [docs/example-rules.yaml](docs/example-rules.yaml).
 
 ## See it
 
@@ -122,6 +123,30 @@ And when a user ruleset is broken, the engine keeps running on the shipped
 rules while a repairs card tells you exactly what failed to compile:
 
 <img src="docs/images/repairs.png" alt="Settings → Repairs showing a 'Ruleset files are broken' issue raised by Dynamic Environment" width="720"/>
+
+## Rule editor — no YAML, no compass required
+
+Rules are built from dropdowns in an admin panel (**Regel-Editor**): fact
+pickers per scope, German operators, per-domain actions, negation,
+or-groups and optional `aufhebung`. Every save runs through the real
+interpreter first — the editor physically cannot write a broken ruleset,
+and an expert mode exposes the plain YAML whenever you want it.
+
+<img src="docs/images/editor-regel.png" alt="Rule editor: a beschattung rule built from dropdowns, Sonnenkompass button next to the azimuth condition" width="720"/>
+
+Sun conditions are the one thing nobody fills in blind, so the azimuth
+field opens a **Sonnenkompass**: drag a needle to the way your facade
+faces (or pick one of eight directions), and the dialog draws today's
+sun path for your latitude, shows the live sun, answers "direct sun
+roughly 12:10–15:30" — and writes the matcher (`zwischen: [135, 315]`,
+or the wrapping `oder` pair over north) into the rule.
+
+<img src="docs/images/editor-kompass.png" alt="Sun compass dialog: draggable facade needle on a compass rose with today's sun path and the live sun position" width="720"/>
+
+The shipped house rules are browsable read-only in the same UI — each one
+a working, explained starting point you can copy into your own file:
+
+<img src="docs/images/editor-hausintern.png" alt="Read-only view of the shipped blendfrei rule: negated class list, bound threshold, aufhebung groups" width="720"/>
 
 ## Install
 
@@ -165,7 +190,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (59)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (79)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
@@ -199,7 +224,7 @@ Commit messages follow Conventional Commits; see
 [ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-59%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-79%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE

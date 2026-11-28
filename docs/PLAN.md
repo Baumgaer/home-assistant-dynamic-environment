@@ -300,6 +300,7 @@ home-assistant-dynamic-environment/
 │   │   └── binary_sensor.py      # occupied, rücksicht, weather facts …
 │   ├── rulesets_hausintern/
 │   │   └── circadian.yaml · grundlicht.yaml · nachtruhe.yaml · heizung_grund.yaml
+│   ├── editor.py + editor_panel/  # graphical rule editor (panel + REST, D-2026-18)
 │   ├── services.yaml             # reload, recompute, export, import
 │   ├── strings.json + translations/{de,en}.json
 │   └── icons.json
@@ -330,9 +331,9 @@ Entity naming scheme: `select.dynamic_environment_<flaeche>_modus`,
 | P3 | Lighting domain (parity with legacy) + override windows + bounds | legacy lighting off → new one on (reversible) | ✅ live incl. override window + circadian pinned to legacy table |
 | P4 | Rule interpreter + default rulesets + tasks (cleaning) + notifications | declarative rules live | ✅ live incl. user rulesets + demo vacuum |
 | P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool | ✅ live against demo cover/climate; import roundtrip tested |
-| P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) | ✅ repairs + diagnostics + dashboard; CI workflow |
+| P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) | ✅ repairs + diagnostics + dashboard; CI workflow; graphical rule editor + sonnenkompass (D-2026-18) |
 
-Verification baseline: 59 tests (unit + PHCC integration), end-to-end smoke
+Verification baseline: 79 tests (unit + PHCC integration), end-to-end smoke
 green from a fresh instance boot, docs examples compile against the real DSL.
 
 ---

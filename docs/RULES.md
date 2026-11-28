@@ -3,7 +3,9 @@
 The rule interpreter (`engine/rules.py`, plan §9, decisions D-2026-09) reads
 declarative YAML rulesets written in the German-first DSL. This page is the
 normative reference for what is (and is not) valid. A copy-paste starting
-point ships as [`example-rules.yaml`](example-rules.yaml).
+point ships as [`example-rules.yaml`](example-rules.yaml). You do not have
+to write any of it by hand — the **Regel-Editor** panel builds rulesets
+from this exact schema (D-2026-18); this document describes what it emits.
 
 ## Where rulesets live
 

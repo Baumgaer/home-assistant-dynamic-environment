@@ -22,11 +22,16 @@ First development milestone: all functional phases P0–P6 of
   guarded interpreter, user rulesets in
   `<config>/dynamic_environment/rulesets-nutzer/` and a repairs issue for
   broken files.
+- Graphical rule editor (admin panel, build-step-free vanilla JS): builds
+  ruleset YAML through forms — fact pickers, per-domain actions, negation,
+  or-groups, `aufhebung` — plus a sun compass that turns "which way does my
+  facade face?" into azimuth matchers (D-2026-18). Files are only saved when
+  the interpreter accepts them; a YAML expert mode exposes the raw DSL.
 - Override windows on manual backend operation (D-2026-10).
 - Services: `reload`, `recompute`, `export`, `import`, `benachrichtige`,
   `setze_override`; diagnostics download; a built-in-card dashboard
   (`dashboards/dynamic_environment.yaml`).
-- Tooling: 59-test suite (unit + pytest-homeassistant-custom-component),
+- Tooling: 79-test suite (unit + pytest-homeassistant-custom-component),
   end-to-end smoke script against a throwaway instance, ruff + pre-commit
   with Conventional Commits, GitHub Actions CI (py3.13).
 
