@@ -36,6 +36,7 @@ from .const import (
     DOMAIN,
     DOMAIN_SHADING,
     ENTITY_NAME_PREFIX,  # noqa: F401  (documentation anchor)
+    ROLE_BLINDS,
     ROLE_REGISTRY,
     V1_DOMAINS,
 )
@@ -268,12 +269,22 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if not user_input.get("cover"):
                 return await self._async_next_after_area()
+            cover = user_input["cover"]
+            # The window model supersedes the auto-suggested blinds role
+            # (D-2026-20): drop a double assignment instead of failing later.
+            blinds = [c for c in area_cfg.roles.get(ROLE_BLINDS, []) if c != cover]
+            if blinds:
+                area_cfg.roles[ROLE_BLINDS] = blinds
+            else:
+                area_cfg.roles.pop(ROLE_BLINDS, None)
+            merged = sorted({*area_cfg.membership, *blinds})
+            area_cfg.membership = sorted({*merged, cover})
             try:
                 area_cfg.windows.append(
                     WindowConfig(
                         id=user_input.get("id")
                         or f"window_{len(area_cfg.windows) + 1}",
-                        cover=user_input["cover"],
+                        cover=cover,
                         azimuth=float(user_input["azimuth"]),
                         sector=float(user_input.get("sector") or 90),
                         position=user_input.get("position"),
@@ -289,7 +300,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Optional("cover"): EntitySelector({"domain": "cover"}),
-                vol.Optional("azimuth"): NumberSelector(
+                vol.Required("azimuth", default=180): NumberSelector(
                     NumberSelectorConfig(
                         min=0, max=359, step=5, unit_of_measurement="°"
                     )

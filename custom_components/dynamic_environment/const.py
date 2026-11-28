@@ -161,7 +161,7 @@ ROLE_WINDOW_CONTACT: Final = "window_contact"
 ROLE_THERMOSTATS: Final = "thermostats"
 ROLE_CLEANER: Final = "cleaner"
 ROLE_POWER_SENSOR: Final = "power_sensor"
-ROLE_CONTACT: Final = "kontakt"
+ROLE_CONTACT: Final = "contact"
 ROLE_SPEAKER: Final = "speaker"
 ROLE_PUSH_TARGET: Final = "push_target"
 

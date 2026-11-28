@@ -54,14 +54,14 @@ class LightingController(DomainController):
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
         _LOGGER.debug(
-            "tick %s: mode=%s override=%s occupied=%s lux=%s intent=%s lichter=%s",
+            "tick %s: mode=%s override=%s occupied=%s lux=%s intent=%s lights=%s",
             view.area_id,
             view.mode,
             view.override,
             view.occupied,
             view.lux,
             intent.action if intent else None,
-            self._alle_lichter(view.area_id),
+            self._all_lights(view.area_id),
         )
         if view.mode == MODE_MANUAL:
             return
@@ -72,10 +72,10 @@ class LightingController(DomainController):
         if override_was:
             # window just closed — the human may have changed anything;
             # re-assert the look instead of trusting the dedup cache
-            self.purge_entity_cache(self._alle_lichter(view.area_id))
+            self.purge_entity_cache(self._all_lights(view.area_id))
             self.forget(view.area_id, "on")
             self.forget(view.area_id, "nacht")
-        lights = self._alle_lichter(view.area_id)
+        lights = self._all_lights(view.area_id)
         if not lights:
             return
         if intent is not None:
@@ -124,7 +124,7 @@ class LightingController(DomainController):
         await self._auto_look(view, full=below_min)
 
     # ------------------------------------------------------------- lookups
-    def _alle_lichter(self, area_id: str) -> list[str]:
+    def _all_lights(self, area_id: str) -> list[str]:
         seen: list[str] = []
         for role in (
             ROLE_MAIN_LIGHT,
@@ -144,7 +144,7 @@ class LightingController(DomainController):
             zone_cfg = self.coord.config.areas[view.area_id].zones.get(zone)
             if zone_cfg and occupied:
                 active_lamps.extend(e for e in zone_cfg.lights if e not in active_lamps)
-        alle = self._alle_lichter(view.area_id)
+        alle = self._all_lights(view.area_id)
         if active_lamps:
             inactive = [e for e in alle if e not in active_lamps]
         else:
@@ -160,7 +160,7 @@ class LightingController(DomainController):
     # -------------------------------------------------------------- looks
     async def _aus(self, view: AreaView) -> None:
         if self.remember(view.area_id, "on") is not False and await self.issue(
-            "light", "turn_off", entity_id=self._alle_lichter(view.area_id)
+            "light", "turn_off", entity_id=self._all_lights(view.area_id)
         ):
             self.mark(view.area_id, "on", False)
 
@@ -208,7 +208,7 @@ class LightingController(DomainController):
                     ],
                 }
         elif mode == MODE_FOCUS:
-            for lamp in sorted((haupt | task) & set(self._alle_lichter(view.area_id))):
+            for lamp in sorted((haupt | task) & set(self._all_lights(view.area_id))):
                 an[lamp] = {
                     "brightness_pct": self._cap(view, 100.0),
                     "color_temp_kelvin": 4000,
@@ -266,7 +266,7 @@ class LightingController(DomainController):
         if nacht_nur:
             target = self.role(view.area_id, ROLE_NIGHT_LIGHT)
         else:
-            target = self._alle_lichter(view.area_id)
+            target = self._all_lights(view.area_id)
         if zone_only:
             active_lamps, _ = self._zones_lights(view)
             target = [e for e in target if e in active_lamps]
