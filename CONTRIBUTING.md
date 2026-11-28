@@ -3,8 +3,10 @@
 ## Language
 
 Code, comments, docstrings, commit messages and docs are **English**.
-UI strings and first-level identifiers (modes, roles, DSL keywords such as
-`aufhebung`) are **German-first** by design.
+String sources follow HA convention: `strings.json` and `translations/en.json`
+are English, the German UI ships in `translations/de.json`. Domain
+identifiers that *are* the product (mode names, roles, DSL keywords such as
+`aufhebung`, service field names) stay **German-first** by design.
 
 ## Commits
 
@@ -22,12 +24,17 @@ Scopes: `engine`, `domains`, `entities`, `config`, `rules`, `docs`, `repo`.
 
 ```bash
 uv venv --python 3.14.2 .venv
-uv pip install homeassistant==2026.11.3 pytest-homeassistant-custom-component ruff pre-commit
+uv pip install homeassistant==2026.11.3 ruff pre-commit
 uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
+
+# the test suite pins its own HA version — keep it in a second venv
+uv venv --python 3.14 .venv-test
+uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
+.venv-test/bin/python -m pytest -q
 ```
 
 Pin the Home Assistant version to whatever the reference instance runs —
-see `manifest.json` `homeassistant:` and `docs/decisions.md` D-2026-01.
+see `homeassistant:` in `hacs.json` and `docs/decisions.md` D-2026-01.
 
 ## Test discipline
 

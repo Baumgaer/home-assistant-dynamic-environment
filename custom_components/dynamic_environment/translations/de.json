@@ -100,13 +100,16 @@
       "description": "Nachricht mit Dringlichkeit ausgeben; die Kanal-Freigaben des Modus entscheiden (Speaker nur in belegten Räumen).",
       "fields": {
         "nachricht": {
-          "name": "Nachricht"
+          "name": "Nachricht",
+          "description": "Benachrichtigungstext."
         },
         "dringlichkeit": {
-          "name": "Dringlichkeit"
+          "name": "Dringlichkeit",
+          "description": "Dringlichkeit — steuert, welche Kanäle freigegeben sind (info < wichtig < kritisch)."
         },
         "titel": {
-          "name": "Titel"
+          "name": "Titel",
+          "description": "Titel der Benachrichtigung."
         }
       }
     },
@@ -115,10 +118,12 @@
       "description": "Manuelles Fenster für einen Bereich öffnen (Automatik pausiert).",
       "fields": {
         "bereich": {
-          "name": "Bereich"
+          "name": "Bereich",
+          "description": "Name des Bereichs, für den das Override-Fenster gilt."
         },
         "minuten": {
-          "name": "Minuten"
+          "name": "Minuten",
+          "description": "Dauer des Override-Fensters in Minuten."
         }
       }
     }

@@ -2,136 +2,136 @@
   "config": {
     "step": {
       "user": {
-        "title": "Dynamic Environment anlegen",
-        "description": "Ein einzelner Eintrag steuert das ganze Haus. Im nächsten Schritt kommen globale Quellen, Bereiche, Rollen und der Laufweg-Graph."
+        "title": "Set up Dynamic Environment",
+        "description": "A single entry controls the whole house. Next: global sources, areas, roles and the passage graph."
       },
       "global": {
-        "title": "Globale Quellen",
-        "description": "Wetter (für Beschattungs-Fakten) und optional eine Sicherheits-/Alarm-Quelle als Hausmodus-Upstream.",
+        "title": "Global sources",
+        "description": "Weather (shading facts) and an optional security/alarm source as house-mode upstream.",
         "data": {
-          "weather_entity": "Wetterentität",
-          "security_entity": "Sicherheitsentität (optional)"
+          "weather_entity": "Weather entity",
+          "security_entity": "Security entity (optional)"
         }
       },
       "bereiche": {
-        "title": "Bereiche",
-        "description": "Welche HA-Bereiche soll Dynamic Environment übernehmen?",
+        "title": "Areas",
+        "description": "Which HA areas should Dynamic Environment take over?",
         "data": {
-          "bereiche": "Bereiche"
+          "bereiche": "Areas"
         }
       },
       "area_klasse": {
-        "title": "Klasse: {area}",
-        "description": "bewohnt = folgt dem Haus, gemischt = wird bei längerem Aufenthalt hochgestuft, transit = wird abgeleitet.",
+        "title": "Class: {area}",
+        "description": "bewohnt (inhabited) follows the house, gemischt (mixed) promotes on longer stays, transit is derived.",
         "data": {
-          "klasse": "Klasse"
+          "klasse": "Class"
         }
       },
       "area_rollen": {
-        "title": "Rollen: {area}",
-        "description": "Vorschläge aus der Geräteerkundung — entfernen, was nicht dazugehört (Opt-out).",
+        "title": "Roles: {area}",
+        "description": "Discovery proposals — remove whatever does not belong (opt-out).",
         "data": {
-          "rolle_hauptlicht": "Hauptlicht",
-          "rolle_ambientlicht": "Ambientelicht",
-          "rolle_tasklicht": "Tasklicht",
-          "rolle_nachtlicht": "Nachtlicht",
-          "rolle_praesenz": "Präsenz",
-          "rolle_helligkeit": "Helligkeit",
-          "rolle_rolladen": "Rollladen",
-          "rolle_fensterkontakt": "Fensterkontakt",
-          "rolle_thermostate": "Thermostate",
-          "rolle_cleaner": "Saugroboter",
-          "rolle_power_sensor": "Leistungssensor",
-          "rolle_kontakt": "Kontakt",
-          "rolle_speaker": "Smart Speaker",
-          "rolle_push_ziel": "Push-Ziel"
+          "rolle_hauptlicht": "Main lights",
+          "rolle_ambientlicht": "Ambient lights",
+          "rolle_tasklicht": "Task lights",
+          "rolle_nachtlicht": "Night lights",
+          "rolle_praesenz": "Presence",
+          "rolle_helligkeit": "Illuminance",
+          "rolle_rolladen": "Blinds",
+          "rolle_fensterkontakt": "Window contacts",
+          "rolle_thermostate": "Thermostats",
+          "rolle_cleaner": "Robot vacuum",
+          "rolle_power_sensor": "Power sensor",
+          "rolle_kontakt": "Contact",
+          "rolle_speaker": "Smart speakers",
+          "rolle_push_ziel": "Push targets"
         }
       },
       "area_domains": {
         "title": "Domains: {area}",
-        "description": "Welchen Domains gehört dieser Bereich an?",
+        "description": "Which domains does this area belong to?",
         "data": {
-          "dom_licht": "Beleuchtung",
-          "dom_beschattung": "Beschattung",
-          "dom_heizung": "Heizung",
-          "dom_aufgaben": "Aufgaben",
-          "dom_benachrichtigung": "Benachrichtigung"
+          "dom_licht": "Lighting",
+          "dom_beschattung": "Shading",
+          "dom_heizung": "Heating",
+          "dom_aufgaben": "Tasks",
+          "dom_benachrichtigung": "Notifications"
         }
       },
       "graph": {
-        "title": "Laufwege",
-        "description": "Kante: Tür-/Durchgangssensor zwischen mindestens zwei Bereichen. Bisher: {kanten} Kanten. Inseln: {inseln}. Leer lassen zum Abschließen.",
+        "title": "Passages",
+        "description": "Edge: door/passage sensor between at least two areas. So far: {kanten} edges. Islands: {inseln}. Leave empty to finish.",
         "data": {
           "sensor": "Sensor",
-          "zwischen": "Zwischen Bereichen"
+          "zwischen": "Between areas"
         }
       }
     },
     "abort": {
-      "single_entry_allowed": "Es kann nur ein Dynamic-Environment-Eintrag angelegt werden.",
-      "invalid_config": "Die Konfiguration war ungültig."
+      "single_entry_allowed": "Only one Dynamic Environment entry can be created.",
+      "invalid_config": "The configuration was invalid."
     }
   },
   "services": {
     "reload": {
-      "name": "Regelwerke neu laden",
-      "description": "Hausinterne und Nutzer-Regelwerke neu einlesen."
+      "name": "Reload rulesets",
+      "description": "Re-read built-in and user rulesets."
     },
     "recompute": {
-      "name": "Neu berechnen",
-      "description": "Weltenmodell und Regeln sofort neu auswerten."
+      "name": "Recompute",
+      "description": "Re-evaluate the world model and rules immediately."
     },
     "export": {
-      "name": "Exportieren",
-      "description": "Komplette Konfiguration plus Nutzer-Regelwerke als eine YAML-Datei unter dynamic_environment/export_<Datum>.yaml sichern."
+      "name": "Export",
+      "description": "Save the full configuration plus user rulesets as one YAML under dynamic_environment/export_<date>.yaml."
     },
     "import": {
-      "name": "Importieren",
-      "description": "Konfiguration (und Nutzer-Regelwerke) aus einer Export-Datei einspielen — der Umzugskasten.",
+      "name": "Import",
+      "description": "Load configuration (and user rulesets) from an export file — the moving-house box.",
       "fields": {
         "datei": {
-          "name": "Datei",
-          "description": "Pfad oder Dateiname der Export-YAML."
+          "name": "File",
+          "description": "Path or file name of the export YAML."
         }
       }
     },
     "benachrichtige": {
-      "name": "Benachrichtige",
-      "description": "Nachricht mit Dringlichkeit ausgeben; die Kanal-Freigaben des Modus entscheiden (Speaker nur in belegten Räumen).",
+      "name": "Notify",
+      "description": "Emit a message with urgency; the mode's channel grants decide (speakers only in occupied areas).",
       "fields": {
         "nachricht": {
-          "name": "Nachricht",
-          "description": "Text der Nachricht."
+          "name": "Message",
+          "description": "Message text."
         },
         "dringlichkeit": {
-          "name": "Dringlichkeit",
-          "description": "info < wichtig < kritisch; bestimmt die freigegebenen Kanäle."
+          "name": "Urgency",
+          "description": "info < wichtig < kritisch; decides which channels are granted."
         },
         "titel": {
-          "name": "Titel",
-          "description": "Optionaler Titel für Push-Kanäle."
+          "name": "Title",
+          "description": "Optional title for push channels."
         }
       }
     },
     "setze_override": {
-      "name": "Override setzen",
-      "description": "Manuelles Fenster für einen Bereich öffnen (Automatik pausiert).",
+      "name": "Set override",
+      "description": "Open a manual window for an area (automation pauses).",
       "fields": {
         "bereich": {
-          "name": "Bereich",
-          "description": "Bereichs-ID, z. B. wohnzimmer."
+          "name": "Area",
+          "description": "Area id, e.g. wohnzimmer."
         },
         "minuten": {
-          "name": "Minuten",
-          "description": "Dauer des manuellen Fensters in Minuten (Standard 90)."
+          "name": "Minutes",
+          "description": "Length of the manual window in minutes (default 90)."
         }
       }
     }
   },
   "issues": {
     "ruleset_errors": {
-      "title": "Regelwerk-Dateien fehlerhaft",
-      "description": "Folgende Regelwerke konnten nicht geladen werden und werden ignoriert (die zuletzt gültige Version der Datei bleibt geladen, falls vorhanden):\n\n{errors}\n\nNach dem Korrigieren den Dienst `dynamic_environment.reload` aufrufen."
+      "title": "Ruleset files are broken",
+      "description": "These rulesets failed to load and are ignored (the last valid version of a file stays loaded, if any):\n\n{errors}\n\nCall the `dynamic_environment.reload` service after fixing."
     }
   }
 }
