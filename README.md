@@ -41,6 +41,24 @@ flowchart LR
 - **Manual operation** opens a time-boxed override window instead of mutating
   labels.
 
+A user rule reads (operators are German, lists are ranges or set membership,
+`!not` negates, later rules win):
+
+```yaml
+- id: abenddaemmerung
+  domain: licht
+  scope: flaeche
+  when:
+    flaeche.belegt: true
+    flaeche.lux: { unter: 40 }
+    haus.modus: !not [Manuell]
+  then: { an: true, grund: daemmerung }
+```
+
+`aufhebung` keeps such an intent held even after `when` goes false — until a
+release condition fires (see `blendfrei.yaml` for a shading example with
+`aufhebung.wenn` + `zurueck`).
+
 ## Install (HACS, once published) / manual
 
 Copy `custom_components/dynamic_environment/` into your Home Assistant
@@ -60,7 +78,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (43)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (51)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
