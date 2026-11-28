@@ -6,6 +6,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Fully localised editor UI.** The Environment editor now follows the
+  Home Assistant language end to end — footer buttons, window dialog,
+  sun compass (direction chips, needle readout, phone-compass row),
+  rule builder labels, placeholders, empty states and status messages
+  included (English and German catalogues, ~110 strings).
 - **Real phone compass alignment.** In the façade compass dialog,
   "📱 Start compass" now reads the phone's magnetometer: point the top
   of the phone at the glass and the needle follows live; "Use direction"

@@ -77,10 +77,10 @@ function timeLabel(hour) {
 }
 
 const ELEVATION_PRESETS = [
-  ["Deep winter / evening sun", 0, 20],
-  ["Spring / autumn", 20, 45],
-  ["Midsummer noon", 45, 75],
-  ["Nearly overhead", 60, 90],
+  ["winter", "Deep winter / evening sun", 0, 20],
+  ["midyear", "Spring / autumn", 20, 45],
+  ["noon", "Midsummer noon", 45, 75],
+  ["overhead", "Nearly overhead", 60, 90],
 ];
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -102,8 +102,11 @@ export function el(name, attrs = {}, ...kids) {
   return node;
 }
 
-export function sunDialog(hass, { kind, current, onApply }) {
-  // kind: "azimuth" | "sun_elevation"; current: current value to prefill
+export function sunDialog(hass, { kind, current, onApply, t }) {
+  // kind: "azimuth" | "sun_elevation"; current: current value to prefill;
+  // t: optional translator (key, englishFallback) — the panel passes its
+  // fetched editor.* catalogue so the dialogs follow the HA language.
+  const tt = (key, fallback) => (t ? t(key, fallback) : fallback);
   const overlay = el("div", { class: "de-overlay" });
   const card = el("div", { class: "de-dialog" });
   overlay.appendChild(card);
@@ -114,9 +117,9 @@ export function sunDialog(hass, { kind, current, onApply }) {
   });
 
   if (kind === "sun_elevation") {
-    buildElevationDialog(card, current, onApply, close);
+    buildElevationDialog(card, current, onApply, close, tt);
   } else {
-    buildAzimuthDialog(hass, card, current, onApply, close);
+    buildAzimuthDialog(hass, card, current, onApply, close, tt);
   }
   document.body.appendChild(overlay);
   return close;
@@ -128,7 +131,7 @@ export function sunDialog(hass, { kind, current, onApply }) {
 // Returns a ready-to-insert control, or null when the device/browser has no
 // compass to offer (desktop, or plain http where DeviceOrientation is off).
 // ---------------------------------------------------------------------------
-export function phoneCompassControl({ onHeading, onUse } = {}) {
+export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {}) {
   const DOE = typeof DeviceOrientationEvent !== "undefined" ? DeviceOrientationEvent : null;
   if (!DOE || !window.isSecureContext) return null;
 
@@ -141,15 +144,20 @@ export function phoneCompassControl({ onHeading, onUse } = {}) {
   const needle = el("span", { class: "de-phone-needle", text: "➤" });
   const readout = el("span", {
     class: "de-phone-read",
-    text: "Point the top of the phone at the glass.",
+    text: tt("editor.compass.phone_hint", "Point the top of the phone at the glass."),
   });
   const useBtn = el("button", {
-    class: "de-chip", text: "Use direction", onclick: () => {
+    class: "de-chip",
+    text: tt("editor.compass.phone_use", "Use direction"),
+    onclick: () => {
       if (smoothed != null && onUse) onUse(Math.round(smoothed));
     },
   });
   useBtn.disabled = true;
-  const toggle = el("button", { class: "de-chip", text: "📱 Start compass" });
+  const toggle = el("button", {
+    class: "de-chip",
+    text: tt("editor.compass.phone_start", "📱 Start compass"),
+  });
   wrap.append(toggle, needle, readout, useBtn);
 
   function stop() {
@@ -159,7 +167,7 @@ export function phoneCompassControl({ onHeading, onUse } = {}) {
     if (firstSignal) clearTimeout(firstSignal);
     watchdog = null;
     firstSignal = null;
-    toggle.textContent = "📱 Start compass";
+    toggle.textContent = tt("editor.compass.phone_start", "📱 Start compass");
   }
 
   let firstSignal = null;
@@ -172,7 +180,10 @@ export function phoneCompassControl({ onHeading, onUse } = {}) {
     if (heading == null || Number.isNaN(heading)) {
       // some devices deliver empty events before the real ones — the
       // firstSignal timeout covers a device that stays silent
-      readout.textContent = "Waiting for orientation data — hold the phone flat…";
+      readout.textContent = tt(
+        "editor.compass.phone_waiting",
+        "Waiting for orientation data — hold the phone flat…"
+      );
       return;
     }
     // circular mean over the recent samples: steady against jitter, and
@@ -190,8 +201,11 @@ export function phoneCompassControl({ onHeading, onUse } = {}) {
       clearTimeout(firstSignal);
       firstSignal = null;
     }
+    const dir = directionName(smoothed);
     needle.style.transform = `rotate(${smoothed}deg)`;
-    readout.textContent = `Facing ${Math.round(smoothed)}° · ${directionName(smoothed)}`;
+    readout.textContent = tt("editor.compass.phone_facing", "Facing {az}° · {dir}")
+      .replaceAll("{az}", String(Math.round(smoothed)))
+      .replaceAll("{dir}", tt("editor.dir." + dir.toLowerCase(), dir));
     useBtn.disabled = false;
     if (onHeading) onHeading(smoothed);
   }
@@ -206,20 +220,29 @@ export function phoneCompassControl({ onHeading, onUse } = {}) {
         res = "denied";
       }
       if (res !== "granted") {
-        readout.textContent = "Motion & orientation permission denied.";
+        readout.textContent = tt(
+          "editor.compass.phone_denied",
+          "Motion & orientation permission denied."
+        );
         return;
       }
     }
     running = true;
     samples.length = 0;
-    readout.textContent = "Point the top of the phone at the glass…";
+    readout.textContent = tt(
+      "editor.compass.phone_hint",
+      "Point the top of the phone at the glass."
+    );
     useBtn.disabled = true;
     window.addEventListener("deviceorientation", onOrient, true);
-    toggle.textContent = "■ Stop";
+    toggle.textContent = tt("editor.compass.phone_stop", "■ Stop");
     // devices without a magnetometer never deliver a usable event
     firstSignal = setTimeout(() => {
       if (running && smoothed == null) {
-        readout.textContent = "No compass signal from this device.";
+        readout.textContent = tt(
+          "editor.compass.phone_nosignal",
+          "No compass signal from this device."
+        );
         stop();
       }
     }, 3000);
@@ -244,17 +267,31 @@ function dialogHead(card, title, subtitle) {
   );
 }
 
-function footer(card, onOk, close) {
+function footer(card, onOk, close, tt = (k, fb) => fb) {
   const row = el("div", { class: "de-dialog-footer" });
-  const ok = el("button", { class: "de-ok", text: "Apply", onclick: onOk });
-  const cancel = el("button", { class: "de-cancel", text: "Cancel", onclick: close });
+  const ok = el("button", {
+    class: "de-ok", text: tt("editor.dialog_apply", "Apply"), onclick: onOk });
+  const cancel = el("button", {
+    class: "de-cancel", text: tt("editor.dialog_cancel", "Cancel"), onclick: close });
   row.append(cancel, ok);
   card.appendChild(row);
   return ok;
 }
 
-function buildElevationDialog(card, current, onApply, close) {
-  dialogHead(card, "Sun position · elevation", "A shortcut for glare and shading rules");
+const ELEV_TIP =
+  "Tip: 0–20° is the low sun that blinds — blind rules help best against it.";
+
+const SUN_TRAVEL_HINT =
+  "The sun travels clockwise over the compass rose: east on the right, " +
+  "south below, west on the left. A sector that crosses north is written " +
+  "automatically as an OR condition (at_least/at_most).";
+
+function buildElevationDialog(card, current, onApply, close, tt = (k, fb) => fb) {
+  dialogHead(
+    card,
+    tt("editor.elev_title", "Sun position · elevation"),
+    tt("editor.elev_sub", "A shortcut for glare and shading rules"),
+  );
   const presets = el("div", { class: "de-presets" });
   let lo = (current && current[0]) ?? 10;
   let hi = (current && current[1]) ?? 45;
@@ -262,11 +299,11 @@ function buildElevationDialog(card, current, onApply, close) {
   const hiInput = el("input", { type: "number", min: "-20", max: "90", step: "1" });
   loInput.value = lo;
   hiInput.value = hi;
-  for (const [label, a, b] of ELEVATION_PRESETS) {
+  for (const [slug, label, a, b] of ELEVATION_PRESETS) {
     presets.appendChild(
       el("button", {
         class: "de-chip",
-        text: `${label} (${a}–${b}°)`,
+        text: `${tt("editor.elev_preset." + slug, label)} (${a}–${b}°)`,
         onclick: () => {
           loInput.value = a;
           hiInput.value = b;
@@ -275,20 +312,24 @@ function buildElevationDialog(card, current, onApply, close) {
     );
   }
   const row = el("div", { class: "de-row" },
-    el("label", { text: "from (°)" }), loInput, el("label", { text: "to (°)" }), hiInput);
+    el("label", { text: tt("editor.elev_from", "from (°)") }), loInput,
+    el("label", { text: tt("editor.elev_to", "to (°)") }), hiInput);
   card.appendChild(el("div", {}, presets, row,
-    el("small", { text: "Tip: 0–20° is the low sun that blinds — blind rules help best against it." })));
+    el("small", { text: tt("editor.elev_tip", ELEV_TIP) })));
   footer(card, () => {
     onApply([Number(loInput.value), Number(hiInput.value)]);
     close();
-  }, close);
+  }, close, tt);
 }
 
-function buildAzimuthDialog(hass, card, current, onApply, close) {
+function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) => fb) {
   dialogHead(
     card,
-    "Which way does your façade face?",
-    "Drag the needle or pick a direction — no compass needed. The arc shows the sun today at your location.",
+    tt("editor.compass.title", "Which way does your façade face?"),
+    tt(
+      "editor.compass.sub",
+      "Drag the needle or pick a direction — no compass needed. The arc shows the sun today at your location.",
+    ),
   );
 
   const lat = hass.config.latitude ?? 50;
@@ -320,7 +361,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
   }
   for (const [name, deg] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) {
     const [x, y] = polar(deg, 18);
-    svg.appendChild(el("text", { x, y, class: "de-cardinal", "text-anchor": "middle", "dominant-baseline": "middle", text: name }));
+    svg.appendChild(el("text", { x, y, class: "de-cardinal", "text-anchor": "middle", "dominant-baseline": "middle", text: tt("editor.cardinal." + name, name) }));
   }
 
   // today's sun path (above horizon only)
@@ -371,12 +412,20 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
       live.style.opacity = 1;
       liveLabel.setAttribute("x", Math.max(60, Math.min(240, x)));
       liveLabel.setAttribute("y", Math.max(20, y - 12));
-      liveLabel.textContent = `Sun now: ${Math.round(elv)}° up, az ${Math.round(az)}°`;
+      liveLabel.textContent = tt(
+        "editor.compass.sun_now",
+        "Sun now: {el}° up, az {az}°"
+      )
+        .replaceAll("{el}", String(Math.round(elv)))
+        .replaceAll("{az}", String(Math.round(az)));
     } else {
       live.style.opacity = 0;
       liveLabel.setAttribute("x", CX);
       liveLabel.setAttribute("y", 16);
-      liveLabel.textContent = "The sun is currently below the horizon";
+      liveLabel.textContent = tt(
+        "editor.compass.sun_below",
+        "The sun is currently below the horizon"
+      );
     }
   }
 
@@ -403,14 +452,27 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
     );
     const lit = litPoints(arc, facadeAz, halfWidth);
     const name = directionName(facadeAz);
-    let text = `Façade faces: ${Math.round(facadeAz)}° (${name}) · captured sector ±${halfWidth}°`;
+    const dirName = tt("editor.dir." + name.toLowerCase(), name);
+    let text = tt(
+      "editor.compass.faces",
+      "Façade faces: {az}° ({name}) · captured sector ±{w}°"
+    )
+      .replaceAll("{az}", String(Math.round(facadeAz)))
+      .replaceAll("{name}", dirName)
+      .replaceAll("{w}", String(halfWidth));
     if (lit.length) {
       const fromT = lit[0].hour;
       const toT = lit[lit.length - 1].hour;
       const maxEl = Math.max(...lit.map((p) => p.el));
-      text += ` — in direct sun today approx. ${timeLabel(fromT)}–${timeLabel(toT)} , max ${Math.round(maxEl)}°`;
+      text += tt(
+        "editor.compass.direct_sun",
+        " — in direct sun today approx. {from}–{to}, max {max}°"
+      )
+        .replaceAll("{from}", timeLabel(fromT))
+        .replaceAll("{to}", timeLabel(toT))
+        .replaceAll("{max}", String(Math.round(maxEl)));
     } else {
-      text += " — no direct sun today";
+      text += tt("editor.compass.no_sun", " — no direct sun today");
     }
     info.textContent = text;
     updateLive();
@@ -439,7 +501,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
     dirRow.appendChild(
       el("button", {
         class: "de-chip",
-        text: name,
+        text: tt("editor.dir." + name.toLowerCase(), name),
         onclick: () => {
           facadeAz = deg;
           update();
@@ -454,12 +516,21 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
         type: "radio", name: "de-halfWidth", checked: isDefault === true,
         onclick: () => { halfWidth = val; update(); },
       }),
-      document.createTextNode(val === 45 ? "main side only (±45°)" : "both wall sides (±90°)"),
+      document.createTextNode(
+        val === 45
+          ? tt("editor.compass.main_side", "main side only (±45°)")
+          : tt("editor.compass.both_sides", "both wall sides (±90°)"),
+      ),
     );
-  halfWidthRow.append(el("small", { text: "Capture:" }), radioFn(45, true), radioFn(90));
+  halfWidthRow.append(
+    el("small", { text: tt("editor.compass.capture", "Capture:") }),
+    radioFn(45, true),
+    radioFn(90),
+  );
 
   // real phone compass: stand at the glass, point, the needle follows live
   const phone = phoneCompassControl({
+    tt,
     onHeading: (h) => {
       facadeAz = h;
       update();
@@ -472,7 +543,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
 
   card.append(
     el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, phone, info, dirRow, halfWidthRow,
-      el("small", { text: "The sun travels clockwise over the compass rose: east on the right, south below, west on the left. A sector that crosses north is written automatically as an OR condition (at_least/at_most)." }))),
+      el("small", { text: tt("editor.compass.hint", SUN_TRAVEL_HINT) }))),
   );
 
   update();
@@ -495,7 +566,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
       });
     }
     close();
-  }, close);
+  }, close, tt);
 }
 
 function mod360(w) {

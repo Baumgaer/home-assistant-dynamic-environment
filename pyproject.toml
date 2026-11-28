@@ -22,6 +22,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["RUF012", "ASYNC240"]  # plain literals and blocking Path in tests are fine
+"scripts/gen_editor_strings.py" = ["E501", "RUF001"]  # i18n data catalogue, not code
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

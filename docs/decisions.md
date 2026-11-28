@@ -582,7 +582,10 @@ bound ranges) so the panel needs no second source of truth. The panel
 now **survives entry reloads** — it is registered once per HA run and
 no longer torn down on unload, so saving a configuration keeps the user
 on screen (`test_editor_config_api` pins this; headless browser check
-covers the full toggle → save → server round trip in EN and DE).
+covers the full toggle → save → server round trip in EN and DE). Every
+visible string — footer, windows and compass dialogs, rule builder,
+placeholders, empty states, status messages — comes from the `editor.*`
+catalogue, so the panel follows the user's HA language completely.
 
 **Verification.** `tests/test_editor.py::test_editor_config_api`:
 area add/drop with entity lifecycle, 422-without-side-effects, persons

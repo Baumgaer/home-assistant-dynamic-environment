@@ -363,7 +363,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (strings.ok) this._state.strings = strings.data;
     const schema = await this._api("schema");
     if (!schema.ok) {
-      this._showStatus({ kind: "error", text: schema.data?.message || "Failed to load schema." });
+      this._showStatus({
+        kind: "error",
+        text: schema.data?.message || this._t("editor.err_schema", "Failed to load schema."),
+      });
       return;
     }
     this._state.schema = schema.data;
@@ -379,7 +382,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const resp = await this._api("config");
     this._state.cfgLoading = false;
     if (!resp.ok) {
-      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load the configuration." });
+      this._showStatus({
+        kind: "error",
+        text:
+          resp.data?.message ||
+          this._t("editor.err_config_load", "Failed to load the configuration."),
+      });
       this._render();
       return;
     }
@@ -484,7 +492,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
   async _openWindows() {
     const resp = await this._api("windows");
     if (!resp.ok) {
-      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load windows." });
+      this._showStatus({
+        kind: "error",
+        text: resp.data?.message || this._t("editor.err_windows_load", "Failed to load windows."),
+      });
       this._render();
       return;
     }
@@ -493,8 +504,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const card = document.createElement("div");
     card.className = "de-dialog de-win-dialog";
     card.appendChild(el("div", { class: "de-dialog-head" },
-      el("h3", { text: "Windows · auto shading" }),
-      el("small", { text: "A window engages when the sun hits its glass. Direction: 0° north, clockwise — use the compass if you have no idea." })));
+      el("h3", { text: this._t("editor.windows.title", "Windows · auto shading") }),
+      el("small", { text: this._t("editor.windows.sub", "A window engages when the sun hits its glass. Direction: 0° north, clockwise — use the compass if you have no idea.") })));
 
     const win = (v = {}) => ({
       id: v.id ?? "", cover: v.cover ?? "", azimuth: v.azimuth ?? 180,
@@ -507,7 +518,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       section.className = "de-win-area";
       section.appendChild(el("h4", { text: area.name }));
       if (!area.shading) {
-        section.appendChild(el("p", { class: "de-win-off", text: "Shading domain off for this area — windows stay inactive." }));
+        section.appendChild(el("p", { class: "de-win-off", text: this._t("editor.windows.domain_off", "Shading domain off for this area — windows stay inactive.") }));
       }
       const rows = document.createElement("div");
       section.appendChild(rows);
@@ -519,16 +530,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
           paint();
         })));
         rows.appendChild(el("button", {
-          class: "de-chip", text: "＋ Window",
+          class: "de-chip", text: "＋ " + this._t("editor.windows.add", "Window"),
           onclick: () => { model.push(win({ id: `window_${model.length + 1}` })); paint(); },
         }));
         rows.appendChild(el("span", { style: "flex:1" }));
         rows.appendChild(el("button", {
-          class: "de-chip", text: `Save ${area.name}`,
+          class: "de-chip",
+          text: this._tf("editor.windows.save", { area: area.name }, `Save ${area.name}`),
           onclick: async () => {
             const bad = model.find((w) => !w.cover || w.azimuth === "" || w.azimuth === null);
             if (bad) {
-              this._showStatus({ kind: "error", text: `Window "${bad.id || "?"}": cover and direction are required.` });
+              this._showStatus({ kind: "error", text: this._tf("editor.windows.err_required", { id: bad.id || "?" }, `Window "${bad.id || "?"}": cover and direction are required.`) });
               this._render();
               return;
             }
@@ -541,8 +553,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
             const r = await this._api(`windows/${encodeURIComponent(area.area_id)}`,
               { method: "POST", body: JSON.stringify({ windows: body }) });
             this._showStatus(r.ok
-              ? { kind: "ok", text: `Windows for ${area.name} saved — shading recomputed.` }
-              : { kind: "error", text: r.data?.message || "Save failed." });
+              ? { kind: "ok", text: this._tf("editor.windows.saved", { area: area.name }, `Windows for ${area.name} saved — shading recomputed.`) }
+              : {
+                  kind: "error",
+                  text: r.data?.message || this._t("editor.save_failed", "Save failed."),
+                });
             this._render();
           },
         }));
@@ -551,7 +566,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       card.appendChild(section);
     }
     card.appendChild(el("div", { class: "de-dialog-footer" },
-      el("button", { class: "de-ok", text: "Close", onclick: () => overlay.remove() })));
+      el("button", { class: "de-ok", text: this._t("editor.dialog_close", "Close"), onclick: () => overlay.remove() })));
     overlay.appendChild(card);
     overlay.addEventListener("pointerdown", (ev) => {
       if (ev.target === overlay) overlay.remove();
@@ -567,8 +582,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return node;
     };
     const azInput = input("number", w.azimuth, (v) => (w.azimuth = v),
-      { min: "0", max: "359", step: "5", title: "Direction the glass faces (°)" });
-    const sectorSel = el("select", { title: "Azimuth band that counts as sun on this glass" });
+      { min: "0", max: "359", step: "5", title: this._t("editor.windows.dir_title", "Direction the glass faces (°)") });
+    const sectorSel = el("select", { title: this._t("editor.windows.sector_title", "Azimuth band that counts as sun on this glass") });
     for (const s of ["45", "90", "135", "180"]) {
       sectorSel.appendChild(new Option(`${s}°`, s));
     }
@@ -576,10 +591,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     sectorSel.addEventListener("change", () => (w.sector = Number(sectorSel.value)));
     sectorSel.disabled = true; // the compass sets it with the sector it measured
     const compassBtn = el("button", {
-      class: "de-dialog-helper", text: "Compass…",
+      class: "de-dialog-helper", text: this._t("editor.windows.compass", "Compass…"),
       onclick: () => sunDialog(this._hass, {
         kind: "azimuth",
         current: undefined,
+        t: (key, fb) => this._t(key, fb),
         onApply: (result) => {
           const az = this._azimuthFromSector(result);
           if (!az) return;
@@ -591,13 +607,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }),
     });
     const row = el("div", { class: "de-win-row" },
-      input("text", w.id, (v) => (w.id = v), { placeholder: "id", title: "Window id" }),
-      input("text", w.cover, (v) => (w.cover = v), { placeholder: "cover.kitchen_blind", title: "Blind cover entity" }),
+      input("text", w.id, (v) => (w.id = v), { placeholder: "id", title: this._t("editor.windows.id_title", "Window id") }),
+      input("text", w.cover, (v) => (w.cover = v), { placeholder: "cover.kitchen_blind", title: this._t("editor.windows.cover_title", "Blind cover entity") }),
       azInput, compassBtn, sectorSel,
       input("number", w.position, (v) => (w.position = v),
-        { min: "0", max: "100", step: "5", placeholder: "auto", title: "Closing target % (empty = area bound shade_position)" }),
-      input("number", w.pos_min, (v) => (w.pos_min = v), { min: "0", max: "100", step: "5", placeholder: "0", title: "Never more open than" }),
-      input("number", w.pos_max, (v) => (w.pos_max = v), { min: "0", max: "100", step: "5", placeholder: "100", title: "Never more closed than" }),
+        { min: "0", max: "100", step: "5", placeholder: "auto", title: this._t("editor.windows.pos_title", "Closing target % (empty = area bound shade_position)") }),
+      input("number", w.pos_min, (v) => (w.pos_min = v), { min: "0", max: "100", step: "5", placeholder: "0", title: this._t("editor.windows.min_title", "Never more open than") }),
+      input("number", w.pos_max, (v) => (w.pos_max = v), { min: "0", max: "100", step: "5", placeholder: "100", title: this._t("editor.windows.max_title", "Never more closed than") }),
       el("button", { class: "de-win-del", text: "✕", onclick: onDelete }),
     );
     return row;
@@ -667,14 +683,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const opt = new Option(`${d.file}${d.errors.length ? " ⚠" : ""}`, d.file);
       groupA.appendChild(opt);
     }
-    const noneOpt = new Option("— none —", "");
+    const noneOpt = new Option(this._t("editor.none_option", "— none —"), "");
     if (!z.files.user.length) groupA.appendChild(noneOpt);
     picker.appendChild(groupA);
     if (z.file) {
       const value = z.file.name;
       if (![...picker.options].some((o) => o.value === value)) {
         // unsaved or just-created file — show it in the picker anyway
-        groupA.insertBefore(new Option(`${z.file.name} (new)`, value), groupA.firstChild);
+        groupA.insertBefore(
+          new Option(this._tf("editor.file_new_suffix", { name: z.file.name }, `${z.file.name} (new)`), value),
+          groupA.firstChild,
+        );
       }
       picker.value = value;
     }
@@ -682,8 +701,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     el.appendChild(picker);
 
     el.appendChild(
-      button("＋ New file", { onclick: () => this._newFile() }),
-      button("🗑 Delete", { class: "de-danger", onclick: () => this._deleteFile() }),
+      button(this._t("editor.new_file", "＋ New file"), { onclick: () => this._newFile() }),
+      button("🗑 " + this._t("editor.delete", "Delete"), { class: "de-danger", onclick: () => this._deleteFile() }),
     );
   }
 
@@ -694,8 +713,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (!z.file) {
       const d = document.createElement("div");
       d.className = "de-empty";
-      d.innerHTML =
-        "<p>No ruleset of your own yet.</p><p>Create a file — rules are built comfortably here; the integration writes the YAML.</p>";
+      d.append(
+        el("p", { text: this._t("editor.rules_empty", "No ruleset of your own yet.") }),
+        el("p", {
+          text: this._t(
+            "editor.rules_empty_hint",
+            "Create a file — rules are built comfortably here; the integration writes the YAML."
+          ),
+        }),
+      );
       content.appendChild(d);
       return;
     }
@@ -718,7 +744,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (!z.file.rules.length) {
       const d = document.createElement("div");
       d.className = "de-empty";
-      d.innerHTML = "<p>This file is still empty.</p>";
+      d.appendChild(el("p", { text: this._t("editor.file_empty", "This file is still empty.") }));
       content.appendChild(d);
     }
 
@@ -726,7 +752,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       content.appendChild(this._ruleCard(rule, index));
     });
 
-    content.appendChild(button("＋ New rule", { class: "de-primary", onclick: () => this._addRule() }));
+    content.appendChild(button(this._t("editor.new_rule", "＋ New rule"), { class: "de-primary", onclick: () => this._addRule() }));
   }
 
     _renderDirtyOnly() {
@@ -775,15 +801,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const row = document.createElement("div");
     row.className = "de-row";
     row.append(
-      field("Rule name", textInput(rule.id, (v) => {
+      field(this._t("editor.rule_name", "Rule name"), textInput(rule.id, (v) => {
         rule.id = v;
         this._markDirty();
-      }, "e.g. evening_dusk")),
-      field("Scope", selectBox([{ id: "area", label: "Per room" }, { id: "house", label: "Whole house" }], rule.scope, (v) => {
+      }, this._t("editor.rule_id_ph", "e.g. evening_dusk"))),
+      field(this._t("editor.scope", "Scope"), selectBox([
+        { id: "area", label: this._t("editor.scope_area", "Per room") },
+        { id: "house", label: this._t("editor.scope_house", "Whole house") },
+      ], rule.scope, (v) => {
         rule.scope = v;
         this._markDirty();
       })),
-      field("Domain", selectBox(z.schema.domains, rule.domain, (v) => {
+      field(this._t("editor.domain", "Domain"), selectBox(z.schema.domains, rule.domain, (v) => {
         rule.domain = v;
         this._markDirty();
       })),
@@ -791,13 +820,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(row);
 
     // conditions
-    body.appendChild(sectionLabel("When — all conditions must match"));
+    body.appendChild(sectionLabel(this._t("editor.when_all", "When — all conditions must match")));
     rule.conditions.forEach((b, i) => body.appendChild(this._conditionRow(rule.conditions, i, rule)));
     const condBtnRow = document.createElement("div");
     condBtnRow.className = "de-row";
     condBtnRow.append(
-      button("+ Condition", { onclick: () => { rule.conditions.push({ key: "area.occupied", neg: false, kind: "is", value: true }); this._markDirty(); } }),
-      button("+ OR group", { onclick: () => { rule.or.push({ conditions: [{ key: "house.at_home", neg: false, kind: "is", value: true }], or: [] }); this._markDirty(); } }),
+      button(this._t("editor.add_condition", "+ Condition"), { onclick: () => { rule.conditions.push({ key: "area.occupied", neg: false, kind: "is", value: true }); this._markDirty(); } }),
+      button(this._t("editor.add_or_group", "+ OR group"), { onclick: () => { rule.or.push({ conditions: [{ key: "house.at_home", neg: false, kind: "is", value: true }], or: [] }); this._markDirty(); } }),
     );
     body.appendChild(condBtnRow);
 
@@ -807,16 +836,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
       box.className = "de-group";
       const boxHead = document.createElement("div");
       boxHead.className = "de-group-head";
-      boxHead.appendChild(document.createTextNode(`Additionally: at least one condition from OR group ${gi + 1}`));
+      boxHead.appendChild(document.createTextNode(this._tf("editor.or_group_head", { n: gi + 1 }, `Additionally: at least one condition from OR group ${gi + 1}`)));
       boxHead.appendChild(button("–", { onclick: () => { rule.or.splice(gi, 1); this._markDirty(); } }));
       box.appendChild(boxHead);
       group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
-      box.appendChild(button("+ Condition in group", { onclick: () => { group.conditions.push({ key: "area.lux", neg: false, kind: "is", value: 50 }); this._markDirty(); } }));
+      box.appendChild(button(this._t("editor.add_condition_group", "+ Condition in group"), { onclick: () => { group.conditions.push({ key: "area.lux", neg: false, kind: "is", value: 50 }); this._markDirty(); } }));
       body.appendChild(box);
     });
 
     // actions (then)
-    body.appendChild(sectionLabel("Then — the intent"));
+    body.appendChild(sectionLabel(this._t("editor.then_intent", "Then — the intent")));
     const domSchema = z.schema.domains.find((d) => d.id === rule.domain);
     if (domSchema) {
       for (const fieldSchema of domSchema.actions) {
@@ -824,15 +853,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
     }
     body.appendChild(
-      field("Reason (free text, shown in diagnostics)", textInput(rule.reason, (v) => { rule.reason = v; this._markDirty(); }, "e.g. dusk")),
+      field(this._t("editor.reason", "Reason (free text, shown in diagnostics)"), textInput(rule.reason, (v) => { rule.reason = v; this._markDirty(); }, this._t("editor.reason_ph", "e.g. dusk"))),
     );
 
     // release
     const tokens = (z.schema.release[rule.domain] || [])[0];
     if (tokens || rule.release) {
-      body.appendChild(sectionLabel("Release — optional return"));
+      body.appendChild(sectionLabel(this._t("editor.release_optional", "Release — optional return")));
       if (!rule.release) {
-        body.appendChild(button("+ Add release", { onclick: () => {
+        body.appendChild(button(this._t("editor.add_release", "+ Add release"), { onclick: () => {
           rule.release = { when: [], return: z.schema.release[rule.domain]?.[0] ?? "open" };
           this._markDirty();
         } }));
@@ -848,22 +877,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
           box.className = "de-group";
           const boxHead = document.createElement("div");
           boxHead.className = "de-group-head";
-          boxHead.appendChild(document.createTextNode(gi === 0 ? "Release, when:" : "… or when:"));
+          boxHead.appendChild(document.createTextNode(
+            gi === 0
+              ? this._t("editor.release_when", "Release, when:")
+              : this._t("editor.release_or_when", "… or when:")
+          ));
           boxHead.appendChild(button("–", { onclick: () => { group.conditions.length = 0; this._markDirty(); } }));
           box.appendChild(boxHead);
           group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
-          box.appendChild(button("+ Condition", { onclick: () => { group.conditions.push({ key: "sun.elevation", neg: false, kind: "range", values: [0, 5] }); this._markDirty(); } }));
+          box.appendChild(button(this._t("editor.add_condition", "+ Condition"), { onclick: () => { group.conditions.push({ key: "sun.elevation", neg: false, kind: "range", values: [0, 5] }); this._markDirty(); } }));
           body.appendChild(box);
         }
         const retRow = document.createElement("div");
         retRow.className = "de-row";
         retRow.append(
-          field("Return", selectBox((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
+          field(this._t("editor.return", "Return"), selectBox((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
             rule.release.return = v;
             this._markDirty();
           })),
         );
-        retRow.appendChild(button("Remove release", { class: "de-danger", onclick: () => { rule.release = null; this._markDirty(); } }));
+        retRow.appendChild(button(this._t("editor.remove_release", "Remove release"), { class: "de-danger", onclick: () => { rule.release = null; this._markDirty(); } }));
         body.appendChild(retRow);
       }
     }
@@ -951,7 +984,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     wrap.className = "de-row";
     if (schema.type === "bool") {
       const sel = document.createElement("select");
-      sel.append(new Option("yes", "1"), new Option("no", "0"));
+      sel.append(new Option(this._t("editor.yes", "yes"), "1"), new Option(this._t("editor.no", "no"), "0"));
       sel.value = (b.kind === "is" ? b.value : true) ? "1" : "0";
       sel.addEventListener("change", () => { b.kind = "is"; b.value = sel.value === "1"; this._markDirty(); });
       wrap.appendChild(sel);
@@ -1042,7 +1075,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (!isSet && fieldSchema.type !== "bool") return row;
     if (fieldSchema.type === "bool") {
       const sel = document.createElement("select");
-      sel.append(new Option("on", "1"), new Option("off", "0"));
+      sel.append(new Option(this._t("editor.on", "on"), "1"), new Option(this._t("editor.off", "off"), "0"));
       sel.value = rule.intent[fieldSchema.key] ? "1" : "0";
       sel.addEventListener("change", () => { rule.intent[fieldSchema.key] = sel.value === "1"; this._markDirty(); });
       row.appendChild(sel);
@@ -1074,11 +1107,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
     sunDialog(this._hass, {
       kind: schema.helper,
       current,
+      t: (key, fb) => this._t(key, fb),
       onApply: (result) => {
         if (typeof result === "object" && result.kind === "or") {
           const rule = this._ruleFor(b);
           if (rule && rule.or.length) {
-            this._showStatus({ kind: "error", text: "This rule already has OR groups — a sector crossing north needs a rule without OR groups." });
+            this._showStatus({
+              kind: "error",
+              text: this._t(
+                "editor.compass.or_conflict",
+                "This rule already has OR groups — a sector crossing north needs a rule without OR groups."
+              ),
+            });
             return;
           }
           if (rule) {
@@ -1116,10 +1156,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       body: JSON.stringify(raw),
     });
     if (!resp.ok) {
-      this._showStatus({
-        kind: "error",
-        text: resp.data?.message || resp.data?.body?.message || "Save failed.",
-      });
+      this._showStatus({ kind: "error", text: resp.data?.message || resp.data?.body?.message || this._t("editor.save_failed", "Save failed.") });
       this._render();
       return;
     }
@@ -1327,7 +1364,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     card.appendChild(winRow);
 
     // bounds ------------------------------------------------------------
-    card.appendChild(sectionLabel(this._t("editor.bounds", "Tuning")));
+    card.appendChild(sectionLabel(this._t("editor.bounds_section", "Tuning")));
     card.appendChild(hint(this._t("editor.bounds_help")));
     area.bounds = area.bounds || {};
     for (const d of meta.domains) {
@@ -1381,7 +1418,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     input.value = set ?? "";
     input.placeholder = `${spec.default}`;
     input.title = this._tf(
-      "editor.bounds.default_hint",
+      "editor.default_hint",
       { value: `${spec.default}${spec.unit ? " " + spec.unit : ""}` },
       `default: ${spec.default}`
     );
@@ -1701,7 +1738,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   async _newFile() {
-    const name = window.prompt("File name (ends in .yaml):", "my-ruleset.yaml");
+    const name = window.prompt(
+      this._t("editor.new_file_prompt", "File name (ends in .yaml):"),
+      "my-ruleset.yaml"
+    );
     if (!name) return;
     this._state.file = { name, rules: [], errors: [], isNew: true, text: "" };
     this._state.expert = false;
@@ -1715,7 +1755,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const name = value;
     const resp = await this._api(`ruleset/${encodeURIComponent(name)}`);
     if (!resp.ok) {
-      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load the file." });
+      this._showStatus({ kind: "error", text: resp.data?.message || this._t("editor.err_file_load", "Failed to load the file.") });
       return;
     }
     this._state.file = {
@@ -1734,16 +1774,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
   async _deleteFile() {
     const z = this._state;
     if (!z.file) return;
-    if (!window.confirm(`${z.file.name}  really delete?`)) return;
+    if (
+      !window.confirm(
+        this._tf("editor.delete_confirm", { name: z.file.name }, `${z.file.name} really delete?`)
+      )
+    )
+      return;
     const resp = await this._api(`ruleset/${encodeURIComponent(z.file.name)}`, { method: "DELETE" });
     if (!resp.ok) {
-      this._showStatus({ kind: "error", text: resp.data?.message || "Delete failed." });
+      this._showStatus({ kind: "error", text: resp.data?.message || this._t("editor.delete_failed", "Delete failed.") });
       return;
     }
     z.file = null;
     z.dirty = false;
     await this._filesLaden();
-    this._showStatus({ kind: "ok", text: "File deleted — rules reloaded." });
+    this._showStatus({ kind: "ok", text: this._t("editor.file_deleted", "File deleted — rules reloaded.") });
     this._render();
   }
 
@@ -1759,8 +1804,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
-      const errors = resp.data?.errors || [resp.data?.message || "Unknown error"];
-      this._showStatus({ kind: "error", text: "Not saved — " + errors.join(" · ") });
+      const errors =
+        resp.data?.errors || [resp.data?.message || this._t("editor.unknown_error", "Unknown error")];
+      this._showStatus({
+        kind: "error",
+        text: this._tf("editor.not_saved", { errors: errors.join(" · ") }, "Not saved — " + errors.join(" · ")),
+      });
       this._render();
       return;
     }
@@ -1776,7 +1825,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
     }
     await this._filesLaden();
-    this._showStatus({ kind: "ok", text: "Saved and active." });
+    this._showStatus({ kind: "ok", text: this._t("editor.saved_active", "Saved and active.") });
     this._render();
   }
 }
