@@ -8,7 +8,7 @@ and notifications for Home Assistant — driven by a world model of
 
 [![CI][ci-shield]][ci-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 81 passing][tests-shield]][tests-link]
+[![Tests: 85 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -17,7 +17,7 @@ and notifications for Home Assistant — driven by a world model of
 </div>
 
 > ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 81 tests green, an
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 85 tests green, an
 > end-to-end smoke test against a live instance, and a point-for-point
 > [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
 > house yet; the HACS publication is still pending.
@@ -115,7 +115,7 @@ domain and every threshold as a number you can tune while walking past:
 
 Every area exposes its modes, facts and thresholds as regular Home
 Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
-88 of them for a three-room demo house:
+62 of them for a three-room demo house:
 
 <img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: occupied, reheat_rate, glare_lux and friends" width="720"/>
 
@@ -139,9 +139,23 @@ field opens a **Sun compass**: drag a needle to the way your facade
 faces (or pick one of eight directions), and the dialog draws today's
 sun path for your latitude, shows the live sun, answers "direct sun
 roughly 12:10–15:30" — and writes the matcher (`between: [135, 315]`,
-or the wrapping `or` pair over north) into the rule.
+or the wrapping `or` pair over north) into the rule. The same helper
+exists for elevation presets (dusk, golden hour, high summer sun).
 
 <img src="docs/images/editor-compass.png" alt="Sun compass dialog: draggable facade needle on a compass rose with today's sun path and the live sun position" width="720"/>
+
+<img src="docs/images/editor-elevation.png" alt="Sun elevation presets dialog: named thresholds from astronomical dusk to tropical noon" width="720"/>
+
+Configured windows (the per-window shading model) get their own picker
+right in the editor — cover, facing direction and closing target per
+window, no YAML round-trip:
+
+<img src="docs/images/editor-windows.png" alt="Windows dialog: per-area window list with cover, azimuth, sector and closing target per window" width="720"/>
+
+For experts, the same file as plain YAML — edited, validated and
+re-parsed on save through the exact interpreter the engine runs:
+
+<img src="docs/images/editor-yaml.png" alt="YAML expert mode: the showcase ruleset as plain YAML with a Save and validate button" width="720"/>
 
 The shipped house rules are browsable read-only in the same UI — each one
 a working, explained starting point you can copy into your own file:
@@ -171,11 +185,35 @@ until a v2 unit-conversion pass ([D-2026-17](docs/decisions.md)).
 
 [![Add integration][config-btn]][config-link]
 
-The config flow walks you through: global sources (weather, optional
-security bridge) → participating areas → per-area class, discovered roles
-and domains → the presence graph. The finished hub looks like this:
+### The setup wizard
 
-<img src="docs/images/integration-entry.png" alt="The configured hub: version, 88 entities, one device" width="720"/>
+No YAML to start — the config flow asks a handful of questions and
+discovers the rest from your area registry. Pick the rooms you want:
+
+<img src="docs/images/config-areas.png" alt="Setup step: pick which rooms to manage, with every Home Assistant area offered" width="620"/>
+
+Per room, every role arrives **pre-filled from discovery** — remove
+whatever does not belong, that is the whole job:
+
+<img src="docs/images/config-area_roles.png" alt="Setup step: roles per room with discovery proposals as removable chips" width="620"/>
+
+Switch on the domains the room should automate:
+
+<img src="docs/images/config-area_domains.png" alt="Setup step: domain switches per room — lighting, shading, heating, tasks, notifications" width="620"/>
+
+Where shading is on, describe each window: which blind cover, which way
+the facade faces, how far to close:
+
+<img src="docs/images/config-area_windows.png" alt="Setup step: add a window with blind cover, facing azimuth slider and capture sector" width="620"/>
+
+Finally wire door/passage sensors between neighbouring rooms so the
+presence model knows where people can walk — then the hub is live:
+
+<img src="docs/images/config-graph.png" alt="Setup step: passages — pick a door sensor and the two rooms it connects" width="620"/>
+
+The finished hub looks like this:
+
+<img src="docs/images/integration-entry.png" alt="The configured hub: Dynamic Environment, 62 entities" width="720"/>
 
 After that, add the bundled dashboard under Settings → Dashboards (paste the
 YAML file).
@@ -190,7 +228,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (79)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (85)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
@@ -224,7 +262,7 @@ Commit messages follow Conventional Commits; see
 [ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-79%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-85%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE
