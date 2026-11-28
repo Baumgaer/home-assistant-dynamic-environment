@@ -19,13 +19,14 @@ sees YAML syntax at all; the server emits it.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
 from typing import Any
 
 import yaml
-from homeassistant.components.frontend import async_panel_exists, async_remove_panel
+from homeassistant.components.frontend import async_panel_exists
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.config_entries import ConfigEntry
@@ -34,10 +35,12 @@ from homeassistant.core import HomeAssistant
 from .const import (
     ALL_DOMAINS,
     AREA_CLASSES,
+    BOUNDS,
     DATA_DIR,
     DOMAIN,
     DOMAIN_SHADING,
     MODE_REGISTRY,
+    ROLE_REGISTRY,
     RULESETS_USER_DIR,
 )
 from .engine.rules import RuleError, load_rules
@@ -504,6 +507,50 @@ class SchemaView(_EditorView):
         return self.json(build_schema())
 
 
+class StringsView(_EditorView):
+    """Editor UI strings for the requester's language.
+
+    ``strings.json`` (English master) deep-merged with the language file
+    when one exists, so the panel always gets a complete catalogue.
+    """
+
+    url = f"{API_BASE}/strings"
+    name = "dynamic_environment:editor:strings"
+
+    async def get(self, request):
+        self._guard(request)
+        lang = (request.query.get("lang") or "en").split("-", 1)[0]
+        if not re.fullmatch(r"[a-z]{2}", lang):
+            lang = "en"
+        base_dir = Path(__file__).parent
+
+        def read(path: Path) -> dict:
+            try:
+                return json.loads(path.read_text("utf-8"))
+            except (OSError, ValueError):
+                return {}
+
+        def load() -> tuple[dict, dict]:
+            master = read(base_dir / "strings.json")
+            overlay = (
+                master
+                if lang == "en"
+                else read(base_dir / "translations" / f"{lang}.json")
+            )
+            return master, overlay
+
+        master, overlay = await request.app["hass"].async_add_executor_job(load)
+
+        def merge(a: dict, b: dict) -> dict:
+            out = {**a, **b}
+            for key in a.keys() & b.keys():
+                if isinstance(a[key], dict) and isinstance(b[key], dict):
+                    out[key] = merge(a[key], b[key])
+            return out
+
+        return self.json(merge(master, overlay))
+
+
 class RulesetsView(_EditorView):
     url = f"{API_BASE}/rulesets"
     name = "dynamic_environment:editor:rulesets"
@@ -665,6 +712,13 @@ class ConfigView(_EditorView):
             return self._fail("No configured Dynamic Environment entry", 409)
         from homeassistant.helpers import area_registry as area_registry
 
+        from .config_flow import _discovery
+        from .const import (
+            DEFAULT_DEMOTE_AFTER_MIN,
+            DEFAULT_PROMOTE_AFTER_MIN,
+            V1_DOMAINS,
+        )
+
         configured = set(coord.config.areas)
         registry = area_registry.async_get(hass)
         ha_areas = [
@@ -677,10 +731,48 @@ class ConfigView(_EditorView):
         # (deleted areas) stay visible so the editor can drop them
         known = {a["id"] for a in ha_areas}
         ha_areas.extend(
-            {"id": area_id, "name": area_id, "configured": True}
+            {
+                "id": area_id,
+                "name": area_id,
+                "configured": True,
+                "ghost": True,
+            }
             for area_id in sorted(configured - known)
         )
-        return self.json({"config": dict(coord.entry.data), "ha_areas": ha_areas})
+        proposals = {a["id"]: _discovery(hass, a["id"]) for a in ha_areas}
+        meta = {
+            "classes": sorted(AREA_CLASSES),
+            "domains": list(V1_DOMAINS),
+            "promote_after_min": DEFAULT_PROMOTE_AFTER_MIN,
+            "demote_after_min": DEFAULT_DEMOTE_AFTER_MIN,
+            "roles": {
+                name: {
+                    "prefixes": list(spec.entity_prefixes),
+                    "device_classes": list(spec.device_classes),
+                    "domains": list(spec.domains),
+                }
+                for name, spec in ROLE_REGISTRY.items()
+            },
+            "bounds": {
+                name: {
+                    "domain": spec.domain,
+                    "default": spec.default,
+                    "min": spec.min,
+                    "max": spec.max,
+                    "step": spec.step,
+                    "unit": spec.unit,
+                }
+                for name, spec in BOUNDS.items()
+            },
+        }
+        return self.json(
+            {
+                "config": dict(coord.entry.data),
+                "ha_areas": ha_areas,
+                "proposals": proposals,
+                "meta": meta,
+            }
+        )
 
     async def post(self, request):
         self._guard(request)
@@ -793,11 +885,12 @@ class WindowsAreaView(_EditorView):
 async def async_setup_editor(hass: HomeAssistant) -> None:
     """Register the editor panel, its static assets and API views (once).
 
-    Static paths and views are registered exactly once per HA run; the
-    panel itself is dropped on entry unload and re-registered on setup,
-    which keeps integration removal tidy without breaking reloads. If
-    ``http`` has not been set up yet, registration is retried once when
-    the component loads.
+    Static paths, views and the panel are registered exactly once per HA
+    run and deliberately survive entry reloads — saving a configuration
+    reloads the entry while the user stays on the panel (without a
+    configured entry it shows a "no entry" status instead). If ``http``
+    has not been set up yet, registration is retried once when the
+    component loads.
     """
     data = hass.data.setdefault(DOMAIN, {})
     if data.get(_PANEL_FLAG) or async_panel_exists(hass, PANEL_PATH):
@@ -824,6 +917,7 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
         )
         for view in (
             SchemaView(),
+            StringsView(),
             RulesetsView(),
             RulesetView(),
             ConfigView(),
@@ -845,9 +939,3 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
         embed_iframe=False,
     )
     data[_PANEL_FLAG] = True
-
-
-def async_teardown_editor(hass: HomeAssistant) -> None:
-    """Drop the panel (static paths and views stay; re-setup is idempotent)."""
-    if hass.data.get(DOMAIN, {}).pop(_PANEL_FLAG, None):
-        async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)

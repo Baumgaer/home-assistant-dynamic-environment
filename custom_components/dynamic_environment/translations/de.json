@@ -320,5 +320,232 @@
       "title": "Regelwerk-Dateien sind fehlerhaft",
       "description": "Diese Regelwerke konnten nicht geladen werden und werden ignoriert (die letzte gültige Version einer Datei bleibt geladen, falls vorhanden):\n\n{errors}\n\nNach der Korrektur den Dienst `dynamic_environment.reload` aufrufen."
     }
+  },
+  "editor": {
+    "title": "Umgebungs-Editor",
+    "tab_areas": "Bereiche",
+    "tab_people": "Personen & Schlafzeiten",
+    "tab_rules": "Regeln",
+    "save_config": "Konfiguration speichern",
+    "saved_reloading": "Gespeichert — die Integration lädt neu.",
+    "cfg_dirty": "· ungespeicherte Einstellungen",
+    "reload_failed": "Gespeichert, aber Neuladen fehlgeschlagen — Einstellungen prüfen.",
+    "add_area": "Bereich hinzufügen",
+    "no_new_areas": "Alle HA-Bereiche sind konfiguriert. Neue Bereiche unter Einstellungen → Bereiche anlegen.",
+    "remove_area": "Bereich entfernen",
+    "remove_area_confirm": "{area} aus Dynamic Environment entfernen? Die zugehörigen Entitäten verschwinden.",
+    "deleted_area": "Bereich entfernt — Speichern wendet es an.",
+    "class": "Raumtyp",
+    "class_help": "Bewohnt = Raum zum Leben. Gemischt = Küche oder Bad, zählt nur bei Nutzung. Transit = Flur — Licht folgt dem Durchgang.",
+    "class_names": {
+      "inhabited": "Bewohnt",
+      "mixed": "Gemischt",
+      "transit": "Transit"
+    },
+    "not_in_area_registry": "dieser Bereich existiert nicht mehr in Home Assistant — zum Aufräumen entfernen",
+    "domains": "Regler",
+    "domains_help": "Welche Regler hier laufen. Jeder Regler bringt unten eigene Feinjustierung mit.",
+    "domain_names": {
+      "lighting": "Beleuchtung",
+      "shading": "Sonnenschutz",
+      "heating": "Heizung",
+      "tasks": "Aufgaben",
+      "notifications": "Benachrichtigungen"
+    },
+    "roles": "Rollen",
+    "roles_help": "Sagt der Integration, welche Entitäten hier was bedeuten. Kandidaten werden automatisch gefunden — gern korrigieren oder ergänzen.",
+    "role_names": {
+      "main_light": "Hauptlicht",
+      "ambient_light": "Stimmungslicht",
+      "task_light": "Arbeitslicht",
+      "night_light": "Nachtlicht",
+      "presence": "Präsenz",
+      "illuminance": "Helligkeit",
+      "blinds": "Rollläden",
+      "window_contact": "Fensterkontakt",
+      "thermostats": "Thermostate",
+      "cleaner": "Staubsauger",
+      "power_sensor": "Leistungssensor",
+      "contact": "Kontakt",
+      "speaker": "Lautsprecher",
+      "push_target": "Push-Ziel"
+    },
+    "role_helps": {
+      "main_light": "Das wichtigste Licht des Raums — der automatische Look steuert es zuerst.",
+      "ambient_light": "Indirektes Licht (Lichtvouten, LED-Bänder), das den Raum weich anhebt.",
+      "task_light": "Schreibtisch- oder Arbeitslicht — folgt dem Tageslichtziel strenger.",
+      "night_light": "Weiches Licht nachts, bei Rücksicht und im Schlafmodus.",
+      "presence": "Bewegungs-/Belegungsmelder — entscheiden, ob der Raum genutzt wird.",
+      "illuminance": "Helligkeitssensoren — die gemessenen Lux, die die Regler anstreben.",
+      "blinds": "Rollläden oder Rollos, die bei Sonne und zur Nachtruhe schließen.",
+      "window_contact": "Offene Fenster pausieren den Sonnenschutz automatisch.",
+      "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
+      "cleaner": "Saugroboter — wird ins Aufgabenfenster eingeplant.",
+      "power_sensor": "Leistungsmessung, z. B. als indirektes Präsenzsignal.",
+      "contact": "Türen und Fenster für Regeln und offene-Fenster-Hinweise.",
+      "speaker": "Lautsprecher, die für Ansagen leiser werden.",
+      "push_target": "Benachrichtigungsziele (Handy, Uhr …) für Pushes."
+    },
+    "zones": "Zonen",
+    "zones_help": "Zonen beleuchten genau dort, wo Personen im Raum sind. Eine Schlafzone sagt dem Haus, dass hier geschlafen wird.",
+    "zone_name": "Name",
+    "zone_presence": "Präsenz",
+    "zone_lights": "Lichter",
+    "zone_sleep": "Schlafzone",
+    "zone_sleep_help": "Belegt heißt: Hier schläft jemand — der Rest des Hauses nimmt Rücksicht, der Raum gilt als schlafend.",
+    "add_zone": "Zone hinzufügen",
+    "windows_button": "Fenster …",
+    "windows_help": "Beschattung pro Fenster: welcher Antrieb, welche Richtung, wie breit.",
+    "bounds": {
+      "lux_min": {
+        "label": "Mindesthelligkeit",
+        "help": "Wie weit der automatische Look dimmen darf, wenn es dunkel bleiben könnte."
+      },
+      "lux_max": {
+        "label": "Maximale Helligkeit",
+        "help": "Der hellste Look bei viel Tageslicht draußen."
+      },
+      "night_dim_cap": {
+        "label": "Nächtliche Dimmgrenze",
+        "help": "Harte Obergrenze für jede Beleuchtung nachts, in Prozent."
+      },
+      "override_duration": {
+        "label": "Übersteuerungs-Dauer",
+        "help": "Minuten, die eine Hand am Licht die Automatik einfriert."
+      },
+      "consideration_dim_pct": {
+        "label": "Rücksicht-Helligkeit",
+        "help": "Helligkeit in Prozent während der Rücksicht — jemand schläft noch."
+      },
+      "transit_dim_frac": {
+        "label": "Durchgangs-Lichtpegel",
+        "help": "Anteil des Tageslicht-Looks, den Flure zeigen, solange jemand durchgeht."
+      },
+      "shade_position": {
+        "label": "Beschattungsposition",
+        "help": "Wie weit Rollläden bei starker Sonne schließen (0 = offen, 100 = zu)."
+      },
+      "shade_lux_min": {
+        "label": "Beschattung ab",
+        "help": "Unter dieser Raumhelligkeit (Lux) braucht die Sonne keinen Schutz."
+      },
+      "shade_lux_max": {
+        "label": "Beschattung voll ab",
+        "help": "Oberhalb dieser Raumhelligkeit (Lux) schließen die Läden ganz — dazwischen skaliert es."
+      },
+      "night_blind_position": {
+        "label": "Nachtposition Rollläden",
+        "help": "Position während der Nachtruhe (0 = keine Nachtruhe hier)."
+      },
+      "eco_delta": {
+        "label": "Eco-Absenkung",
+        "help": "Grad, die den Sollwert im Eco-Modus heruntergehen."
+      },
+      "eco_deep_delta": {
+        "label": "Eco-Tief-Absenkung",
+        "help": "Grad bei längerer Abwesenheit des Haushalts."
+      },
+      "sleep_delta": {
+        "label": "Nachtabsenkung",
+        "help": "Grad im Schlafmodus."
+      },
+      "eco_deep_min": {
+        "label": "Eco-Tief nach",
+        "help": "Minuten Abwesenheit, bis die tiefere Absenkung greift."
+      },
+      "quick_trip_min": {
+        "label": "Kurz-Weg-Fenster",
+        "help": "So kurze Abwesenheiten halten die Temperatur — niemand will nach dem Einkaufen eine kalte Wohnung."
+      },
+      "resume_buffer_min": {
+        "label": "Wiederaufheiz-Puffer",
+        "help": "Sicherheitsminuten auf die gelernte Aufheizkurve vor der erwarteten Rückkehr."
+      },
+      "preset_hold_min": {
+        "label": "Preset-Haltezeit",
+        "help": "Minuten, die eine Preset-Änderung Bestand hat — schont die Technik."
+      },
+      "setback_hysteresis_k": {
+        "label": "Absenk-Hysterese",
+        "help": "Wie weit unter die Komforttemperatur es fallen muss, bevor wieder geheizt wird."
+      },
+      "max_changes_per_day": {
+        "label": "Max. Preset-Wechsel/Tag",
+        "help": "Obergrenze der Preset-Änderungen pro Tag und Raum."
+      },
+      "frost_min": {
+        "label": "Frostschutz",
+        "help": "Die Temperatur, die die Heizung immer verteidigt — auch komplett abwesend."
+      },
+      "consideration_delta": {
+        "label": "Rücksicht-Absenkung",
+        "help": "Grad wärmer als reines Eco, solange jemand im Raum schläft."
+      },
+      "eco_delay_min": {
+        "label": "Eco-Verzögerung",
+        "help": "Minuten Abwesenheit bis zur ersten Absenkung."
+      },
+      "reheat_lead_min": {
+        "label": "Vorheiz-Vorlauf",
+        "help": "Mindestens so viele Minuten vor der erwarteten Rückkehr wird vorgeheizt (0 = nur der Lernkurve trauen)."
+      },
+      "max_runtime": {
+        "label": "Max. Laufzeit",
+        "help": "Wie lange ein Task-Lauf (Saugroboter …) höchstens dauert, in Minuten."
+      },
+      "start_hour": {
+        "label": "Aufgabenfenster Beginn",
+        "help": "Früheste Stunde (0–23), in der Aufgaben starten."
+      },
+      "end_hour": {
+        "label": "Aufgabenfenster Ende",
+        "help": "Späteste Stunde (1–24), in der Aufgaben starten."
+      },
+      "interval_hours": {
+        "label": "Mindestabstand",
+        "help": "Stunden zwischen zwei Läufen derselben Aufgabe."
+      },
+      "ducking_level": {
+        "label": "Benachrichtigungs-Ducking",
+        "help": "Lautstärke in Prozent, auf die Lautsprecher bei Ansagen gedrosselt werden."
+      }
+    },
+    "bounds_help": "Jeden Regler hier fein justieren — jeder Wert erklärt sich selbst.",
+    "default_hint": "Standard: {value}",
+    "hysteresis": "Hysterese gemischter Räume",
+    "promote_after": "Zählt als belebt nach (Min.)",
+    "promote_after_help": "Wie lange ein gemischter Raum belegt sein muss, bevor er wie ein bewohnter zählt.",
+    "demote_after": "Zurückfallen nach (Min.)",
+    "demote_after_help": "Wie lange nach der letzten Bewegung der Raum nicht mehr zählt.",
+    "people_global": "Hausweit",
+    "weather": "Wetter-Entität",
+    "weather_help": "Himmelszustände steuern Beschattung (Sonne hinter Wolken blendet nicht) und Wetterregeln.",
+    "security": "Alarmanlage",
+    "security_help": "Optional: ein scharfer Alarmzustand bildet direkt Abwesenheit oder den Schlaf-Modus ab.",
+    "night_rest": "Nachtruhe",
+    "night_rest_help": "Von abends bis morgens: Lautsprecher leise, Rollläden zu, Benachrichtigungen sanft.",
+    "consideration_max": "Rücksicht-Obergrenze (Min.)",
+    "consideration_max_help": "Längste Phase rücksichtsvoller Dimmung — auch wenn niemand aufsteht.",
+    "persons": "Personen",
+    "persons_help": "Personen geben dem Haus ein Gefühl dafür, wer zuhause ist, wo wer schläft und wann die Nacht endet.",
+    "add_person": "Person hinzufügen",
+    "person": "Person",
+    "person_help": "Die Personen-Entität — ihr Zustand steuert Anwesenheit und Modus-Ableitung.",
+    "wake": "Aufstehzeit",
+    "wake_help": "Wann die Nacht endet (werktags). Vorheizen und Morgenroutine richten sich danach.",
+    "wake_weekend": "Aufstehzeit (Wochenende)",
+    "wake_weekend_help": "Dasselbe für Samstag und Sonntag.",
+    "alarm": "Wecker",
+    "alarm_help": "Optional: Solange diese Entität an ist, ist die Person wach — die Nacht endet sofort, das Schlafzimmer heizt vor.",
+    "bedroom": "Schlafzimmer",
+    "bedroom_help": "Ordnet Aufstehzeiten und Wecker diesem Raum zu — auch ohne Bettsensoren.",
+    "bed_sides": "Bettseiten",
+    "bed_sides_help": "Bettenmelder steuern die Rücksicht: eine Seite schläft noch, die andere bewegt sich → das Haus nimmt Rücksicht.",
+    "add_bed_side": "Bettseite hinzufügen",
+    "bed_name": "Bezeichnung",
+    "bed_side": "Seite",
+    "bed_entity": "Belegungsmelder",
+    "none_option": "— keine —",
+    "loading": "Konfiguration wird geladen …"
   }
 }

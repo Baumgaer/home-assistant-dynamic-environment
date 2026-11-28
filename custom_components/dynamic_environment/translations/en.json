@@ -320,5 +320,232 @@
       "title": "Ruleset files are broken",
       "description": "These rulesets failed to load and are ignored (the last valid version of a file stays loaded, if any):\n\n{errors}\n\nCall the `dynamic_environment.reload` service after fixing."
     }
+  },
+  "editor": {
+    "title": "Environment editor",
+    "tab_areas": "Areas",
+    "tab_people": "People & sleep",
+    "tab_rules": "Rules",
+    "save_config": "Save configuration",
+    "saved_reloading": "Saved — the integration is reloading.",
+    "cfg_dirty": "· unsaved settings",
+    "reload_failed": "Saved, but reloading failed — check the settings.",
+    "add_area": "Add area",
+    "no_new_areas": "Every HA area is configured. Create areas under Settings → Areas.",
+    "remove_area": "Remove area",
+    "remove_area_confirm": "Remove {area} from Dynamic Environment? Its entities disappear.",
+    "deleted_area": "Area removed — saving applies it.",
+    "class": "Room type",
+    "class_help": "Inhabited = a room you live in. Mixed = kitchen or bathroom that only counts while used. Transit = hallway — light follows passage.",
+    "class_names": {
+      "inhabited": "Inhabited",
+      "mixed": "Mixed",
+      "transit": "Transit"
+    },
+    "not_in_area_registry": "this area no longer exists in Home Assistant — remove it to clean up",
+    "domains": "Controllers",
+    "domains_help": "Which controllers run in this room. Every controller brings its own tuning sliders below.",
+    "domain_names": {
+      "lighting": "Lighting",
+      "shading": "Shading",
+      "heating": "Heating",
+      "tasks": "Tasks",
+      "notifications": "Notifications"
+    },
+    "roles": "Roles",
+    "roles_help": "Tell the integration which entities mean what in this room. Candidates are discovered automatically — correct or extend them freely.",
+    "role_names": {
+      "main_light": "Main light",
+      "ambient_light": "Ambient light",
+      "task_light": "Task light",
+      "night_light": "Night light",
+      "presence": "Presence",
+      "illuminance": "Illuminance",
+      "blinds": "Blinds",
+      "window_contact": "Window contact",
+      "thermostats": "Thermostats",
+      "cleaner": "Cleaner",
+      "power_sensor": "Power sensor",
+      "contact": "Contact",
+      "speaker": "Speaker",
+      "push_target": "Push target"
+    },
+    "role_helps": {
+      "main_light": "The room's key light — the automatic brightness look drives this first.",
+      "ambient_light": "Indirect light (cove, LED strip) that softens the room without lighting it up.",
+      "task_light": "Desk or work light — follows the daylight target more strictly.",
+      "night_light": "Soft light used at night, during consideration and Sleep mode.",
+      "presence": "Motion or occupancy sensors — they decide whether the room is used.",
+      "illuminance": "Brightness sensors — the measured lux the controllers steer towards.",
+      "blinds": "Roller shutters or blinds that close against sun and for night rest.",
+      "window_contact": "Open windows pause shading automatically.",
+      "thermostats": "The climate entities the heating controller operates.",
+      "cleaner": "Vacuum robot — scheduled into the task window.",
+      "power_sensor": "Power metering, e.g. as an indirect presence signal.",
+      "contact": "Doors and windows for rules and open-window notifications.",
+      "speaker": "Speakers that duck volume or speak notifications.",
+      "push_target": "Notification targets (phone, watch …) for pushes."
+    },
+    "zones": "Zones",
+    "zones_help": "Zones light exactly where people are inside a room. A sleep zone tells the house that someone sleeps here.",
+    "zone_name": "Name",
+    "zone_presence": "Presence",
+    "zone_lights": "Lights",
+    "zone_sleep": "Sleep zone",
+    "zone_sleep_help": "While occupied, someone sleeps here: the rest of the house stays considerate and the room counts as sleeping.",
+    "add_zone": "Add zone",
+    "windows_button": "Windows …",
+    "windows_help": "Per-window shading: which cover, which direction, how wide.",
+    "bounds": {
+      "lux_min": {
+        "label": "Minimum brightness",
+        "help": "How far the automatic look may dim the room when it could stay dark."
+      },
+      "lux_max": {
+        "label": "Maximum brightness",
+        "help": "The brightest look when there is plenty of daylight outside."
+      },
+      "night_dim_cap": {
+        "label": "Night dim ceiling",
+        "help": "Hard ceiling for any light level at night, in percent."
+      },
+      "override_duration": {
+        "label": "Override duration",
+        "help": "Minutes a hand on a light freezes automatic control (0 = overrides do not time out via this path)."
+      },
+      "consideration_dim_pct": {
+        "label": "Consideration light level",
+        "help": "Percent brightness while consideration is active — someone nearby is still asleep."
+      },
+      "transit_dim_frac": {
+        "label": "Passage light level",
+        "help": "Fraction of the full daylight look that hallways show while someone passes through."
+      },
+      "shade_position": {
+        "label": "Shading position",
+        "help": "How far blinds close on strong sun (0 = open, 100 = closed)."
+      },
+      "shade_lux_min": {
+        "label": "Shading from",
+        "help": "Below this room brightness (lux) the sun needs no shading."
+      },
+      "shade_lux_max": {
+        "label": "Shading full at",
+        "help": "Above this room brightness (lux) shading closes fully — scales between the two."
+      },
+      "night_blind_position": {
+        "label": "Night blind position",
+        "help": "Position blinds keep through the night-rest window (0 = no night rest here)."
+      },
+      "eco_delta": {
+        "label": "Eco reduction",
+        "help": "Degrees the setpoint drops in Eco mode."
+      },
+      "eco_deep_delta": {
+        "label": "Deep-eco reduction",
+        "help": "Degrees it drops while the house is away for longer."
+      },
+      "sleep_delta": {
+        "label": "Sleep reduction",
+        "help": "Degrees it drops during Sleep mode."
+      },
+      "eco_deep_min": {
+        "label": "Deep-eco after",
+        "help": "Minutes away before the deeper setback kicks in."
+      },
+      "quick_trip_min": {
+        "label": "Quick-trip window",
+        "help": "Absences this short keep the temperature — nobody wants a cold house after shopping."
+      },
+      "resume_buffer_min": {
+        "label": "Reheat buffer",
+        "help": "Safety minutes on top of the learned warm-up ramp before the expected return."
+      },
+      "preset_hold_min": {
+        "label": "Preset hold",
+        "help": "Minutes a preset change stands before the next one may follow — protects the hardware."
+      },
+      "setback_hysteresis_k": {
+        "label": "Setback hysteresis",
+        "help": "How far below the comfort temperature it must get before heating steps back up."
+      },
+      "max_changes_per_day": {
+        "label": "Max preset changes per day",
+        "help": "Upper bound of preset changes per day and room."
+      },
+      "frost_min": {
+        "label": "Frost guard",
+        "help": "The temperature heating always defends, even fully away."
+      },
+      "consideration_delta": {
+        "label": "Consideration easing",
+        "help": "Degrees warmer than plain Eco while someone sleeps in the room."
+      },
+      "eco_delay_min": {
+        "label": "Eco delay",
+        "help": "Minutes of absence before the first setback."
+      },
+      "reheat_lead_min": {
+        "label": "Reheat lead floor",
+        "help": "Minimum minutes before the expected return that reheating starts (0 = trust the learned ramp only)."
+      },
+      "max_runtime": {
+        "label": "Max runtime",
+        "help": "Longest a task run (cleaner robot …) may take, in minutes."
+      },
+      "start_hour": {
+        "label": "Task window start",
+        "help": "Earliest hour (0–23) tasks may start."
+      },
+      "end_hour": {
+        "label": "Task window end",
+        "help": "Latest hour (1–24) tasks may start."
+      },
+      "interval_hours": {
+        "label": "Minimum interval",
+        "help": "Hours that must pass between two runs of the same task."
+      },
+      "ducking_level": {
+        "label": "Notification ducking",
+        "help": "Percent volume speakers duck to while a notification is spoken."
+      }
+    },
+    "bounds_help": "Fine-tune each controller for this room — every value explains itself.",
+    "default_hint": "default: {value}",
+    "hysteresis": "Mixed-room hysteresis",
+    "promote_after": "Count as live after (min)",
+    "promote_after_help": "How long a mixed room must be occupied before it counts like a living room.",
+    "demote_after": "Fall back after (min)",
+    "demote_after_help": "How long after the last movement the mixed room stops counting.",
+    "people_global": "House-wide",
+    "weather": "Weather entity",
+    "weather_help": "Sky conditions steer shading (sun behind clouds does not blind) and weather rules.",
+    "security": "Alarm panel",
+    "security_help": "Optional: an armed alarm maps directly to Away or Sleep house modes.",
+    "night_rest": "Night rest",
+    "night_rest_help": "From evening to morning: speakers quiet, blinds close, notifications stay gentle.",
+    "consideration_max": "Consideration cap (min)",
+    "consideration_max_help": "Longest stretch of considerate dimming — even if nobody gets up.",
+    "persons": "People",
+    "persons_help": "People give the house a sense of who is home, who sleeps where and when the night ends.",
+    "add_person": "Add person",
+    "person": "Person",
+    "person_help": "The person entity — its home/away state drives presence and mode derivation.",
+    "wake": "Wake time",
+    "wake_help": "When the night ends (weekday). Reheating and morning routines aim for this.",
+    "wake_weekend": "Wake time (weekend)",
+    "wake_weekend_help": "Same for Saturdays and Sundays.",
+    "alarm": "Alarm clock",
+    "alarm_help": "Optional: while this entity is on, the person is up — the night ends immediately and the bedroom reheats.",
+    "bedroom": "Bedroom",
+    "bedroom_help": "Assigns wake times and alarm to this room — works even without bed sensors.",
+    "bed_sides": "Bed sides",
+    "bed_sides_help": "Bed occupancy sensors drive consideration: one side still asleep while the other moves → the house is considerate.",
+    "add_bed_side": "Add bed side",
+    "bed_name": "Label",
+    "bed_side": "Side",
+    "bed_entity": "Occupancy sensor",
+    "none_option": "— none —",
+    "loading": "Loading configuration …"
   }
 }

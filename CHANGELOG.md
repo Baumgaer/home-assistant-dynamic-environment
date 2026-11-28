@@ -5,12 +5,32 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Alarms, bedrooms and sleep zones (D-2026-24).** A person can name
+  an alarm-clock entity (`alarm`) — while it is on, the night is over:
+  the bedroom reheats immediately and the wake detection gets a signal.
+  `bedroom` assigns a person's wake times to an area even without bed
+  sensors. Zones gained a `sleep` flag: an occupied sleep zone makes the
+  house considerate and feeds the new `binary_sensor…<area>_sleeping`
+  entity / `area.sleeping` rule fact.
+- **Environment editor UI (D-2026-23).** The panel now has tabs *Areas*
+  / *People & sleep* / *Rules*: add or remove areas (offered from the
+  HA area registry), edit every per-area setting — room type,
+  controllers, role entity pickers with auto-discovered candidates,
+  zones incl. sleep zones, per-controller tuning with defaults and
+  explanations, mixed-room hysteresis — and manage weather/security,
+  night rest, persons (wake times, alarm, bedroom, bed sides). One
+  "Save configuration" button validates, applies and reloads without
+  leaving the page; every label and help text follows the user's HA
+  language (new `…/editor/strings` endpoint).
+
 ### Changed
 - **The rule editor becomes the Environment editor (D-2026-23).** A new
   config REST endpoint exposes the whole house configuration — areas
   (incl. add/remove), per-area roles, zones, bounds, persons and global
   settings; writes pass the full validation gate, reload the entry and
-  drop orphaned entities of removed areas. (Panel UI lands next.)
+  drop orphaned entities of removed areas. The panel survives the
+  reload triggered by a save.
 - **Entities have friendly, translated names now (D-2026-22).** The UI
   shows e.g. "Living Room Max Brightness" / "Wohnzimmer Max. Helligkeit"
   — the `dynamic_environment` prefix is gone from display names while

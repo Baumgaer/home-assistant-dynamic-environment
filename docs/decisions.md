@@ -565,15 +565,29 @@ bounds), *People & sleep*, *Windows* (the D-2026-20 dialog) and *Rules*
   entity-registry entries (`_prune_removed_areas` by unique-id prefix),
   instead of leaving `unavailable` orphans behind.
 - **Help texts** (feedback "Erklärungen für jede Einstellung") live in
-  the i18n files under `editor.*` — the panel fetches
-  `/local/dynamic_environment/translations/<lang>.json` and renders a
-  one-liner help per field, incl. per-bound explanations.
+  the i18n files under `editor.*` — labels *and* one-line explanations
+  per field, incl. per-bound explanations. The panel fetches them from
+  `GET …/editor/strings?lang=` (strings.json master deep-merged with the
+  language file), so the editor follows the user's HA language without
+  relying on `/local/` serving.
 - No reconfigure config-flow step: the editor is the config surface;
   the wizard remains the guided first run.
 
+**Shipped (same day).** Tabs *Areas* / *People & sleep* / *Rules* with
+the config tabs mutating the GET payload in place and a shared "Save
+configuration" action (POST → validate → reload → refetch, dirty marker
+in the footer). The config GET additionally returns `proposals` (the
+config-flow discovery reused) and `meta` (classes, domains, role specs,
+bound ranges) so the panel needs no second source of truth. The panel
+now **survives entry reloads** — it is registered once per HA run and
+no longer torn down on unload, so saving a configuration keeps the user
+on screen (`test_editor_config_api` pins this; headless browser check
+covers the full toggle → save → server round trip in EN and DE).
+
 **Verification.** `tests/test_editor.py::test_editor_config_api`:
 area add/drop with entity lifecycle, 422-without-side-effects, persons
-and zones round trip.
+and zones round trip, panel-still-registered after reload;
+`test_editor_strings_api` for the localized UI strings endpoint.
 
 ## D-2026-24 · When does the night end? Alarms, bedrooms and sleep zones
 

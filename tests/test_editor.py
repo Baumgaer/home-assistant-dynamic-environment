@@ -264,6 +264,15 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     configured = {a["id"] for a in body["ha_areas"] if a["configured"]}
     assert configured == {"living_room", "kitchen", "hallway"}
 
+    # meta + proposals drive the panel UI (classes, roles, bounds tuning,
+    # and per-area entity candidates discovered from the registry)
+    meta = body["meta"]
+    assert {"inhabited", "mixed", "transit"} == set(meta["classes"])
+    assert "main_light" in meta["roles"] and "presence" in meta["roles"]
+    assert meta["bounds"]["lux_min"]["domain"] == "lighting"
+    assert "lighting" in meta["domains"]
+    assert "living_room" in body["proposals"]
+
     # add one area, drop another — the write reloads the entry
     raw["areas"]["study"] = {
         "class": "inhabited",
@@ -281,6 +290,10 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert "study" in coord.config.areas and "kitchen" not in coord.config.areas
     assert hass.states.get("switch.dynamic_environment_study_lighting")
     assert hass.states.get("switch.dynamic_environment_kitchen_lighting") is None
+    # the editor panel survives the reload — the user stays on screen
+    from homeassistant.components.frontend import async_panel_exists
+
+    assert async_panel_exists(hass, "dynamic-environment-editor")
 
     # a rejected candidate answers 422 and changes nothing
     bad = dict(raw)
@@ -304,6 +317,28 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     coord = test_integration.coord_of(hass)
     assert coord.config.global_.persons[0].wake_time == "05:45"
     assert "sofa_corner" in coord.config.areas["living_room"].zones
+
+
+async def test_editor_strings_api(hass: HomeAssistant, hass_client, de_entry) -> None:
+    """The panel fetches its UI strings (labels + help) per language."""
+    client = await hass_client()
+    base = "/api/dynamic_environment_editor"
+
+    resp = await client.get(f"{base}/strings")
+    assert resp.status == 200
+    en = await resp.json()
+    assert en["editor"]["title"] == "Environment editor"
+    assert en["editor"]["bounds"]["lux_min"]["label"]
+
+    resp = await client.get(f"{base}/strings?lang=de")
+    de = await resp.json()
+    assert de["editor"]["title"] == "Umgebungs-Editor"
+    assert de["editor"]["role_names"]["main_light"] == "Hauptlicht"
+
+    # unknown or malformed languages fall back to the English master
+    resp = await client.get(f"{base}/strings?lang=zz;jq")
+    assert resp.status == 200
+    assert (await resp.json())["editor"]["title"] == "Environment editor"
 
 
 async def test_editor_windows_api(hass: HomeAssistant, hass_client, de_entry) -> None:

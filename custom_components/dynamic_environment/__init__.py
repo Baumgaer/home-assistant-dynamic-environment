@@ -31,7 +31,7 @@ from .const import (
     SERVICE_SETZE_OVERRIDE,
 )
 from .coordinator import DynamicEnvironmentCoordinator
-from .editor import async_setup_editor, async_teardown_editor
+from .editor import async_setup_editor
 from .models import ConfigError
 from .store import ConfigStore
 
@@ -75,7 +75,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _async_register_services(hass)
     entry.async_on_unload(partial(_drop_services, hass))
     await async_setup_editor(hass)
-    entry.async_on_unload(partial(async_teardown_editor, hass))
+    # The editor panel deliberately survives entry reloads: it is an
+    # instance-level UI (saving a configuration reloads the entry, and the
+    # user should stay on the panel). Without a configured entry it just
+    # shows its "no entry" status.
     for error in coord.rules.errors:
         _LOGGER.warning("ruleset problem: %s", error)
     return True

@@ -1,11 +1,12 @@
-// Dynamic Environment — graphical rule editor panel.
+// Dynamic Environment — Environment editor panel (areas, people, rules).
 //
 // Vanilla ES-module custom element, registered through panel_custom
 // (webcomponent tag = panel url path). No build step, no dependencies.
-// Talks to the integration's REST API (/api/dynamic_environment_editor),
-// edits rules as structured JSON and lets the server do the YAML
-// serialization — the user never has to write YAML unless they opt into
-// the expert text mode. English-first UI strings.
+// Talks to the integration's REST API (/api/dynamic_environment_editor):
+// the whole house configuration (D-2026-23), per-area windows
+// (D-2026-20) and user rulesets. UI strings come from the integration
+// translations (GET .../strings?lang=) so the editor follows the user's
+// HA language; English is the source language.
 
 import { el, sunDialog } from "./compass.js";
 
@@ -63,6 +64,14 @@ input[type=checkbox] { accent-color:var(--primary-color); }
 .de-chips label.isSet { background:var(--primary-color); color:var(--text-primary-color,#fff);
   border-color:var(--primary-color); }
 .de-chips input { display:none; }
+.de-ent-chip { border:1px solid var(--divider-color); border-radius:999px; padding:2px 10px;
+  font-size:.82em; display:inline-flex; align-items:center; gap:4px; }
+.de-ent-chip.isSet { background:var(--primary-color); color:var(--text-primary-color,#fff); }
+.de-ent-x { border:none; background:transparent; color:inherit; cursor:pointer;
+  padding:0 2px; font-size:1.05em; line-height:1; }
+.de-ent-add { display:inline-block !important; width:180px; font-size:.85em;
+  border:1px dashed var(--divider-color); border-radius:999px; padding:3px 10px;
+  background:transparent; color:var(--primary-text-color); }
 .de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:10px 0 14px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
@@ -105,6 +114,27 @@ input[type=checkbox] { accent-color:var(--primary-color); }
 .de-win-row input[type=text] { width:150px; }
 .de-win-row input[type=number] { width:72px; }
 .de-win-del { padding:2px 8px; }
+
+.de-tabs { display:flex; gap:4px; margin:6px 0 14px; border-bottom:1px solid var(--divider-color); }
+.de-tab { border:none; background:transparent; border-radius:8px 8px 0 0; padding:8px 16px;
+  font:inherit; font-weight:500; color:var(--secondary-text-color); cursor:pointer; }
+.de-tab.is-active { color:var(--primary-color); box-shadow:inset 0 -2px 0 var(--primary-color); }
+.de-area-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+.de-area-head h3 { margin:0; font-size:1.1em; font-weight:500; }
+.de-ghost { color:var(--error-color); font-size:.82em; }
+.de-fieldRow { display:grid; grid-template-columns:190px minmax(120px,240px) 1fr;
+  gap:6px 12px; align-items:start; padding:5px 0; }
+.de-fieldRow > label { padding-top:5px; }
+.de-fieldRow .de-fieldHelp { font-size:.82em; color:var(--secondary-text-color); padding-top:5px; }
+.de-fieldRow.chipsRow { grid-template-columns:190px 1fr; }
+@media (max-width:760px) {
+  .de-fieldRow { grid-template-columns:1fr; gap:2px; }
+  .de-fieldRow > label { padding-top:0; }
+}
+.de-subCard { border:1px solid var(--divider-color); border-radius:10px;
+  padding:8px 10px; margin:6px 0; }
+.de-unit { font-size:.85em; color:var(--secondary-text-color); align-self:center; }
+.de-timeRow { display:flex; gap:6px; align-items:center; }
 `;
 if (!document.getElementById("de-editor-styleEl")) {
   const styleEl = document.createElement("style");
@@ -250,6 +280,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
   constructor() {
     super();
     this._state = {
+      tab: "areas", // areas | people | rules
+      strings: {},
+      cfg: null, // {config, ha_areas, proposals, meta}
+      cfgDirty: false,
       schema: null,
       files: { user: [] },
       file: null, // { name, rules[], errors[], isNew }
@@ -268,13 +302,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._gebaut = true;
       this._buildScaffold();
       this._start();
-    } else if (this._state.loaded) {
+    } else if (this._state.loaded && this._state.tab === "rules") {
       this._render(); // sun marker / live bits may re-render
     }
   }
 
   get hass() {
     return this._hass;
+  }
+
+  // editor.<a>.<b> from the fetched translation catalogue, English fallback
+  _t(path, fallback = "") {
+    let node = this._state.strings;
+    for (const part of path.split(".")) {
+      if (node == null || typeof node !== "object") return fallback;
+      node = node[part];
+    }
+    if (node == null || typeof node !== "string") return fallback;
+    return node;
+  }
+
+  _tf(path, params, fallback = "") {
+    let text = this._t(path, fallback);
+    for (const [k, v] of Object.entries(params || {})) {
+      text = text.replaceAll(`{${k}}`, String(v));
+    }
+    return text;
   }
 
   async _api(path, opts = {}) {
@@ -299,6 +352,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   async _start() {
+    const lang = (this._hass.language || "en").slice(0, 2);
+    const strings = await this._api(`strings?lang=${encodeURIComponent(lang)}`);
+    if (strings.ok) this._state.strings = strings.data;
     const schema = await this._api("schema");
     if (!schema.ok) {
       this._showStatus({ kind: "error", text: schema.data?.message || "Failed to load schema." });
@@ -307,6 +363,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._state.schema = schema.data;
     await this._filesLaden();
     this._state.loaded = true;
+    this._render();
+    this._ensureCfg(); // warm the config cache for the default tab
+  }
+
+  async _ensureCfg() {
+    if (this._state.cfg || this._state.cfgLoading) return;
+    this._state.cfgLoading = true;
+    const resp = await this._api("config");
+    this._state.cfgLoading = false;
+    if (!resp.ok) {
+      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load the configuration." });
+      this._render();
+      return;
+    }
+    this._state.cfg = resp.data;
     this._render();
   }
 
@@ -323,13 +394,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
     shadow.appendChild(styleEl);
     const scaffold = document.createElement("div");
     scaffold.innerHTML = `<div class="de-wrapper">
-      <div class="de-head"><h2>⛅ Dynamic Environment · Rule-Editor</h2></div>
+      <div class="de-head"><h2>⛅ <span id="panelTitle">Dynamic Environment</span></h2></div>
+      <div class="de-tabs"></div>
       <div class="de-file"></div>
       <div class="de-status" style="display:none"></div>
       <div class="de-content"></div>
       <div class="de-footer">
-        <button class="de-primary" id="save">Save &amp; activate</button>
-        <button id="expert">YAML expert mode</button>
+        <button class="de-primary" id="save" style="display:none">Save &amp; activate</button>
+        <button class="de-primary" id="saveCfg" style="display:none">Save configuration</button>
+        <button id="expert" style="display:none">YAML expert mode</button>
         <button id="windows" title="Per-window shading: cover, facing direction, sector">
           Windows …</button>
         <span class="de-dirty"></span>
@@ -339,11 +412,37 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._$ = (id) => shadow.getElementById(id);
     this._$content = scaffold.querySelector(".de-content");
     this._$file = scaffold.querySelector(".de-file");
+    this._$tabs = scaffold.querySelector(".de-tabs");
     this._$status = scaffold.querySelector(".de-status");
     this._$dirty = scaffold.querySelector(".de-dirty");
     this._$("save").addEventListener("click", () => this._save());
+    this._$("saveCfg").addEventListener("click", () => this._saveConfig());
     this._$("expert").addEventListener("click", () => this._toggleExpert());
     this._$("windows").addEventListener("click", () => this._openWindows());
+  }
+
+  _switchTab(tab) {
+    this._state.tab = tab;
+    this._render();
+    if (tab === "areas" || tab === "people") this._ensureCfg();
+  }
+
+  _renderTabs() {
+    this._$file.replaceChildren(); // rules-only file row lives in the rules tab
+    this._$("panelTitle").textContent = this._t("editor.title", "Environment editor");
+    const tabs = [
+      ["areas", this._t("editor.tab_areas", "Areas")],
+      ["people", this._t("editor.tab_people", "People & sleep")],
+      ["rules", this._t("editor.tab_rules", "Rules")],
+    ];
+    this._$tabs.replaceChildren(
+      ...tabs.map(([id, label]) =>
+        button(label, {
+          class: "de-tab" + (this._state.tab === id ? " is-active" : ""),
+          onclick: () => this._switchTab(id),
+        })
+      )
+    );
   }
 
   _showStatus(status) {
@@ -517,12 +616,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
     } else {
       this._$status.style.display = "none";
     }
-    this._$dirty.textContent = z.dirty ? "· unsaved changes" : "";
-    const editable = Boolean(z.file);
-    this._$("save").style.display = editable ? "" : "none";
-    this._$("expert").style.display = z.file ? "" : "none";
-    this._buildFileRow();
-    this._buildContent();
+    this._renderTabs();
+    if (z.tab === "rules") {
+      this._$dirty.textContent = z.dirty ? "· unsaved changes" : "";
+      const editable = Boolean(z.file);
+      this._$("save").style.display = editable ? "" : "none";
+      this._$("saveCfg").style.display = "none";
+      this._$("windows").style.display = "none";
+      this._$("expert").style.display = z.file ? "" : "none";
+      this._buildFileRow();
+      this._buildContent();
+      return;
+    }
+    const showCfgSave = z.tab === "areas" || z.tab === "people";
+    this._$("save").style.display = "none";
+    this._$("expert").style.display = "none";
+    this._$("saveCfg").style.display = showCfgSave ? "" : "none";
+    this._$("windows").style.display = z.tab === "areas" ? "" : "none";
+    this._$dirty.textContent = z.cfgDirty ? this._t("editor.cfg_dirty", "· unsaved settings") : "";
+    if (z.tab === "areas") this._renderAreas();
+    else this._renderPeople();
   }
 
   _buildFileRow() {
@@ -971,6 +1084,571 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return null;
   }
 
+  // ------------------------------------------------- config tabs (D-2026-23)
+  _cfgDirty() {
+    this._state.cfgDirty = true;
+    this._render();
+  }
+
+  async _saveConfig() {
+    const raw = this._state.cfg?.config;
+    if (!raw) return;
+    const resp = await this._api("config", {
+      method: "POST",
+      body: JSON.stringify(raw),
+    });
+    if (!resp.ok) {
+      this._showStatus({
+        kind: "error",
+        text: resp.data?.message || resp.data?.body?.message || "Save failed.",
+      });
+      this._render();
+      return;
+    }
+    this._state.cfgDirty = false;
+    this._showStatus({ kind: "ok", text: this._t("editor.saved_reloading", "Saved — reloading.") });
+    this._render();
+    setTimeout(async () => {
+      this._state.cfg = null;
+      await this._ensureCfg();
+      this._render();
+    }, 1600);
+  }
+
+  _areaName(areaId) {
+    const found = this._state.cfg?.ha_areas?.find((a) => a.id === areaId);
+    return found ? found.name : areaId;
+  }
+
+  // ---------------------------------------------------------------- areas --
+  _renderAreas() {
+    const z = this._state;
+    const content = this._$content;
+    content.replaceChildren();
+    if (!z.cfg) {
+      content.appendChild(hint(this._t("editor.loading", "Loading configuration …")));
+      return;
+    }
+    const raw = z.cfg.config;
+    raw.areas = raw.areas || {};
+    raw.graph = raw.graph || { edges: [] };
+
+    const unconfigured = (z.cfg.ha_areas || []).filter((a) => !a.configured);
+    const addRow = document.createElement("div");
+    addRow.className = "de-row";
+    if (unconfigured.length) {
+      const sel = selectBox(
+        unconfigured.map((a) => ({ id: a.id, label: a.name })),
+        unconfigured[0].id,
+        () => {}
+      );
+      addRow.append(
+        labelText(this._t("editor.add_area", "Add area")),
+        sel,
+        button("＋", {
+          class: "de-primary",
+          onclick: () => {
+            raw.areas[sel.value] = {
+              class: "inhabited",
+              domains: { lighting: true },
+              membership: [],
+              roles: {},
+              zones: {},
+              bounds: {},
+            };
+            this._cfgDirty();
+          },
+        })
+      );
+    } else {
+      addRow.appendChild(
+        hint(this._t("editor.no_new_areas", "Every HA area is configured."))
+      );
+    }
+    content.appendChild(addRow);
+
+    for (const areaId of Object.keys(raw.areas)) {
+      content.appendChild(this._areaCard(areaId));
+    }
+  }
+
+  _areaCard(areaId) {
+    const z = this._state;
+    const raw = z.cfg.config;
+    const area = raw.areas[areaId];
+    const meta = z.cfg.meta;
+    const ha = (z.cfg.ha_areas || []).find((a) => a.id === areaId);
+    const card = document.createElement("div");
+    card.className = "de-card";
+
+    const head = document.createElement("div");
+    head.className = "de-area-head";
+    head.appendChild(el("h3", { text: this._areaName(areaId) }));
+    if (ha?.ghost) {
+      head.appendChild(
+        el("span", {
+          class: "de-ghost",
+          text: this._t("editor.not_in_area_registry", "area no longer exists"),
+        })
+      );
+    }
+    const classSel = selectBox(
+      meta.classes.map((c) => ({
+        id: c,
+        label: this._t(`editor.class_names.${c}`, c),
+      })),
+      area.class || "inhabited",
+      (v) => {
+        area.class = v;
+        this._cfgDirty();
+      }
+    );
+    classSel.title = this._t("editor.class_help");
+    head.appendChild(field(this._t("editor.class", "Room type"), classSel));
+    head.appendChild(
+      button(this._t("editor.remove_area", "Remove area"), {
+        class: "de-danger",
+        onclick: () => {
+          const name = this._areaName(areaId);
+          if (!window.confirm(this._tf("editor.remove_area_confirm", { area: name }, `Remove ${name}?`))) return;
+          delete raw.areas[areaId];
+          raw.graph = raw.graph || { edges: [] };
+          raw.graph.edges = (raw.graph.edges || []).filter(
+            (e) => (e.between || []).every((a) => a !== areaId)
+          );
+          for (const p of raw.global?.persons || []) {
+            if (p.bedroom === areaId) p.bedroom = "";
+          }
+          this._showStatus({ kind: "ok", text: this._t("editor.deleted_area", "Area removed — save to apply.") });
+          this._cfgDirty();
+        },
+      })
+    );
+    card.appendChild(head);
+
+    // domains -----------------------------------------------------------
+    card.appendChild(sectionLabel(this._t("editor.domains", "Controllers")));
+    card.appendChild(hint(this._t("editor.domains_help")));
+    area.domains = area.domains || {};
+    const domChips = document.createElement("div");
+    domChips.className = "de-chips";
+    for (const d of meta.domains) {
+      domChips.appendChild(
+        toggleChip(
+          this._t(`editor.domain_names.${d}`, d),
+          !!area.domains[d],
+          (on) => {
+            area.domains[d] = on;
+            this._cfgDirty();
+          }
+        )
+      );
+    }
+    card.appendChild(domChips);
+
+    // roles --------------------------------------------------------------
+    card.appendChild(sectionLabel(this._t("editor.roles", "Roles")));
+    card.appendChild(hint(this._t("editor.roles_help")));
+    area.roles = area.roles || {};
+    const enabledDomains = meta.domains.filter((d) => area.domains[d]);
+    for (const [role, spec] of Object.entries(meta.roles)) {
+      const chosen = area.roles[role] || [];
+      const relevant =
+        chosen.length > 0 || spec.domains.some((d) => enabledDomains.includes(d));
+      if (!relevant) continue;
+      const candidates = dedupe([
+        ...(z.cfg.proposals?.[areaId]?.[role] || []),
+        ...chosen,
+        ...areaEntities(this._hass, areaId, spec.prefixes, spec.device_classes),
+      ]);
+      card.appendChild(
+        chipsRow(
+          this._t(`editor.role_names.${role}`, role),
+          this._t(`editor.role_helps.${role}`),
+          entityChips(this._hass, chosen, candidates, (next) => {
+            if (next.length) area.roles[role] = next;
+            else delete area.roles[role];
+            area.membership = dedupe(
+              Object.values(area.roles).flat()
+            ).sort();
+            this._cfgDirty();
+          })
+        )
+      );
+    }
+
+    // zones --------------------------------------------------------------
+    if ((area.class || "inhabited") !== "transit") {
+      card.appendChild(sectionLabel(this._t("editor.zones", "Zones")));
+      card.appendChild(hint(this._t("editor.zones_help")));
+      area.zones = area.zones || {};
+      for (const [zoneName, zone] of Object.entries(area.zones)) {
+        card.appendChild(this._zoneCard(areaId, zoneName, zone));
+      }
+      card.appendChild(
+        button("＋ " + this._t("editor.add_zone", "Add zone"), {
+          onclick: () => {
+            let n = Object.keys(area.zones).length + 1;
+            while (area.zones[`zone_${n}`]) n += 1;
+            area.zones[`zone_${n}`] = { presence: [], lights: [], sleep: false };
+            this._cfgDirty();
+          },
+        })
+      );
+    }
+
+    // windows --------------------------------------------------------------
+    const winRow = document.createElement("div");
+    winRow.className = "de-row";
+    winRow.append(
+      button(this._t("editor.windows_button", "Windows …"), {
+        onclick: () => this._openWindows(),
+      }),
+      labelText(this._t("editor.windows_help"))
+    );
+    card.appendChild(winRow);
+
+    // bounds ------------------------------------------------------------
+    card.appendChild(sectionLabel(this._t("editor.bounds", "Tuning")));
+    card.appendChild(hint(this._t("editor.bounds_help")));
+    area.bounds = area.bounds || {};
+    for (const d of meta.domains) {
+      if (!area.domains[d]) continue;
+      for (const [name, spec] of Object.entries(meta.bounds)) {
+        if (spec.domain !== d) continue;
+        card.appendChild(this._boundRow(area, name, spec));
+      }
+    }
+
+    // mixed hysteresis ------------------------------------------------------
+    if ((area.class || "") === "mixed") {
+      card.appendChild(sectionLabel(this._t("editor.hysteresis", "Mixed-room hysteresis")));
+      card.appendChild(
+        numberField(
+          this._t("editor.promote_after", "Count as live after (min)"),
+          this._t("editor.promote_after_help"),
+          area.promote_after_min ?? meta.promote_after_min,
+          (v) => {
+            area.promote_after_min = v;
+            this._cfgDirty();
+          },
+          { min: 0, max: 240, step: 1 }
+        )
+      );
+      card.appendChild(
+        numberField(
+          this._t("editor.demote_after", "Fall back after (min)"),
+          this._t("editor.demote_after_help"),
+          area.demote_after_min ?? meta.demote_after_min,
+          (v) => {
+            area.demote_after_min = v;
+            this._cfgDirty();
+          },
+          { min: 0, max: 240, step: 1 }
+        )
+      );
+    }
+    return card;
+  }
+
+  _boundRow(area, name, spec) {
+    const row = document.createElement("div");
+    row.className = "de-fieldRow";
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = spec.min;
+    input.max = spec.max;
+    input.step = spec.step;
+    const set = area.bounds?.[name];
+    input.value = set ?? "";
+    input.placeholder = `${spec.default}${spec.unit ? " " + spec.unit : ""}`;
+    input.title = this._tf(
+      "editor.bounds.default_hint",
+      { value: `${spec.default}${spec.unit ? " " + spec.unit : ""}` },
+      `default: ${spec.default}`
+    );
+    input.addEventListener("change", () => {
+      if (input.value === "") delete area.bounds[name];
+      else area.bounds[name] = Number(input.value);
+      this._cfgDirty();
+    });
+    const label = labelText(this._t(`editor.bounds.${name}.label`, name));
+    label.title = name;
+    const help = el("div", { class: "de-fieldHelp", text: this._t(`editor.bounds.${name}.help`) });
+    if (spec.unit) row.append(label, input, help, el("span", { class: "de-unit", text: spec.unit }));
+    else row.append(label, input, help);
+    return row;
+  }
+
+  _zoneCard(areaId, zoneName, zone) {
+    const z = this._state;
+    const box = document.createElement("div");
+    box.className = "de-subCard";
+
+    const head = document.createElement("div");
+    head.className = "de-row";
+    const nameInput = textInput(zoneName, (v) => {
+      const clean = v.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+      if (!clean || clean === zoneName) return;
+      const raw = z.cfg.config;
+      if (raw.areas[areaId].zones[clean]) return;
+      raw.areas[areaId].zones[clean] = zone;
+      delete raw.areas[areaId].zones[zoneName];
+      this._cfgDirty();
+    }, "sofa_corner");
+    head.append(labelText(this._t("editor.zone_name", "Name")), nameInput);
+    const sleepBox = document.createElement("input");
+    sleepBox.type = "checkbox";
+    sleepBox.checked = !!zone.sleep;
+    sleepBox.title = this._t("editor.zone_sleep_help");
+    sleepBox.addEventListener("change", () => {
+      zone.sleep = sleepBox.checked;
+      this._cfgDirty();
+    });
+    const sleepLabel = document.createElement("label");
+    sleepLabel.className = "de-neg";
+    sleepLabel.append(sleepBox, document.createTextNode(" " + this._t("editor.zone_sleep", "Sleep zone")));
+    head.append(
+      sleepLabel,
+      iconButton("🗑", () => {
+        delete z.cfg.config.areas[areaId].zones[zoneName];
+        this._cfgDirty();
+      }, "delete")
+    );
+    box.appendChild(head);
+
+    box.appendChild(
+      chipsRow(
+        this._t("editor.zone_presence", "Presence"),
+        "",
+        entityChips(
+          this._hass,
+          zone.presence || [],
+          dedupe([
+            ...(z.cfg.proposals?.[areaId]?.presence || []),
+            ...(zone.presence || []),
+            ...areaEntities(this._hass, areaId, ["binary_sensor", "sensor"], []),
+          ]),
+          (next) => {
+            zone.presence = next;
+            this._cfgDirty();
+          }
+        )
+      )
+    );
+    box.appendChild(
+      chipsRow(
+        this._t("editor.zone_lights", "Lights"),
+        "",
+        entityChips(
+          this._hass,
+          zone.lights || [],
+          dedupe([
+            ...(zone.lights || []),
+            ...areaEntities(this._hass, areaId, ["light", "switch", "fan"], []),
+          ]),
+          (next) => {
+            zone.lights = next;
+            this._cfgDirty();
+          }
+        )
+      )
+    );
+    return box;
+  }
+
+  // ---------------------------------------------------------------- people --
+  _renderPeople() {
+    const z = this._state;
+    const content = this._$content;
+    content.replaceChildren();
+    if (!z.cfg) {
+      content.appendChild(hint(this._t("editor.loading", "Loading configuration …")));
+      return;
+    }
+    const raw = z.cfg.config;
+    raw.global = raw.global || {};
+    const g = raw.global;
+
+    // global card -----------------------------------------------------------
+    const globalCard = document.createElement("div");
+    globalCard.className = "de-card";
+    globalCard.appendChild(el("h3", { text: this._t("editor.people_global", "House-wide"), style: "margin:0 0 8px" }));
+    globalCard.appendChild(
+      chipsRow(
+        this._t("editor.weather", "Weather entity"),
+        this._t("editor.weather_help"),
+        entityChips(this._hass, g.weather_entity ? [g.weather_entity] : [], allEntityIds(this._hass, ["weather"], g.weather_entity), (next) => {
+          g.weather_entity = next[0] || null;
+          this._cfgDirty();
+        }, { single: true })
+      )
+    );
+    globalCard.appendChild(
+      chipsRow(
+        this._t("editor.security", "Alarm panel"),
+        this._t("editor.security_help"),
+        entityChips(this._hass, g.security_entity ? [g.security_entity] : [], allEntityIds(this._hass, ["alarm_control_panel", "binary_sensor"], g.security_entity), (next) => {
+          g.security_entity = next[0] || null;
+          this._cfgDirty();
+        }, { single: true })
+      )
+    );
+    g.night_rest = g.night_rest || ["22:30", "06:30"];
+    const nightRow = document.createElement("div");
+    nightRow.className = "de-fieldRow";
+    const nrStart = timeInput(g.night_rest[0], (v) => { g.night_rest[0] = v; this._cfgDirty(); });
+    const nrEnd = timeInput(g.night_rest[1], (v) => { g.night_rest[1] = v; this._cfgDirty(); });
+    nightRow.append(
+      labelText(this._t("editor.night_rest", "Night rest")),
+      el("div", { class: "de-timeRow" }, nrStart, el("span", { text: "–" }), nrEnd),
+      el("div", { class: "de-fieldHelp", text: this._t("editor.night_rest_help") })
+    );
+    globalCard.appendChild(nightRow);
+    globalCard.appendChild(
+      numberField(
+        this._t("editor.consideration_max", "Consideration cap (min)"),
+        this._t("editor.consideration_max_help"),
+        g.consideration_max_min ?? 120,
+        (v) => { g.consideration_max_min = v; this._cfgDirty(); },
+        { min: 0, max: 600, step: 10 }
+      )
+    );
+    content.appendChild(globalCard);
+
+    // persons ------------------------------------------------------------
+    const personCard = document.createElement("div");
+    personCard.className = "de-card";
+    personCard.appendChild(el("h3", { text: this._t("editor.persons", "People"), style: "margin:0 0 4px" }));
+    personCard.appendChild(hint(this._t("editor.persons_help")));
+    g.persons = g.persons || [];
+    g.persons.forEach((p, i) => personCard.appendChild(this._personCard(p, i)));
+    const used = new Set(g.persons.map((p) => p.person));
+    const unusedPersons = allEntityIds(this._hass, ["person"], null).filter((e) => !used.has(e));
+    if (unusedPersons.length) {
+      const addSel = selectBox(unusedPersons.map((e) => ({ id: e, label: labelOf(this._hass, e) })), unusedPersons[0], () => {});
+      personCard.appendChild(
+        el("div", { class: "de-row" },
+          button(this._t("editor.add_person", "Add person"), {
+            class: "de-primary",
+            onclick: () => {
+              g.persons.push({ person: addSel.value, wake_time: "07:00", wake_time_weekend: "08:30", bed_sides: [], alarm: "", bedroom: "" });
+              this._cfgDirty();
+            },
+          }),
+          addSel)
+      );
+    }
+    content.appendChild(personCard);
+  }
+
+  _personCard(p, index) {
+    const z = this._state;
+    const raw = z.cfg.config;
+    const box = document.createElement("div");
+    box.className = "de-subCard";
+    const head = document.createElement("div");
+    head.className = "de-row";
+    head.append(
+      el("strong", { text: labelOf(this._hass, p.person) || p.person }),
+      el("span", { style: "flex:1" }),
+      iconButton("🗑", () => {
+        raw.global.persons.splice(index, 1);
+        this._cfgDirty();
+      }, "delete")
+    );
+    box.appendChild(head);
+
+    box.appendChild(
+      chipsRow(
+        this._t("editor.person", "Person"),
+        this._t("editor.person_help"),
+        entityChips(
+          this._hass,
+          [p.person],
+          allEntityIds(this._hass, ["person"], p.person),
+          (next) => { p.person = next[0] || p.person; this._cfgDirty(); },
+          { single: true }
+        )
+      )
+    );
+    box.appendChild(
+      textField(this._t("editor.wake", "Wake time"), this._t("editor.wake_help"), p.wake_time || "07:00", (v) => { p.wake_time = v; this._cfgDirty(); })
+    );
+    box.appendChild(
+      textField(this._t("editor.wake_weekend"), this._t("editor.wake_weekend_help"), p.wake_time_weekend || "08:30", (v) => { p.wake_time_weekend = v; this._cfgDirty(); })
+    );
+    box.appendChild(
+      chipsRow(
+        this._t("editor.alarm", "Alarm clock"),
+        this._t("editor.alarm_help"),
+        entityChips(
+          this._hass,
+          p.alarm ? [p.alarm] : [],
+          allEntityIds(this._hass, ["binary_sensor", "alarm_control_panel", "timer", "input_boolean"], p.alarm),
+          (next) => { p.alarm = next[0] || ""; this._cfgDirty(); },
+          { single: true }
+        )
+      )
+    );
+    const bedroomRow = document.createElement("div");
+    bedroomRow.className = "de-fieldRow";
+    const bedroomSel = selectBox(
+      [{ id: "", label: this._t("editor.none_option", "— none —") },
+       ...Object.keys(raw.areas || {}).map((a) => ({ id: a, label: this._areaName(a) }))],
+      p.bedroom || "",
+      (v) => { p.bedroom = v; this._cfgDirty(); }
+    );
+    bedroomRow.append(
+      labelText(this._t("editor.bedroom", "Bedroom")),
+      bedroomSel,
+      el("div", { class: "de-fieldHelp", text: this._t("editor.bedroom_help") })
+    );
+    box.appendChild(bedroomRow);
+
+    // bed sides ----------------------------------------------------------
+    box.appendChild(sectionLabel(this._t("editor.bed_sides", "Bed sides")));
+    box.appendChild(hint(this._t("editor.bed_sides_help")));
+    p.bed_sides = p.bed_sides || [];
+    p.bed_sides.forEach((b, bi) => {
+      const row = document.createElement("div");
+      row.className = "de-subCard";
+      row.appendChild(
+        chipsRow(
+          this._t("editor.bed_entity", "Occupancy sensor"),
+          "",
+          entityChips(
+            this._hass,
+            [b.entity],
+            dedupe([b.entity, ...allEntityIds(this._hass, ["binary_sensor"], b.entity)]),
+            (next) => { b.entity = next[0] || b.entity; this._cfgDirty(); },
+            { single: true }
+          )
+        )
+      );
+      const metaRow = document.createElement("div");
+      metaRow.className = "de-row";
+      metaRow.append(
+        labelText(this._t("editor.bed_name", "Label")),
+        textInput(b.name, (v) => { b.name = v; this._cfgDirty(); }, "left"),
+        labelText(this._t("editor.bed_side", "Side")),
+        selectBox([{ id: "left", label: "left" }, { id: "right", label: "right" }], b.side, (v) => { b.side = v; this._cfgDirty(); }),
+        iconButton("🗑", () => { p.bed_sides.splice(bi, 1); this._cfgDirty(); }, "delete")
+      );
+      row.appendChild(metaRow);
+      box.appendChild(row);
+    });
+    box.appendChild(
+      button("＋ " + this._t("editor.add_bed_side", "Add bed side"), {
+        onclick: () => {
+          p.bed_sides.push({ name: `side_${p.bed_sides.length + 1}`, side: "left", entity: "binary_sensor." });
+          this._cfgDirty();
+        },
+      })
+    );
+    return box;
+  }
+
   // ------------------------------------------------------------- actions ---
   _addRule() {
     const z = this._state;
@@ -1116,6 +1794,162 @@ function button(text, { onclick, class: kls } = {}) {
   if (onclick) b.addEventListener("click", onclick);
   return b;
 }
+
+// ------------------------------------------------- shared config-tab bits --
+function dedupe(list) {
+  return [...new Set(list.filter(Boolean))];
+}
+
+function labelOf(hass, entityId) {
+  if (!entityId) return "";
+  const st = hass.states?.[entityId];
+  return st?.attributes?.friendly_name || entityId.replaceAll("_", " ");
+}
+
+// Entity ids of the given domains from the live states; `current` is always
+// included so a configured-but-unknown id stays visible and fixable.
+function allEntityIds(hass, domains, current) {
+  const ids = Object.keys(hass.states || {}).filter((id) =>
+    domains.includes(id.split(".", 1)[0]),
+  );
+  if (current && !ids.includes(current)) ids.push(current);
+  return ids.sort();
+}
+
+// Candidates for a role inside one HA area. The entity registry is not part
+// of `hass` on older frontends, so this is best-effort enrichment on top of
+// the server-side proposals (which use the real registry).
+function areaEntities(hass, areaId, prefixes, deviceClasses) {
+  const registry = hass.entities?.entities;
+  if (!registry) return [];
+  const out = [];
+  for (const [entityId, info] of Object.entries(registry)) {
+    if (info.area_id !== areaId || info.disabled_by) continue;
+    const prefixOk = !prefixes?.length || prefixes.includes(entityId.split(".", 1)[0]);
+    if (!prefixOk) continue;
+    if (deviceClasses?.length) {
+      const dc = hass.states?.[entityId]?.attributes?.device_class;
+      if (!deviceClasses.includes(dc)) continue;
+    }
+    out.push(entityId);
+  }
+  return out;
+}
+
+function toggleChip(text, on, onChange) {
+  const label = document.createElement("label");
+  label.className = on ? "isSet" : "";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = !!on;
+  input.addEventListener("change", () => onChange(input.checked));
+  label.append(input, document.createTextNode(text));
+  return label;
+}
+
+// Multi/single entity picker: chosen entities as removable chips plus a
+// datalist-backed text field for candidates.
+let entityChipsSeq = 0;
+function entityChips(hass, chosen, candidates, onChange, opts = {}) {
+  const wrap = document.createElement("div");
+  wrap.className = "de-chips";
+  const value = (chosen || []).filter(Boolean);
+  for (const entityId of value) {
+    const chipEl = document.createElement("span");
+    chipEl.className = "de-ent-chip isSet";
+    chipEl.title = entityId;
+    chipEl.textContent = labelOf(hass, entityId);
+    const x = document.createElement("button");
+    x.className = "de-ent-x";
+    x.textContent = "×";
+    x.title = entityId;
+    x.addEventListener("click", () => {
+      const next = value.filter((e) => e !== entityId);
+      onChange(opts.single ? [] : next);
+    });
+    chipEl.appendChild(x);
+    wrap.appendChild(chipEl);
+  }
+  if (opts.single && value.length) return wrap;
+
+  const listId = `de-dl-${(entityChipsSeq += 1)}`;
+  const input = document.createElement("input");
+  input.className = "de-ent-add";
+  input.type = "text";
+  input.setAttribute("list", listId);
+  input.placeholder = opts.single ? "entity_id …" : "＋ entity_id …";
+  const dl = document.createElement("datalist");
+  dl.id = listId;
+  for (const cand of dedupe(candidates)) {
+    if (value.includes(cand)) continue;
+    const o = document.createElement("option");
+    o.value = cand;
+    o.label = labelOf(hass, cand);
+    dl.appendChild(o);
+  }
+  const add = () => {
+    const v = input.value.trim();
+    if (!v || !v.includes(".")) return;
+    input.value = "";
+    onChange(opts.single ? [v] : [...value, v]);
+  };
+  input.addEventListener("change", add);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      add();
+    }
+  });
+  wrap.append(input, dl);
+  return wrap;
+}
+
+function chipsRow(label, help, control) {
+  const row = document.createElement("div");
+  row.className = "de-fieldRow chipsRow";
+  row.appendChild(labelText(label));
+  row.appendChild(control);
+  if (help) row.appendChild(el("div", { class: "de-fieldHelp", text: help }));
+  return row;
+}
+
+function numberField(label, help, value, onChange, { min, max, step } = {}) {
+  const row = document.createElement("div");
+  row.className = "de-fieldRow";
+  const input = document.createElement("input");
+  input.type = "number";
+  input.value = Number.isFinite(value) ? value : "";
+  if (min !== undefined) input.min = min;
+  if (max !== undefined) input.max = max;
+  if (step !== undefined) input.step = step;
+  input.addEventListener("change", () => {
+    if (input.value === "") return;
+    onChange(Number(input.value));
+  });
+  row.append(labelText(label), input);
+  if (help) row.appendChild(el("div", { class: "de-fieldHelp", text: help }));
+  return row;
+}
+
+function textField(label, help, value, onChange, ph) {
+  const row = document.createElement("div");
+  row.className = "de-fieldRow";
+  const input = textInput(value, onChange, ph);
+  row.append(labelText(label), input);
+  if (help) row.appendChild(el("div", { class: "de-fieldHelp", text: help }));
+  return row;
+}
+
+function timeInput(value, onChange) {
+  const input = document.createElement("input");
+  input.type = "time";
+  input.value = value || "";
+  input.addEventListener("change", () => {
+    if (input.value) onChange(input.value);
+  });
+  return input;
+}
+
 
 function iconButton(text, onclick, titleEl = "") {
   const b = button(text, { onclick, class: "de-iconButton" });
