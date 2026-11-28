@@ -8,7 +8,7 @@ and notifications for Home Assistant — driven by a world model of
 
 [![CI][ci-shield]][ci-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 79 passing][tests-shield]][tests-link]
+[![Tests: 81 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -17,7 +17,7 @@ and notifications for Home Assistant — driven by a world model of
 </div>
 
 > ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 79 tests green, an
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 81 tests green, an
 > end-to-end smoke test against a live instance, and a point-for-point
 > [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
 > house yet; the HACS publication is still pending.

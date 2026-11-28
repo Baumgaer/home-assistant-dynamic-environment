@@ -38,9 +38,9 @@ First development milestone: all functional phases P0–P6 of
 - Services: `reload`, `recompute`, `export`, `import`, `notify`,
   `set_override`; diagnostics download; a built-in-card dashboard
   (`dashboards/dynamic_environment.yaml`).
-- Tooling: 79-test suite (unit + pytest-homeassistant-custom-component),
+- Tooling: 81-test suite (unit + pytest-homeassistant-custom-component),
   end-to-end smoke script against a throwaway instance, ruff + pre-commit
-  with Conventional Commits, GitHub Actions CI (py3.13).
+  with Conventional Commits, GitHub Actions CI (py3.14).
 
 ### Known limitations
 
