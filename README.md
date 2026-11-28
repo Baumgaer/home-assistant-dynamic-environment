@@ -1,48 +1,85 @@
-# Dynamic Environment
+<div align="center">
 
-Rules-driven control for the whole house: lighting, shading, heating, tasks
-and notifications — with a world model of **facts → modes → rules →
-controllers** instead of a tree of template scripts.
+# 🏠 Dynamic Environment
 
-> ⚠️ Early development. All functional phases P0–P5 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented and covered by 56 tests plus
-> an end-to-end smoke test that drives lighting, shading, heating and
-> cleaning against real backend entities — but the system has not run in a
-> real house yet. The German-first rule DSL, mode names and entity scheme
-> are defined in the plan; [docs/decisions.md](docs/decisions.md) records
-> design decisions and [docs/ENTGEGENPRUEFUNG.md](docs/ENTGEGENPRUEFUNG.md)
-> the point-for-point comparison with the legacy it replaces.
+**The rules engine for your whole house.** Lighting, shading, heating, tasks
+and notifications for Home Assistant — driven by a world model of
+*facts → modes → rules → controllers* instead of a tree of template scripts.
 
-## Core ideas
+[![CI][ci-shield]][ci-link]
+[![HA 2026.10+][ha-shield]][hacs]
+[![Tests: 56 passing][tests-shield]][tests-link]
+[![License: MIT][mit-shield]][mit-link]
+
+[![Download with HACS][hacs-btn]][hacs-repo]
+[![Add integration][config-btn]][config-link]
+
+</div>
+
+> ⚠️ **Early development.** All functional phases P0–P6 of
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 56 tests green, an
+> end-to-end smoke test against a live instance, and a point-for-point
+> [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
+> house yet; the HACS publication is still pending.
+
+---
+
+## Why another automation layer?
+
+Because "50 YAML automations with global `input_*` helpers" stops scaling —
+yours or yours-in-ten-years. Dynamic Environment keeps the *behaviour* you
+know (presence lighting, circadian looks, shutter windows, eco heating) but
+moves the *knowledge* into one inspectable model of your house:
+
+| Instead of…                                   | you get…                                        |
+| --------------------------------------------- | ----------------------------------------------- |
+| hard-wired entity ids scattered over YAML     | typed **roles** per room (`hauptlicht`, `rolladen`, `thermostate`, …) |
+| `input_boolean` note pads as state memory     | a **world model**: `belegt`, `lux`, modes, override windows |
+| timers that *are* your business logic         | **modes** (`Auto`, `Energiespar`, `Abwesenheit`, `Schlafen`, …) resolved house → room → transit |
+| trigger spaghetti                             | **declarative rules** in validated YAML files    |
+| "which rule fired?" black boxes               | diagnostics, repairs entries and per-area fact sensors |
+
+## How it works
 
 ```mermaid
 flowchart LR
-    E[(Entity states)] --> F[Facts<br/>per area + house]
-    F --> M[Modes<br/>haus → raum → transit]
-    F --> R[Rules<br/>when / then / aufhebung]
+    E[(Entity states)] --> F["Facts<br/>per area + house"]
+    F --> M["Modes<br/>haus → raum → transit"]
+    F --> R["Rules<br/>when / then / aufhebung"]
     M --> R
-    R --> C[Domain controllers<br/>licht · beschattung · heizung<br/>aufgaben · benachrichtigung]
+    R --> C["Domain controllers<br/>licht · beschattung · heizung<br/>aufgaben · benachrichtigung"]
     M --> C
-    C --> S[Service calls<br/>with override awareness]
+    C --> S["Service calls<br/>with override awareness"]
+
+    classDef fact fill:#e8f0fe,stroke:#4285f4,color:#1a1a1a
+    classDef mode fill:#fef7e0,stroke:#f9ab00,color:#1a1a1a
+    classDef rule fill:#fce8e6,stroke:#ea4335,color:#1a1a1a
+    classDef ctrl fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
+    class F fact
+    class M mode
+    class R rule
+    class C ctrl
 ```
 
 - **Facts** — normalized room/global sensors are the only language rules read.
-- **Modes** (`Auto`, `Energiespar`, `Abwesenheit`, `Schlafen`, `Konzentriert`,
-  `Ambiente`, `Party`, `Manuell`) are policy sets resolved on three levels
-  (house → room → transit areas derive automatically).
-- **Rules** are declarative YAML (`when`/`then`/`aufhebung`) interpreted by a
-  guarded engine; user rulesets live in
-  `<config>/dynamic_environment/rulesets-nutzer/` and survive updates.
-  Full DSL reference: [docs/regeln.md](docs/regeln.md),
-  copy-paste starting point: `docs/beispiel-regelwerk.yaml`.
-- **Domain controllers** know only their typed roles (hauptlicht, rolladen,
-  thermostate …) and the resolved intent — membership is opt-out, validation
-  replaces convention.
-- **Manual operation** opens a time-boxed override window instead of mutating
-  labels.
+- **Modes** are policy sets resolved on three levels; transit areas
+  (`Flur`) derive their mode automatically from the rooms they connect.
+- **Manual operation** opens a time-boxed *override window* — the automation
+  freezes, then takes over again when the window lapses.
+- **Domain controllers** know only their typed roles and the winning rule
+  intent; the German-first DSL and mode names are defined in the plan.
 
-A user rule reads (operators are German, lists are ranges or set membership,
-`!not` negates, later rules win):
+## The five domains
+
+| Domain             | What it does out of the box                                                        |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| 💡 `licht`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps |
+| 🪟 `beschattung`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
+| 🔥 `heizung`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h)       |
+| 🤖 `aufgaben`      | single-lane task scheduler (cleaning windows, intervals — survives restarts)        |
+| 🔔 `benachrichtigung` | urgency × mode channel grants: push vs. speakers, night silence                  |
+
+## The rule DSL in six lines
 
 ```yaml
 - id: abenddaemmerung
@@ -55,18 +92,64 @@ A user rule reads (operators are German, lists are ranges or set membership,
   then: { an: true, grund: daemmerung }
 ```
 
-`aufhebung` keeps such an intent held even after `when` goes false — until a
-release condition fires (see `blendfrei.yaml` for a shading example with
-`aufhebung.wenn` + `zurueck`).
+Operators are German (`unter`, `ueber`, `zwischen`), lists are ranges or set
+membership, `!not` negates, later rules win. User rulesets in
+`<config>/dynamic_environment/rulesets-nutzer/` survive updates; a broken
+file shows up in **Settings → Repairs** and never takes the engine down.
+Full reference: [docs/RULES.md](docs/RULES.md) · copy-paste start:
+[docs/example-rules.yaml](docs/example-rules.yaml).
 
-## Install (HACS, once published) / manual
+## See it
 
-Copy `custom_components/dynamic_environment/` into your Home Assistant
-`custom_components/` folder, restart, then add the *Dynamic Environment*
-integration from Settings → Devices & Services.
+The bundled control dashboard (built-in cards only, no JavaScript) ships as
+[`dashboards/dynamic_environment.yaml`](dashboards/dynamic_environment.yaml) —
+one house view, one view per area:
 
-A ready-made control dashboard (built-in cards only) ships as
-[`dashboards/dynamic_environment.yaml`](dashboards/dynamic_environment.yaml).
+<img src="docs/images/dashboard-haus.png" alt="House dashboard: house mode select and per-area occupancy" width="720"/>
+
+The room view exposes the live facts (`Belegt`, `Helligkeit`), a switch per
+domain and every threshold as a number you can tune while walking past:
+
+<img src="docs/images/dashboard-wohnzimmer.png" alt="Room dashboard: facts, domain switches and tunable thresholds" width="720"/>
+
+Every area exposes its modes, facts and thresholds as regular Home
+Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
+88 of them for a three-room demo house:
+
+<img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: belegt, aufheizrate, blend_lux and friends" width="720"/>
+
+And when a user ruleset is broken, the engine keeps running on the shipped
+rules while a repairs card tells you exactly what failed to compile:
+
+<img src="docs/images/repairs.png" alt="Settings → Repairs showing a 'Ruleset files are broken' issue raised by Dynamic Environment" width="720"/>
+
+## Install
+
+### HACS
+
+[![Download with HACS][hacs-btn]][hacs-repo]
+
+> The repository is prepared for HACS (`hacs.json`, min. HA **2026.10.0**)
+> but **not yet published to the default repositories** — until then, use
+> HACS *"Custom repositories"* with this URL, or install manually.
+
+### Manual
+
+1. Copy `custom_components/dynamic_environment/` into your Home Assistant
+   `custom_components/` folder.
+2. Restart Home Assistant.
+3. Add the integration:
+
+[![Add integration][config-btn]][config-link]
+
+The config flow walks you through: global sources (weather, optional
+security bridge) → participating areas → per-area class, discovered roles
+and domains → the presence graph. The finished hub looks like this:
+
+<img src="docs/images/integration-entry.png" alt="The configured hub: version, 88 entities, one device" width="720"/>
+
+After that, add the bundled dashboard under Settings → Dashboards (paste the
+YAML file).
 
 ## Development
 
@@ -78,7 +161,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (51)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (56)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
@@ -90,7 +173,33 @@ scripts/run_test_instance.sh clean     # remove the scratch instance
 ```
 
 Commit messages follow Conventional Commits; see
-[CONTRIBUTING.md](CONTRIBUTING.md). Design decisions are logged in
-[docs/decisions.md](docs/decisions.md), releases in
-[CHANGELOG.md](CHANGELOG.md) and the legacy-system comparison in
-[docs/ENTGEGENPRUEFUNG.md](docs/ENTGEGENPRUEFUNG.md).
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentation map
+
+| Document                                                   | What it answers                       |
+| ---------------------------------------------------------- | ------------------------------------- |
+| [docs/PLAN.md](docs/PLAN.md)                               | architecture, data model, phases      |
+| [docs/RULES.md](docs/RULES.md)                             | the rule DSL, normative               |
+| [docs/example-rules.yaml](docs/example-rules.yaml)         | copy-paste ruleset                    |
+| [docs/decisions.md](docs/decisions.md)                     | why it is the way it is (D-2026-*)    |
+| [docs/LEGACY-PARITY.md](docs/LEGACY-PARITY.md)             | cross-check vs. the system it replaces |
+| [CHANGELOG.md](CHANGELOG.md)                               | what changed                          |
+
+## License
+
+[MIT](LICENSE)
+
+<!-- badge links -->
+[ci-shield]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml/badge.svg
+[ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
+[ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
+[hacs]: hacs.json
+[tests-shield]: https://img.shields.io/badge/tests-56%20passing-brightgreen
+[tests-link]: tests/
+[mit-shield]: https://img.shields.io/badge/License-MIT-yellow
+[mit-link]: LICENSE
+[hacs-btn]: https://img.shields.io/badge/Download%20with-HACS-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white
+[hacs-repo]: https://my.home-assistant.io/redirect/hacs_repository/?owner=Baumgaer&repository=home-assistant-dynamic-environment&category=integration
+[config-btn]: https://my.home-assistant.io/badges/config_flow_start.svg
+[config-link]: https://my.home-assistant.io/redirect/config_flow_start/?domain=dynamic_environment
