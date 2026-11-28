@@ -48,10 +48,14 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
    Nutzer-Rulewerke wurden **nie** geladen; erst durch die Live-Gegenprüfung
    im Smoke gefunden (7f16921).
 5. Intent-Dedup konnte verordnete Befehle schlucken (7f16921, D-2026-16).
-6. on→off→on bei gleichem Payload wurde vom Dedup geschluckt — zweiter
+6. Befehle auf nicht existierende Entities galten als zugestellt (HA
+   warnt nur und lässt es sein) — ein Boot-Race verlor den Saugerlauf
+   für ein volles Intervall; issue() prüft jetzt die Targets (Regression
+   im Test), gefunden vom Frisch-Boot-Smoke.
+7. on→off→on bei gleichem Payload wurde vom Dedup geschluckt — zweiter
    Raum-Besuch blieb dunkel; Dedup ist jetzt „letzte Kommandos pro Entity“
    (D-2026-13a, vom Live-Override-Smoke gefunden).
-7. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
+8. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
    changed/lapsed Intents entsperren jetzt Halte- und Dedup-Gedächtnis
    (D-2026-16a, vom Live-Smoke gegen das Demo-Climate gefunden).
 6. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
