@@ -47,6 +47,12 @@ logger:
 
 # mock house backend for scripts/smoke_test.py
 input_boolean:
+  tpl_presence_lr:
+    name: presence_lr backend
+  tpl_kitchen_motion:
+    name: kitchen_motion backend
+  tpl_hallway_motion:
+    name: hallway_motion backend
   tpl_lr_ceiling:
     name: lr_ceiling backend
   tpl_lr_floor_lamp:
@@ -54,6 +60,14 @@ input_boolean:
   tpl_kitchen_ceiling:
     name: kitchen_ceiling backend
 input_number:
+  tpl_lux_lr:
+    name: lux_lr backend
+    min: 0
+    max: 100000
+  tpl_lux_kitchen:
+    name: lux_kitchen backend
+    min: 0
+    max: 100000
   tpl_kitchen_west_pos:
     name: kitchen_west backend
     min: 0
@@ -116,6 +130,42 @@ template:
           action: input_boolean.turn_off
           target:
             entity_id: input_boolean.tpl_kitchen_ceiling
+  - binary_sensor:
+      - name: presence_lr
+        unique_id: tpl_presence_lr
+        device_class: occupancy
+        state: "{{ is_state('input_boolean.tpl_presence_lr', 'on') }}"
+      - name: kitchen_motion
+        unique_id: tpl_kitchen_motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.tpl_kitchen_motion', 'on') }}"
+      - name: hallway_motion
+        unique_id: tpl_hallway_motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.tpl_hallway_motion', 'on') }}"
+      - name: door_hallway_kitchen
+        unique_id: tpl_door_hk
+        device_class: door
+        state: "{{ false }}"
+      - name: door_hallway_lr
+        unique_id: tpl_door_hl
+        device_class: door
+        state: "{{ false }}"
+      - name: kitchen_window
+        unique_id: tpl_kitchen_window
+        device_class: window
+        state: "{{ false }}"
+    sensor:
+      - name: lux_lr
+        unique_id: tpl_lux_lr
+        device_class: illuminance
+        unit_of_measurement: lx
+        state: "{{ states('input_number.tpl_lux_lr') | round(0) }}"
+      - name: lux_kitchen
+        unique_id: tpl_lux_kitchen
+        device_class: illuminance
+        unit_of_measurement: lx
+        state: "{{ states('input_number.tpl_lux_kitchen') | round(0) }}"
 YAML
 fi
 
