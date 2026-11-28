@@ -100,13 +100,16 @@
       "description": "Nachricht mit Dringlichkeit ausgeben; die Kanal-Freigaben des Modus entscheiden (Speaker nur in belegten Räumen).",
       "fields": {
         "nachricht": {
-          "name": "Nachricht"
+          "name": "Nachricht",
+          "description": "Text der Nachricht."
         },
         "dringlichkeit": {
-          "name": "Dringlichkeit"
+          "name": "Dringlichkeit",
+          "description": "info < wichtig < kritisch; bestimmt die freigegebenen Kanäle."
         },
         "titel": {
-          "name": "Titel"
+          "name": "Titel",
+          "description": "Optionaler Titel für Push-Kanäle."
         }
       }
     },
@@ -115,10 +118,12 @@
       "description": "Manuelles Fenster für einen Bereich öffnen (Automatik pausiert).",
       "fields": {
         "bereich": {
-          "name": "Bereich"
+          "name": "Bereich",
+          "description": "Bereichs-ID, z. B. wohnzimmer."
         },
         "minuten": {
-          "name": "Minuten"
+          "name": "Minuten",
+          "description": "Dauer des manuellen Fensters in Minuten (Standard 90)."
         }
       }
     }

@@ -100,13 +100,16 @@
       "description": "Emit a message with urgency; the mode's channel grants decide (speakers only in occupied areas).",
       "fields": {
         "nachricht": {
-          "name": "Message"
+          "name": "Message",
+          "description": "Message text."
         },
         "dringlichkeit": {
-          "name": "Urgency"
+          "name": "Urgency",
+          "description": "info < wichtig < kritisch; decides which channels are granted."
         },
         "titel": {
-          "name": "Title"
+          "name": "Title",
+          "description": "Optional title for push channels."
         }
       }
     },
@@ -115,10 +118,12 @@
       "description": "Open a manual window for an area (automation pauses).",
       "fields": {
         "bereich": {
-          "name": "Area"
+          "name": "Area",
+          "description": "Area id, e.g. wohnzimmer."
         },
         "minuten": {
-          "name": "Minutes"
+          "name": "Minutes",
+          "description": "Length of the manual window in minutes (default 90)."
         }
       }
     }
