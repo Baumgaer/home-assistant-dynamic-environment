@@ -185,9 +185,10 @@ or doorbell, per area.
 
 ## 9. Rule YAML
 
-Storage: shipped default rulesets in the repo (`rulesets_builtin/`),
-user rulesets in `<config>/dynamic_environment/rulesets-user/*.yaml`
-(survive updates, versionable via git).
+Storage: user rulesets in `<config>/dynamic_environment/rulesets-user/*.yaml`
+(survive updates, versionable via git). Since D-2026-21 the integration
+itself ships **no** rules — the house baselines are controller behaviour,
+and the DSL is for mode transitions and special overrides layered on top.
 
 ```yaml
 - id: anti_glare                      # anti-glare
@@ -227,6 +228,10 @@ user rulesets in `<config>/dynamic_environment/rulesets-user/*.yaml`
 
 Semantics: lists = sets, `!not` negates, `or:` for disjunction, bound references as
 bare words (resolved per area), `release` defines the restore behavior.
+
+_The `reheat` example above is now the heating ladder's own baseline
+(D-2026-21) — it stays here because a user rule overrides the ladder
+exactly this way, which is also how a baseline is switched off._
 
 ---
 
@@ -297,8 +302,6 @@ home-assistant-dynamic-environment/
 │   │   ├── switch.py             # domain enables
 │   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate, derived mode
 │   │   └── binary_sensor.py      # occupied, consideration, weather facts …
-│   ├── rulesets_builtin/
-│   │   └── circadian.yaml · base_light.yaml · night_rest.yaml · heating_basics.yaml
 │   ├── editor.py + editor_panel/  # graphical rule editor (panel + REST, D-2026-18)
 │   ├── services.yaml             # reload, recompute, export, import
 │   ├── strings.json + translations/{de,en}.json
@@ -328,11 +331,11 @@ Entity naming scheme: `select.dynamic_environment_<area>_mode`,
 | P1 | Entry + config flow (areas, discovery, roles, graph), coordinator, reload service | system "sees" the house, does nothing | ✅ flow E2E in tests + live smoke |
 | P2 | Mode hierarchy + entities + Alarmo bridge + consideration | modes incl. transit derivation usable | ✅ 84 entities live; bridge per D-2026-04 |
 | P3 | Lighting domain (parity with legacy) + override windows + bounds | legacy lighting off → new one on (reversible) | ✅ live incl. override window + circadian pinned to legacy table |
-| P4 | Rule interpreter + default rulesets + tasks (cleaning) + notifications | declarative rules live | ✅ live incl. user rulesets + demo vacuum |
+| P4 | Rule interpreter + tasks (cleaning) + notifications | declarative rules live | ✅ live incl. user rulesets + demo vacuum (shipped default rulesets retired, D-2026-21) |
 | P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool | ✅ live against demo cover/climate; import roundtrip tested |
 | P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) | ✅ repairs + diagnostics + dashboard; CI workflow; graphical rule editor + sonnenkompass (D-2026-18) |
 
-Verification baseline: 79 tests (unit + PHCC integration), end-to-end smoke
+Verification baseline: 100 tests (unit + PHCC integration), end-to-end smoke
 green from a fresh instance boot, docs examples compile against the real DSL.
 
 ---

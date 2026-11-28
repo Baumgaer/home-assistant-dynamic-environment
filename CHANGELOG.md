@@ -3,6 +3,22 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Changed
+- **Rule set minimised (D-2026-21): the integration ships no rules
+  anymore.** The four baseline rules became config-driven controller
+  behaviour — transit presence light (new bound `transit_dim_frac`),
+  consideration = night lights only, return-expected reheat (new bound
+  `reheat_lead_min` flooring the learned ramp) and night rest for
+  blinds-role covers (new bound `night_blind_position`, 0 disables).
+  User rules still override the controllers wherever a baseline runs.
+- Rule editor: the file picker holds your own rulesets only.
+
+### Removed
+- `rulesets_builtin/` and the editor's read-only "Built-in" group incl.
+  the copy-built-in button; the ruleset REST API lists user files only.
+
 ## 0.1.0 — 2026-11-28
 
 First development milestone: all functional phases P0–P6 of

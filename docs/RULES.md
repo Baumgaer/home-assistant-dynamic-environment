@@ -11,12 +11,17 @@ from this exact schema (D-2026-18); this document describes what it emits.
 
 | Location | Order | Notes |
 |---|---|---|
-| `rulesets_builtin/*.yaml` (inside the package) | first, by file name | shipped defaults, read-only |
-| `<config>/dynamic_environment/rulesets-user/*.yaml` | after that, by file name | survives updates; a broken file is reported by the `reload` service but never takes the engine down |
+| `<config>/dynamic_environment/rulesets-user/*.yaml` | by file name | survives updates; a broken file is reported by the `reload` service but never takes the engine down |
 
-Within and across both directories **file order is precedence**: the *last*
-matching rule wins. A user file named `zz_sonderregeln.yaml` therefore
-overrides every shipped rule. Reload with the service
+Since D-2026-21 the integration ships **no** rules of its own: everything a
+house does by default (transit presence light, consideration caps, reheat
+before wake-up, night rest for blinds) is config-driven controller
+behaviour. The DSL layers user rules on top — a matching rule's intent
+always wins over the controllers, which is also how you switch a baseline
+off in a single room.
+
+Within the directory **file order is precedence**: the *last* matching
+rule wins. Reload with the service
 `dynamic_environment.reload` (returns the list of load errors, also logged).
 
 ## Anatomy of a rule

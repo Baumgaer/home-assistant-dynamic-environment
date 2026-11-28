@@ -19,10 +19,10 @@ verified and where gaps remain.
 | light level by illuminance (`lux_min` threshold per room) | `lighting` controller auto path, thresholds as number entities | ✅ PHCC (`lux=30` switches, `lux=400` does not) |
 | circadian dimming/colour temperature (day curve) | `engine/circadian.py`, `brightness_pct`/`color_temp_kelvin` | ✅ unit tests; live: on/off verified, values not asserted (template lamps without brightness) |
 | manual lamp on → automation holds back until room empty | override window (`override_duration`), empty room = fresh start | ✅ PHCC + live (incl. the found bug "override never ended") |
-| shutters: close after sunset, open after sunrise | `night_rest_blinds` rule (elevation −4°/+2°) with `release` | ✅ PHCC rule tests + live against a demo cover (intent 40→80, D-2026-16) |
+| shutters: close after sunset, open after sunrise | *night rest* in the shading controller (elevation −4°/+2° hysteresis, `night_blind_position`, D-2026-21) | ✅ unit (test_domains) + PHCC integration + live against a demo cover (intent 40→80, D-2026-16) |
 | anti-glare: shutters to 40 % under low sun | config-driven auto shading (D-2026-20: window sectors + lux coupling) | ✅ unit tests |
-| heating: eco after x min empty, recovery via learned heat-up rate | `heating` controller, learned `reheat_rate` (window/override filters), `consideration` buffer | ✅ PHCC + live against a demo climate (eco intent 22→20, lapse→17) |
-| night rest/consideration: bright lamps off, dim cap 12 % | `consideration` fact + `consideration_cap` rule + controller caps | ✅ unit/PHCC |
+| heating: eco after x min empty, recovery via learned heat-up rate | `heating` controller, learned `reheat_rate` (window/override filters), `consideration` buffer, return-expected reheat baseline (`reheat_lead_min`, D-2026-21) | ✅ PHCC + live against a demo climate (eco intent 22→20, lapse→17) |
+| night rest/consideration: bright lamps off, dim cap 12 % | `consideration` fact + lighting baseline (night lights only at `consideration_dim_pct`, main lights forbidden, D-2026-21) | ✅ unit/PHCC |
 | away → everything off, frost protection | house mode resolution (rank 0), `Away` paths | ✅ PHCC |
 | Alarmo modes as triggers | optional `security_entity` bridge (D-2026-04, off by default) | ✅ PHCC integration test (armed_away→Away outranks presence); real Alarmo never tested |
 | occupancy simulation | deliberately not ported (PLAN: security out of scope) | n/a |

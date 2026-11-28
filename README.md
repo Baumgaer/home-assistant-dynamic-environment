@@ -8,7 +8,7 @@ and notifications for Home Assistant — driven by a world model of
 
 [![CI][ci-shield]][ci-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 85 passing][tests-shield]][tests-link]
+[![Tests: 100 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -17,7 +17,7 @@ and notifications for Home Assistant — driven by a world model of
 </div>
 
 > ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 85 tests green, an
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 100 tests green, an
 > end-to-end smoke test against a live instance, and a point-for-point
 > [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
 > house yet; the HACS publication is still pending.
@@ -119,8 +119,8 @@ Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
 
 <img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: occupied, reheat_rate, glare_lux and friends" width="720"/>
 
-And when a user ruleset is broken, the engine keeps running on the shipped
-rules while a repairs card tells you exactly what failed to compile:
+And when a user ruleset is broken, the engine keeps running on the healthy
+files while a repairs card tells you exactly what failed to compile:
 
 <img src="docs/images/repairs.png" alt="Settings → Repairs showing a 'Ruleset files are broken' issue raised by Dynamic Environment" width="720"/>
 
@@ -157,10 +157,9 @@ re-parsed on save through the exact interpreter the engine runs:
 
 <img src="docs/images/editor-yaml.png" alt="YAML expert mode: the showcase ruleset as plain YAML with a Save and validate button" width="720"/>
 
-The shipped house rules are browsable read-only in the same UI — each one
-a working, explained starting point you can copy into your own file:
-
-<img src="docs/images/editor-builtin.png" alt="Read-only view of the shipped anti_glare rule: negated class list, bound threshold, release groups" width="720"/>
+Nothing forces you to start from a blank file: every shipped behaviour
+(presence light, night rest, reheat, consideration) is a config knob or a
+controller baseline, so the editor only ever holds *your* rules.
 
 ## Install
 
@@ -187,10 +186,23 @@ until a v2 unit-conversion pass ([D-2026-17](docs/decisions.md)).
 
 ### The setup wizard
 
-No YAML to start — the config flow asks a handful of questions and
-discovers the rest from your area registry. Pick the rooms you want:
+No YAML to start — the config flow walks through the house step by step.
+One entry controls it all, and the first screen picks the global sources:
+weather for the shading facts, optionally an alarm entity as a house-mode
+upstream:
+
+<img src="docs/images/config-user.png" alt="Setup dialog: a single entry controls the whole house — next global sources, areas, roles and the passage graph" width="620"/>
+
+<img src="docs/images/config-global.png" alt="Setup step: global sources — weather entity for shading facts, optional security entity" width="620"/>
+
+Then pick the rooms you want:
 
 <img src="docs/images/config-areas.png" alt="Setup step: pick which rooms to manage, with every Home Assistant area offered" width="620"/>
+
+Per room, set its class — `inhabited` follows the house, `mixed` promotes
+on longer stays, `transit` derives its mode from the neighbouring rooms:
+
+<img src="docs/images/config-area_class.png" alt="Setup step: room class — inhabited, mixed or transit" width="620"/>
 
 Per room, every role arrives **pre-filled from discovery** — remove
 whatever does not belong, that is the whole job:
@@ -228,7 +240,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (85)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (100)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
@@ -262,7 +274,7 @@ Commit messages follow Conventional Commits; see
 [ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-85%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-100%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE

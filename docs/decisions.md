@@ -44,7 +44,8 @@ overrides an earlier one ("last match wins"). A rule with `aufhebung` is
 `aufhebung.wenn` holds (OR semantics); on release the `zurueck` token is fed
 back to the domain controller (e.g. `zurueck: offen` re-opens blinds).
 User rulesets override house-internal rulesets by loading the user directory
-after the shipped one.
+after the shipped one. *(Superseded by D-2026-21: no rulesets ship anymore,
+so "last match wins" applies between user files only.)*
 
 **Why.** Simple, debuggable ("which line fired?" is answered by the log) and
 matches the plan's example rules. Priority numbers invite arms races.
@@ -442,3 +443,59 @@ crudely (cover + degrees) for the first pass; the compass refines it.
 **Consequence.** `windows` rides through dump/parse, export/import and
 diagnostics; a window cover that is also a `blinds`/`window_contact` role
 entity in the same area is rejected — one actuator, one owner.
+
+---
+
+## D-2026-21 · Baselines out of the DSL — zero shipped rules
+
+**Decision.** The three shipped rulesets (`base_light`, `heating_basics`,
+`night_rest`) and the whole `rulesets_builtin/` mechanism are removed; the
+runtime loads *only* user files from `<config>/dynamic_environment/rulesets-user/`.
+Their four rules became first-class controller/config behaviour:
+
+| former rule | new home | knob |
+|---|---|---|
+| `transit_auto` | lighting tick: an occupied transit room gets the full circadian look regardless of lux | new bound `transit_dim_frac` (0.9) |
+| `consideration_cap` | lighting tick: consideration → night lights only at `consideration_dim_pct`; without night lights the capped look takes over (main lights stay forbidden, §5) | existing `consideration_dim_pct` |
+| `reheat` | heating ladder: any setback outcome (eco / eco_deep / sleep, incl. the kurz_weg hold) is upgraded to comfort once presence is expected within the lead time — learned ramp, floored by the bound | new bound `reheat_lead_min` (45 min, 0 = learned only) |
+| `night_rest_blinds` | shading `_night_rest`: close at ≤ −4°, open again at ≥ +2°, hold inside the twilight band (latched per area) | new bound `night_blind_position` (100 %, 0 disables) |
+
+**Why.** User brief: *"Das Regelset muss minimiert werden."* The DSL exists
+for what cannot be known declaratively — mode transitions and one-off
+overrides. The baselines were the opposite: universal behaviour every house
+gets anyway, modelled in YAML, which forced the editor to keep a read-only
+"Built-in" group + copy button alive just to show them. Two of the four
+rules also had partial native twins in the controllers already
+(`consideration` caps, learned reheat) — the rule *overrode* logic that
+should own it. D-2026-20 (anti_glare → window config) was the successful
+precedent.
+
+**Details.**
+- Override semantics survive: controllers consult the rule intent *before*
+  any baseline, so a user rule still wins wherever a baseline runs — which
+  is also how a baseline gets switched off per room. Only the "user file
+  after shipped file" precedence *between* rule sets disappeared; with zero
+  shipped rules there is nothing left to override (amends D-2026-09).
+- Documented simplifications vs. the old rules: the transit and
+  consideration baselines now respect the mode ladder (Away/Sleep paths and
+  the empty-room rule win first), and the transit light no longer hard-gates
+  `house.mode != Manual` — the mode machinery already covers Manual. The
+  reheat baseline unifies the crude 45-min rule with the learned-ramp reheat
+  into one mechanism (`away_in_min ≤ max(bound, ramp)`), Active in every
+  house mode except Manual.
+- Night rest never *opens* covers that were never closed — a fresh install
+  at dawn sends nothing; the latch opens only after a dusk decision (matches
+  the old rule, whose `release` only existed after activation).
+- The editor shrinks with it: no Built-in group, no copy button, no
+  read-only plumbing (≈60 lines of panel.js, the REST `read_only` flag);
+  the file picker is "My rulesets" only. The sun compass and elevation
+  presets helpers are untouched.
+- New bounds are additive; stored configs keep working through the BOUNDS
+  default merge (no config version bump).
+
+**Verification.** New `tests/test_domains.py` — 14 pure unit tests over the
+four baselines (reheat matrix incl. learned-vs-bound lead, consideration
+night-light-only, night-rest hysteresis + guards, bound-0 disable); night
+rest and transit presence light wired through the real coordinator in
+`test_integration.py`; diagnostics now pin `rules.loaded == []`. 100 tests
+green.
