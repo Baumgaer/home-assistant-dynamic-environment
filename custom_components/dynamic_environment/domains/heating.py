@@ -217,12 +217,12 @@ class HeatingController(DomainController):
             return
         preset, target = self._zuletzt.get(area_id, (None, None))
         ramp = self._raeume.get(area_id)
-        if ramp is not None and self._verunreinigt(view):
+        if ramp is not None and self._soiled(view):
             self._raeume.pop(area_id, None)  # not a usable sample
             return
         if preset == PRESET_COMFORT and target:
             if ramp is None and view.temperature < target - 1.0:
-                if self._verunreinigt(view):
+                if self._soiled(view):
                     return
                 self._raeume[area_id] = _Ramp(
                     start_temperature=view.temperature,
@@ -240,7 +240,7 @@ class HeatingController(DomainController):
         elif ramp is not None and view.temperature < ramp.start_temperature:
             self._raeume.pop(area_id, None)  # ramp abandoned
 
-    def _verunreinigt(self, view: AreaView) -> bool:
+    def _soiled(self, view: AreaView) -> bool:
         """True while a window is vented or a human holds the room."""
         if view.override:
             return True

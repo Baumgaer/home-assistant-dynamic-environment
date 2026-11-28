@@ -27,7 +27,7 @@ def sample_raw() -> dict:
                     "person": "person.rene",
                     "wake_time": "06:30",
                     "wake_time_weekend": "08:00",
-                    "betten": [
+                    "bed_sides": [
                         {
                             "name": "left",
                             "side": "left",
@@ -54,7 +54,7 @@ def sample_raw() -> dict:
                 "zones": {
                     "sofa": {
                         "presence": ["binary_sensor.zone_sofa"],
-                        "lampen": ["light.living_room_2"],
+                        "lights": ["light.living_room_2"],
                     }
                 },
                 "bounds": {"lux_min": 45.0},
@@ -68,7 +68,7 @@ def sample_raw() -> dict:
         "graph": {
             "edges": [
                 {
-                    "sensor": "binary_sensor.tuer_hallway_kitchen",
+                    "sensor": "binary_sensor.door_hallway_kitchen",
                     "between": ["hallway", "kitchen"],
                 }
             ]
@@ -85,7 +85,9 @@ def test_round_trip_is_stable():
     assert config.areas["kitchen"].bound("lux_min") == BOUNDS["lux_min"].default
     assert config.bound("unbekannt", "lux_max") == BOUNDS["lux_max"].default
     assert config.enabled_domains("living_room") == [DOMAIN_LIGHTING, DOMAIN_HEATING]
-    assert config.global_.persons[0].betten[0].entity == "binary_sensor.bett_rene_links"
+    assert (
+        config.global_.persons[0].bed_sides[0].entity == "binary_sensor.bett_rene_links"
+    )
 
 
 def test_semantic_validation():

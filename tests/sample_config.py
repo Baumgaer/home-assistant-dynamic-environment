@@ -29,7 +29,7 @@ def raw_for_test_house() -> dict:
                     "person": "person.rene",
                     "wake_time": "06:30",
                     "wake_time_weekend": "08:00",
-                    "betten": [],
+                    "bed_sides": [],
                 }
             ],
         },
@@ -94,11 +94,11 @@ def raw_for_test_house() -> dict:
         "graph": {
             "edges": [
                 {
-                    "sensor": "binary_sensor.tuer_hallway_kitchen",
+                    "sensor": "binary_sensor.door_hallway_kitchen",
                     "between": ["hallway", "kitchen"],
                 },
                 {
-                    "sensor": "binary_sensor.tuer_hallway_lr",
+                    "sensor": "binary_sensor.door_hallway_lr",
                     "between": ["hallway", "living_room"],
                 },
             ]

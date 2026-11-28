@@ -17,8 +17,8 @@ import logging
 from typing import TYPE_CHECKING
 
 from ..const import (
+    CHANNEL_GRANTS_FALLBACK,
     DOMAIN_NOTIFICATIONS,
-    KANAL_FREIGABE_FALLBACK,
     ROLE_PUSH_TARGET,
     ROLE_SPEAKER,
     URGENCY_LEVELS,
@@ -64,7 +64,7 @@ class NotificationsController(DomainController):
         """Deliver *message*; returns the channels/targets actually used."""
         cfg = self.coord.config.global_
         house = self.coord.house
-        grant = cfg.channel_grants.get(house.mode, KANAL_FREIGABE_FALLBACK)
+        grant = cfg.channel_grants.get(house.mode, CHANNEL_GRANTS_FALLBACK)
         level = URGENCY_LEVELS.get(urgency, 0)
         used: dict[str, list[str]] = {"push": [], "speaker": []}
 

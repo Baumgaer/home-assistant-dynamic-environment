@@ -55,7 +55,7 @@ class PersonAwakeState:
         return False
 
 
-def consideration_active(people_in_room: int, betten: list[BedInfo]) -> bool:
+def consideration_active(people_in_room: int, bed_sides: list[BedInfo]) -> bool:
     """``consideration`` condition (plan §4).
 
     ``people_in_room >= 2`` AND at least one bed-side awake AND at least
@@ -63,7 +63,7 @@ def consideration_active(people_in_room: int, betten: list[BedInfo]) -> bool:
     """
     if people_in_room < 2:
         return False
-    occupied_beds = [b for b in betten if b.occupied]
+    occupied_beds = [b for b in bed_sides if b.occupied]
     return any(b.awake for b in occupied_beds) and any(
         not b.awake for b in occupied_beds
     )
@@ -84,17 +84,17 @@ class ConsiderationState:
         *,
         now_min: float,
         people_in_room: int,
-        betten: list[BedInfo],
+        bed_sides: list[BedInfo],
         max_min: float,
     ) -> bool:
         """Advance the window; returns True when the value changed."""
         was = self.active
         if self.active_since is None:
-            if consideration_active(people_in_room, betten):
+            if consideration_active(people_in_room, bed_sides):
                 self.active_since = now_min
         else:
             duration = (now_min - self.active_since) % (24 * 60)
-            occupied_beds = [b for b in betten if b.occupied]
+            occupied_beds = [b for b in bed_sides if b.occupied]
             all_awake = bool(occupied_beds) and all(b.awake for b in occupied_beds)
             if not occupied_beds or all_awake or duration >= max_min:
                 self.active_since = None

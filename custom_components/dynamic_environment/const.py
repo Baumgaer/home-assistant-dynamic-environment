@@ -117,11 +117,11 @@ CLASS_TRANSIT: Final = "transit"
 AREA_CLASSES: Final[tuple[str, ...]] = (CLASS_INHABITED, CLASS_MIXED, CLASS_TRANSIT)
 
 #: Defaults for the ``mixed`` promotion hysteresis (minutes).
-DEFAULT_AUFENTHALT_HOCH_MIN: Final = 10
-DEFAULT_AUFENTHALT_RUECK_MIN: Final = 15
+DEFAULT_PROMOTE_AFTER_MIN: Final = 10
+DEFAULT_DEMOTE_AFTER_MIN: Final = 15
 
-CONF_AUFENTHALT_HOCH_MIN: Final = "promote_after_min"
-CONF_AUFENTHALT_RUECK_MIN: Final = "demote_after_min"
+CONF_PROMOTE_AFTER_MIN: Final = "promote_after_min"
+CONF_DEMOTE_AFTER_MIN: Final = "demote_after_min"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -293,7 +293,7 @@ CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 #: Urgency ladder. ``nie`` sits above every urgency so a closed channel can
 #: never be reached; an unknown grant value falls back to the same (closed).
 URGENCY_LEVELS: Final = {"info": 0, "warning": 1, "critical": 2, "off": 99}
-KANAL_FREIGABE_DEFAULT: Final = {
+CHANNEL_GRANTS_DEFAULT: Final = {
     MODE_AUTO: {"push": "info", "speaker": "info"},
     MODE_ECO: {"push": "info", "speaker": "off"},
     MODE_FOCUS: {"push": "warning", "speaker": "off"},
@@ -303,8 +303,8 @@ KANAL_FREIGABE_DEFAULT: Final = {
     MODE_AWAY: {"push": "info", "speaker": "off"},
     MODE_MANUAL: {"push": "warning", "speaker": "off"},
 }
-KANAL_FREIGABE_FALLBACK: Final = {"push": "info", "speaker": "off"}
-CONF_KANAL_FREIGABE: Final = "channel_grants"
+CHANNEL_GRANTS_FALLBACK: Final = {"push": "info", "speaker": "off"}
+CONF_CHANNEL_GRANTS: Final = "channel_grants"
 #: Service used to deliver speaker announcements (default: Alexa announce).
 CONF_SPEAKER_SERVICE: Final = "speaker_service"
 DEFAULT_SPEAKER_SERVICE: Final = "notify.alexa_media"
@@ -320,9 +320,9 @@ CONF_NIGHT_REST: Final = "night_rest"
 # ---------------------------------------------------------------------------
 #: Keys of one entry in ``global.persons``
 PERSON_CONF_PERSON: Final = "person"
-PERSON_CONF_WECKZEIT: Final = "wake_time"  # HH:MM default; entity override optional
-PERSON_CONF_WECKZEIT_WOCHE: Final = "wake_time_weekend"
-PERSON_CONF_BETT_SEITEN: Final = "betten"  # [{name, side, entity}]
+PERSON_CONF_WAKE_TIME: Final = "wake_time"  # HH:MM default; entity override optional
+PERSON_CONF_WAKE_TIME_WEEKEND: Final = "wake_time_weekend"
+PERSON_CONF_BED_SIDES: Final = "bed_sides"  # [{name, side, entity}]
 
 # ---------------------------------------------------------------------------
 # Entity naming scheme (docs/PLAN.md §11)

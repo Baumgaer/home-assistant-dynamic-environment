@@ -359,7 +359,7 @@ def check_services() -> None:
 IMPORTED_CONFIG = {
     "version": 1,
     "global": {
-        "persons": [{"person": "person.rene", "wake_time": "06:30", "betten": []}]
+        "persons": [{"person": "person.rene", "wake_time": "06:30", "bed_sides": []}]
     },
     "areas": {
         "living_room": {

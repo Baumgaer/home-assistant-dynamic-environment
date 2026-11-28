@@ -82,7 +82,7 @@ class TasksController(DomainController):
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > ANLAUF_FRIST)
                 or self._consideration(area_id)
-                or not self._fenster_offen(area_id, now)
+                or not self._window_open(area_id, now)
             )
             if not zu_ende:
                 continue
@@ -102,7 +102,7 @@ class TasksController(DomainController):
                 continue
             if rt.occupied or self._consideration(area_id):
                 continue
-            if not self._fenster_offen(area_id, now):
+            if not self._window_open(area_id, now):
                 continue
             zuletzt = self._zuletzt_fuer(area_id)
             intervall = timedelta(hours=self.coord.bound(area_id, "interval_hours"))
@@ -147,7 +147,7 @@ class TasksController(DomainController):
         rt = self.coord.areas[area_id]
         return rt.consideration.active
 
-    def _fenster_offen(self, area_id: str, now: datetime) -> bool:
+    def _window_open(self, area_id: str, now: datetime) -> bool:
         start = int(self.coord.bound(area_id, "start_hour"))
         ende = int(self.coord.bound(area_id, "end_hour"))
         return start <= now.hour < ende

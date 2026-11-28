@@ -68,9 +68,9 @@ def _graph() -> Graph:
     return Graph(
         areas=("hallway", "kitchen", "living_room", "badezimmer", "keller"),
         edges=(
-            GraphEdge("binary_sensor.tuer_hallway_kitchen", ("hallway", "kitchen")),
-            GraphEdge("binary_sensor.tuer_hallway_wohn", ("hallway", "living_room")),
-            GraphEdge("binary_sensor.tuer_hallway_bad", ("hallway", "badezimmer")),
+            GraphEdge("binary_sensor.door_hallway_kitchen", ("hallway", "kitchen")),
+            GraphEdge("binary_sensor.door_hallway_wohn", ("hallway", "living_room")),
+            GraphEdge("binary_sensor.door_hallway_bad", ("hallway", "badezimmer")),
         ),
     )
 
@@ -78,7 +78,7 @@ def _graph() -> Graph:
 def test_graph_reachability_and_barriers():
     g = _graph()
     assert g.reachable("kitchen") == {"kitchen", "hallway", "living_room", "badezimmer"}
-    g.barrier_states["binary_sensor.tuer_hallway_kitchen"] = False
+    g.barrier_states["binary_sensor.door_hallway_kitchen"] = False
     assert g.reachable("kitchen") == {"kitchen"}
     assert g.path_length("kitchen", "living_room") is None
     assert g.path_length("hallway", "badezimmer") == 1
@@ -89,7 +89,7 @@ def test_graph_islands_and_fail_open():
     g = _graph()
     assert g.islands() == {"keller"}
     # unknown barrier sensor => passable (D-2026-03)
-    g.barrier_states["binary_sensor.tuer_hallway_kitchen"] = True
+    g.barrier_states["binary_sensor.door_hallway_kitchen"] = True
     assert g.path_length("kitchen", "living_room") == 2
     main = [c for c in g.components() if "hallway" in c]
     assert main == [{"hallway", "kitchen", "living_room", "badezimmer"}]
@@ -201,22 +201,24 @@ def test_consideration_condition_and_timeout():
     assert not consideration_active(1, [BedInfo(True, True), BedInfo(True, False)])
 
     st = ConsiderationState()
-    betten = [BedInfo(True, True), BedInfo(True, False)]
-    assert st.update(now_min=6 * 60, people_in_room=2, betten=betten, max_min=120)
+    bed_sides = [BedInfo(True, True), BedInfo(True, False)]
+    assert st.update(now_min=6 * 60, people_in_room=2, bed_sides=bed_sides, max_min=120)
     assert st.active
     # second person wakes up -> window ends
-    betten = [BedInfo(True, True), BedInfo(True, True)]
-    assert st.update(now_min=6 * 60 + 30, people_in_room=2, betten=betten, max_min=120)
+    bed_sides = [BedInfo(True, True), BedInfo(True, True)]
+    assert st.update(
+        now_min=6 * 60 + 30, people_in_room=2, bed_sides=bed_sides, max_min=120
+    )
     assert not st.active
     # timeout path
     st2 = ConsiderationState()
-    mixed = [*betten[:1], BedInfo(True, False)]
-    st2.update(now_min=6 * 60, people_in_room=2, betten=mixed, max_min=120)
+    mixed = [*bed_sides[:1], BedInfo(True, False)]
+    st2.update(now_min=6 * 60, people_in_room=2, bed_sides=mixed, max_min=120)
     assert st2.active
     assert st2.update(
         now_min=6 * 60 + 121,
         people_in_room=2,
-        betten=[BedInfo(True, True), BedInfo(True, False)],
+        bed_sides=[BedInfo(True, True), BedInfo(True, False)],
         max_min=120,
     )
     assert not st2.active

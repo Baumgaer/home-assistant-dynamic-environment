@@ -18,22 +18,23 @@ from .const import (
     ALL_DOMAINS,
     AREA_CLASSES,
     BOUNDS,
+    CHANNEL_GRANTS_DEFAULT,
     CLASS_INHABITED,
     CONF_AREAS,
-    CONF_AUFENTHALT_HOCH_MIN,
-    CONF_AUFENTHALT_RUECK_MIN,
     CONF_BOUNDS,
+    CONF_CHANNEL_GRANTS,
     CONF_CLASS,
     CONF_CONSIDERATION_MAX_MIN,
+    CONF_DEMOTE_AFTER_MIN,
     CONF_DOMAINS,
     CONF_EDGES,
     CONF_GLOBAL,
     CONF_GRAPH,
-    CONF_KANAL_FREIGABE,
     CONF_LEARNED,
     CONF_MEMBERSHIP,
     CONF_NIGHT_REST,
     CONF_PERSONS,
+    CONF_PROMOTE_AFTER_MIN,
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
     CONF_SECURITY_ENTITY,
@@ -43,18 +44,17 @@ from .const import (
     CONF_WEATHER_ENTITY,
     CONF_ZONES,
     CONFIG_VERSION,
-    DEFAULT_AUFENTHALT_HOCH_MIN,
-    DEFAULT_AUFENTHALT_RUECK_MIN,
     DEFAULT_CONSIDERATION_MAX_MIN,
+    DEFAULT_DEMOTE_AFTER_MIN,
     DEFAULT_NIGHT_REST,
+    DEFAULT_PROMOTE_AFTER_MIN,
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
-    KANAL_FREIGABE_DEFAULT,
     MODE_REGISTRY,
-    PERSON_CONF_BETT_SEITEN,
+    PERSON_CONF_BED_SIDES,
     PERSON_CONF_PERSON,
-    PERSON_CONF_WECKZEIT,
-    PERSON_CONF_WECKZEIT_WOCHE,
+    PERSON_CONF_WAKE_TIME,
+    PERSON_CONF_WAKE_TIME_WEEKEND,
     ROLE_REGISTRY,
     URGENCY_LEVELS,
 )
@@ -83,7 +83,7 @@ class PersonConfig:
     person: str  # person.* entity id
     wake_time: str = "07:00"  # HH:MM
     wake_time_weekend: str = "08:30"
-    betten: list[BedSide] = field(default_factory=list)
+    bed_sides: list[BedSide] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -91,7 +91,7 @@ class ZoneConfig:
     """A sub-area zone (lighting zones) inside an area."""
 
     presence: list[str] = field(default_factory=list)
-    lampen: list[str] = field(default_factory=list)
+    lights: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -108,8 +108,8 @@ class AreaConfig:
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
-    promote_after_min: int = DEFAULT_AUFENTHALT_HOCH_MIN
-    demote_after_min: int = DEFAULT_AUFENTHALT_RUECK_MIN
+    promote_after_min: int = DEFAULT_PROMOTE_AFTER_MIN
+    demote_after_min: int = DEFAULT_DEMOTE_AFTER_MIN
 
     def domain_enabled(self, domain: str) -> bool:
         return bool(self.domains.get(domain, False))
@@ -157,7 +157,7 @@ class GlobalConfig:
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
     channel_grants: dict[str, dict[str, str]] = field(
-        default_factory=lambda: {k: dict(v) for k, v in KANAL_FREIGABE_DEFAULT.items()}
+        default_factory=lambda: {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
     )
     speaker_service: str = DEFAULT_SPEAKER_SERVICE
     speaker_data: dict[str, Any] = field(
@@ -206,16 +206,16 @@ _BED_SCHEMA = vol.Schema(
 _PERSON_SCHEMA = vol.Schema(
     {
         vol.Required(PERSON_CONF_PERSON): _ENTITY_ID,
-        vol.Optional(PERSON_CONF_WECKZEIT, default="07:00"): _HHMM,
-        vol.Optional(PERSON_CONF_WECKZEIT_WOCHE, default="08:30"): _HHMM,
-        vol.Optional(PERSON_CONF_BETT_SEITEN, default=list): [_BED_SCHEMA],
+        vol.Optional(PERSON_CONF_WAKE_TIME, default="07:00"): _HHMM,
+        vol.Optional(PERSON_CONF_WAKE_TIME_WEEKEND, default="08:30"): _HHMM,
+        vol.Optional(PERSON_CONF_BED_SIDES, default=list): [_BED_SCHEMA],
     }
 )
 
 _ZONE_SCHEMA = vol.Schema(
     {
         vol.Optional("presence", default=list): [_ENTITY_ID],
-        vol.Optional("lampen", default=list): [_ENTITY_ID],
+        vol.Optional("lights", default=list): [_ENTITY_ID],
     }
 )
 
@@ -230,12 +230,8 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_ZONES, default=dict): {_zone_key: _ZONE_SCHEMA},
         vol.Optional(CONF_BOUNDS, default=dict): {vol.In(BOUNDS): vol.Coerce(float)},
         vol.Optional(CONF_LEARNED, default=dict): {str: vol.Coerce(float)},
-        vol.Optional(
-            CONF_AUFENTHALT_HOCH_MIN, default=DEFAULT_AUFENTHALT_HOCH_MIN
-        ): int,
-        vol.Optional(
-            CONF_AUFENTHALT_RUECK_MIN, default=DEFAULT_AUFENTHALT_RUECK_MIN
-        ): int,
+        vol.Optional(CONF_PROMOTE_AFTER_MIN, default=DEFAULT_PROMOTE_AFTER_MIN): int,
+        vol.Optional(CONF_DEMOTE_AFTER_MIN, default=DEFAULT_DEMOTE_AFTER_MIN): int,
     }
 )
 
@@ -267,7 +263,7 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_CONSIDERATION_MAX_MIN, default=DEFAULT_CONSIDERATION_MAX_MIN
         ): vol.Range(min=5, max=720),
-        vol.Optional(CONF_KANAL_FREIGABE, default=dict): {
+        vol.Optional(CONF_CHANNEL_GRANTS, default=dict): {
             str: {vol.In(("push", "speaker")): vol.In(URGENCY_LEVELS)},
         },
         vol.Optional(CONF_SPEAKER_SERVICE, default=DEFAULT_SPEAKER_SERVICE): str,
@@ -314,11 +310,11 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         persons=[
             PersonConfig(
                 person=p[PERSON_CONF_PERSON],
-                wake_time=p[PERSON_CONF_WECKZEIT],
-                wake_time_weekend=p[PERSON_CONF_WECKZEIT_WOCHE],
-                betten=[
+                wake_time=p[PERSON_CONF_WAKE_TIME],
+                wake_time_weekend=p[PERSON_CONF_WAKE_TIME_WEEKEND],
+                bed_sides=[
                     BedSide(name=b["name"], side=b["side"], entity=b["entity"])
-                    for b in p[PERSON_CONF_BETT_SEITEN]
+                    for b in p[PERSON_CONF_BED_SIDES]
                 ],
             )
             for p in g[CONF_PERSONS]
@@ -330,8 +326,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
         channel_grants=(
-            {k: dict(v) for k, v in g[CONF_KANAL_FREIGABE].items()}
-            or {k: dict(v) for k, v in KANAL_FREIGABE_DEFAULT.items()}
+            {k: dict(v) for k, v in g[CONF_CHANNEL_GRANTS].items()}
+            or {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
         ),
         speaker_service=g[CONF_SPEAKER_SERVICE],
         speaker_data=dict(g[CONF_SPEAKER_DATA]),
@@ -346,13 +342,13 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             membership=list(a[CONF_MEMBERSHIP]),
             roles={k: list(v) for k, v in a[CONF_ROLES].items()},
             zones={
-                name: ZoneConfig(presence=list(z["presence"]), lampen=list(z["lampen"]))
+                name: ZoneConfig(presence=list(z["presence"]), lights=list(z["lights"]))
                 for name, z in a[CONF_ZONES].items()
             },
             bounds=dict(a[CONF_BOUNDS]),
             learned=dict(a[CONF_LEARNED]),
-            promote_after_min=a[CONF_AUFENTHALT_HOCH_MIN],
-            demote_after_min=a[CONF_AUFENTHALT_RUECK_MIN],
+            promote_after_min=a[CONF_PROMOTE_AFTER_MIN],
+            demote_after_min=a[CONF_DEMOTE_AFTER_MIN],
         )
 
     edges = [
@@ -376,11 +372,11 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_PERSONS: [
                 {
                     PERSON_CONF_PERSON: p.person,
-                    PERSON_CONF_WECKZEIT: p.wake_time,
-                    PERSON_CONF_WECKZEIT_WOCHE: p.wake_time_weekend,
-                    PERSON_CONF_BETT_SEITEN: [
+                    PERSON_CONF_WAKE_TIME: p.wake_time,
+                    PERSON_CONF_WAKE_TIME_WEEKEND: p.wake_time_weekend,
+                    PERSON_CONF_BED_SIDES: [
                         {"name": b.name, "side": b.side, "entity": b.entity}
-                        for b in p.betten
+                        for b in p.bed_sides
                     ],
                 }
                 for p in config.global_.persons
@@ -391,7 +387,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             ],
             CONF_NIGHT_REST: list(config.global_.night_rest),
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
-            CONF_KANAL_FREIGABE: {
+            CONF_CHANNEL_GRANTS: {
                 k: dict(v) for k, v in config.global_.channel_grants.items()
             },
             CONF_SPEAKER_SERVICE: config.global_.speaker_service,
@@ -404,13 +400,13 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_MEMBERSHIP: list(a.membership),
                 CONF_ROLES: {k: list(v) for k, v in a.roles.items()},
                 CONF_ZONES: {
-                    name: {"presence": list(z.presence), "lampen": list(z.lampen)}
+                    name: {"presence": list(z.presence), "lights": list(z.lights)}
                     for name, z in a.zones.items()
                 },
                 CONF_BOUNDS: dict(a.bounds),
                 CONF_LEARNED: dict(a.learned),
-                CONF_AUFENTHALT_HOCH_MIN: a.promote_after_min,
-                CONF_AUFENTHALT_RUECK_MIN: a.demote_after_min,
+                CONF_PROMOTE_AFTER_MIN: a.promote_after_min,
+                CONF_DEMOTE_AFTER_MIN: a.demote_after_min,
             }
             for area_id, a in config.areas.items()
         },
@@ -442,7 +438,7 @@ def _validate_semantics(config: HouseConfig) -> None:
                         f"area '{area_id}' role '{role}': '{ent}' is not an entity id"
                     )
         for zone_name, zone in area.zones.items():
-            if area.area_class == "transit" and (zone.lampen or zone.presence):
+            if area.area_class == "transit" and (zone.lights or zone.presence):
                 errors.append(
                     f"area '{area_id}': transit areas must not define "
                     f"zones ('{zone_name}')"

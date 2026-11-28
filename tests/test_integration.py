@@ -52,7 +52,7 @@ def seed_entity_states(hass: HomeAssistant, raw: dict) -> None:
             entities.update(listed)
         for zone in area.get("zones", {}).values():
             entities.update(zone.get("presence", []))
-            entities.update(zone.get("lampen", []))
+            entities.update(zone.get("lights", []))
     for entity_id in sorted(entities):
         if hass.states.get(entity_id) is None:
             hass.states.async_set(entity_id, "unknown")
@@ -544,9 +544,11 @@ async def test_export_import_roundtrip(hass: HomeAssistant) -> None:
     await setup_de(hass)
     coord = coord_of(hass)
 
+    export_dir = Path(hass.config.path("dynamic_environment"))
+    for stale in export_dir.glob("export_*.yaml"):
+        stale.unlink()  # the round trip must see exactly its own export
     await hass.services.async_call(DOMAIN, "export", {}, blocking=True)
     await hass.async_block_till_done()
-    export_dir = Path(hass.config.path("dynamic_environment"))
     exports = sorted(export_dir.glob("export_*.yaml"))
     assert exports, "no export file written"
 
@@ -567,7 +569,7 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
     area_registry = ar.async_get(hass)
     for name in ("living_room", "kitchen", "hallway"):
         area_registry.async_create(name)
-    hass.states.async_set("binary_sensor.tuer_hallway_kitchen", "on")
+    hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
@@ -597,7 +599,7 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
     result = await submit(
         result["flow_id"],
         {
-            "sensor": "binary_sensor.tuer_hallway_kitchen",
+            "sensor": "binary_sensor.door_hallway_kitchen",
             "between": ["hallway", "living_room"],
         },
     )

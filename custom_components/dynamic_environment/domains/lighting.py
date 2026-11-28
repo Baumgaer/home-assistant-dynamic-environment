@@ -143,7 +143,7 @@ class LightingController(DomainController):
         for zone, occupied in view.zone_belegt.items():
             zone_cfg = self.coord.config.areas[view.area_id].zones.get(zone)
             if zone_cfg and occupied:
-                active_lamps.extend(e for e in zone_cfg.lampen if e not in active_lamps)
+                active_lamps.extend(e for e in zone_cfg.lights if e not in active_lamps)
         alle = self._alle_lichter(view.area_id)
         if active_lamps:
             inactive = [e for e in alle if e not in active_lamps]

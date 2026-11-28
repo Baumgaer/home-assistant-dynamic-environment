@@ -192,7 +192,7 @@ class DynamicEnvironmentCoordinator:
         self._bed_areas = {
             bed.entity: ((entry := registry.async_get(bed.entity)) and entry.area_id)
             for person in cfg.global_.persons
-            for bed in person.betten
+            for bed in person.bed_sides
         }
 
     # ------------------------------------------------------------ subscriptions
@@ -201,7 +201,7 @@ class DynamicEnvironmentCoordinator:
         watched = {"sun.sun"}
         g = cfg.global_
         watched.update(p.person for p in g.persons)
-        watched.update(b.entity for p in g.persons for b in p.betten)
+        watched.update(b.entity for p in g.persons for b in p.bed_sides)
         if g.weather_entity:
             watched.add(g.weather_entity)
         if g.security_entity:
@@ -212,7 +212,7 @@ class DynamicEnvironmentCoordinator:
                 watched.update(ents)
             for zone in area.zones.values():
                 watched.update(zone.presence)
-                watched.update(zone.lampen)
+                watched.update(zone.lights)
         watched.update(e.sensor for e in cfg.edges)
         return frozenset(e for e in watched if "." in e)
 
@@ -428,9 +428,9 @@ class DynamicEnvironmentCoordinator:
         rt.people_in_room = min(self.house.people_home, 2) if rt.occupied else 0
 
         # wake state per bed side located in this area
-        betten = []
+        bed_sides = []
         for person in cfg.global_.persons:
-            for bed in person.betten:
+            for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 key = f"{person.person}:{bed.name}"
@@ -444,17 +444,17 @@ class DynamicEnvironmentCoordinator:
                     motion=rt.occupied,
                     now_min=minutes_of(now),
                 )
-                betten.append(BedInfo(occupied=belegt_bett, awake=ws.awake))
+                bed_sides.append(BedInfo(occupied=belegt_bett, awake=ws.awake))
         rt.consideration.update(
             now_min=minutes_of(now),
             people_in_room=rt.people_in_room,
-            betten=betten,
+            bed_sides=bed_sides,
             max_min=cfg.global_.consideration_max_min,
         )
 
         erwartet = None
         for person in cfg.global_.persons:
-            for bed in person.betten:
+            for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 target = wake_time(

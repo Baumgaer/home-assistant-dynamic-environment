@@ -27,7 +27,7 @@ class ShadingController(DomainController):
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
         if intent is None or not self.role(view.area_id, ROLE_BLINDS):
             return
-        if self._fenster_offen(view.area_id):
+        if self._window_open(view.area_id):
             return  # do not grind the blinds of a vented room
         if "position" in intent.action:
             await self._position(view.area_id, int(intent.action["position"]))
@@ -41,7 +41,7 @@ class ShadingController(DomainController):
         self.purge_entity_cache(self.role(view.area_id, ROLE_BLINDS))
         await self._position(view.area_id, position)
 
-    def _fenster_offen(self, area_id: str) -> bool:
+    def _window_open(self, area_id: str) -> bool:
         states = self.coord.hass.states
         for entity_id in self.role(area_id, ROLE_WINDOW_CONTACT):
             state = states.get(entity_id)

@@ -31,9 +31,9 @@ async def async_get_config_entry_diagnostics(
                     "person": p.person,
                     "wake_time": p.wake_time,
                     "wake_time_weekend": p.wake_time_weekend,
-                    "betten": [
+                    "bed_sides": [
                         {"name": b.name, "side": b.side, "entity": b.entity}
-                        for b in p.betten
+                        for b in p.bed_sides
                     ],
                 }
                 for p in cfg.global_.persons
