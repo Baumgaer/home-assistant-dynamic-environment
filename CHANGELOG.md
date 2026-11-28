@@ -6,6 +6,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **The rule editor becomes the Environment editor (D-2026-23).** A new
+  config REST endpoint exposes the whole house configuration — areas
+  (incl. add/remove), per-area roles, zones, bounds, persons and global
+  settings; writes pass the full validation gate, reload the entry and
+  drop orphaned entities of removed areas. (Panel UI lands next.)
 - **Entities have friendly, translated names now (D-2026-22).** The UI
   shows e.g. "Living Room Max Brightness" / "Wohnzimmer Max. Helligkeit"
   — the `dynamic_environment` prefix is gone from display names while

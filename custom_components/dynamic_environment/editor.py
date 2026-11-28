@@ -1,8 +1,9 @@
-"""Graphical rule editor backend (panel + REST API + machine schema).
+"""Environment editor backend (panel + REST API + machine schema).
 
 Serves a build-step-free vanilla-JS panel (``editor_panel/``) registered
-through ``panel_custom`` and a small authenticated REST API for listing,
-reading, validating and writing user rulesets in
+through ``panel_custom`` and an authenticated REST API for the whole
+house: the full configuration (``config`` GET/POST, D-2026-23), per-area
+windows (D-2026-20) and user rulesets in
 ``<config>/dynamic_environment/rulesets-user/``.
 
 The schema exposed at ``GET .../schema`` is the single machine-readable
@@ -27,6 +28,7 @@ import yaml
 from homeassistant.components.frontend import async_panel_exists, async_remove_panel
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -40,6 +42,7 @@ from .const import (
 )
 from .engine.rules import RuleError, load_rules
 from .models import ConfigError, WindowConfig
+from .models import parse as parse_config
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -607,6 +610,95 @@ def _window_dict(w: WindowConfig) -> dict:
     }
 
 
+def _prune_removed_areas(
+    hass: HomeAssistant, entry: ConfigEntry, current, candidate
+) -> None:
+    """Remove entity-registry entries of areas the candidate dropped.
+
+    Without this, entities of a removed area would linger as orphan
+    ``unavailable`` entities after the reload (HA keeps registry entries
+    whose integration stopped providing them).
+    """
+    gone = set(current.areas) - set(candidate.areas)
+    if not gone:
+        return
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    registry = entity_registry.async_get(hass)
+    needle = f"{DOMAIN}:{entry.entry_id}:"
+    for _entity_id, reg_entry in list(registry.entities.items()):
+        if reg_entry.config_entry_id != entry.entry_id:
+            continue
+        uid = reg_entry.unique_id or ""
+        if not uid.startswith(needle):
+            continue
+        if uid[len(needle) :].split(":", 1)[0] in gone:
+            registry.async_remove(reg_entry.entity_id)
+
+
+class ConfigView(_EditorView):
+    """Full house configuration for the Environment editor (D-2026-23).
+
+    GET returns the raw entry data plus the HA area registry (so the panel
+    can offer unconfigured areas); POST validates the complete candidate
+    through :func:`models.parse` — the very gate the config flow and the
+    import service use — persists it and reloads the entry, which re-
+    creates entities for added areas and drops the removed ones' on reload.
+    Unknown/untouched keys survive round trips because the panel mutates
+    the GET payload in place instead of rebuilding it.
+    """
+
+    url = f"{API_BASE}/config"
+    name = "dynamic_environment:editor:config"
+
+    async def get(self, request):
+        self._guard(request)
+        hass = request.app["hass"]
+        coord = _coordinator_or_none(hass)
+        if coord is None:
+            return self._fail("No configured Dynamic Environment entry", 409)
+        from homeassistant.helpers import area_registry as area_registry
+
+        configured = set(coord.config.areas)
+        registry = area_registry.async_get(hass)
+        ha_areas = [
+            {"id": area.id, "name": area.name, "configured": area.id in configured}
+            for area in sorted(
+                registry.async_list_areas(), key=lambda a: a.name.lower()
+            )
+        ]
+        # configured ids that no longer exist in the area registry
+        # (deleted areas) stay visible so the editor can drop them
+        known = {a["id"] for a in ha_areas}
+        ha_areas.extend(
+            {"id": area_id, "name": area_id, "configured": True}
+            for area_id in sorted(configured - known)
+        )
+        return self.json({"config": dict(coord.entry.data), "ha_areas": ha_areas})
+
+    async def post(self, request):
+        self._guard(request)
+        hass = request.app["hass"]
+        coord = _coordinator_or_none(hass)
+        if coord is None:
+            return self._fail("No configured Dynamic Environment entry", 409)
+        try:
+            body = await request.json()
+        except ValueError as err:
+            return self._fail(f"Invalid request: {err}")
+        if not isinstance(body, dict):
+            return self._fail("Body must be the configuration object")
+        try:
+            candidate = parse_config(dict(body))  # the one validation gate
+        except ConfigError as err:
+            return self._fail(f"Configuration rejected: {err}", 422)
+        _prune_removed_areas(hass, coord.entry, coord.config, candidate)
+        hass.config_entries.async_update_entry(coord.entry, data=dict(body))
+        hass.async_create_task(hass.config_entries.async_reload(coord.entry.entry_id))
+        _LOGGER.info("editor wrote the house configuration (entry reloading)")
+        return self.json({"ok": True})
+
+
 class WindowsView(_EditorView):
     """Per-area window configuration (D-2026-20) for the compass dialog."""
 
@@ -728,6 +820,7 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
             SchemaView(),
             RulesetsView(),
             RulesetView(),
+            ConfigView(),
             WindowsView(),
             WindowsAreaView(),
         ):
@@ -738,7 +831,7 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name=PANEL_PATH,
-        sidebar_title="Rule editor",
+        sidebar_title="Environment editor",
         sidebar_icon="mdi:axis-arrow",
         module_url=f"{STATIC_URL}/panel.js",
         require_admin=True,

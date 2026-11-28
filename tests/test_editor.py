@@ -245,6 +245,67 @@ async def test_editor_panel_registered(hass: HomeAssistant, de_entry) -> None:
     assert async_panel_exists(hass, "dynamic-environment-editor")
 
 
+async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> None:
+    """D-2026-23: the Environment editor reads and writes the whole config."""
+    import test_integration
+    from homeassistant.helpers import area_registry as ar
+
+    registry = ar.async_get(hass)
+    for name in ("Living Room", "Kitchen", "Hallway"):
+        registry.async_create(name)
+    client = await hass_client()
+    base = "/api/dynamic_environment_editor"
+
+    resp = await client.get(f"{base}/config")
+    assert resp.status == 200
+    body = await resp.json()
+    raw = body["config"]
+    assert set(raw["areas"]) == {"living_room", "kitchen", "hallway"}
+    configured = {a["id"] for a in body["ha_areas"] if a["configured"]}
+    assert configured == {"living_room", "kitchen", "hallway"}
+
+    # add one area, drop another — the write reloads the entry
+    raw["areas"]["study"] = {
+        "class": "inhabited",
+        "domains": {"lighting": True},
+        "membership": [],
+    }
+    del raw["areas"]["kitchen"]
+    raw["graph"]["edges"] = [
+        e for e in raw["graph"]["edges"] if set(e["between"]) <= set(raw["areas"])
+    ]
+    resp = await client.post(f"{base}/config", json=raw)
+    assert resp.status == 200
+    await hass.async_block_till_done()
+    coord = test_integration.coord_of(hass)
+    assert "study" in coord.config.areas and "kitchen" not in coord.config.areas
+    assert hass.states.get("switch.dynamic_environment_study_lighting")
+    assert hass.states.get("switch.dynamic_environment_kitchen_lighting") is None
+
+    # a rejected candidate answers 422 and changes nothing
+    bad = dict(raw)
+    bad["areas"] = {**raw["areas"], "study": {**raw["areas"]["study"], "class": "ufo"}}
+    resp = await client.post(f"{base}/config", json=bad)
+    assert resp.status == 422
+    assert "study" in test_integration.coord_of(hass).config.areas
+
+    # persons and zones ride along (shapes the People/Zones tabs edit)
+    again = (await (await client.get(f"{base}/config")).json())["config"]
+    again["global"]["persons"][0]["wake_time"] = "05:45"
+    again["areas"]["living_room"]["zones"] = {
+        "sofa_corner": {
+            "presence": ["binary_sensor.hall_presence"],
+            "lights": ["light.lr_floor"],
+        }
+    }
+    resp = await client.post(f"{base}/config", json=again)
+    assert resp.status == 200
+    await hass.async_block_till_done()
+    coord = test_integration.coord_of(hass)
+    assert coord.config.global_.persons[0].wake_time == "05:45"
+    assert "sofa_corner" in coord.config.areas["living_room"].zones
+
+
 async def test_editor_windows_api(hass: HomeAssistant, hass_client, de_entry) -> None:
     """D-2026-20: the compass dialog edits per-area windows through the API."""
     client = await hass_client()

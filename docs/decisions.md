@@ -537,3 +537,40 @@ is the master for `en.json`.
 `hass.config.language = "de"`) DE friendly_names with stable ids; smoke
 run against a fresh German instance shows all 92 entities German-named,
 zero `dynamic_environment` strings in display names. 107 tests green.
+
+## D-2026-23 · Environment editor: the whole house becomes editable at runtime
+
+**Context.** User feedback on 0.1.0: the wizard's choices are carved in
+stone — there is no way to add/remove areas later, to edit entities per
+area (roles, covers, zones…), to configure zones or persons, or to see
+what any setting means. "Regel-Editor" undersells what it must become.
+
+**Decision.** The panel grows into an **Environment editor** (sidebar
+title in English, UI strings fully localized via the integration
+translations): tabs for *Areas* (full per-area CRUD incl. zones and
+bounds), *People & sleep*, *Windows* (the D-2026-20 dialog) and *Rules*
+(the existing builder).
+
+- **One config REST endpoint** — `GET/POST …/editor/config`:
+  GET returns the raw `entry.data` plus the HA area registry (unconfigured
+  areas offered, deleted-but-configured areas still visible); POST runs
+  the complete candidate through `models.parse` — the same gate as the
+  config flow, `store.mutate` and the import service — persists via
+  `async_update_entry` and reloads the entry so added areas get their
+  entities and removed ones lose them. Rejection answers **422** with the
+  validation message; nothing is stored on failure.
+- **Unknown keys survive**: the panel mutates the GET payload in place
+  (YAML-imported extras like `speaker_service` are never dropped).
+- **Registry pruning**: dropping an area in the editor also removes its
+  entity-registry entries (`_prune_removed_areas` by unique-id prefix),
+  instead of leaving `unavailable` orphans behind.
+- **Help texts** (feedback "Erklärungen für jede Einstellung") live in
+  the i18n files under `editor.*` — the panel fetches
+  `/local/dynamic_environment/translations/<lang>.json` and renders a
+  one-liner help per field, incl. per-bound explanations.
+- No reconfigure config-flow step: the editor is the config surface;
+  the wizard remains the guided first run.
+
+**Verification.** `tests/test_editor.py::test_editor_config_api`:
+area add/drop with entity lifecycle, 422-without-side-effects, persons
+and zones round trip.
