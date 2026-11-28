@@ -301,6 +301,12 @@ def compile_rule(raw: Any, *, source: str, index: int) -> Rule:
         raise RuleError(f"{where}: scope must be one of {SCOPES}")
     if not isinstance(raw["then"], dict):
         raise RuleError(f"{where}: 'then' must be a mapping")
+    # YAML 1.1 parses bare ``on:``/``off:`` keys as booleans — spell them back
+    # so domain code can rely on the string keys (D-2026-20 follow-up).
+    then = {
+        ("on" if key is True else "off" if key is False else key): value
+        for key, value in raw["then"].items()
+    }
     release = None
     if "release" in raw:
         release = _compile_release(raw["release"], where=where)
@@ -309,7 +315,7 @@ def compile_rule(raw: Any, *, source: str, index: int) -> Rule:
         domain=domain,
         scope=scope,
         when=_compile_condition(raw["when"], where=where),
-        then=dict(raw["then"]),
+        then=then,
         release=release,
         source=source,
     )

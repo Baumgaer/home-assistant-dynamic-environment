@@ -190,3 +190,29 @@ def test_readme_teaser_rule_compiles() -> None:
     assert block is not None
     (rule,) = load_rules(block.group(1), source="README.md")
     assert rule.domain == "lighting"
+
+
+def test_yaml_boolean_then_keys_are_normalized() -> None:
+    """YAML 1.1 reads bare ``on:``/``off:`` as booleans (D-2026-20 follow-up).
+
+    The interpreter must see the string spellings, otherwise a ``then:
+    { on: true }`` intent silently does nothing.
+    """
+    (rule,) = load_rules(
+        "- id: movie\n"
+        "  domain: lighting\n"
+        "  scope: area\n"
+        "  when: { area.occupied: true }\n"
+        "  then: { on: true, reason: movie }\n",
+        source="t.yaml",
+    )
+    assert rule.then["on"] is True
+    (rule,) = load_rules(
+        "- id: dark\n"
+        "  domain: lighting\n"
+        "  scope: area\n"
+        "  when: { area.occupied: true }\n"
+        "  then: { off: true, reason: dark }\n",
+        source="t.yaml",
+    )
+    assert rule.then["off"] is True

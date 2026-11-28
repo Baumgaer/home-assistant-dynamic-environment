@@ -11,13 +11,13 @@ const RAD = Math.PI / 180;
 
 const DIRECTIONS = [
   ["North", 0],
-  ["theast", 45],
+  ["Northeast", 45],
   ["East", 90],
-  ["theast", 135],
+  ["Southeast", 135],
   ["South", 180],
-  ["thwest", 225],
+  ["Southwest", 225],
   ["West", 270],
-  ["thwest", 315],
+  ["Northwest", 315],
 ];
 
 function directionName(az) {
@@ -137,8 +137,8 @@ function footer(card, onOk, close) {
   const row = el("div", { class: "de-dialog-footer" });
   const ok = el("button", { class: "de-ok", text: "Apply", onclick: onOk });
   const cancel = el("button", { class: "de-cancel", text: "Cancel", onclick: close });
-  zeile.append(cancel, ok);
-  card.appendChild(zeile);
+  row.append(cancel, ok);
+  card.appendChild(row);
   return ok;
 }
 
@@ -207,26 +207,26 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
     ];
     svg.appendChild(el("line", { x1, y1, x2, y2, class: deg % 45 === 0 ? "de-tick-major" : "de-tick" }));
   }
-  for (const [name, grad] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) {
-    const [x, y] = polar(deg, -16);
+  for (const [name, deg] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) {
+    const [x, y] = polar(deg, 18);
     svg.appendChild(el("text", { x, y, class: "de-cardinal", "text-anchor": "middle", "dominant-baseline": "middle", text: name }));
   }
 
   // today's sun path (above horizon only)
-  let pfad = "";
+  let pathStr = "";
   let started = false;
   for (const p of arc) {
     const [x, y] = polar(p.az, Math.max(p.el, 0));
     if (p.el >= 0) {
-      pfad += `${started ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+      pathStr += `${started ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
       started = true;
     } else started = false;
   }
-  svg.appendChild(el("path", { d: pfad, class: "de-sun-path" }));
+  svg.appendChild(el("path", { d: pathStr, class: "de-sun-path" }));
 
   // hour dots on the path
-  for (const stunde of [6, 9, 12, 15, 18, 21]) {
-    const p = arc.find((b) => Math.abs(b.hour - stunde) < 0.09);
+  for (const hour of [6, 9, 12, 15, 18, 21]) {
+    const p = arc.find((b) => Math.abs(b.hour - hour) < 0.09);
     if (p && p.el > 0) {
       const [x, y] = polar(p.az, p.el);
       svg.appendChild(el("circle", { cx: x, cy: y, r: 2.5, class: "de-hour-dot" }));
@@ -320,35 +320,35 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
     svg.setPointerCapture(ev.pointerId);
     setFromPointer(ev);
   });
-  svg.addEventListener("pointermove", (ev) => zog && setFromPointer(ev));
+  svg.addEventListener("pointermove", (ev) => dragging && setFromPointer(ev));
   svg.addEventListener("pointerup", () => (dragging = false));
 
   const dirRow = el("div", { class: "de-presets" });
-  for (const [name, grad] of DIRECTIONS) {
+  for (const [name, deg] of DIRECTIONS) {
     dirRow.appendChild(
       el("button", {
         class: "de-chip",
         text: name,
         onclick: () => {
-          facadeAz = grad;
+          facadeAz = deg;
           update();
         },
       }),
     );
   }
-  const halfWidthZeile = el("div", { class: "de-row" });
-  const radioFn = (wert, isDefault) =>
+  const halfWidthRow = el("div", { class: "de-row" });
+  const radioFn = (val, isDefault) =>
     el("label", { class: "de-radio" },
       el("input", {
         type: "radio", name: "de-halfWidth", checked: isDefault === true,
-        onclick: () => { halfWidth = wert; update(); },
+        onclick: () => { halfWidth = val; update(); },
       }),
-      document.createTextNode(wert === 45 ? "main side only (±45°)" : "both wall sides (±90°)"),
+      document.createTextNode(val === 45 ? "main side only (±45°)" : "both wall sides (±90°)"),
     );
-  halfWidthZeile.append(el("small", { text: "Capture:" }), radioFn(45, true), radioFn(90));
+  halfWidthRow.append(el("small", { text: "Capture:" }), radioFn(45, true), radioFn(90));
 
   card.append(
-    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, info, dirRow, halfWidthZeile,
+    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, info, dirRow, halfWidthRow,
       el("small", { text: "The sun travels clockwise over the compass rose: east on the right, south below, west on the left. A sector that crosses north is written automatically as an OR condition (at_least/at_most)." }))),
   );
 

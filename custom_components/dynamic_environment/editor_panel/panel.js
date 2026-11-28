@@ -140,6 +140,9 @@ function conditionFromEntry(key, value) {
     const op = Object.keys(value)[0];
     const operand = value[op];
     if (!COMPARISON_OPS.includes(op)) return { key, raw: { [key]: neg ? { "!not": value } : value } };
+    if (op === "between" && Array.isArray(operand) && operand.length === 2) {
+      return { key, neg, kind: "range", values: operand.map(Number) };
+    }
     const bound = typeof operand === "string" && Number.isNaN(Number(operand));
     return { key, neg, kind: "compare", op, value: operand, bound };
   }
@@ -656,11 +659,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
         rule.id = v;
         this._markDirty();
       }, "e.g. evening_dusk", z.file.readOnly)),
-      field("Scope", picker([{ id: "area", label: "Per room" }, { id: "house", label: "Whole house" }], rule.scope, (v) => {
+      field("Scope", selectBox([{ id: "area", label: "Per room" }, { id: "house", label: "Whole house" }], rule.scope, (v) => {
         rule.scope = v;
         this._markDirty();
       }, z.file.readOnly)),
-      field("Domain", picker(z.schema.domains, rule.domain, (v) => {
+      field("Domain", selectBox(z.schema.domains, rule.domain, (v) => {
         rule.domain = v;
         this._markDirty();
       }, z.file.readOnly)),
@@ -733,7 +736,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           box.className = "de-group";
           const boxHead = document.createElement("div");
           boxHead.className = "de-group-head";
-          boxHead.appendChild(document.createTextNode(gi === 0 ? "Freigeben, when:" : "… or when:"));
+          boxHead.appendChild(document.createTextNode(gi === 0 ? "Release, when:" : "… or when:"));
           if (!z.file.readOnly) boxHead.appendChild(button("–", { onclick: () => { group.conditions.length = 0; this._markDirty(); } }));
           box.appendChild(boxHead);
           group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
@@ -743,7 +746,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const retRow = document.createElement("div");
         retRow.className = "de-row";
         retRow.append(
-          field("Return", picker((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
+          field("Return", selectBox((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
             rule.release.return = v;
             this._markDirty();
           }, z.file.readOnly)),
@@ -843,7 +846,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (schema.type === "bool") {
       const sel = document.createElement("select");
       sel.append(new Option("yes", "1"), new Option("no", "0"));
-      sel.value = (kind === "is" ? b.value : true) ? "1" : "0";
+      sel.value = (b.kind === "is" ? b.value : true) ? "1" : "0";
       sel.disabled = readOnly;
       sel.addEventListener("change", () => { b.kind = "is"; b.value = sel.value === "1"; this._markDirty(); });
       wrap.appendChild(sel);
@@ -881,7 +884,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       wrap.appendChild(el);
       return wrap;
     }
-    // numeric (zahl / grad)
+    // numeric (number / degrees)
     if (b.kind === "range") {
       const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, readOnly, "from");
       const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, readOnly, "to");
@@ -891,7 +894,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (b.kind === "list") {
       b.kind = "is";
     }
-    if (kind === "is") {
+    if (b.kind === "is") {
       if (schema.type === "degrees" || schema.type === "number") {
         wrap.append(numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema, readOnly));
       } else {

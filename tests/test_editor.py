@@ -313,3 +313,12 @@ async def test_editor_windows_api(hass: HomeAssistant, hass_client, de_entry) ->
 
     resp = await client.post(f"{base}/windows/nowhere", json={"windows": []})
     assert resp.status == 404
+
+
+def test_jsonable_boolean_keys() -> None:
+    """The API contract spells YAML-1.1 bool keys ``on``/``off`` again."""
+    assert editor._jsonable({True: True, False: False, "plain": 1}) == {
+        "on": True,
+        "off": False,
+        "plain": 1,
+    }

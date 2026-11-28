@@ -100,7 +100,12 @@ def _jsonable(value: Any) -> Any:
     if isinstance(value, NotTag):
         return {"!not": _jsonable(value.inner)}
     if isinstance(value, dict):
-        return {str(k): _jsonable(v) for k, v in value.items()}
+        # YAML 1.1 turns bare ``on:``/``off:`` keys into booleans — the UI
+        # contract is the plain spelling again (D-2026-20 follow-up).
+        return {
+            ("on" if k is True else "off" if k is False else str(k)): _jsonable(v)
+            for k, v in value.items()
+        }
     if isinstance(value, list):
         return [_jsonable(v) for v in value]
     if isinstance(value, tuple):
