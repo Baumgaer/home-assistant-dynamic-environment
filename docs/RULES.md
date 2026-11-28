@@ -4,7 +4,8 @@ The rule interpreter (`engine/rules.py`, plan §9, decisions D-2026-09) reads
 declarative YAML rulesets written in the English-first DSL. This page is the
 normative reference for what is (and is not) valid. A copy-paste starting
 point ships as [`example-rules.yaml`](example-rules.yaml). You do not have
-to write any of it by hand — the **Rule editor** panel builds rulesets
+to write any of it by hand — the **Environment editor** (Rules tab)
+builds rulesets
 from this exact schema (D-2026-18); this document describes what it emits.
 
 ## Where rulesets live
@@ -75,6 +76,7 @@ Area scope (prefix `area.`):
 | `temperature`, `preset` | float / str | heating facts |
 | `people_in_room` | int | coarse estimate |
 | `consideration`, `override` | bool | considerate mode / human window |
+| `sleeping` | bool | an asleep bed side or an occupied sleep zone |
 
 ## Matchers
 

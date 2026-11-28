@@ -133,6 +133,7 @@ input[type=checkbox] { accent-color:var(--primary-color); }
 }
 .de-subCard { border:1px solid var(--divider-color); border-radius:10px;
   padding:8px 10px; margin:6px 0; }
+.de-inputCell { display:flex; gap:6px; align-items:center; }
 .de-unit { font-size:.85em; color:var(--secondary-text-color); align-self:center; }
 .de-timeRow { display:flex; gap:6px; align-items:center; }
 .de-phone { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
@@ -430,6 +431,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._state.tab = tab;
     this._render();
     if (tab === "areas" || tab === "people") this._ensureCfg();
+    if (tab === "rules")
+      this._filesLaden().then(() => {
+        if (this._state.tab === "rules") this._render();
+      });
   }
 
   _renderTabs() {
@@ -1366,7 +1371,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     input.step = spec.step;
     const set = area.bounds?.[name];
     input.value = set ?? "";
-    input.placeholder = `${spec.default}${spec.unit ? " " + spec.unit : ""}`;
+    input.placeholder = `${spec.default}`;
     input.title = this._tf(
       "editor.bounds.default_hint",
       { value: `${spec.default}${spec.unit ? " " + spec.unit : ""}` },
@@ -1380,8 +1385,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const label = labelText(this._t(`editor.bounds.${name}.label`, name));
     label.title = name;
     const help = el("div", { class: "de-fieldHelp", text: this._t(`editor.bounds.${name}.help`) });
-    if (spec.unit) row.append(label, input, help, el("span", { class: "de-unit", text: spec.unit }));
-    else row.append(label, input, help);
+    const cell = el("div", { class: "de-inputCell" }, input);
+    if (spec.unit) cell.appendChild(el("span", { class: "de-unit", text: spec.unit }));
+    row.append(label, cell, help);
     return row;
   }
 

@@ -240,17 +240,25 @@ exactly this way, which is also how a baseline is switched off._
 ```
 Entry "Dynamic Environment"
 ├─ global
-│  ├─ house.mode (select) + sources (Alarmo bridge on/off, time profiles)
-│  ├─ personen: [person.x …] + weckzeit_x / weckzeit_wochenende_x
-│  └─ flaechen:
+│  ├─ weather_entity, security_entity (optional entities)
+│  ├─ night_rest: [start, end] · consideration_max_min
+│  ├─ time_profiles: [{ start, end, mode }]
+│  ├─ persons: [{ person, wake_time, wake_time_weekend,
+│  │              alarm (alarm-clock entity, ends the night — D-2026-24),
+│  │              bedroom (area id — night-end applies there),
+│  │              bed_sides: [{ name, side: left|right, entity }] }]
+│  └─ areas:
 │     └─ <area_id>
 │        ├─ class: inhabited | mixed | transit
-│        ├─ enabled_domains: { lighting: ✓, shading: ✓, heating: ✗ }
+│        ├─ domains: { lighting: ✓, shading: ✓, heating: ✗, … }
 │        ├─ membership: discovered − excluded (multi-select)
 │        ├─ roles: main_light[], ambient_light[], task_light[], night_light[],
 │        │          presence[], illuminance[], thermostats[], speaker[] …
-│        ├─ zones: { name: { presence: [], lampen: [] } }
-│        └─ bounds: number entities (per active domain)
+│        ├─ zones: { name: { presence: [], lights: [], sleep: bool } }
+│        │          (sleep = someone sleeps here when occupied — D-2026-24)
+│        ├─ windows: [{ id, cover, azimuth, sector, position, pos_min/max }]
+│        ├─ bounds: number entities (per active domain)
+│        └─ promote_after_min / demote_after_min (mixed hysteresis)
 └─ graph (own level, not per area)
    └─ edges: [ { sensor: binary_sensor.tuer_x, between: [hallway, kitchen] } ]
 ```
@@ -264,7 +272,12 @@ Config flow steps:
 6. Connections graph, global (edges; island warnings)
 7. Per area: domain switches (+ house default)
 8. Per area: bounds (number, min/max/step, active domains only)
-9. Later: read-only rules view, export/import buttons
+9. Later: export/import buttons (services)
+
+Runtime editing lives in the **Environment editor** panel (D-2026-23):
+areas incl. add/remove, roles, zones (with the sleep flag), bounds,
+persons (wake times, alarm, bedroom, bed sides), windows and rules —
+all validated through the same `models.parse` gate as this wizard.
 
 **Export/import** (service `dynamic_environment.export` → one YAML dump of the entry
 plus rulesets) = moving-house insurance.
@@ -302,7 +315,7 @@ home-assistant-dynamic-environment/
 │   │   ├── switch.py             # domain enables
 │   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate, derived mode
 │   │   └── binary_sensor.py      # occupied, consideration, weather facts …
-│   ├── editor.py + editor_panel/  # graphical rule editor (panel + REST, D-2026-18)
+│   ├── editor.py + editor_panel/  # Environment editor (panel + REST, D-2026-18/-23)
 │   ├── services.yaml             # reload, recompute, export, import
 │   ├── strings.json + translations/{de,en}.json
 │   └── icons.json
