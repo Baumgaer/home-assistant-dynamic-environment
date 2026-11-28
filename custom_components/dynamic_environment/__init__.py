@@ -31,6 +31,7 @@ from .const import (
     SERVICE_SETZE_OVERRIDE,
 )
 from .coordinator import DynamicEnvironmentCoordinator
+from .editor import async_setup_editor, async_teardown_editor
 from .models import ConfigError
 from .store import ConfigStore
 
@@ -73,6 +74,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _async_register_services(hass)
     entry.async_on_unload(partial(_drop_services, hass))
+    await async_setup_editor(hass)
+    entry.async_on_unload(partial(async_teardown_editor, hass))
     for error in coord.rules.errors:
         _LOGGER.warning("ruleset problem: %s", error)
     return True
