@@ -109,6 +109,13 @@ YAML dump of entry.data + rulesets. Reload-on-every-bound-change would churn
 entities constantly; the internal update path avoids that while keeping
 `entry.data` the single persisted truth.
 
+**Addendum (learned values persist silently).** Bookkeeping writes that
+ride the same store — learned `aufheizrate`, `comfort_temp`, the cleaning
+run lock — persist via `mutate(..., notify=False)`: the caller has already
+applied the runtime effect, and a full config-change fan-out for them once
+fed the flushing tick back into itself (storm found by the live smoke).
+User-facing config writes keep notifying.
+
 **v1 limitation.** The coordinator rebuilds runtime, rules and subscriptions
 on every config change, but the entity *platforms* register their per-area
 entities at setup only. An import that adds or removes areas is fully

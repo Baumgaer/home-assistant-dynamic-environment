@@ -165,6 +165,9 @@ class AufgabenController(DomainController):
             self._beende(view.area_id, view.now)
         elif action.get("an") is True:
             # "run this now" — allowed again on the next house tick; the
-            # persisted lock must not resurrect after a restart
-            self._zuletzt.pop(view.area_id, None)
-            self.coord.note_learned(view.area_id, "sauge_ende", 0.0)
+            # persisted lock must not resurrect after a restart. Idempotent:
+            # a held ``an: true`` intent must not re-write storage every tick
+            had = self._zuletzt.pop(view.area_id, None)
+            persisted = self.coord.config.areas[view.area_id].gelernt.get("sauge_ende")
+            if had is not None or persisted:
+                self.coord.note_learned(view.area_id, "sauge_ende", 0.0)

@@ -664,7 +664,10 @@ class DynamicEnvironmentCoordinator:
                     area.gelernt[key] = value
 
         try:
-            self.store.mutate(apply)
+            # silent: learned values are runtime state persisted as a
+            # side effect — a full config-change fan-out here can feed the
+            # tick that flushed it back into a loop (storm guard)
+            self.store.mutate(apply, notify=False)
         except Exception:
             _LOGGER.exception("could not persist learned values")
 

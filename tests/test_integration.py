@@ -660,6 +660,79 @@ async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
     assert start, "empty area must be cleaned again after re-queue"
 
 
+async def test_held_an_true_intent_settles(hass: HomeAssistant) -> None:
+    """A permanent re-queue intent must converge — not persist every tick.
+
+    Live found a feedback storm: the an:true intent zeroed the persisted
+    run lock on every tick, each write re-scheduled a tick, forever.
+    """
+    import asyncio
+
+    import yaml
+
+    from custom_components.dynamic_environment.const import (
+        DATA_DIR,
+        RULESETS_USER_DIR,
+    )
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "vacuum", "start")
+    async_mock_service(hass, "vacuum", "return_to_base")
+    entry = await setup_de(hass)
+    coord = coord_of(hass)
+
+    # finish a real run so a persisted lock exists to clear
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord.force_recompute()  # setup tick started a run
+    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    await coord.force_recompute()
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord.force_recompute()  # run ends, lock persists
+    assert entry.data["areas"]["wohnzimmer"]["gelernt"].get("sauge_ende", 0) > 0
+
+    notifies: list[bool] = []
+    orig = coord.store.mutate
+
+    def counting(cb, *, notify: bool = True):  # type: ignore[no-untyped-def]
+        notifies.append(notify)
+        return orig(cb, notify=notify)
+
+    coord.store.mutate = counting  # type: ignore[method-assign]
+    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    sauger = user / "dauer_saufen.yaml"
+    try:
+        sauger.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "dauer_saufen",
+                        "domain": "aufgaben",
+                        "scope": "flaeche",
+                        "when": {"flaeche.klasse": "bewohnt"},
+                        "then": {"an": True, "grund": "test"},
+                    }
+                ],
+                allow_unicode=True,
+            ),
+            "utf-8",
+        )
+        await coord.async_reload_rules()
+        await asyncio.wait_for(hass.async_block_till_done(), timeout=10)
+        await asyncio.sleep(0.1)
+        await asyncio.wait_for(hass.async_block_till_done(), timeout=10)
+        # exactly the one zeroing write — the held intent must then stay quiet
+        assert len(notifies) <= 2, notifies
+        assert all(not notify for notify in notifies), "must be silent writes"
+        assert entry.data["areas"]["wohnzimmer"]["gelernt"].get("sauge_ende") == 0.0
+    finally:
+        sauger.unlink(missing_ok=True)
+        coord.store.mutate = orig  # type: ignore[method-assign]
+        await coord.async_reload_rules()
+
+
 async def test_aufgaben_interval_survives_restart(hass: HomeAssistant) -> None:
     """The finished-run lock is persisted, not just memory (legacy parity)."""
     async_mock_service(hass, "light", "turn_on")

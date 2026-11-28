@@ -54,11 +54,16 @@ class ConfigStore:
         return remove
 
     # -- mutations -----------------------------------------------------------
-    def mutate(self, callback: Callable[[HouseConfig], None]) -> None:
+    def mutate(
+        self, callback: Callable[[HouseConfig], None], *, notify: bool = True
+    ) -> None:
         """Apply *callback* to the config tree and persist atomically.
 
         The callback works on a deep copy: any schema/semantic error leaves
-        both the stored and the in-memory config untouched.
+        both the stored and the in-memory config untouched. ``notify=False``
+        persists silently — for bookkeeping writes (learned values) whose
+        runtime effect the caller has already applied and whose listener
+        fan-out could feed back into the caller's own update loop.
         """
         candidate = models.parse(models.dump(self._config))
         callback(candidate)
@@ -66,7 +71,8 @@ class ConfigStore:
         models.parse(raw)  # validate before touching entry.data
         self._hass.config_entries.async_update_entry(self._entry, data=raw)
         self._config = candidate
-        self._fan_out(candidate)
+        if notify:
+            self._fan_out(candidate)
 
     def _fan_out(self, config: HouseConfig) -> None:
         for listener in list(self._listeners):

@@ -2,7 +2,7 @@
 
 Stand: 2026-11-28. Basis: Read-only-Mitschnitt der Produktionsinstanz
 (`/tmp/opencode/ha-dump/`: Automations-YAML, Scripts, Registry-Fakten) und
-der Implementationsstand dieses Repositories (P0–P5, 55 Tests, Live-Smoke mit fünf Domänen-Tiefenprüfungen).
+der Implementationsstand dieses Repositories (P0–P5, 56 Tests, Live-Smoke mit fünf Domänen-Tiefenprüfungen).
 
 Das Legacy-System besteht aus ~50 Automations/Scripts in YAML mit
 globalen `input_*`-Helfern, hartverdrahteten Entity-IDs und Zeitschienen
@@ -63,6 +63,13 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
     HA-Neustart konnte er sofort wieder anfangen (Legacy hielt das in
     `input_datetime`); das Lauf-Ende wird jetzt als `sauge_ende` im
     gelernt-Speicher persistiert (Neustart-Regressionstest).
+12. Tick-Sturm: ein dauerhaft geltender `an:true`-Intent schrieb bei jedem
+    Tick das Lauf-Ende (0) in `entry.data`, jede Persistierung löste per
+    `config_changed` einen neuen Tick aus — Selbstverstärkung bis zur
+    API-Unbrauchbarkeit (vom Live-Smoke nach der sauge_ende-Erweiterung
+    gefunden). Doppelte Sicherung: Re-Queue ist idempotent, und
+    Lernwert-Schreiben persistieren still (`notify=False`, D-2026-05
+    Zusatz); Konvergenz-Regressionstest.
 11. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
     Benachrichtigungskanäle damit komplett **an** statt zu sperren; `nie`
     liegt jetzt oberhalb aller Stufen und unbekannte Werte sperren fail-closed
@@ -85,7 +92,7 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 
 ## Fazit
 
-Alle P0–P5-Kernpfade sind implementiert, 55 Tests grün, und die
+Alle P0–P5-Kernpfade sind implementiert, 56 Tests grün, und die
 wichtigsten Legacy-Pfade (Präsenz→Licht→Override→Regeln, Roladen,
 Heizrückholung, Staubsauger-Fenster) sind auf einer echten HA-Instanz
 gegengeprüft — inklusive Reparaturen-, Diagnostics- und
