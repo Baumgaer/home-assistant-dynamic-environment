@@ -66,8 +66,9 @@ flowchart LR
   (`hallway`) derive their mode automatically from the rooms they connect.
 - **Manual operation** opens a time-boxed *override window* — the automation
   freezes, then takes over again when the window lapses.
-- **Domain controllers** know only their typed roles and the winning rule
-  intent; the English-first DSL and mode names are defined in the plan.
+- **Domain controllers** know their mode, typed roles and the winning rule
+  intent — each ships a config-driven *baseline* (presence light, night rest,
+  reheat …) that user rules simply layer on top of.
 
 ## The five domains
 

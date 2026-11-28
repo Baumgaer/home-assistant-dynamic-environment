@@ -942,7 +942,7 @@ def check_editor_api() -> None:
     assert any(a["area_id"] == "kitchen" for a in wins["areas"]), wins
     status, _ = req("POST", f"{base}/windows/nowhere", {"windows": []})
     assert status == 404, "unknown area must be refused"
-    print("editor api ok (schema, read-only list, 400 on invalid, windows api)")
+    print("editor api ok (schema, user-only list, 400 on invalid, windows api)")
 
 
 def main() -> int:
