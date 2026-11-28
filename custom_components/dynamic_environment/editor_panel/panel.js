@@ -678,7 +678,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     el.replaceChildren();
     const picker = document.createElement("select");
     const groupA = document.createElement("optgroup");
-    groupA.label = "My rulesets";
+    groupA.label = this._t("editor.group_my_rulesets", "My rulesets");
     for (const d of z.files.user) {
       const opt = new Option(`${d.file}${d.errors.length ? " ⚠" : ""}`, d.file);
       groupA.appendChild(opt);
@@ -726,7 +726,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return;
     }
     content.appendChild(
-      hint(z.schema.hint),
+      hint(this._t("editor.schema_hint", z.schema.hint)),
     );
 
     if (z.expert) {
@@ -769,7 +769,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const titleEl = document.createElement("span");
     titleEl.className = "de-titleEl";
     const dom = z.schema.domains.find((d) => d.id === rule.domain);
-    titleEl.textContent = `${index + 1}. ${rule.id || "(unnamed)"} — ${dom ? dom.label : rule.domain}`;
+    titleEl.textContent = `${index + 1}. ${rule.id || this._t("editor.unnamed_rule", "(unnamed)")} — ${this._t("editor.domain_names." + rule.domain, dom ? dom.label : rule.domain)}`;
     titleEl.style.cursor = "pointer";
     titleEl.addEventListener("click", () => {
       z.collapsed.has(index) ? z.collapsed.delete(index) : z.collapsed.add(index);
@@ -812,7 +812,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
         rule.scope = v;
         this._markDirty();
       })),
-      field(this._t("editor.domain", "Domain"), selectBox(z.schema.domains, rule.domain, (v) => {
+      field(this._t("editor.domain", "Domain"), selectBox(
+        z.schema.domains.map((d) => ({ ...d, label: this._t("editor.domain_names." + d.id, d.label) })),
+        rule.domain, (v) => {
         rule.domain = v;
         this._markDirty();
       })),
@@ -913,7 +915,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (b.raw) {
       const chip2 = document.createElement("span");
       chip2.className = "de-chip-status";
-      chip2.textContent = "advanced condition (raw YAML): " + JSON.stringify(b.raw);
+      chip2.textContent = this._t("editor.raw_condition", "advanced condition (raw YAML):") + " " + JSON.stringify(b.raw);
       row.appendChild(chip2);
       row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
       return row;
@@ -922,8 +924,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const faktSel = document.createElement("select");
     for (const scope of ["area", "house"]) {
       const og = document.createElement("optgroup");
-      og.label = scope === "area" ? "Room" : "House / Sun / Weather";
-      for (const f of factList.filter((x) => x.scope === scope)) og.appendChild(new Option(f.label, f.key));
+      og.label = scope === "area"
+        ? this._t("editor.fact_group_area", "Room")
+        : this._t("editor.fact_group_house", "House / Sun / Weather");
+      for (const f of factList.filter((x) => x.scope === scope))
+        og.appendChild(new Option(this._t("editor.fact_labels." + f.key.replaceAll(".", "_"), f.label), f.key));
       faktSel.appendChild(og);
     }
     faktSel.value = b.key;
@@ -944,7 +949,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const ops = operatorsFor(schema);
     if (ops.length > 1 || ops[0] !== "is") {
       const opSel = document.createElement("select");
-      for (const op of ops) opSel.appendChild(new Option(OPERATOR_LABEL[op] ?? op, op));
+      for (const op of ops) opSel.appendChild(new Option(this._t("editor.operators." + op, OPERATOR_LABEL[op] ?? op), op));
       opSel.value = b.kind === "range" ? "between" : b.kind === "list" ? "in" : b.kind === "compare" ? b.op : "is";
       opSel.addEventListener("change", () => {
         const op = opSel.value;
@@ -961,7 +966,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
     if (schema.helper) {
       row.appendChild(
-        button(schema.helper === "azimuth" ? "Sun compass" : "Sun elevation presets", {
+        button(schema.helper === "azimuth"
+          ? this._t("editor.helper_azimuth", "Sun compass")
+          : this._t("editor.helper_elevation", "Sun elevation presets"), {
           class: "de-dialog-helper",
           onclick: () => this._sunHelper(b, schema),
         }),
@@ -973,7 +980,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     kbox.type = "checkbox";
     kbox.checked = !!b.neg;
     kbox.addEventListener("change", () => { b.neg = kbox.checked; this._markDirty(); });
-    neg.append(kbox, document.createTextNode(" not"));
+    neg.append(kbox, document.createTextNode(this._t("editor.negation", " not")));
     row.appendChild(neg);
     row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
     return row;
@@ -1017,14 +1024,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return wrap;
     }
     if (schema.type === "text") {
-      const el = textInput(b.value ?? "", (v) => { b.kind = "is"; b.value = v; this._markDirty(); }, "value");
+      const el = textInput(b.value ?? "", (v) => { b.kind = "is"; b.value = v; this._markDirty(); }, this._t("editor.value_ph", "value"));
       wrap.appendChild(el);
       return wrap;
     }
     // numeric (number / degrees)
     if (b.kind === "range") {
-      const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, false, "from");
-      const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, false, "to");
+      const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, false, this._t("editor.from_ph", "from"));
+      const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, false, this._t("editor.to_ph", "to"));
       wrap.append(lo, document.createTextNode("–"), hi);
       return wrap;
     }
@@ -1035,7 +1042,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (schema.type === "degrees" || schema.type === "number") {
         wrap.append(numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema));
       } else {
-        wrap.append(textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "value"));
+        wrap.append(textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, this._t("editor.value_ph", "value")));
       }
       return wrap;
     }
@@ -1046,7 +1053,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     kbox.type = "checkbox";
     kbox.checked = !!b.bound;
     kbox.addEventListener("change", () => { b.bound = kbox.checked; this._markDirty(); });
-    boundBox.append(kbox, document.createTextNode("threshold"));
+    boundBox.append(kbox, document.createTextNode(this._t("editor.threshold_label", "threshold")));
     if (b.bound) {
       wrap.append(boundBox, textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "lux_min"));
     } else {
@@ -1071,7 +1078,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       });
       row.appendChild(box);
     }
-    row.appendChild(labelText(fieldSchema.label));
+    row.appendChild(labelText(this._t(`editor.action_labels.${rule.domain}.${fieldSchema.key}`, fieldSchema.label)));
     if (!isSet && fieldSchema.type !== "bool") return row;
     if (fieldSchema.type === "bool") {
       const sel = document.createElement("select");

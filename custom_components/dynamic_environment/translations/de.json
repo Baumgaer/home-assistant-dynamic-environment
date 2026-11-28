@@ -434,6 +434,77 @@
     "bed_side": "Seite",
     "bed_entity": "Belegungsmelder",
     "dialog_apply": "Anwenden",
+    "group_my_rulesets": "Meine Regeldateien",
+    "unnamed_rule": "(ohne Namen)",
+    "fact_group_area": "Raum",
+    "fact_group_house": "Haus / Sonne / Wetter",
+    "raw_condition": "erweiterte Bedingung (YAML-Rohtext):",
+    "helper_azimuth": "Sonnenkompass",
+    "helper_elevation": "Sonnenhöhen-Presets",
+    "negation": " nicht",
+    "threshold_label": "Schwellwert",
+    "from_ph": "von",
+    "to_ph": "bis",
+    "value_ph": "Wert",
+    "schema_hint": "Dateireihenfolge ist Priorität: die letzte passende Regel gewinnt. Unbekannte Fakten oder Werte erfüllen eine Regel nie.",
+    "fact_labels": {
+      "house_mode": "Hausmodus",
+      "house_at_home": "Jemand zuhause",
+      "house_security": "Alarmzustand",
+      "sun_elevation": "Sonne · Höhe über Horizont (°)",
+      "sun_azimuth": "Sonne · Azimut (°, 0 = Nord)",
+      "weather_state": "Wetterzustand",
+      "outdoor_lux": "Helligkeit draußen (lx)",
+      "outdoor_temperature": "Temperatur draußen (°C)",
+      "energy_price": "Strompreis (ct/kWh)",
+      "area_mode": "Raummodus",
+      "area_derived_mode": "Abgeleiteter Modus (nur Durchgangsräume)",
+      "area_class": "Raumtyp",
+      "area_occupied": "Raum belegt",
+      "area_occupied_for_min": "Belegt seit (Minuten)",
+      "area_away_in_min": "Voraussichtlich weg in (Minuten)",
+      "area_lux": "Raumhelligkeit (lx)",
+      "area_temperature": "Raumtemperatur (°C)",
+      "area_preset": "Aktuelles Heiz-Preset",
+      "area_people_in_room": "Personen im Raum",
+      "area_consideration": "Rücksicht aktiv",
+      "area_sleeping": "Jemand schläft hier (Bett oder Schlafzone)",
+      "area_override": "Übersteuerung aktiv"
+    },
+    "operators": {
+      "is": "ist",
+      "in": "ist eine von",
+      "equals": "ist",
+      "not_equals": "ist nicht",
+      "above": "größer als",
+      "at_least": "größer/gleich",
+      "below": "kleiner als",
+      "at_most": "kleiner/gleich",
+      "between": "zwischen (inkl.)"
+    },
+    "action_labels": {
+      "lighting": {
+        "on": "Licht an/aus",
+        "brightness_pct": "Helligkeit (%)",
+        "dimm_frac": "Dimmfaktor (Anteil der Obergrenze)",
+        "color_hue": "Farbton (°)",
+        "nightlight_only": "Nur Nachtlicht",
+        "zone_only": "Nur diese Lichtzone"
+      },
+      "shading": {
+        "position": "Position (0 = offen, 100 = zu)"
+      },
+      "heating": {
+        "preset": "Heiz-Preset"
+      },
+      "notifications": {
+        "message": "Nachricht (erforderlich)",
+        "urgency": "Dringlichkeit"
+      },
+      "tasks": {
+        "on": "Start (an) / Lauf stoppen (aus)"
+      }
+    },
     "rules_empty": "Noch keine eigene Regeldatei.",
     "rules_empty_hint": "Datei anlegen — Regeln werden hier bequem gebaut; die Integration schreibt das YAML.",
     "file_empty": "Diese Datei ist noch leer.",

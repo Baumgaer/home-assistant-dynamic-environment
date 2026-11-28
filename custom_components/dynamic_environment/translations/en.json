@@ -434,6 +434,77 @@
     "bed_side": "Side",
     "bed_entity": "Occupancy sensor",
     "dialog_apply": "Apply",
+    "group_my_rulesets": "My rulesets",
+    "unnamed_rule": "(unnamed)",
+    "fact_group_area": "Room",
+    "fact_group_house": "House / Sun / Weather",
+    "raw_condition": "advanced condition (raw YAML):",
+    "helper_azimuth": "Sun compass",
+    "helper_elevation": "Sun elevation presets",
+    "negation": " not",
+    "threshold_label": "threshold",
+    "from_ph": "from",
+    "to_ph": "to",
+    "value_ph": "value",
+    "schema_hint": "File order is priority: the last matching rule wins. Unknown facts or values never satisfy a rule.",
+    "fact_labels": {
+      "house_mode": "House mode",
+      "house_at_home": "Anyone at home",
+      "house_security": "Security mode (alarm)",
+      "sun_elevation": "Sun · elevation above horizon (°)",
+      "sun_azimuth": "Sun · azimuth (°, 0 = north)",
+      "weather_state": "Weather state",
+      "outdoor_lux": "Outdoor brightness (lx)",
+      "outdoor_temperature": "Outdoor temperature (°C)",
+      "energy_price": "Energy price (ct/kWh)",
+      "area_mode": "Room mode",
+      "area_derived_mode": "Derived mode (transit rooms only)",
+      "area_class": "Room class",
+      "area_occupied": "Room occupied",
+      "area_occupied_for_min": "Occupied for (minutes)",
+      "area_away_in_min": "Expected away in (minutes)",
+      "area_lux": "Room brightness (lx)",
+      "area_temperature": "Room temperature (°C)",
+      "area_preset": "Current heating preset",
+      "area_people_in_room": "People in room",
+      "area_consideration": "Consideration active",
+      "area_sleeping": "Someone sleeps here (asleep bed or sleep zone)",
+      "area_override": "Manual override window active"
+    },
+    "operators": {
+      "is": "is",
+      "in": "is one of",
+      "equals": "is",
+      "not_equals": "is not",
+      "above": "greater than",
+      "at_least": "greater or equal",
+      "below": "less than",
+      "at_most": "less or equal",
+      "between": "between (incl.)"
+    },
+    "action_labels": {
+      "lighting": {
+        "on": "Light on/off",
+        "brightness_pct": "Brightness (%)",
+        "dimm_frac": "Dim factor (share of upper cap)",
+        "color_hue": "Color hue (°)",
+        "nightlight_only": "Night light only",
+        "zone_only": "This light zone only"
+      },
+      "shading": {
+        "position": "Position (0 = open, 100 = closed)"
+      },
+      "heating": {
+        "preset": "Heating preset"
+      },
+      "notifications": {
+        "message": "Message (required)",
+        "urgency": "Urgency"
+      },
+      "tasks": {
+        "on": "Start (on) / stop run (off)"
+      }
+    },
     "rules_empty": "No ruleset of your own yet.",
     "rules_empty_hint": "Create a file — rules are built comfortably here; the integration writes the YAML.",
     "file_empty": "This file is still empty.",
