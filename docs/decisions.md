@@ -632,3 +632,32 @@ integration-tested). Now covered by a real integration test.
 side → sleeping, sleep zone → sleeping, alarm on → `away_in_min == 0`,
 alarm off → wake-time heuristic resumes); models round trip + semantic
 validation for the new fields.
+
+## D-2026-25 · The compass dialog reads the real phone compass
+
+**Context.** User feedback: "which way does my façade face?" is answered
+by dragging a needle — but everyone holding a phone at the window *has*
+a compass. Aligning a rule to the sun deserved the real bearing.
+
+**Decision.** `phoneCompassControl()` in the shared compass module adds a
+"📱 Start compass" row to the façade dialog: it listens to
+`deviceorientation` (`webkitCompassHeading` on iOS — started behind the
+required `requestPermission()` user-gesture prompt — or absolute
+`alpha` elsewhere), smooths the last eight samples with a circular mean
+(jitter-proof and wrap-safe around north) and shows a live needle plus
+"Facing 135° · Southeast". The façade needle follows live while running;
+"Use direction" adopts the current bearing. The control renders only in
+secure contexts where `DeviceOrientationEvent` exists (plain-http LAN
+installs and compass-less browsers see nothing), a 3 s first-signal
+timeout explains devices that stay silent, empty pre-events are
+tolerated, and a containment watchdog detaches the listener when the
+dialog closes.
+
+Also fixes the long-standing truncated direction names ("theast",
+"thwest") in the compass info line.
+
+**Verification.** Headless run drives the full path with simulated
+orientation events: start → fake east (absolute alpha 270) → "Facing 90°
+· East" → adopt moves the needle to 90° → stop detaches (later events
+change nothing). Desktop gating verified in headless Chromium (control
+renders in secure context; no-signal path covered by the timeout).

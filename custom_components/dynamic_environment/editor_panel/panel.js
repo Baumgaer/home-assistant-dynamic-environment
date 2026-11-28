@@ -135,6 +135,11 @@ input[type=checkbox] { accent-color:var(--primary-color); }
   padding:8px 10px; margin:6px 0; }
 .de-unit { font-size:.85em; color:var(--secondary-text-color); align-self:center; }
 .de-timeRow { display:flex; gap:6px; align-items:center; }
+.de-phone { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+  border:1px dashed var(--divider-color); border-radius:10px; padding:6px 8px; margin-bottom:8px; }
+.de-phone-needle { display:inline-block; font-size:18px; color:var(--primary-color);
+  transition:transform .15s ease-out; }
+.de-phone-read { font-size:.85em; color:var(--secondary-text-color); }
 `;
 if (!document.getElementById("de-editor-styleEl")) {
   const styleEl = document.createElement("style");

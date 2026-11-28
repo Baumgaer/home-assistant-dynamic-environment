@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Real phone compass alignment.** In the façade compass dialog,
+  "📱 Start compass" now reads the phone's magnetometer: point the top
+  of the phone at the glass and the needle follows live; "Use direction"
+  adopts the bearing (permission prompt on iOS, smooth wrap-safe
+  averaging, hidden where no compass can exist). Direction names fixed
+  ("Southeast" instead of the truncated "theast").
+
 - **Alarms, bedrooms and sleep zones (D-2026-24).** A person can name
   an alarm-clock entity (`alarm`) — while it is on, the night is over:
   the bedroom reheats immediately and the wake detection gets a signal.

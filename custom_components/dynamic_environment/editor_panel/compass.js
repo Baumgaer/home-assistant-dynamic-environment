@@ -22,8 +22,8 @@ const DIRECTIONS = [
 
 function directionName(az) {
   const names = [
-    "North", "theast", "East", "theast", "South", "thwest",
-    "West", "thwest", "North",
+    "North", "Northeast", "East", "Southeast", "South", "Southwest",
+    "West", "Northwest", "North",
   ];
   return names[Math.round((((az % 360) + 360) % 360) / 45)];
 }
@@ -120,6 +120,117 @@ export function sunDialog(hass, { kind, current, onApply }) {
   }
   document.body.appendChild(overlay);
   return close;
+}
+
+// ---------------------------------------------------------------------------
+// Phone compass (D-2026-23 feedback): read the real magnetometer so "which
+// way does this wall face?" becomes "stand at the glass, point, adopt".
+// Returns a ready-to-insert control, or null when the device/browser has no
+// compass to offer (desktop, or plain http where DeviceOrientation is off).
+// ---------------------------------------------------------------------------
+export function phoneCompassControl({ onHeading, onUse } = {}) {
+  const DOE = typeof DeviceOrientationEvent !== "undefined" ? DeviceOrientationEvent : null;
+  if (!DOE || !window.isSecureContext) return null;
+
+  const samples = [];
+  let smoothed = null;
+  let running = false;
+  let watchdog = null;
+
+  const wrap = el("div", { class: "de-phone" });
+  const needle = el("span", { class: "de-phone-needle", text: "➤" });
+  const readout = el("span", {
+    class: "de-phone-read",
+    text: "Point the top of the phone at the glass.",
+  });
+  const useBtn = el("button", {
+    class: "de-chip", text: "Use direction", onclick: () => {
+      if (smoothed != null && onUse) onUse(Math.round(smoothed));
+    },
+  });
+  useBtn.disabled = true;
+  const toggle = el("button", { class: "de-chip", text: "📱 Start compass" });
+  wrap.append(toggle, needle, readout, useBtn);
+
+  function stop() {
+    running = false;
+    window.removeEventListener("deviceorientation", onOrient, true);
+    if (watchdog) clearInterval(watchdog);
+    if (firstSignal) clearTimeout(firstSignal);
+    watchdog = null;
+    firstSignal = null;
+    toggle.textContent = "📱 Start compass";
+  }
+
+  let firstSignal = null;
+
+  function onOrient(ev) {
+    if (!running) return;
+    let heading = null;
+    if (typeof ev.webkitCompassHeading === "number") heading = ev.webkitCompassHeading;
+    else if (ev.absolute && typeof ev.alpha === "number") heading = (360 - ev.alpha) % 360;
+    if (heading == null || Number.isNaN(heading)) {
+      // some devices deliver empty events before the real ones — the
+      // firstSignal timeout covers a device that stays silent
+      readout.textContent = "Waiting for orientation data — hold the phone flat…";
+      return;
+    }
+    // circular mean over the recent samples: steady against jitter, and
+    // wrap-safe around north
+    samples.push(heading);
+    if (samples.length > 8) samples.shift();
+    let sin = 0;
+    let cos = 0;
+    for (const a of samples) {
+      sin += Math.sin(a * RAD);
+      cos += Math.cos(a * RAD);
+    }
+    smoothed = (((Math.atan2(sin, cos) / RAD) % 360) + 360) % 360;
+    if (firstSignal) {
+      clearTimeout(firstSignal);
+      firstSignal = null;
+    }
+    needle.style.transform = `rotate(${smoothed}deg)`;
+    readout.textContent = `Facing ${Math.round(smoothed)}° · ${directionName(smoothed)}`;
+    useBtn.disabled = false;
+    if (onHeading) onHeading(smoothed);
+  }
+
+  async function start() {
+    if (typeof DOE.requestPermission === "function") {
+      // iOS 13+: permission must ride a user gesture — this click
+      let res = "granted";
+      try {
+        res = await DOE.requestPermission();
+      } catch {
+        res = "denied";
+      }
+      if (res !== "granted") {
+        readout.textContent = "Motion & orientation permission denied.";
+        return;
+      }
+    }
+    running = true;
+    samples.length = 0;
+    readout.textContent = "Point the top of the phone at the glass…";
+    useBtn.disabled = true;
+    window.addEventListener("deviceorientation", onOrient, true);
+    toggle.textContent = "■ Stop";
+    // devices without a magnetometer never deliver a usable event
+    firstSignal = setTimeout(() => {
+      if (running && smoothed == null) {
+        readout.textContent = "No compass signal from this device.";
+        stop();
+      }
+    }, 3000);
+    // the dialog can close any time — then the listener has to leave too
+    watchdog = setInterval(() => {
+      if (!document.contains(wrap)) stop();
+    }, 700);
+  }
+
+  toggle.addEventListener("click", () => (running ? stop() : start()));
+  return wrap;
 }
 
 function dialogHead(card, title, subtitle) {
@@ -347,8 +458,20 @@ function buildAzimuthDialog(hass, card, current, onApply, close) {
     );
   halfWidthRow.append(el("small", { text: "Capture:" }), radioFn(45, true), radioFn(90));
 
+  // real phone compass: stand at the glass, point, the needle follows live
+  const phone = phoneCompassControl({
+    onHeading: (h) => {
+      facadeAz = h;
+      update();
+    },
+    onUse: (h) => {
+      facadeAz = h;
+      update();
+    },
+  });
+
   card.append(
-    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, info, dirRow, halfWidthRow,
+    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, phone, info, dirRow, halfWidthRow,
       el("small", { text: "The sun travels clockwise over the compass rose: east on the right, south below, west on the left. A sector that crosses north is written automatically as an OR condition (at_least/at_most)." }))),
   );
 
