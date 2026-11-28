@@ -440,6 +440,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _renderTabs() {
     this._$file.replaceChildren(); // rules-only file row lives in the rules tab
     this._$("panelTitle").textContent = this._t("editor.title", "Environment editor");
+    // footer chrome follows the language too (the scaffold starts English)
+    this._$("save").textContent = this._t("editor.save_rules", "Save & activate");
+    this._$("saveCfg").textContent = this._t(
+      "editor.save_config",
+      "Save configuration"
+    );
+    this._$("expert").textContent = this._t("editor.expert_yaml", "YAML expert mode");
+    this._$("windows").textContent = this._t("editor.windows_button", "Windows …");
     const tabs = [
       ["areas", this._t("editor.tab_areas", "Areas")],
       ["people", this._t("editor.tab_people", "People & sleep")],

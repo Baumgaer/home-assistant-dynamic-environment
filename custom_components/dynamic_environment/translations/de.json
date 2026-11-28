@@ -327,6 +327,8 @@
     "tab_people": "Personen & Schlafzeiten",
     "tab_rules": "Regeln",
     "save_config": "Konfiguration speichern",
+    "save_rules": "Speichern & aktivieren",
+    "expert_yaml": "YAML-Expertenmodus",
     "saved_reloading": "Gespeichert — die Integration lädt neu.",
     "cfg_dirty": "· ungespeicherte Einstellungen",
     "reload_failed": "Gespeichert, aber Neuladen fehlgeschlagen — Einstellungen prüfen.",

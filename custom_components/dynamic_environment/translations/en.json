@@ -327,6 +327,8 @@
     "tab_people": "People & sleep",
     "tab_rules": "Rules",
     "save_config": "Save configuration",
+    "save_rules": "Save & activate",
+    "expert_yaml": "YAML expert mode",
     "saved_reloading": "Saved — the integration is reloading.",
     "cfg_dirty": "· unsaved settings",
     "reload_failed": "Saved, but reloading failed — check the settings.",
