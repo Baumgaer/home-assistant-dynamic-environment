@@ -26,7 +26,7 @@ First development milestone: all functional phases P0–P6 of
 - Services: `reload`, `recompute`, `export`, `import`, `benachrichtige`,
   `setze_override`; diagnostics download; a built-in-card dashboard
   (`dashboards/dynamic_environment.yaml`).
-- Tooling: 56-test suite (unit + pytest-homeassistant-custom-component),
+- Tooling: 59-test suite (unit + pytest-homeassistant-custom-component),
   end-to-end smoke script against a throwaway instance, ruff + pre-commit
   with Conventional Commits, GitHub Actions CI (py3.13).
 
@@ -34,6 +34,8 @@ First development milestone: all functional phases P0–P6 of
 
 - Not yet operated in a real house; bounds fine-tuning is open
   (docs/LEGACY-PARITY.md).
+- Temperature semantics are Celsius; instances with non-metric units are
+  not supported yet (docs/decisions.md D-2026-17).
 - An import that adds/removes areas needs one config-entry reload for the
   entity platforms (D-2026-05 addendum).
 - Speaker ducking is reserved (`ducking_level`) but not wired yet.

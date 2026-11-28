@@ -2,7 +2,7 @@
 
 State: 2026-11-28. Basis: a read-only dump of the production instance
 (`/tmp/opencode/ha-dump/`: automation YAML, scripts, registry facts) and the
-implementation state of this repository (P0–P5, 56 tests, live smoke with
+implementation state of this repository (P0–P5, 59 tests, live smoke with
 five in-depth domain checks).
 
 The legacy system is ~50 YAML automations/scripts with global `input_*`
@@ -96,7 +96,7 @@ verified and where gaps remain.
 
 ## Conclusion
 
-All P0–P5 core paths are implemented, 56 tests are green, and the most
+All P0–P5 core paths are implemented, 59 tests are green, and the most
 important legacy paths (presence→light→override→rules, shutters, heating
 recovery, vacuum window) are cross-checked against real HA instances —
 including the repairs, diagnostics and dashboard paths. What remains before

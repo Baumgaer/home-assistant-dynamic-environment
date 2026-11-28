@@ -8,7 +8,7 @@ and notifications for Home Assistant — driven by a world model of
 
 [![CI][ci-shield]][ci-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 56 passing][tests-shield]][tests-link]
+[![Tests: 59 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -17,7 +17,7 @@ and notifications for Home Assistant — driven by a world model of
 </div>
 
 > ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 56 tests green, an
+> [docs/PLAN.md](docs/PLAN.md) are implemented — 59 tests green, an
 > end-to-end smoke test against a live instance, and a point-for-point
 > [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
 > house yet; the HACS publication is still pending.
@@ -125,6 +125,10 @@ rules while a repairs card tells you exactly what failed to compile:
 
 ## Install
 
+**Requirements:** Home Assistant ≥ 2026.10, and a metric instance —
+temperature semantics (eco offsets, learned heat-up rates) are Celsius
+until a v2 unit-conversion pass ([D-2026-17](docs/decisions.md)).
+
 ### HACS
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -161,7 +165,7 @@ uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
 # the test suite pins its own HA version — keep it in a second venv
 uv venv --python 3.14 .venv-test
 uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (56)
+.venv-test/bin/python -m pytest -q     # unit + integration tests (59)
 .venv/bin/ruff check .                 # lint
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
@@ -195,7 +199,7 @@ Commit messages follow Conventional Commits; see
 [ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-56%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-59%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE

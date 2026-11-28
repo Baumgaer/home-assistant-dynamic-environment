@@ -312,3 +312,21 @@ second visit to a room stayed dark). Consecutive *identical* commands are
 still held — that remains the anti-spam guarantee. Supersedes the
 event-by-event purge list of D-2026-13 (purging stays valid for changes
 the controller did not cause).
+
+## D-2026-17 · Temperatures are °C-first; non-metric instances are out of scope for v1
+
+**Decision.** All temperature semantics in the engine — learned
+`comfort_temp`, eco offsets, `aufheizrate` (K/h), bound ranges — are
+Celsius. The heating controller reads and writes `temperature` attributes
+raw, without `UnitSystem` conversion, so an instance running
+`us_customary` units would apply a 2 °F offset where 2 °C is meant.
+v1 does not convert: the integration is German-first (legacy parity was
+cross-checked against a °C house) and a metric-instance requirement is the
+honest support boundary for a 0.x release.
+
+**Consequence.** State it in the user docs (README install note, PLAN open
+point); revisit as a v2 polish item (convert at the fact-ingress and
+intent-egress edges only — the engine itself stays unitless). Found by the
+live smoke after a scratch instance was flipped to US units during
+onboarding click-through: the eco intent computed 68 − 2 = 66 and drove
+the demo climate to 66 °F.

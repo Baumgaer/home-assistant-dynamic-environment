@@ -332,7 +332,7 @@ Entity naming scheme: `select.dynamic_environment_<flaeche>_modus`,
 | P5 | Shading + heating (learned reheat rate) + export/import | full system incl. moving tool | ✅ live against demo cover/climate; import roundtrip tested |
 | P6 | Docs, hacs.json polish, translations, Lovelace card | marketplace-ready (optional) | ✅ repairs + diagnostics + dashboard; CI workflow |
 
-Verification baseline: 54 tests (unit + PHCC integration), end-to-end smoke
+Verification baseline: 59 tests (unit + PHCC integration), end-to-end smoke
 green from a fresh instance boot, docs examples compile against the real DSL.
 
 ---
@@ -352,5 +352,9 @@ green from a fresh instance boot, docs examples compile against the real DSL.
    back to motion + time window. The fallback *is* the implementation (motion +
    weckzeit window confirm the bed sensor); only long-term sensor reliability in
    the real house remains to be seen.
-5. ~~i18n: German first, EN strings for the marketplace only in P6~~ — done in P6
-   (strings.json German-first, full EN translation, parity enforced by tests).
+5. ~~i18n: German first, EN strings for the marketplace only in P6~~ — done in P6;
+    corrected to HA convention (English `strings.json`/`en.json`, German
+    `translations/de.json`, parity verified by key-set comparison).
+6. **Non-metric instances**: temperature semantics are °C without
+    `UnitSystem` conversion — documented v1 boundary (D-2026-17); a v2
+    polish item converts at the fact-ingress/intent-egress edges.
