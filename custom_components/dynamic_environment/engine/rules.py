@@ -10,7 +10,7 @@ Grammar (YAML, German keywords):
       when:
         sun.elevation: [10, 45]          # range [min, max] inclusive
         weather.state: [sunny, partlycloudy]  # set membership
-        area.lux: { above: glare_lux_min }  # bound reference (bare word)
+        area.lux: { above: shade_lux_min }  # bound reference (bare word)
         house.mode: !not [Manual]             # negated set
         or:                                  # disjunction of conditions
           - area.occupied: true

@@ -232,7 +232,7 @@ def create_mock_house() -> None:
         "binary_sensor.door_hallway_lr": ("on", {}),
         "binary_sensor.kitchen_motion": ("off", {"device_class": "motion"}),
         "sensor.lux_kitchen": (
-            "400",
+            "30000",
             {"device_class": "illuminance", "unit_of_measurement": "lx"},
         ),
         "cover.kitchen_blind": ("open", {}),
@@ -276,6 +276,16 @@ def run_config_flow() -> None:
         assert submit({"class": area_class})["step_id"] == "area_roles"
         submit({})  # accept discovery defaults
         out = submit({"dom_lighting": True, "dom_heating": i == 0, "dom_shading": True})
+        assert out["step_id"] == "area_windows", out
+        if i == 1:  # kitchen: the west window of the auto-shading check
+            submit(
+                {
+                    "cover": "cover.kitchen_west_blind",
+                    "azimuth": 270,
+                    "sector": "90",
+                }
+            )
+        out = submit({})  # no further windows
         if i < 2:
             assert out["step_id"] == "area_class", out
     assert out["step_id"] == "graph", out
@@ -728,6 +738,70 @@ def check_domain_backends() -> None:
     req("POST", "/api/services/dynamic_environment/recompute", {})
 
 
+def check_auto_shading() -> None:
+    """D-2026-20: window sector x lux coupling moves the kitchen's west blind."""
+    window_cover = "cover.kitchen_west_blind"
+
+    def apply(cfg: dict) -> None:
+        kitchen = cfg["areas"]["kitchen"]
+        kitchen.setdefault("domains", {})["shading"] = True
+        kitchen["windows"] = [
+            {
+                "id": "west",
+                "cover": window_cover,
+                "azimuth": 270.0,
+                "sector": 90.0,
+            }
+        ]
+        if window_cover not in kitchen["membership"]:
+            kitchen["membership"].append(window_cover)
+
+    mutate_live_config(apply)
+
+    # fake a late-afternoon sun right in the west window's sector
+    req(
+        "POST",
+        "/api/states/sun.sun",
+        {
+            "state": "above_horizon",
+            "attributes": {"azimuth": 275.0, "elevation": 30.0},
+        },
+    )
+    deadline = time.time() + 45
+    pos = None
+    while time.time() < deadline:
+        req("POST", "/api/services/dynamic_environment/recompute", {})
+        _, s = req("GET", f"/api/states/{window_cover}")
+        pos = s["attributes"].get("current_position")
+        if pos is not None and abs(float(pos) - 40) < 0.01:
+            break
+        time.sleep(2)
+    print(f"kitchen west window, sun 275° at 30000 lx: position {pos}")
+    assert pos is not None and abs(float(pos) - 40) < 0.01, (
+        f"auto shading must close the west window to 40: {pos}"
+    )
+
+    # sun in the east → release back to open
+    req(
+        "POST",
+        "/api/states/sun.sun",
+        {
+            "state": "above_horizon",
+            "attributes": {"azimuth": 90.0, "elevation": 30.0},
+        },
+    )
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        req("POST", "/api/services/dynamic_environment/recompute", {})
+        _, s = req("GET", f"/api/states/{window_cover}")
+        pos = s["attributes"].get("current_position")
+        if pos is not None and float(pos) == 0:
+            break
+        time.sleep(2)
+    print(f"west window with the sun gone east: position {pos}")
+    assert pos is not None and float(pos) == 0, f"must release to open: {pos}"
+
+
 def check_tasks_live() -> None:
     """The cleaning scheduler must start and stop a real (demo) vacuum."""
     import yaml
@@ -862,7 +936,12 @@ def check_editor_api() -> None:
     assert status == 400 and out.get("errors"), (status, out)
     status, _ = req("GET", f"{base}/ruleset/editor-smoke.yaml")
     assert status == 404, "broken file must not have been written"
-    print("editor api ok (schema, read-only list, 400 on invalid)")
+    status, wins = req("GET", f"{base}/windows")
+    assert status == 200, status
+    assert any(a["area_id"] == "kitchen" for a in wins["areas"]), wins
+    status, _ = req("POST", f"{base}/windows/nowhere", {"windows": []})
+    assert status == 404, "unknown area must be refused"
+    print("editor api ok (schema, read-only list, 400 on invalid, windows api)")
 
 
 def main() -> int:
@@ -877,6 +956,7 @@ def main() -> int:
     check_editor_api()
     check_override_window()
     check_domain_backends()
+    check_auto_shading()
     check_tasks_live()
     check_diagnostics()
     check_error_log()

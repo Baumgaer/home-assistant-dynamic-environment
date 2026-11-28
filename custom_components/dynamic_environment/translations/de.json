@@ -58,6 +58,16 @@
           "dom_notifications": "Benachrichtigungen"
         }
       },
+      "area_windows": {
+        "title": "Fenster: {area}",
+        "description": "Auto-Beschattung: Ein Fenster greift, wenn die Sonne auf seine Scheibe trifft. Rolladen-Cover und Himmelsrichtung (0 = Nord, im Uhrzeigersinn) nötig; leer lassen zum Abschluss. Bisher: {count} Fenster.",
+        "data": {
+          "cover": "Rolladen (Cover)",
+          "azimuth": "Zuwendung (Azimut °)",
+          "sector": "Erfassungssektor",
+          "position": "Schließziel % (optional)"
+        }
+      },
       "graph": {
         "title": "Durchgänge",
         "description": "Kante: Tür-/Durchgangssensor zwischen mindestens zwei Bereichen. Bisher: {edges} Kanten. Inseln: {isolated}. Leer lassen zum Abschluss.",
@@ -72,7 +82,8 @@
       }
     },
     "error": {
-      "invalid_edge": "Jede Kante braucht einen Sensor und mindestens zwei Bereiche."
+      "invalid_edge": "Jede Kante braucht einen Sensor und mindestens zwei Bereiche.",
+      "invalid_window": "Das Fenster braucht ein Cover und einen Azimut; Sektor 45–180."
     },
     "abort": {
       "single_entry_allowed": "Es kann nur ein Dynamic-Environment-Eintrag angelegt werden.",

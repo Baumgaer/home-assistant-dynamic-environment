@@ -85,7 +85,7 @@ const ELEVATION_PRESETS = [
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-function el(name, attrs = {}, ...kids) {
+export function el(name, attrs = {}, ...kids) {
   const node =
     name === "div" || name === "span" || name === "button" || name === "p" ||
     name === "label" || name === "small" || name === "h3" || name === "input" ||
@@ -102,8 +102,8 @@ function el(name, attrs = {}, ...kids) {
   return node;
 }
 
-export function sunDialog(hass, { art, current, onApply }) {
-  // art: "azimut" | "sun_elevation"; current: current value to prefill
+export function sunDialog(hass, { kind, current, onApply }) {
+  // kind: "azimuth" | "sun_elevation"; current: current value to prefill
   const overlay = el("div", { class: "de-overlay" });
   const card = el("div", { class: "de-dialog" });
   overlay.appendChild(card);
@@ -113,28 +113,28 @@ export function sunDialog(hass, { art, current, onApply }) {
     if (ev.target === overlay) close();
   });
 
-  if (art === "sun_elevation") {
+  if (kind === "sun_elevation") {
     buildElevationDialog(card, current, onApply, close);
   } else {
-    bauAzimutDialog(hass, card, current, onApply, close);
+    buildAzimuthDialog(hass, card, current, onApply, close);
   }
   document.body.appendChild(overlay);
   return close;
 }
 
-function kopf(card, titel, subtitle) {
+function dialogHead(card, title, subtitle) {
   card.appendChild(
     el(
       "div",
       { class: "de-dialog-head" },
-      el("h3", { text: titel }),
+      el("h3", { text: title }),
       el("small", { text: subtitle }),
     ),
   );
 }
 
 function footer(card, onOk, close) {
-  const zeile = el("div", { class: "de-dialog-footer" });
+  const row = el("div", { class: "de-dialog-footer" });
   const ok = el("button", { class: "de-ok", text: "Apply", onclick: onOk });
   const cancel = el("button", { class: "de-cancel", text: "Cancel", onclick: close });
   zeile.append(cancel, ok);
@@ -143,7 +143,7 @@ function footer(card, onOk, close) {
 }
 
 function buildElevationDialog(card, current, onApply, close) {
-  kopf(card, "Sun position · elevation", "A shortcut for glare and shading rules");
+  dialogHead(card, "Sun position · elevation", "A shortcut for glare and shading rules");
   const presets = el("div", { class: "de-presets" });
   let lo = (current && current[0]) ?? 10;
   let hi = (current && current[1]) ?? 45;
@@ -163,9 +163,9 @@ function buildElevationDialog(card, current, onApply, close) {
       }),
     );
   }
-  const zeile = el("div", { class: "de-row" },
+  const row = el("div", { class: "de-row" },
     el("label", { text: "from (°)" }), loInput, el("label", { text: "to (°)" }), hiInput);
-  card.appendChild(el("div", {}, presets, zeile,
+  card.appendChild(el("div", {}, presets, row,
     el("small", { text: "Tip: 0–20° is the low sun that blinds — blind rules help best against it." })));
   footer(card, () => {
     onApply([Number(loInput.value), Number(hiInput.value)]);
@@ -173,8 +173,8 @@ function buildElevationDialog(card, current, onApply, close) {
   }, close);
 }
 
-function bauAzimutDialog(hass, card, current, onApply, close) {
-  kopf(
+function buildAzimuthDialog(hass, card, current, onApply, close) {
+  dialogHead(
     card,
     "Which way does your façade face?",
     "Drag the needle or pick a direction — no compass needed. The arc shows the sun today at your location.",

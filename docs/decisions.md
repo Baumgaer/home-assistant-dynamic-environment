@@ -402,3 +402,43 @@ flip must be re-exported/rewritten. Accepted — nothing was released and the
 legacy system remains the only installed prior art. Legacy automation names
 quoted in docstrings (e.g. `deaktivierte_lampe_aktivieren`) stay German:
 they are proper nouns of the old system, not our DSL.
+
+## D-2026-20 · Windows are configuration: per-window cover + azimuth, lux-coupled closing
+
+**Context.** Shading v1 was pure DSL (`anti_glare` rule: sun sector and lux
+written per ruleset). In practice every household answers the same three
+questions per window — which blind, which direction does the glass face, how
+far should it go down — and almost nobody can fill in azimuth degrees from
+memory. Encoding that as rules repeated the same `when` block per area and
+hid the *geometry* of the house in rule syntax.
+
+**Decision.** Windows become first-class configuration
+(`AreaConfig.windows`, D-2026-20): each window carries its own blind
+`cover`, its facing `azimuth` (0 = north, clockwise) and a capture
+`sector` (default 90° = both sides of the wall). An optional per-window
+`position` overrides the area's `shade_position` bound, and `pos_min`/
+`pos_max` clamp the result. The shading controller runs two paths: a live
+rule intent still wins (and drives the `blinds` role covers); with no
+intent, *auto shading* engages window by window — sun above 2°, weather
+sunny/partlycloudy (when configured), azimuth inside the sector — and the
+closing scales linearly with room brightness between `shade_lux_min`
+(stays open) and `shade_lux_max` (full target). Guards: open window contact
+holds everything, Manual house mode and per-area override freeze the pass;
+unchanged positions are never re-sent.
+
+**Decision (bounds).** The shading bounds become `shade_position` (default
+40 %), `shade_lux_min` (2000 lx) and `shade_lux_max` (20000 lx); the old
+`glare_lux_*` and `sun_angle_*` bounds and the shipped `anti_glare` ruleset
+are dropped — the sector geometry moved into the window config, so the
+rule would only re-express it.
+
+**Decision (compass).** The rule editor gains a Windows dialog (admin, same
+save-only-if-valid gate through the full config parse) where the sun
+compass sets direction *and* sector of a window: the needle answers
+"which way does my façade face?" and the dialog converts its between/OR
+result into centre azimuth + width. The config flow asks the same question
+crudely (cover + degrees) for the first pass; the compass refines it.
+
+**Consequence.** `windows` rides through dump/parse, export/import and
+diagnostics; a window cover that is also a `blinds`/`window_contact` role
+entity in the same area is rejected — one actuator, one owner.

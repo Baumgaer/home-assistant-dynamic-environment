@@ -37,6 +37,7 @@ CONF_CLASS: Final = "class"
 CONF_DOMAINS: Final = "domains"
 CONF_MEMBERSHIP: Final = "membership"
 CONF_ROLES: Final = "roles"
+CONF_WINDOWS: Final = "windows"
 CONF_ZONES: Final = "zones"
 CONF_BOUNDS: Final = "bounds"
 CONF_LEARNED: Final = "learned"
@@ -59,7 +60,7 @@ MODE_MANUAL: Final = "Manual"
 # Sentinel of the room select: inherit from house resolution.
 MODE_FOLLOW: Final = "Follow house"
 # Sentinel of the transit-area select: derive purely from other areas.
-MODE_DERIVE: Final = "Auto (leiten ab)"
+MODE_DERIVE: Final = "Auto (derive)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -250,10 +251,9 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("override_duration", DOMAIN_LIGHTING, 90, 0, 720, unit="min"),
         BoundSpec("consideration_dim_pct", DOMAIN_LIGHTING, 12, 0, 100, unit="%"),
         # -- shading ----------------------------------------------------
-        BoundSpec("glare_lux_min", DOMAIN_SHADING, 2000, 0, 100000, unit="lx"),
-        BoundSpec("glare_lux_max", DOMAIN_SHADING, 20000, 0, 200000, unit="lx"),
-        BoundSpec("sun_angle_min", DOMAIN_SHADING, 10, -90, 90, unit="°"),
-        BoundSpec("sun_angle_max", DOMAIN_SHADING, 45, -90, 90, unit="°"),
+        BoundSpec("shade_position", DOMAIN_SHADING, 40, 0, 100, unit="%"),
+        BoundSpec("shade_lux_min", DOMAIN_SHADING, 2000, 0, 100000, unit="lx"),
+        BoundSpec("shade_lux_max", DOMAIN_SHADING, 20000, 0, 200000, unit="lx"),
         # -- heating ---------------------------------------------------------
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),
         BoundSpec("eco_deep_delta", DOMAIN_HEATING, 5.0, 0, 10, step=0.5, unit="K"),

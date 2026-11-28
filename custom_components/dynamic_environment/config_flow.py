@@ -18,6 +18,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
+    NumberSelector,
+    NumberSelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -32,11 +34,20 @@ from .const import (
     CONF_SECURITY_ENTITY,
     CONF_WEATHER_ENTITY,
     DOMAIN,
+    DOMAIN_SHADING,
     ENTITY_NAME_PREFIX,  # noqa: F401  (documentation anchor)
     ROLE_REGISTRY,
     V1_DOMAINS,
 )
-from .models import AreaConfig, Edge, HouseConfig, dump, parse
+from .models import (
+    AreaConfig,
+    ConfigError,
+    Edge,
+    HouseConfig,
+    WindowConfig,
+    dump,
+    parse,
+)
 
 STEP_AREAS = "areas"
 STEP_GLOBAL = "global"
@@ -220,10 +231,9 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
                     # materialise the class defaults so bounds entities appear
                     for bound in BOUNDS_BY_DOMAIN[domain]:
                         area_cfg.bounds.setdefault(bound, _default(bound))
-            if self._pending:
-                self._current = self._pending.pop(0)
-                return await self.async_step_area_class()
-            return await self._async_step_graph_or_create()
+            if area_cfg.domain_enabled(DOMAIN_SHADING):
+                return await self.async_step_area_windows()
+            return await self._async_next_after_area()
         defaults = {f"dom_{d}": d in (DOMAIN_DEFAULTS_ON) for d in V1_DOMAINS}
         if area_cfg.area_class == CLASS_TRANSIT:
             defaults["dom_heating"] = True  # frost protection everywhere
@@ -242,6 +252,68 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     # ----------------------------------------------------------------- graph
+    async def _async_next_after_area(self) -> ConfigFlowResult:
+        if self._pending:
+            self._current = self._pending.pop(0)
+            return await self.async_step_area_class()
+        return await self._async_step_graph_or_create()
+
+    async def async_step_area_windows(
+        self, user_input: dict[str, Any] | None = None, errors: dict | None = None
+    ) -> ConfigFlowResult:
+        """Add windows to a shading area (D-2026-20); empty submit finishes."""
+        area_id = self._current
+        assert area_id is not None
+        area_cfg = self._config.areas[area_id]
+        if user_input is not None:
+            if not user_input.get("cover"):
+                return await self._async_next_after_area()
+            try:
+                area_cfg.windows.append(
+                    WindowConfig(
+                        id=user_input.get("id")
+                        or f"window_{len(area_cfg.windows) + 1}",
+                        cover=user_input["cover"],
+                        azimuth=float(user_input["azimuth"]),
+                        sector=float(user_input.get("sector") or 90),
+                        position=user_input.get("position"),
+                    )
+                )
+            except (ConfigError, KeyError, TypeError, ValueError):
+                return await self.async_step_area_windows(
+                    errors={"base": "invalid_window"}
+                )
+            return await self.async_step_area_windows()  # next window or finish
+        registry = ar.async_get(self.hass)
+        area = registry.async_get_area(area_id)
+        schema = vol.Schema(
+            {
+                vol.Optional("cover"): EntitySelector({"domain": "cover"}),
+                vol.Optional("azimuth"): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=359, step=5, unit_of_measurement="°"
+                    )
+                ),
+                vol.Optional("sector", default="90"): SelectSelector(
+                    SelectSelectorConfig(options=["45", "90", "135", "180"])
+                ),
+                vol.Optional("position"): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=100, step=5, unit_of_measurement="%"
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="area_windows",
+            data_schema=schema,
+            errors=errors or {},
+            description_placeholders={
+                "area": area.name if area else area_id,
+                "count": str(len(area_cfg.windows)),
+            },
+        )
+
     async def _async_step_graph_or_create(self) -> ConfigFlowResult:
         return await self.async_step_graph()
 

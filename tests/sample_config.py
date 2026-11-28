@@ -48,7 +48,7 @@ def raw_for_test_house() -> dict:
                     "binary_sensor.presence_lr",
                     "sensor.lux_lr",
                     "climate.lr_thermostat",
-                    "vacuum.staubsauger",
+                    "vacuum.cleaner",
                     "media_player.living_room",
                 ],
                 "roles": {
@@ -58,7 +58,7 @@ def raw_for_test_house() -> dict:
                     "thermostats": ["climate.lr_thermostat"],
                     "push_target": ["notify.mobile_app_rene"],
                     "speaker": ["media_player.living_room"],
-                    "cleaner": ["vacuum.staubsauger"],
+                    "cleaner": ["vacuum.cleaner"],
                 },
                 "bounds": {
                     "lux_min": 45.0,
@@ -73,16 +73,28 @@ def raw_for_test_house() -> dict:
                     "light.kitchen_ceiling",
                     "binary_sensor.kitchen_motion",
                     "sensor.lux_kitchen",
-                    "cover.kitchen_rollo",
+                    "cover.kitchen_blind",
+                    "cover.kitchen_west",
+                    "cover.kitchen_south",
                     "binary_sensor.kitchen_window",
                 ],
                 "roles": {
                     "main_light": ["light.kitchen_ceiling"],
                     "presence": ["binary_sensor.kitchen_motion"],
                     "illuminance": ["sensor.lux_kitchen"],
-                    "blinds": ["cover.kitchen_rollo"],
+                    "blinds": ["cover.kitchen_blind"],
                     "window_contact": ["binary_sensor.kitchen_window"],
                 },
+                "windows": [
+                    {"id": "west", "cover": "cover.kitchen_west", "azimuth": 270.0},
+                    {
+                        "id": "south",
+                        "cover": "cover.kitchen_south",
+                        "azimuth": 180.0,
+                        "position": 60.0,
+                        "pos_min": 10.0,
+                    },
+                ],
             },
             "hallway": {
                 "class": CLASS_TRANSIT,

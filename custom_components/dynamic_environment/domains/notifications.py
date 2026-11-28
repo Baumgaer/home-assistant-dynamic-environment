@@ -78,7 +78,7 @@ class NotificationsController(DomainController):
             used["push"] = targets
 
         speaker_min = URGENCY_LEVELS.get(grant.get("speaker", "off"), 99)
-        if speaker_min <= level and not (self._nachtruhe() and level < 2):
+        if speaker_min <= level and not (self._night_rest_active() and level < 2):
             speakers = self._active_speakers()
             if speakers:
                 service = cfg.speaker_service
@@ -94,7 +94,7 @@ class NotificationsController(DomainController):
         return used
 
     # --------------------------------------------------------------- helpers
-    def _nachtruhe(self) -> bool:
+    def _night_rest_active(self) -> bool:
         from datetime import datetime
 
         from ..engine.timeutil import in_window, minutes_of

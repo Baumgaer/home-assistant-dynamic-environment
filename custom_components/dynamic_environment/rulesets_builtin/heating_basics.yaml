@@ -13,10 +13,10 @@
 
 # Cheap-window example (disabled — requires the external energy_price fact):
 # uncomment and lower the bound once the price feed exists.
-# - id: guenstiges_heizfenster
+# - id: cheap_price_window
 #   domain: heating
 #   scope: house
 #   when:
 #     energy_price: { below: 0.18 }
 #     house.at_home: true
-#   then: { preset: comfort, reason: guenstiges_heizfenster }
+#   then: { preset: comfort, reason: cheap_price_window }

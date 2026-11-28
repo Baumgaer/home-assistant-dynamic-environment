@@ -53,7 +53,35 @@ input_boolean:
     name: lr_floor_lamp backend
   tpl_kitchen_ceiling:
     name: kitchen_ceiling backend
+input_number:
+  tpl_kitchen_west_pos:
+    name: kitchen_west backend
+    min: 0
+    max: 100
 template:
+  - cover:
+      - name: kitchen_west_blind
+        unique_id: tpl_kitchen_west_blind
+        position: >-
+          {{ states('input_number.tpl_kitchen_west_pos') | round(0) }}
+        open_cover:
+          action: input_number.set_value
+          target:
+            entity_id: input_number.tpl_kitchen_west_pos
+          data:
+            value: 0
+        close_cover:
+          action: input_number.set_value
+          target:
+            entity_id: input_number.tpl_kitchen_west_pos
+          data:
+            value: 100
+        set_cover_position:
+          action: input_number.set_value
+          target:
+            entity_id: input_number.tpl_kitchen_west_pos
+          data:
+            value: "{{ position }}"
   - light:
       - name: lr_ceiling
         unique_id: tpl_lr_ceiling

@@ -7,7 +7,7 @@
 // serialization — the user never has to write YAML unless they opt into
 // the expert text mode. English-first UI strings.
 
-import { sunDialog } from "./compass.js";
+import { el, sunDialog } from "./compass.js";
 
 const STYLE = `
 :host { display:block; padding:16px; box-sizing:border-box; min-height:100%;
@@ -96,6 +96,15 @@ input[type=checkbox] { accent-color:var(--primary-color); }
 .de-dialog-footer { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 .de-ok { background:var(--primary-color) !important; color:#fff !important;
   border-color:var(--primary-color) !important; }
+.de-win-dialog { max-width:820px; max-height:82vh; overflow:auto; }
+.de-win-area { margin-bottom:16px; }
+.de-win-area h4 { margin:0 0 6px; }
+.de-win-off { color:var(--secondary-text-color); font-size:.85em; margin:0 0 6px; }
+.de-win-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center;
+  margin-bottom:6px; font-size:.9em; }
+.de-win-row input[type=text] { width:150px; }
+.de-win-row input[type=number] { width:72px; }
+.de-win-del { padding:2px 8px; }
 `;
 if (!document.getElementById("de-editor-styleEl")) {
   const styleEl = document.createElement("style");
@@ -318,6 +327,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       <div class="de-footer">
         <button class="de-primary" id="save">Save &amp; activate</button>
         <button id="expert">YAML expert mode</button>
+        <button id="windows" title="Per-window shading: cover, facing direction, sector">
+          Windows …</button>
         <span class="de-dirty"></span>
       </div>
     </div>`;
@@ -329,6 +340,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._$dirty = scaffold.querySelector(".de-dirty");
     this._$("save").addEventListener("click", () => this._save());
     this._$("expert").addEventListener("click", () => this._toggleExpert());
+    this._$("windows").addEventListener("click", () => this._openWindows());
   }
 
   _showStatus(status) {
@@ -346,6 +358,150 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._state.expertText = this._state.file.text ?? "";
     }
     this._render();
+  }
+
+  // ----------------------------------------------------- windows (D-2026-20)
+  async _openWindows() {
+    const resp = await this._api("windows");
+    if (!resp.ok) {
+      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load windows." });
+      this._render();
+      return;
+    }
+    const overlay = document.createElement("div");
+    overlay.className = "de-overlay";
+    const card = document.createElement("div");
+    card.className = "de-dialog de-win-dialog";
+    card.appendChild(el("div", { class: "de-dialog-head" },
+      el("h3", { text: "Windows · auto shading" }),
+      el("small", { text: "A window engages when the sun hits its glass. Direction: 0° north, clockwise — use the compass if you have no idea." })));
+
+    const win = (v = {}) => ({
+      id: v.id ?? "", cover: v.cover ?? "", azimuth: v.azimuth ?? 180,
+      sector: v.sector ?? 90, position: v.position ?? "",
+      pos_min: v.pos_min ?? 0, pos_max: v.pos_max ?? 100,
+    });
+
+    for (const area of resp.data.areas) {
+      const section = document.createElement("div");
+      section.className = "de-win-area";
+      section.appendChild(el("h4", { text: area.name }));
+      if (!area.shading) {
+        section.appendChild(el("p", { class: "de-win-off", text: "Shading domain off for this area — windows stay inactive." }));
+      }
+      const rows = document.createElement("div");
+      section.appendChild(rows);
+      const model = area.windows.map((w) => win(w));
+      const paint = () => {
+        rows.replaceChildren();
+        model.forEach((w, index) => rows.appendChild(this._windowRow(w, model, () => {
+          model.splice(index, 1);
+          paint();
+        })));
+        rows.appendChild(el("button", {
+          class: "de-chip", text: "＋ Window",
+          onclick: () => { model.push(win({ id: `window_${model.length + 1}` })); paint(); },
+        }));
+        rows.appendChild(el("span", { style: "flex:1" }));
+        rows.appendChild(el("button", {
+          class: "de-chip", text: `Save ${area.name}`,
+          onclick: async () => {
+            const bad = model.find((w) => !w.cover || w.azimuth === "" || w.azimuth === null);
+            if (bad) {
+              this._showStatus({ kind: "error", text: `Window "${bad.id || "?"}": cover and direction are required.` });
+              this._render();
+              return;
+            }
+            const body = model.map((w) => ({
+              ...w,
+              azimuth: Number(w.azimuth), sector: Number(w.sector),
+              position: w.position === "" ? null : Number(w.position),
+              pos_min: Number(w.pos_min || 0), pos_max: Number(w.pos_max === "" ? 100 : w.pos_max),
+            }));
+            const r = await this._api(`windows/${encodeURIComponent(area.area_id)}`,
+              { method: "POST", body: JSON.stringify({ windows: body }) });
+            this._showStatus(r.ok
+              ? { kind: "ok", text: `Windows for ${area.name} saved — shading recomputed.` }
+              : { kind: "error", text: r.data?.message || "Save failed." });
+            this._render();
+          },
+        }));
+      };
+      paint();
+      card.appendChild(section);
+    }
+    card.appendChild(el("div", { class: "de-dialog-footer" },
+      el("button", { class: "de-ok", text: "Close", onclick: () => overlay.remove() })));
+    overlay.appendChild(card);
+    overlay.addEventListener("pointerdown", (ev) => {
+      if (ev.target === overlay) overlay.remove();
+    });
+    document.body.appendChild(overlay);
+  }
+
+  _windowRow(w, model, onDelete) {
+    const input = (type, value, set, extra = {}) => {
+      const node = el("input", { type, ...extra });
+      node.value = value ?? "";
+      node.addEventListener("input", () => set(node.value));
+      return node;
+    };
+    const azInput = input("number", w.azimuth, (v) => (w.azimuth = v),
+      { min: "0", max: "359", step: "5", title: "Direction the glass faces (°)" });
+    const sectorSel = el("select", { title: "Azimuth band that counts as sun on this glass" });
+    for (const s of ["45", "90", "135", "180"]) {
+      sectorSel.appendChild(new Option(`${s}°`, s));
+    }
+    sectorSel.value = String(w.sector);
+    sectorSel.addEventListener("change", () => (w.sector = Number(sectorSel.value)));
+    sectorSel.disabled = true; // the compass sets it with the sector it measured
+    const compassBtn = el("button", {
+      class: "de-dialog-helper", text: "Compass…",
+      onclick: () => sunDialog(this._hass, {
+        kind: "azimuth",
+        current: undefined,
+        onApply: (result) => {
+          const az = this._azimuthFromSector(result);
+          if (!az) return;
+          w.azimuth = az.azimuth;
+          w.sector = az.sector;
+          azInput.value = az.azimuth;
+          sectorSel.value = String(az.sector);
+        },
+      }),
+    });
+    const row = el("div", { class: "de-win-row" },
+      input("text", w.id, (v) => (w.id = v), { placeholder: "id", title: "Window id" }),
+      input("text", w.cover, (v) => (w.cover = v), { placeholder: "cover.kitchen_blind", title: "Blind cover entity" }),
+      azInput, compassBtn, sectorSel,
+      input("number", w.position, (v) => (w.position = v),
+        { min: "0", max: "100", step: "5", placeholder: "auto", title: "Closing target % (empty = area bound shade_position)" }),
+      input("number", w.pos_min, (v) => (w.pos_min = v), { min: "0", max: "100", step: "5", placeholder: "0", title: "Never more open than" }),
+      input("number", w.pos_max, (v) => (w.pos_max = v), { min: "0", max: "100", step: "5", placeholder: "100", title: "Never more closed than" }),
+      el("button", { class: "de-win-del", text: "✕", onclick: onDelete }),
+    );
+    return row;
+  }
+
+  _azimuthFromSector(result) {
+    // the compass hands back a between-range or the north-crossing OR pair —
+    // for a window we want its centre direction and its width
+    if (!result || typeof result !== "object") return null;
+    if (result.kind === "between") {
+      const [lo, hi] = result.values;
+      const width = ((hi - lo) % 360 + 360) % 360;
+      return { azimuth: Math.round(((lo + hi) / 2) * 10) / 10, sector: width };
+    }
+    if (result.kind === "or" && result.groups?.length === 2) {
+      const a = Number(result.groups[0][0].value); // azimuth >= a
+      const b = Number(result.groups[1][0].value); // azimuth <= b
+      const width = 360 - a + b;
+      return {
+        azimuth: Math.round((((a + width / 2) % 360) + 360) % 360 * 10) / 10,
+        sector: Math.min(180, width),
+      };
+    }
+    return null;
   }
 
   _render() {

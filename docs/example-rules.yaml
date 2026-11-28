@@ -12,7 +12,7 @@
     sun.elevation: [15, 55]
     sun.azimuth: [200, 300]        # west-ish
     weather.state: [sunny, partlycloudy]
-    area.lux: { above: glare_lux_max }
+    area.lux: { above: shade_lux_max }
   then: { position: 60, reason: sun_protection }
   release:
     when:

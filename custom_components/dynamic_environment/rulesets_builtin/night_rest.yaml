@@ -1,6 +1,6 @@
 # Shading: close at dusk, open again after sunrise.
 # Position semantics (Home Assistant): 0 = open, 100 = closed.
-- id: nachtruhe_rolladen
+- id: night_rest_blinds
   domain: shading
   scope: area
   when:

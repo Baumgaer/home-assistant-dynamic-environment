@@ -34,10 +34,12 @@ from .const import (
     AREA_CLASSES,
     DATA_DIR,
     DOMAIN,
+    DOMAIN_SHADING,
     MODE_REGISTRY,
     RULESETS_USER_DIR,
 )
 from .engine.rules import RuleError, load_rules
+from .models import ConfigError, WindowConfig
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -597,6 +599,100 @@ class RulesetView(_EditorView):
         return self.json({"ok": True, "errors": reload_errors})
 
 
+def _window_dict(w: WindowConfig) -> dict:
+    return {
+        "id": w.id,
+        "cover": w.cover,
+        "azimuth": w.azimuth,
+        "sector": w.sector,
+        "position": w.position,
+        "pos_min": w.pos_min,
+        "pos_max": w.pos_max,
+    }
+
+
+class WindowsView(_EditorView):
+    """Per-area window configuration (D-2026-20) for the compass dialog."""
+
+    url = f"{API_BASE}/windows"
+    name = "dynamic_environment:editor:windows"
+
+    async def get(self, request):
+        self._guard(request)
+        hass = request.app["hass"]
+        coord = _coordinator_or_none(hass)
+        if coord is None:
+            return self._fail("No configured Dynamic Environment entry", 409)
+        from homeassistant.helpers import area_registry as area_registry
+
+        registry = area_registry.async_get(hass)
+        areas = []
+        for area_id, area in coord.config.areas.items():
+            ha_area = registry.async_get_area(area_id)
+            areas.append(
+                {
+                    "area_id": area_id,
+                    "name": ha_area.name if ha_area else area_id,
+                    "shading": area.domain_enabled(DOMAIN_SHADING),
+                    "windows": [_window_dict(w) for w in area.windows],
+                }
+            )
+        return self.json({"areas": areas})
+
+
+class WindowsAreaView(_EditorView):
+    """Replace one area's windows — saved only if the model accepts them."""
+
+    url = f"{API_BASE}/windows/{{area_id}}"
+    name = "dynamic_environment:editor:windows_area"
+
+    async def post(self, request, area_id: str):
+        self._guard(request)
+        hass = request.app["hass"]
+        coord = _coordinator_or_none(hass)
+        if coord is None:
+            return self._fail("No configured Dynamic Environment entry", 409)
+        if area_id not in coord.config.areas:
+            return self._fail(f"Unknown area '{area_id}'", 404)
+        try:
+            body = await request.json()
+        except ValueError as err:
+            return self._fail(f"Invalid request: {err}")
+        raw_windows = body.get("windows")
+        if not isinstance(raw_windows, list):
+            return self._fail("Body needs 'windows' (list)")
+        try:
+            windows = [
+                WindowConfig(
+                    id=str(w["id"]),
+                    cover=str(w["cover"]),
+                    azimuth=float(w["azimuth"]),
+                    sector=float(w.get("sector", 90)),
+                    position=(
+                        None
+                        if w.get("position") in (None, "")
+                        else float(w["position"])
+                    ),
+                    pos_min=float(w.get("pos_min", 0)),
+                    pos_max=float(w.get("pos_max", 100)),
+                )
+                for w in raw_windows
+            ]
+        except (ConfigError, KeyError, TypeError, ValueError) as err:
+            return self._fail(f"Invalid window: {err}")
+
+        def apply(cfg) -> None:  # cfg: HouseConfig
+            cfg.areas[area_id].windows = windows
+
+        try:
+            coord.store.mutate(apply)  # full parse gate — duplicates, role clashes
+        except ConfigError as err:
+            return self._fail(str(err))
+        await coord.force_recompute()
+        _LOGGER.info("editor updated windows for area %s", area_id)
+        return self.json({"ok": True, "windows": [_window_dict(w) for w in windows]})
+
+
 # ---------------------------------------------------------------------------
 # Panel + view registration
 # ---------------------------------------------------------------------------
@@ -632,7 +728,13 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
                 )
             ]
         )
-        for view in (SchemaView(), RulesetsView(), RulesetView()):
+        for view in (
+            SchemaView(),
+            RulesetsView(),
+            RulesetView(),
+            WindowsView(),
+            WindowsAreaView(),
+        ):
             hass.http.register_view(view)
         data[_STATIC_FLAG] = True
 

@@ -71,7 +71,7 @@ def test_area_bound_and_release_round_trip() -> None:
             "scope": "area",
             "when": {
                 "sun.elevation": {"between": [10, 45]},
-                "area.lux": {"above": "glare_lux_min"},
+                "area.lux": {"above": "shade_lux_min"},
                 "or": [{"area.occupied": True}, {"house.at_home": True}],
             },
             "then": {"position": 40, "reason": "anti_glare"},
@@ -255,3 +255,61 @@ async def test_editor_panel_registered(hass: HomeAssistant, de_entry) -> None:
     from homeassistant.components.frontend import async_panel_exists
 
     assert async_panel_exists(hass, "dynamic-environment-editor")
+
+
+async def test_editor_windows_api(hass: HomeAssistant, hass_client, de_entry) -> None:
+    """D-2026-20: the compass dialog edits per-area windows through the API."""
+    client = await hass_client()
+    base = "/api/dynamic_environment_editor"
+
+    resp = await client.get(f"{base}/windows")
+    assert resp.status == 200
+    data = await resp.json()
+    kitchen = next(a for a in data["areas"] if a["area_id"] == "kitchen")
+    assert kitchen["shading"] is True
+    assert {w["id"] for w in kitchen["windows"]} == {"west", "south"}
+    hallway = next(a for a in data["areas"] if a["area_id"] == "hallway")
+    assert hallway["shading"] is False and hallway["windows"] == []
+
+    resp = await client.post(
+        f"{base}/windows/kitchen",
+        json={
+            "windows": [
+                {
+                    "id": "north",
+                    "cover": "cover.kitchen_north",
+                    "azimuth": 0,
+                    "sector": 45,
+                }
+            ]
+        },
+    )
+    assert resp.status == 200
+    coord = next(iter(hass.data[DOMAIN]["entries"].values()))
+    saved = coord.config.areas["kitchen"].windows
+    assert [w.id for w in saved] == ["north"]
+    assert saved[0].azimuth == 0.0 and saved[0].position is None
+
+    # invalid azimuth → 400 and the config stays untouched
+    resp = await client.post(
+        f"{base}/windows/kitchen",
+        json={"windows": [{"id": "x", "cover": "cover.x", "azimuth": 400}]},
+    )
+    assert resp.status == 400
+    assert [w.id for w in coord.config.areas["kitchen"].windows] == ["north"]
+
+    # duplicate ids surface from the semantic gate, not the constructor
+    resp = await client.post(
+        f"{base}/windows/kitchen",
+        json={
+            "windows": [
+                {"id": "dup", "cover": "cover.a", "azimuth": 10},
+                {"id": "dup", "cover": "cover.b", "azimuth": 20},
+            ]
+        },
+    )
+    assert resp.status == 400
+    assert [w.id for w in coord.config.areas["kitchen"].windows] == ["north"]
+
+    resp = await client.post(f"{base}/windows/nowhere", json={"windows": []})
+    assert resp.status == 404

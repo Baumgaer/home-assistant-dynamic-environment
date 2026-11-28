@@ -16,7 +16,7 @@ FACTS = {
     "area.occupied_for_min": 45.0,
     "house.mode": "Auto",
 }
-BOUNDS = {"glare_lux_min": 2000.0, "eco_delay_min": 30.0}
+BOUNDS = {"shade_lux_min": 2000.0, "eco_delay_min": 30.0}
 
 
 def facts(**over):
@@ -30,7 +30,7 @@ BLEND_RULE = """
   when:
     sun.elevation: [10, 45]
     weather.state: [sunny, partlycloudy]
-    area.lux: { above: glare_lux_min }
+    area.lux: { above: shade_lux_min }
     area.occupied: true
     house.mode: !not [Manual]
   then: { position: 40, reason: anti_glare }

@@ -40,7 +40,7 @@ Validation replaces convention (the `minimum_brightnes` class of bugs becomes im
 |---|---|---|---|
 | **House** | `select.dynamic_environment_house_mode` | `Auto` \| `Eco` \| `Away` \| `Sleep` \| `Manual` | Source priority: `Manual` (freezes) > Alarmo > time > presence |
 | **Room** (inhabited) | `select.dynamic_environment_<raum>_mode` | `Follow house` (default) \| all modes \| `Manual` | `Follow house` = inherit; anything else = own will |
-| **Transit** | `select.dynamic_environment_<area>_mode` | `Auto (leiten ab)` (default) \| all modes \| `Manual` | `Sleep` when all inhabited rooms sleep, otherwise the most active mode |
+| **Transit** | `select.dynamic_environment_<area>_mode` | `Auto (derive)` (default) \| all modes \| `Manual` | `Sleep` when all inhabited rooms sleep, otherwise the most active mode |
 
 `Manual` at room/area level = domains of that area are off; at house level =
 mode resolution is frozen. Rules always reference an explicit level
@@ -101,9 +101,9 @@ Wake times are per person: `number.weckzeit_<person>` (+ weekend variant).
 | Domain | Version | Facts | Roles | Bounds (number entities) |
 |---|---|---|---|---|
 | Lighting | **v1** | mode, presence, zones, lux, circadian, consideration, override | main_light, ambient_light, task_light, night_light, presence, illuminance | lux_min/max, night_dim_cap, override_duration, consideration_dim_pct |
-| Shading | **v1** | sun.elevation/azimuth, weather.state, lux, mode, windows | blinds (+direction), window_contact | glare_lux_min/max, sun_angle_min/max, time window |
+| Shading | **v1** | sun.elevation/azimuth, weather.state, lux, mode, window sectors (auto shading, D-2026-20) | blinds, window_contact, windows (per-window cover + azimuth) | shade_position, shade_lux_min/max |
 | Heating | **v1** | see section 6 | thermostats, window_contact | eco_delta, eco_deep_delta, sleep_delta, eco_deep_min, quick_trip_min, resume_buffer_min, preset_hold_min, setback_hysteresis_k, frost_min, consideration_delta |
-| Tasks | **v1** | graph+barriers, time windows, presence, energy_price (hard) | cleaner, power_sensor, kontakt | max_runtime, night_rest, time windows |
+| Tasks | **v1** | graph+barriers, time windows, presence, energy_price (hard) | cleaner, power_sensor, contact | max_runtime, night_rest, time windows |
 | Notifications | **v1** | presence per room, at-home, person→notify mapping | speaker, push_target | stillzeit (from/to), ducking_level |
 | Ventilation | v2 | co2, humidity, dew point, rain/wind, windows | co2, feuchte, ventilator, window | co2_schwelle_ppm, luefte_min, **luefte_max**, feuchte_max, freigabe_min_aussen |
 | Media | v2 | tv_playing, mode, presence, consideration | speaker, tv | ducking_level |

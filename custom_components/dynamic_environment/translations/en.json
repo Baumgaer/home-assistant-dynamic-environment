@@ -58,6 +58,16 @@
           "dom_notifications": "Notifications"
         }
       },
+      "area_windows": {
+        "title": "Windows: {area}",
+        "description": "Auto shading: a window engages when the sun hits its glass. Blind cover and facing direction (0 = north, clockwise) are required; leave empty to finish. So far: {count} windows.",
+        "data": {
+          "cover": "Blind cover",
+          "azimuth": "Faces (azimuth °)",
+          "sector": "Capture sector",
+          "position": "Closing target % (optional)"
+        }
+      },
       "graph": {
         "title": "Passages",
         "description": "Edge: door/passage sensor between at least two areas. So far: {edges} edges. Isolated: {isolated}. Leave empty to finish.",
@@ -72,7 +82,8 @@
       }
     },
     "error": {
-      "invalid_edge": "Each edge needs a sensor and at least two areas."
+      "invalid_edge": "Each edge needs a sensor and at least two areas.",
+      "invalid_window": "The window needs a cover entity and an azimuth; sector 45–180."
     },
     "abort": {
       "single_entry_allowed": "Only one Dynamic Environment entry can be created.",

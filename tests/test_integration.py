@@ -78,7 +78,7 @@ async def test_setup_creates_named_entities(hass: HomeAssistant) -> None:
     for entity_id, expected in [
         ("select.dynamic_environment_house_mode", "Auto"),
         ("select.dynamic_environment_living_room_mode", "Follow house"),
-        ("select.dynamic_environment_hallway_mode", "Auto (leiten ab)"),
+        ("select.dynamic_environment_hallway_mode", "Auto (derive)"),
         ("number.dynamic_environment_living_room_lux_min", "45"),
         ("switch.dynamic_environment_living_room_lighting", "on"),
         ("switch.dynamic_environment_kitchen_heating", "off"),
@@ -327,7 +327,7 @@ async def test_heating_intent_hold_change_lapse(hass: HomeAssistant) -> None:
         assert await coord.async_reload_rules() == []
 
 
-async def test_security_bridge_forces_abwesenheit(hass: HomeAssistant) -> None:
+async def test_security_bridge_forces_away(hass: HomeAssistant) -> None:
     """The optional security bridge (D-2026-04) outranks presence."""
     raw = raw_for_test_house()
     raw["global"]["security_entity"] = "input_text.alarm"
@@ -587,14 +587,28 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
     assert result["step_id"] == "area_class"
 
     classes = iter(["inhabited", "transit"])
-    while result["step_id"] == "area_class":
+    first_area = True
+    while True:
+        assert result["step_id"] == "area_class"
         result = await submit(result["flow_id"], {"class": next(classes)})
         assert result["step_id"] == "area_roles"
         result = await submit(result["flow_id"], {})  # accept (empty) proposals
         assert result["step_id"] == "area_domains"
         result = await submit(
-            result["flow_id"], {"dom_lighting": True, "dom_shading": False}
+            result["flow_id"], {"dom_lighting": True, "dom_shading": first_area}
         )
+        if first_area:
+            assert result["step_id"] == "area_windows"
+            result = await submit(
+                result["flow_id"],
+                {"cover": "cover.lr_blind", "azimuth": 180, "sector": "90"},
+            )
+            assert result["step_id"] == "area_windows"  # add another window…
+            result = await submit(result["flow_id"], {})  # …or finish empty
+            first_area = False
+        if result["step_id"] == "graph":
+            break
+    assert result["step_id"] == "graph"
     assert result["step_id"] == "graph"
     result = await submit(
         result["flow_id"],
@@ -611,6 +625,11 @@ async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
 
     await hass.async_block_till_done()
     assert hass.states.get("select.dynamic_environment_house_mode") is not None
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    windows = entry.data["areas"]["living_room"]["windows"]
+    assert [w["id"] for w in windows] == ["window_1"]
+    assert windows[0]["cover"] == "cover.lr_blind"
+    assert windows[0]["azimuth"] == 180.0
 
     # single entry: a second flow aborts
     result = await hass.config_entries.flow.async_init(
@@ -629,20 +648,20 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
     coord = coord_of(hass)
 
     hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     # the setup tick already saw an empty room and started a run
     await coord.force_recompute()
     assert start, "empty area inside the time window must be cleaned"
     start.clear()
 
     # running: single lane, nothing re-issued
-    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    hass.states.async_set("vacuum.cleaner", "cleaning")
     await coord.force_recompute()
     await coord.force_recompute()
     assert not start and not home
 
     # docked again → run finished; the interval blocks an immediate retry
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()
     await coord.force_recompute()
     assert not start
@@ -689,11 +708,11 @@ async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
 
     # finish a real run so a persisted lock exists to clear
     hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()  # setup tick started a run
-    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    hass.states.async_set("vacuum.cleaner", "cleaning")
     await coord.force_recompute()
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()  # run ends, lock persists
     assert entry.data["areas"]["living_room"]["learned"].get("vacuum_end", 0) > 0
 
@@ -748,12 +767,12 @@ async def test_tasks_interval_survives_restart(hass: HomeAssistant) -> None:
     coord = coord_of(hass)
 
     hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()  # setup tick started a run
     assert start
-    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    hass.states.async_set("vacuum.cleaner", "cleaning")
     await coord.force_recompute()
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()  # run ends and flushes the learned lock
     learned = entry.data["areas"]["living_room"]["learned"]
     assert learned.get("vacuum_end", 0) > 0, "finish must persist"
@@ -765,7 +784,7 @@ async def test_tasks_interval_survives_restart(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.staubsauger", "docked")
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord_of(hass).force_recompute()
     await coord_of(hass).force_recompute()
     assert not start, "the interval lock must survive the restart"
@@ -826,3 +845,121 @@ async def test_rule_intent_release_reasserts(hass: HomeAssistant) -> None:
     finally:
         dark.unlink(missing_ok=True)
         assert await coord.async_reload_rules() == []
+
+
+async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
+    """Config-driven shading (D-2026-20): sun sector x lux coupling."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    def moved_map() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                out[eid] = c.data["position"]
+        return out
+
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+
+    def sun(azimuth: float, elevation: float = 30.0) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon",
+            {"azimuth": azimuth, "elevation": elevation},
+        )
+
+    # west window (270°±45) gets the 275° sun at full brightness demand:
+    # shade_position bound (40). South (180°±45) misses → must open (0).
+    sun(275.0)
+    await coord.force_recompute()
+    moved = moved_map()
+    assert moved.get("cover.kitchen_west") == 40, moved
+    assert moved.get("cover.kitchen_south") == 0, moved
+
+    # sun in the east → west releases to open; south is already open and
+    # an unchanged position is never re-sent (dedup)
+    moves.clear()
+    sun(90.0)
+    await coord.force_recompute()
+    moved = moved_map()
+    assert moved.get("cover.kitchen_west") == 0, moved
+
+    # bright again but dark room (≤ shade_lux_min) → nothing to shade
+    # (west is already open — dedup may or may not carry the command)
+    moves.clear()
+    sun(275.0)
+    hass.states.async_set("sensor.lux_kitchen", "10")
+    coord.areas["kitchen"].smoother.value = 10.0  # skip the slow EMA
+    await coord.force_recompute()
+    moved = moved_map()
+    assert moved.get("cover.kitchen_west", 0) == 0, moved
+
+    # half brightness (between min 2000 and max 20000) → half the target,
+    # south window: its own 60 % target, clamped by pos_min 10 when rounding
+    moves.clear()
+    hass.states.async_set("sensor.lux_kitchen", "11000")
+    coord.areas["kitchen"].smoother.value = 11000.0
+    await coord.force_recompute()
+    moved = moved_map()
+    assert moved.get("cover.kitchen_west") == 20, moved
+
+    # vented room holds every window
+    moves.clear()
+    hass.states.async_set("sensor.lux_kitchen", "30000")
+    hass.states.async_set("binary_sensor.kitchen_window", "on")
+    await coord.force_recompute()
+    assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    # Manual house mode freezes auto shading
+    moves.clear()
+    coord.async_set_select(None, "Manual")
+    await coord.force_recompute()
+    assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
+
+
+async def test_window_model_roundtrip_and_validation() -> None:
+    from custom_components.dynamic_environment.models import (
+        ConfigError,
+        dump,
+        parse,
+    )
+
+    raw = raw_for_test_house()
+    config = parse(raw)
+    west = config.areas["kitchen"].windows[0]
+    assert west.id == "west" and west.cover == "cover.kitchen_west"
+    assert west.sector == 90.0 and west.position is None
+    dumped = dump(config)["areas"]["kitchen"]["windows"]
+    assert dumped[0] == {
+        "id": "west",
+        "cover": "cover.kitchen_west",
+        "azimuth": 270.0,
+        "sector": 90.0,
+        "position": None,
+        "pos_min": 0.0,
+        "pos_max": 100.0,
+    }
+    assert (
+        parse(dump(config)).areas["kitchen"].windows == config.areas["kitchen"].windows
+    )
+
+    raw2 = raw_for_test_house()
+    raw2["areas"]["kitchen"]["windows"].append(
+        {"id": "west", "cover": "cover.x", "azimuth": 90}
+    )
+    with pytest.raises(ConfigError, match="duplicate window"):
+        parse(raw2)
+
+    raw3 = raw_for_test_house()
+    raw3["areas"]["kitchen"]["windows"][0]["azimuth"] = 400
+    with pytest.raises(ConfigError):
+        parse(raw3)
+
+    raw4 = raw_for_test_house()
+    raw4["areas"]["kitchen"]["windows"][0]["cover"] = "cover.kitchen_blind"
+    with pytest.raises(ConfigError, match="manual shading role"):
+        parse(raw4)

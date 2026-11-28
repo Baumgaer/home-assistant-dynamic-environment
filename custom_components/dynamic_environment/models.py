@@ -42,6 +42,7 @@ from .const import (
     CONF_SPEAKER_SERVICE,
     CONF_TIME_PROFILES,
     CONF_WEATHER_ENTITY,
+    CONF_WINDOWS,
     CONF_ZONES,
     CONFIG_VERSION,
     DEFAULT_CONSIDERATION_MAX_MIN,
@@ -55,7 +56,9 @@ from .const import (
     PERSON_CONF_PERSON,
     PERSON_CONF_WAKE_TIME,
     PERSON_CONF_WAKE_TIME_WEEKEND,
+    ROLE_BLINDS,
     ROLE_REGISTRY,
+    ROLE_WINDOW_CONTACT,
     URGENCY_LEVELS,
 )
 
@@ -95,6 +98,34 @@ class ZoneConfig:
 
 
 @dataclass(slots=True)
+class WindowConfig:
+    """One window with its own blind and orientation (D-2026-20).
+
+    ``azimuth`` is the direction the glass faces (0 = north, clockwise);
+    ``sector`` is how wide an azimuth band counts as "sun on this window"
+    (90 = both sides of the wall). ``position`` overrides the area's
+    ``shade_position`` bound for this window; the resulting closing is
+    always clamped to ``pos_min``..``pos_max``.
+    """
+
+    id: str
+    cover: str  # cover.* entity id
+    azimuth: float  # 0..359
+    sector: float = 90.0
+    position: float | None = None
+    pos_min: float = 0.0
+    pos_max: float = 100.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.azimuth < 360.0:
+            raise ConfigError(f"window '{self.id}': azimuth must be 0..359")
+        if not 45.0 <= self.sector <= 180.0:
+            raise ConfigError(f"window '{self.id}': sector must be 45..180")
+        if self.pos_min > self.pos_max:
+            raise ConfigError(f"window '{self.id}': pos_min above pos_max")
+
+
+@dataclass(slots=True)
 class AreaConfig:
     """Everything configured for one HA area."""
 
@@ -103,6 +134,7 @@ class AreaConfig:
     domains: dict[str, bool] = field(default_factory=dict)
     membership: list[str] = field(default_factory=list)
     roles: dict[str, list[str]] = field(default_factory=dict)
+    windows: list[WindowConfig] = field(default_factory=list)
     zones: dict[str, ZoneConfig] = field(default_factory=dict)
     bounds: dict[str, float] = field(default_factory=dict)
     #: learned values persisted back into entry.data (e.g. reheat_rate)
@@ -219,6 +251,26 @@ _ZONE_SCHEMA = vol.Schema(
     }
 )
 
+_WINDOW_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): _zone_key,
+        vol.Required("cover"): vol.Match(r"^cover\.[a-z0-9_]+$"),
+        vol.Required("azimuth"): vol.All(vol.Coerce(float), vol.Range(min=0, max=359)),
+        vol.Optional("sector", default=90.0): vol.All(
+            vol.Coerce(float), vol.Range(min=45, max=180)
+        ),
+        vol.Optional("position"): vol.Any(
+            None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100))
+        ),
+        vol.Optional("pos_min", default=0.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("pos_max", default=100.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+    }
+)
+
 _AREA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CLASS): vol.In(AREA_CLASSES),
@@ -227,6 +279,7 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_ROLES, default=dict): {
             vol.In(ROLE_REGISTRY): [str],
         },
+        vol.Optional(CONF_WINDOWS, default=list): [_WINDOW_SCHEMA],
         vol.Optional(CONF_ZONES, default=dict): {_zone_key: _ZONE_SCHEMA},
         vol.Optional(CONF_BOUNDS, default=dict): {vol.In(BOUNDS): vol.Coerce(float)},
         vol.Optional(CONF_LEARNED, default=dict): {str: vol.Coerce(float)},
@@ -341,6 +394,20 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             domains=dict(a[CONF_DOMAINS]),
             membership=list(a[CONF_MEMBERSHIP]),
             roles={k: list(v) for k, v in a[CONF_ROLES].items()},
+            windows=[
+                WindowConfig(
+                    id=w["id"],
+                    cover=w["cover"],
+                    azimuth=float(w["azimuth"]),
+                    sector=float(w["sector"]),
+                    position=(
+                        None if w.get("position") is None else float(w["position"])
+                    ),
+                    pos_min=float(w["pos_min"]),
+                    pos_max=float(w["pos_max"]),
+                )
+                for w in a[CONF_WINDOWS]
+            ],
             zones={
                 name: ZoneConfig(presence=list(z["presence"]), lights=list(z["lights"]))
                 for name, z in a[CONF_ZONES].items()
@@ -399,6 +466,18 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_DOMAINS: dict(a.domains),
                 CONF_MEMBERSHIP: list(a.membership),
                 CONF_ROLES: {k: list(v) for k, v in a.roles.items()},
+                CONF_WINDOWS: [
+                    {
+                        "id": w.id,
+                        "cover": w.cover,
+                        "azimuth": w.azimuth,
+                        "sector": w.sector,
+                        "position": w.position,
+                        "pos_min": w.pos_min,
+                        "pos_max": w.pos_max,
+                    }
+                    for w in a.windows
+                ],
                 CONF_ZONES: {
                     name: {"presence": list(z.presence), "lights": list(z.lights)}
                     for name, z in a.zones.items()
@@ -443,5 +522,17 @@ def _validate_semantics(config: HouseConfig) -> None:
                     f"area '{area_id}': transit areas must not define "
                     f"zones ('{zone_name}')"
                 )
+        seen_window_ids: set[str] = set()
+        covers_used = set(area.role(ROLE_BLINDS)) | set(area.role(ROLE_WINDOW_CONTACT))
+        for w in area.windows:
+            if w.id in seen_window_ids:
+                errors.append(f"area '{area_id}': duplicate window id '{w.id}'")
+            seen_window_ids.add(w.id)
+            if w.cover in covers_used:
+                errors.append(
+                    f"area '{area_id}': window '{w.id}' cover '{w.cover}' is "
+                    f"also assigned to a manual shading role"
+                )
+            covers_used.add(w.cover)
     if errors:
         raise ConfigError("; ".join(errors))
