@@ -218,7 +218,7 @@ def create_mock_house() -> None:
                 }
             ]
         )
-    for name in ("Wohnzimmer", "Kitchen", "Hallway"):
+    for name in ("Living room", "Kitchen", "Hallway"):
         res = ws([{"type": "config/area_registry/create", "name": name}])[0]
         assert res.get("success"), (name, res)
 
@@ -228,14 +228,14 @@ def create_mock_house() -> None:
             "30",
             {"device_class": "illuminance", "unit_of_measurement": "lx"},
         ),
-        "binary_sensor.tuer_hallway_kitchen": ("on", {}),
-        "binary_sensor.tuer_hallway_lr": ("on", {}),
+        "binary_sensor.door_hallway_kitchen": ("on", {}),
+        "binary_sensor.door_hallway_lr": ("on", {}),
         "binary_sensor.kitchen_motion": ("off", {"device_class": "motion"}),
         "sensor.lux_kitchen": (
             "400",
             {"device_class": "illuminance", "unit_of_measurement": "lx"},
         ),
-        "cover.kitchen_rollo": ("open", {}),
+        "cover.kitchen_blind": ("open", {}),
         "binary_sensor.kitchen_window": ("off", {"device_class": "window"}),
         "climate.lr_thermostat": (
             "heat",
@@ -281,13 +281,13 @@ def run_config_flow() -> None:
     assert out["step_id"] == "graph", out
     submit(
         {
-            "sensor": "binary_sensor.tuer_hallway_kitchen",
+            "sensor": "binary_sensor.door_hallway_kitchen",
             "between": ["hallway", "kitchen"],
         }
     )
     submit(
         {
-            "sensor": "binary_sensor.tuer_hallway_lr",
+            "sensor": "binary_sensor.door_hallway_lr",
             "between": ["hallway", "living_room"],
         }
     )
@@ -401,11 +401,11 @@ IMPORTED_CONFIG = {
     "graph": {
         "edges": [
             {
-                "sensor": "binary_sensor.tuer_hallway_kitchen",
+                "sensor": "binary_sensor.door_hallway_kitchen",
                 "between": ["hallway", "kitchen"],
             },
             {
-                "sensor": "binary_sensor.tuer_hallway_lr",
+                "sensor": "binary_sensor.door_hallway_lr",
                 "between": ["hallway", "living_room"],
             },
         ]
@@ -628,14 +628,14 @@ def check_domain_backends() -> None:
 
     # snapshot the live config, wire the two domains onto living_room
     def apply(cfg: dict) -> None:
-        wz = cfg["areas"]["living_room"]
-        wz.setdefault("domains", {})
-        wz["domains"]["shading"] = True
-        wz["domains"]["heating"] = True
-        roles = wz.setdefault("roles", {})
+        lr = cfg["areas"]["living_room"]
+        lr.setdefault("domains", {})
+        lr["domains"]["shading"] = True
+        lr["domains"]["heating"] = True
+        roles = lr.setdefault("roles", {})
         roles["blinds"] = [cover]
         roles["thermostats"] = [climate]
-        wz.setdefault("membership", []).extend([cover, climate])
+        lr.setdefault("membership", []).extend([cover, climate])
 
     mutate_live_config(apply)
 
@@ -746,13 +746,13 @@ def check_tasks_live() -> None:
     vacuum = vacuums[0]
 
     def apply(cfg: dict) -> None:
-        wz = cfg["areas"]["living_room"]
-        wz.setdefault("domains", {})
-        wz["domains"]["tasks"] = True
-        wz.setdefault("roles", {})["cleaner"] = [vacuum]
-        wz.setdefault("membership", []).append(vacuum)
-        wz.setdefault("bounds", {})["start_hour"] = 0
-        wz["bounds"]["end_hour"] = 24
+        lr = cfg["areas"]["living_room"]
+        lr.setdefault("domains", {})
+        lr["domains"]["tasks"] = True
+        lr.setdefault("roles", {})["cleaner"] = [vacuum]
+        lr.setdefault("membership", []).append(vacuum)
+        lr.setdefault("bounds", {})["start_hour"] = 0
+        lr["bounds"]["end_hour"] = 24
 
     mutate_live_config(apply)
 
@@ -760,7 +760,7 @@ def check_tasks_live() -> None:
     drop.mkdir(parents=True, exist_ok=True)
     rule_file = drop / "smoke_vacuum.yaml"
 
-    def write_sauger_rule(on: bool) -> None:
+    def write_vacuum_rule(on: bool) -> None:
         rule_file.write_text(
             yaml.safe_dump(
                 [
@@ -779,14 +779,14 @@ def check_tasks_live() -> None:
 
     # an earlier run (boot, or stopped by consideration during the smoke) would
     # hold the interval_hours lane — an:true re-queues deterministically
-    write_sauger_rule(True)
+    write_vacuum_rule(True)
     assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
     req("POST", "/api/services/dynamic_environment/recompute", {})
     got = wait_state(vacuum, lambda s: s == "cleaning")
     print(f"vacuum after re-queue + scheduler start: {got}")
     assert got == "cleaning", f"scheduler must start the run: {got}"
 
-    write_sauger_rule(False)
+    write_vacuum_rule(False)
     try:
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
         quiet = ("returning", "docked", "idle", "paused")

@@ -47,47 +47,47 @@ logger:
 
 # mock house backend for scripts/smoke_test.py
 input_boolean:
-  tpl_wz_decke:
-    name: wz_decke backend
-  tpl_wz_stehlampe:
-    name: wz_stehlampe backend
-  tpl_kueche_decke:
-    name: kueche_decke backend
+  tpl_lr_ceiling:
+    name: lr_ceiling backend
+  tpl_lr_floor_lamp:
+    name: lr_floor_lamp backend
+  tpl_kitchen_ceiling:
+    name: kitchen_ceiling backend
 template:
   - light:
-      - name: wz_decke
-        unique_id: tpl_wz_decke
-        state: "{{ is_state('input_boolean.tpl_wz_decke', 'on') }}"
+      - name: lr_ceiling
+        unique_id: tpl_lr_ceiling
+        state: "{{ is_state('input_boolean.tpl_lr_ceiling', 'on') }}"
         turn_on:
           action: input_boolean.turn_on
           target:
-            entity_id: input_boolean.tpl_wz_decke
+            entity_id: input_boolean.tpl_lr_ceiling
         turn_off:
           action: input_boolean.turn_off
           target:
-            entity_id: input_boolean.tpl_wz_decke
-      - name: wz_stehlampe
-        unique_id: tpl_wz_stehlampe
-        state: "{{ is_state('input_boolean.tpl_wz_stehlampe', 'on') }}"
+            entity_id: input_boolean.tpl_lr_ceiling
+      - name: lr_floor_lamp
+        unique_id: tpl_lr_floor_lamp
+        state: "{{ is_state('input_boolean.tpl_lr_floor_lamp', 'on') }}"
         turn_on:
           action: input_boolean.turn_on
           target:
-            entity_id: input_boolean.tpl_wz_stehlampe
+            entity_id: input_boolean.tpl_lr_floor_lamp
         turn_off:
           action: input_boolean.turn_off
           target:
-            entity_id: input_boolean.tpl_wz_stehlampe
-      - name: kueche_decke
-        unique_id: tpl_kueche_decke
-        state: "{{ is_state('input_boolean.tpl_kueche_decke', 'on') }}"
+            entity_id: input_boolean.tpl_lr_floor_lamp
+      - name: kitchen_ceiling
+        unique_id: tpl_kitchen_ceiling
+        state: "{{ is_state('input_boolean.tpl_kitchen_ceiling', 'on') }}"
         turn_on:
           action: input_boolean.turn_on
           target:
-            entity_id: input_boolean.tpl_kueche_decke
+            entity_id: input_boolean.tpl_kitchen_ceiling
         turn_off:
           action: input_boolean.turn_off
           target:
-            entity_id: input_boolean.tpl_kueche_decke
+            entity_id: input_boolean.tpl_kitchen_ceiling
 YAML
 fi
 
