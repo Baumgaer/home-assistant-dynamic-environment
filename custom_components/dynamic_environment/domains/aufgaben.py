@@ -15,8 +15,10 @@ One house-wide scheduler, single lane (only one task runs at a time):
 - Rule intent ``an: false`` stops a running area; ``an: true`` re-queues
   it immediately.
 
-Run bookkeeping lives in memory: a restart may shift the next run by at
-most one interval — acceptable for v1.
+Run bookkeeping: the last *finished* run persists through the area's
+learned store (``sauge_ende``), so the interval lock survives restarts
+(the legacy kept it in an ``input_datetime``). A run in flight does not —
+rebooting mid-run at most shifts the next one by one interval.
 """
 
 from __future__ import annotations
@@ -102,7 +104,7 @@ class AufgabenController(DomainController):
                 continue
             if not self._fenster_offen(area_id, now):
                 continue
-            zuletzt = self._zuletzt.get(area_id)
+            zuletzt = self._zuletzt_fuer(area_id)
             intervall = timedelta(hours=self.coord.bound(area_id, "intervall_stunden"))
             if zuletzt is not None and now - zuletzt < intervall:
                 continue
@@ -122,11 +124,23 @@ class AufgabenController(DomainController):
     def _beende(self, area_id: str, now: datetime) -> None:
         self._lauf.pop(area_id, None)
         self._zuletzt[area_id] = now
+        self.coord.note_learned(area_id, "sauge_ende", now.timestamp())
         # the real world moved on (dock, manual stop): the next run must
         # not be swallowed by the issue dedup cache (D-2026-13)
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         if cleaner:
             self.purge_entity_cache([cleaner])
+
+    def _zuletzt_fuer(self, area_id: str) -> datetime | None:
+        """Last finish, hydrated from the persisted learned value once."""
+        mem = self._zuletzt.get(area_id)
+        if mem is not None:
+            return mem
+        epoch = self.coord.config.areas[area_id].gelernt.get("sauge_ende")
+        if epoch:
+            mem = datetime.fromtimestamp(epoch)
+            self._zuletzt[area_id] = mem
+        return mem
 
     # -------------------------------------------------------------- helpers
     def _rücksicht(self, area_id: str) -> bool:
@@ -150,5 +164,7 @@ class AufgabenController(DomainController):
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
             self._beende(view.area_id, view.now)
         elif action.get("an") is True:
-            # "run this now" — allowed again on the next house tick
+            # "run this now" — allowed again on the next house tick; the
+            # persisted lock must not resurrect after a restart
             self._zuletzt.pop(view.area_id, None)
+            self.coord.note_learned(view.area_id, "sauge_ende", 0.0)

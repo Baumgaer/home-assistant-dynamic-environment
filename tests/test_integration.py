@@ -645,8 +645,12 @@ async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
     # occupied → not cleaned even when explicitly re-queued
     controller = coord._controller_for("aufgaben")
     assert controller is not None
-    controller._zuletzt.clear()
     hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord.force_recompute()
+    controller._zuletzt.clear()
+    coord.store.mutate(  # the persisted lock goes with the memory one
+        lambda cfg: cfg.areas["wohnzimmer"].gelernt.__setitem__("sauge_ende", 0.0)
+    )
     await coord.force_recompute()
     assert not start, "occupied area must not be cleaned"
 
@@ -654,6 +658,39 @@ async def test_aufgaben_cleaning_schedule(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.praesenz_wz", "off")
     await coord.force_recompute()
     assert start, "empty area must be cleaned again after re-queue"
+
+
+async def test_aufgaben_interval_survives_restart(hass: HomeAssistant) -> None:
+    """The finished-run lock is persisted, not just memory (legacy parity)."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    async_mock_service(hass, "vacuum", "return_to_base")
+    entry = await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord.force_recompute()  # setup tick started a run
+    assert start
+    hass.states.async_set("vacuum.staubsauger", "cleaning")
+    await coord.force_recompute()
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord.force_recompute()  # run ends and flushes the learned lock
+    gelernt = entry.data["areas"]["wohnzimmer"]["gelernt"]
+    assert gelernt.get("sauge_ende", 0) > 0, "finish must persist"
+
+    # "restart": fresh coordinators and controllers, same entry.data
+    start.clear()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.staubsauger", "docked")
+    await coord_of(hass).force_recompute()
+    await coord_of(hass).force_recompute()
+    assert not start, "the interval lock must survive the restart"
 
 
 async def test_rule_intent_release_reasserts(hass: HomeAssistant) -> None:

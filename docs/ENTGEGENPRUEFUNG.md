@@ -2,7 +2,7 @@
 
 Stand: 2026-11-28. Basis: Read-only-Mitschnitt der Produktionsinstanz
 (`/tmp/opencode/ha-dump/`: Automations-YAML, Scripts, Registry-Fakten) und
-der Implementationsstand dieses Repositories (P0–P5, 54 Tests, Live-Smoke mit fünf Domänen-Tiefenprüfungen).
+der Implementationsstand dieses Repositories (P0–P5, 55 Tests, Live-Smoke mit fünf Domänen-Tiefenprüfungen).
 
 Das Legacy-System besteht aus ~50 Automations/Scripts in YAML mit
 globalen `input_*`-Helfern, hartverdrahteten Entity-IDs und Zeitschienen
@@ -59,7 +59,11 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 9. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
    changed/lapsed Intents entsperren jetzt Halte- und Dedup-Gedächtnis
    (D-2026-16a, vom Live-Smoke gegen das Demo-Climate gefunden).
-10. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
+10. Der Lauf-Intervall des Staubsaugers war nur Memory-Zustand — nach einem
+    HA-Neustart konnte er sofort wieder anfangen (Legacy hielt das in
+    `input_datetime`); das Lauf-Ende wird jetzt als `sauge_ende` im
+    gelernt-Speicher persistiert (Neustart-Regressionstest).
+11. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
     Benachrichtigungskanäle damit komplett **an** statt zu sperren; `nie`
     liegt jetzt oberhalb aller Stufen und unbekannte Werte sperren fail-closed
     (Code-Review, Regressionstest).
@@ -81,7 +85,7 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 
 ## Fazit
 
-Alle P0–P5-Kernpfade sind implementiert, 54 Tests grün, und die
+Alle P0–P5-Kernpfade sind implementiert, 55 Tests grün, und die
 wichtigsten Legacy-Pfade (Präsenz→Licht→Override→Regeln, Roladen,
 Heizrückholung, Staubsauger-Fenster) sind auf einer echten HA-Instanz
 gegengeprüft — inklusive Reparaturen-, Diagnostics- und
