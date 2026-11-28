@@ -397,9 +397,34 @@ async def test_notify_service_respects_mode_grants(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     calls = async_mock_service(hass, "notify", "mobile_app_rene")
+    speaker = async_mock_service(hass, "notify", "alexa_media")
     await setup_de(hass)
 
+    # house starts in Abwesenheit: speaker grant is "nie" — even kritisch
+    # must never reach a closed channel
+    await hass.services.async_call(
+        DOMAIN,
+        "benachrichtige",
+        {"nachricht": "Alarm", "dringlichkeit": "kritisch"},
+        blocking=True,
+    )
+    assert len(speaker) == 0, "nie must close the channel for every urgency"
+
+    # Auto grants speaker at info; kritisch also passes the Nachtruhe guard
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.praesenz_wz", "on")
+    await coord_of(hass).force_recompute()
+    await hass.services.async_call(
+        DOMAIN,
+        "benachrichtige",
+        {"nachricht": "Alarm", "dringlichkeit": "kritisch"},
+        blocking=True,
+    )
+    assert len(speaker) == 1
+    assert "media_player.wohnzimmer" in speaker[0].data["target"]
+
     # Auto grants push at info
+    calls.clear()
     await hass.services.async_call(
         DOMAIN,
         "benachrichtige",

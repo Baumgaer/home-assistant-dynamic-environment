@@ -49,6 +49,7 @@ def raw_for_test_house() -> dict:
                     "sensor.lux_wz",
                     "climate.wz_thermostat",
                     "vacuum.staubsauger",
+                    "media_player.wohnzimmer",
                 ],
                 "rollen": {
                     "hauptlicht": ["light.wz_decke", "light.wz_stehlampe"],
@@ -56,6 +57,7 @@ def raw_for_test_house() -> dict:
                     "helligkeit": ["sensor.lux_wz"],
                     "thermostate": ["climate.wz_thermostat"],
                     "push_ziel": ["notify.mobile_app_rene"],
+                    "speaker": ["media_player.wohnzimmer"],
                     "cleaner": ["vacuum.staubsauger"],
                 },
                 "schranken": {

@@ -290,7 +290,9 @@ CONF_RÜCKSICHT_MAX_MIN: Final = "rücksicht_max_min"
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.
-KANAL_STUFEN: Final = {"nie": -1, "info": 0, "wichtig": 1, "kritisch": 2}
+#: Urgency ladder. ``nie`` sits above every urgency so a closed channel can
+#: never be reached; an unknown grant value falls back to the same (closed).
+KANAL_STUFEN: Final = {"info": 0, "wichtig": 1, "kritisch": 2, "nie": 99}
 KANAL_FREIGABE_DEFAULT: Final = {
     MODE_AUTO: {"push": "info", "speaker": "info"},
     MODE_ENERGIESPAR: {"push": "info", "speaker": "nie"},

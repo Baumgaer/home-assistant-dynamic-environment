@@ -68,7 +68,7 @@ class BenachrichtigungController(DomainController):
         stufe = KANAL_STUFEN.get(dringlichkeit, 0)
         used: dict[str, list[str]] = {"push": [], "speaker": []}
 
-        if KANAL_STUFEN.get(grant.get("push", "nie"), -1) <= stufe:
+        if KANAL_STUFEN.get(grant.get("push", "nie"), 99) <= stufe:
             targets = self._push_ziele()
             for target in targets:
                 data = {"message": message}
@@ -77,7 +77,7 @@ class BenachrichtigungController(DomainController):
                 await self.coord.async_issue("notify", target, data)
             used["push"] = targets
 
-        speaker_min = KANAL_STUFEN.get(grant.get("speaker", "nie"), -1)
+        speaker_min = KANAL_STUFEN.get(grant.get("speaker", "nie"), 99)
         if speaker_min <= stufe and not (self._nachtruhe() and stufe < 2):
             speakers = self._aktive_speaker()
             if speakers:

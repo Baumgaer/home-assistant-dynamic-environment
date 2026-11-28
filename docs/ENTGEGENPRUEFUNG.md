@@ -59,6 +59,10 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
    changed/lapsed Intents entsperren jetzt Halte- und Dedup-Gedächtnis
    (D-2026-16a, vom Live-Smoke gegen das Demo-Climate gefunden).
 6. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
+9. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
+   Benachrichtigungskanäle damit komplett **an** statt zu sperren; `nie`
+   liegt jetzt oberhalb aller Stufen und unbekannte Werte sperren fail-closed
+   (Code-Review, Regressionstest).
 
 ## Restrisiken / offene Gegenprüfung
 

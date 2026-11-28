@@ -41,6 +41,8 @@ see `manifest.json` `homeassistant:` and `docs/decisions.md` D-2026-01.
   clean up in `finally`: PHCC shares one `testing_config` directory across
   tests.
 - Keep the suite green before every commit; hooks run ruff only, not pytest.
+  CI (`.github/workflows/ci.yml`) runs ruff and the full pytest suite on
+  every push/PR.
 
 ## Live smoke test
 
