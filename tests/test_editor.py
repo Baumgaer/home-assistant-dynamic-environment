@@ -29,16 +29,16 @@ async def _base_platforms(hass: HomeAssistant) -> None:
     assert await async_setup_component(hass, "persistent_notification", {})
 
 
-BUILTIN = Path(editor.__file__).parent / "rulesets_hausintern"
+BUILTIN = Path(editor.__file__).parent / "rulesets_builtin"
 
 PROBE_MATCHER: dict[str, Any] = {
     "bool": True,
-    "zahl": {"zwischen": [0, 1]},
-    "grad": {"zwischen": [0, 1]},
-    "text": "irgendwas",
-    "modus": "Auto",
-    "klasse": "bewohnt",
-    "liste": "sonnig",
+    "number": {"between": [0, 1]},
+    "degrees": {"between": [0, 1]},
+    "text": "whatever",
+    "mode": "Auto",
+    "class": "inhabited",
+    "select": "sunny",
 }
 
 
@@ -46,75 +46,75 @@ PROBE_MATCHER: dict[str, Any] = {
 # pure-python: serializer round trip + schema pins
 # ---------------------------------------------------------------------------
 def test_not_tag_round_trip() -> None:
-    regeln = [
+    rules = [
         {
             "id": "r1",
-            "domain": "licht",
-            "scope": "haus",
-            "when": {"haus.modus": {"!not": ["Manuell"]}},
-            "then": {"an": True, "grund": "test"},
+            "domain": "lighting",
+            "scope": "house",
+            "when": {"house.mode": {"!not": ["Manual"]}},
+            "then": {"on": True, "reason": "test"},
         }
     ]
-    text = editor.dump_rules_yaml(regeln)
+    text = editor.dump_rules_yaml(rules)
     assert "!not" in text
     load_rules(text, source="roundtrip")  # must compile
-    again, fehler = editor.parse_rules_yaml(text)
-    assert fehler == []
-    assert again == regeln
+    again, errors = editor.parse_rules_yaml(text)
+    assert errors == []
+    assert again == rules
 
 
-def test_bezirk_und_bound_und_aufhebung_round_trip() -> None:
-    regeln = [
+def test_area_bound_and_release_round_trip() -> None:
+    rules = [
         {
             "id": "r2",
-            "domain": "beschattung",
-            "scope": "flaeche",
+            "domain": "shading",
+            "scope": "area",
             "when": {
-                "sonne.elevation": {"zwischen": [10, 45]},
-                "flaeche.lux": {"ueber": "blend_lux_min"},
-                "oder": [{"flaeche.belegt": True}, {"haus.anwesend": True}],
+                "sun.elevation": {"between": [10, 45]},
+                "area.lux": {"above": "glare_lux_min"},
+                "or": [{"area.occupied": True}, {"house.at_home": True}],
             },
-            "then": {"position": 40, "grund": "blendfrei"},
-            "aufhebung": {
-                "wenn": [{"sonne.elevation": {"unter": 10}}],
-                "zurueck": "offen",
+            "then": {"position": 40, "reason": "anti_glare"},
+            "release": {
+                "when": [{"sun.elevation": {"below": 10}}],
+                "return": "open",
             },
         }
     ]
-    text = editor.dump_rules_yaml(regeln)
+    text = editor.dump_rules_yaml(rules)
     load_rules(text, source="roundtrip")
-    erste, fehler = editor.parse_rules_yaml(text)
-    assert fehler == []
+    first, errors = editor.parse_rules_yaml(text)
+    assert errors == []
     # fixed point: serializing the parsed model again yields identical text
-    assert editor.dump_rules_yaml(erste) == text
+    assert editor.dump_rules_yaml(first) == text
 
 
 @pytest.mark.parametrize("path", sorted(BUILTIN.glob("*.yaml")), ids=lambda p: p.name)
 def test_shipped_rulesets_survive_editor_round_trip(path: Path) -> None:
     text = path.read_text("utf-8")
-    regeln, fehler = editor.parse_rules_yaml(text)
-    assert fehler == [], fehler
-    again = editor.dump_rules_yaml(regeln)
+    rules, errors = editor.parse_rules_yaml(text)
+    assert errors == [], errors
+    again = editor.dump_rules_yaml(rules)
     load_rules(again, source=f"roundtrip {path.name}")
-    erneut, _ = editor.parse_rules_yaml(again)
-    assert editor.dump_rules_yaml(erneut) == again  # stable after one pass
+    again2, _ = editor.parse_rules_yaml(again)
+    assert editor.dump_rules_yaml(again2) == again  # stable after one pass
 
 
 def test_schema_facts_compile_against_the_interpreter() -> None:
     """Every editor fact + its default matcher compiles as a real rule."""
     schema = editor.build_schema()
-    for fakt in schema["fakten"]:
-        matcher = PROBE_MATCHER[fakt["typ"]]
-        regeln = [
+    for fakt in schema["facts"]:
+        matcher = PROBE_MATCHER[fakt["type"]]
+        rules = [
             {
                 "id": "probe",
-                "domain": "licht",
+                "domain": "lighting",
                 "scope": fakt["scope"],
                 "when": {fakt["key"]: matcher},
-                "then": {"grund": "probe"},
+                "then": {"reason": "probe"},
             }
         ]
-        load_rules(editor.dump_rules_yaml(regeln), source=f"probe {fakt['key']}")
+        load_rules(editor.dump_rules_yaml(rules), source=f"probe {fakt['key']}")
 
 
 def test_schema_facts_cover_the_documented_facts() -> None:
@@ -127,24 +127,24 @@ def test_schema_facts_cover_the_documented_facts() -> None:
         keys.update(t.strip() for t in re.findall(r"`([^`]+)`", cell))
     for cell in re.findall(r"^\|\s*([^|]+)\|", area_part, re.M):
         for token in (t.strip() for t in re.findall(r"`([^`]+)`", cell)):
-            keys.add(token if "." in token else f"flaeche.{token}")
-    editable = {f["key"] for f in editor.build_schema()["fakten"]}
+            keys.add(token if "." in token else f"area.{token}")
+    editable = {f["key"] for f in editor.build_schema()["facts"]}
     assert keys - editable == set()
 
 
 def test_schema_domains_have_controllers() -> None:
     schema = editor.build_schema()
-    ids = [d["id"] for d in schema["domaenen"]]
-    assert ids == ["licht", "beschattung", "heizung", "aufgaben", "benachrichtigung"]
-    assert all(d["aktionen"] for d in schema["domaenen"])
+    ids = [d["id"] for d in schema["domains"]]
+    assert ids == ["lighting", "shading", "heating", "tasks", "notifications"]
+    assert all(d["actions"] for d in schema["domains"])
 
 
 @pytest.mark.parametrize(
     ("name", "ok"),
     [
-        ("mein-regelwerk.yaml", True),
+        ("mein-ruleset.yaml", True),
         ("A_b.c-d.yaml", True),
-        ("rücksicht.yaml", True),
+        ("consideration.yaml", True),
         ("../boese.yaml", False),
         ("../boese.yml", False),
         ("a/b.yaml", False),
@@ -183,23 +183,23 @@ async def test_editor_api_round_trip(
     assert resp.status == 200
     schema = await resp.json()
     assert any(
-        f["key"] == "sonne.azimut" and f["helper"] == "azimut" for f in schema["fakten"]
+        f["key"] == "sun.azimuth" and f["helper"] == "azimuth" for f in schema["facts"]
     )
-    assert "Auto" in schema["modi"]
+    assert "Auto" in schema["modes"]
 
     resp = await client.get(f"{base}/rulesets")
     assert resp.status == 200
     listen = await resp.json()
-    assert listen["hausintern"], "shipped rulesets must be listed read-only"
+    assert listen["builtin"], "shipped rulesets must be listed read-only"
 
     payload = {
-        "regeln": [
+        "rules": [
             {
                 "id": "editor-test",
-                "domain": "licht",
-                "scope": "flaeche",
-                "when": {"haus.modus": {"!not": ["Manuell"]}, "flaeche.belegt": True},
-                "then": {"an": True, "grund": "editor"},
+                "domain": "lighting",
+                "scope": "area",
+                "when": {"house.mode": {"!not": ["Manual"]}, "area.occupied": True},
+                "then": {"on": True, "reason": "editor"},
             }
         ]
     }
@@ -207,7 +207,7 @@ async def test_editor_api_round_trip(
         resp = await client.post(f"{base}/ruleset/editor-test.yaml", json=payload)
         assert resp.status == 200
         antwort = await resp.json()
-        assert antwort["ok"] and antwort["fehler"] == []
+        assert antwort["ok"] and antwort["errors"] == []
         assert "!not" in antwort["text"]
 
         # the running engine sees the new rule
@@ -217,24 +217,24 @@ async def test_editor_api_round_trip(
         resp = await client.get(f"{base}/ruleset/editor-test.yaml")
         assert resp.status == 200
         daten = await resp.json()
-        assert daten["nur_lesen"] is False
-        assert daten["regeln"][0]["then"]["grund"] == "editor"
+        assert daten["read_only"] is False
+        assert daten["rules"][0]["then"]["reason"] == "editor"
 
         # broken rules are refused and never written
         kaputt = {
-            "regeln": [
+            "rules": [
                 {
                     "id": "editor-kaputt",
-                    "domain": "licht",
-                    "scope": "flaeche",
-                    "when": {"flaeche.lux": {"moechtegern": 5}},
-                    "then": {"an": True},
+                    "domain": "lighting",
+                    "scope": "area",
+                    "when": {"area.lux": {"moechtegern": 5}},
+                    "then": {"on": True},
                 }
             ]
         }
         resp = await client.post(f"{base}/ruleset/editor-test.yaml", json=kaputt)
         assert resp.status == 400
-        assert (await resp.json())["fehler"]
+        assert (await resp.json())["errors"]
         resp = await client.get(f"{base}/ruleset/editor-test.yaml")
         assert "editor-test" in (await resp.json())["text"]  # old content intact
 

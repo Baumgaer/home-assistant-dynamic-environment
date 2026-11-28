@@ -3,7 +3,7 @@
 Serves a build-step-free vanilla-JS panel (``editor_panel/``) registered
 through ``panel_custom`` and a small authenticated REST API for listing,
 reading, validating and writing user rulesets in
-``<config>/dynamic_environment/rulesets-nutzer/``.
+``<config>/dynamic_environment/rulesets-user/``.
 
 The schema exposed at ``GET .../schema`` is the single machine-readable
 description of the DSL for the UI: facts, operators, per-domain actions.
@@ -134,11 +134,11 @@ def parse_rules_yaml(text: str) -> tuple[list[dict[str, Any]], list[str]]:
     try:
         raw = yaml.load(text, Loader=_EditorLoader)
     except yaml.YAMLError as err:
-        return [], [f"YAML-Fehler: {err}"]
+        return [], [f"YAML-error: {err}"]
     if raw is None:
         return [], []
     if not isinstance(raw, list):
-        return [], ["Die oberste Ebene muss eine Liste von Regeln sein."]
+        return [], ["The top level must be a list of rules."]
     try:
         load_rules(text, source="editor")
     except RuleError as err:
@@ -150,16 +150,16 @@ def parse_rules_yaml(text: str) -> tuple[list[dict[str, Any]], list[str]]:
 # Machine schema (UI single source; pinned against engine + docs by tests)
 # ---------------------------------------------------------------------------
 OPERATORS = [
-    {"id": "ist", "label": "ist gleich"},
-    {"id": "ungleich", "label": "ist nicht"},
-    {"id": "ueber", "label": "größer als"},
-    {"id": "ueber_gleich", "label": "größer gleich"},
-    {"id": "unter", "label": "kleiner als"},
-    {"id": "unter_gleich", "label": "kleiner gleich"},
-    {"id": "zwischen", "label": "zwischen (inkl.)"},
+    {"id": "equals", "label": "is"},
+    {"id": "not_equals", "label": "is not"},
+    {"id": "above", "label": "greater than"},
+    {"id": "at_least", "label": "greater or equal"},
+    {"id": "below", "label": "less than"},
+    {"id": "at_most", "label": "less or equal"},
+    {"id": "between", "label": "between (incl.)"},
 ]
 
-WETTER_ZUSTAENDE = [
+WEATHER_STATES = [
     "clear-night",
     "cloudy",
     "exceptional",
@@ -178,247 +178,245 @@ WETTER_ZUSTAENDE = [
     "windy-variant",
 ]
 
-HEIZ_PRESETS = ["comfort", "eco", "eco_tief", "schlaf", "frost"]
+HEATING_PRESETS = ["comfort", "eco", "eco_deep", "sleep", "frost"]
 
-Fakten = tuple[dict[str, Any], ...]
+Facts = tuple[dict[str, Any], ...]
 
-EDITOR_FACTS: Fakten = (
+EDITOR_FACTS: Facts = (
     # -- house scope ---------------------------------------------------------
     {
-        "key": "haus.modus",
-        "scope": "haus",
-        "typ": "modus",
-        "label": "Hausmodus",
+        "key": "house.mode",
+        "scope": "house",
+        "type": "mode",
+        "label": "House mode",
     },
     {
-        "key": "haus.anwesend",
-        "scope": "haus",
-        "typ": "bool",
-        "label": "Jemand anwesend",
+        "key": "house.at_home",
+        "scope": "house",
+        "type": "bool",
+        "label": "Anyone at home",
     },
     {
-        "key": "haus.sicherheit",
-        "scope": "haus",
-        "typ": "text",
-        "label": "Sicherheitsmodus (Alarm)",
+        "key": "house.security",
+        "scope": "house",
+        "type": "text",
+        "label": "Security mode (alarm)",
     },
     {
-        "key": "sonne.elevation",
-        "scope": "haus",
-        "typ": "grad",
-        "label": "Sonnenstand · Höhe über Horizont (°)",
-        "helper": "sonnenhoehe",
+        "key": "sun.elevation",
+        "scope": "house",
+        "type": "degrees",
+        "label": "Sun · elevation above horizon (°)",
+        "helper": "sun_elevation",
         "min": -20,
         "max": 90,
     },
     {
-        "key": "sonne.azimut",
-        "scope": "haus",
-        "typ": "grad",
-        "label": "Sonnenstand · Azimut (°, 0 = Norden)",
-        "helper": "azimut",
+        "key": "sun.azimuth",
+        "scope": "house",
+        "type": "degrees",
+        "label": "Sun · azimuth (°, 0 = north)",
+        "helper": "azimuth",
         "min": 0,
         "max": 360,
     },
     {
-        "key": "wetter.zustand",
-        "scope": "haus",
-        "typ": "liste",
-        "label": "Wetterzustand",
-        "optionen": WETTER_ZUSTAENDE,
+        "key": "weather.state",
+        "scope": "house",
+        "type": "select",
+        "label": "Weather state",
+        "options": WEATHER_STATES,
     },
     {
-        "key": "aussen.lux",
-        "scope": "haus",
-        "typ": "zahl",
-        "label": "Helligkeit draußen (lx)",
+        "key": "outdoor.lux",
+        "scope": "house",
+        "type": "number",
+        "label": "Outdoor brightness (lx)",
         "min": 0,
         "max": 120000,
     },
     {
-        "key": "aussen.temperatur",
-        "scope": "haus",
-        "typ": "zahl",
-        "label": "Temperatur draußen (°C)",
+        "key": "outdoor.temperature",
+        "scope": "house",
+        "type": "number",
+        "label": "Outdoor temperature (°C)",
         "min": -30,
         "max": 50,
     },
     {
-        "key": "energiepreis",
-        "scope": "haus",
-        "typ": "zahl",
-        "label": "Energiepreis (ct/kWh)",
+        "key": "energy_price",
+        "scope": "house",
+        "type": "number",
+        "label": "Energy price (ct/kWh)",
         "min": -50,
         "max": 100,
     },
     # -- area scope ----------------------------------------------------------
-    {"key": "flaeche.modus", "scope": "flaeche", "typ": "modus", "label": "Raummodus"},
+    {"key": "area.mode", "scope": "area", "type": "mode", "label": "Room mode"},
     {
-        "key": "flaeche.abgeleiteter_modus",
-        "scope": "flaeche",
-        "typ": "text",
-        "label": "Abgeleiteter Modus (nur Transit-Räume)",
+        "key": "area.derived_mode",
+        "scope": "area",
+        "type": "text",
+        "label": "Derived mode (transit rooms only)",
     },
     {
-        "key": "flaeche.klasse",
-        "scope": "flaeche",
-        "typ": "klasse",
-        "label": "Raumklasse",
-        "optionen": list(AREA_CLASSES),
+        "key": "area.class",
+        "scope": "area",
+        "type": "class",
+        "label": "Room class",
+        "options": list(AREA_CLASSES),
     },
     {
-        "key": "flaeche.belegt",
-        "scope": "flaeche",
-        "typ": "bool",
-        "label": "Raum belegt",
+        "key": "area.occupied",
+        "scope": "area",
+        "type": "bool",
+        "label": "Room occupied",
     },
     {
-        "key": "flaeche.belegt_seit_min",
-        "scope": "flaeche",
-        "typ": "zahl",
-        "label": "Belegt seit (Minuten)",
+        "key": "area.occupied_for_min",
+        "scope": "area",
+        "type": "number",
+        "label": "Occupied for (minutes)",
         "min": 0,
         "max": 1440,
     },
     {
-        "key": "flaeche.erwartet_ab_min",
-        "scope": "flaeche",
-        "typ": "zahl",
-        "label": "Erwartet weg in (Minuten)",
+        "key": "area.away_in_min",
+        "scope": "area",
+        "type": "number",
+        "label": "Expected away in (minutes)",
         "min": 0,
         "max": 1440,
     },
     {
-        "key": "flaeche.lux",
-        "scope": "flaeche",
-        "typ": "zahl",
-        "label": "Helligkeit im Raum (lx)",
+        "key": "area.lux",
+        "scope": "area",
+        "type": "number",
+        "label": "Room brightness (lx)",
         "min": 0,
         "max": 120000,
     },
     {
-        "key": "flaeche.temp_ist",
-        "scope": "flaeche",
-        "typ": "zahl",
-        "label": "Temperatur im Raum (°C)",
+        "key": "area.temperature",
+        "scope": "area",
+        "type": "number",
+        "label": "Room temperature (°C)",
         "min": 5,
         "max": 35,
     },
     {
-        "key": "flaeche.preset",
-        "scope": "flaeche",
-        "typ": "liste",
-        "label": "Aktuelle Heizvorgabe",
-        "optionen": HEIZ_PRESETS,
+        "key": "area.preset",
+        "scope": "area",
+        "type": "select",
+        "label": "Current heating preset",
+        "options": HEATING_PRESETS,
     },
     {
-        "key": "flaeche.personen_im_raum",
-        "scope": "flaeche",
-        "typ": "zahl",
-        "label": "Personen im Raum",
+        "key": "area.people_in_room",
+        "scope": "area",
+        "type": "number",
+        "label": "People in room",
         "min": 0,
         "max": 20,
     },
     {
-        "key": "flaeche.rücksicht",
-        "scope": "flaeche",
-        "typ": "bool",
-        "label": "Rücksicht aktiv",
+        "key": "area.consideration",
+        "scope": "area",
+        "type": "bool",
+        "label": "Consideration active",
     },
     {
-        "key": "flaeche.override",
-        "scope": "flaeche",
-        "typ": "bool",
-        "label": "Manuelles Fenster (Override) aktiv",
+        "key": "area.override",
+        "scope": "area",
+        "type": "bool",
+        "label": "Manual override window active",
     },
 )
 
-AKTIONEN: dict[str, tuple[dict[str, Any], ...]] = {
-    "licht": (
-        {"key": "an", "typ": "bool", "label": "Licht an/aus"},
+ACTIONS: dict[str, tuple[dict[str, Any], ...]] = {
+    "lighting": (
+        {"key": "on", "type": "bool", "label": "Light on/off"},
         {
-            "key": "helligkeit_pct",
-            "typ": "zahl",
-            "label": "Helligkeit (%)",
+            "key": "brightness_pct",
+            "type": "number",
+            "label": "Brightness (%)",
             "min": 0,
             "max": 100,
         },
         {
             "key": "dimm_frac",
-            "typ": "zahl",
-            "label": "Dimm-Faktor (Anteil der Obergrenze)",
+            "type": "number",
+            "label": "Dim factor (share of upper cap)",
             "min": 0,
             "max": 1,
             "step": 0.05,
         },
         {
-            "key": "farbe_hue",
-            "typ": "grad",
-            "label": "Farbton (°)",
+            "key": "color_hue",
+            "type": "degrees",
+            "label": "Color hue (°)",
             "min": 0,
             "max": 360,
         },
-        {"key": "nachtlicht_nur", "typ": "bool", "label": "Nur als Nachtlicht"},
-        {"key": "zone_nur", "typ": "bool", "label": "Nur in dieser Lichtzone"},
+        {"key": "nightlight_only", "type": "bool", "label": "Night light only"},
+        {"key": "zone_only", "type": "bool", "label": "This light zone only"},
     ),
-    "beschattung": (
+    "shading": (
         {
             "key": "position",
-            "typ": "zahl",
-            "label": "Position (0 = offen, 100 = zu)",
+            "type": "number",
+            "label": "Position (0 = open, 100 = closed)",
             "min": 0,
             "max": 100,
         },
     ),
-    "heizung": (
+    "heating": (
         {
             "key": "preset",
-            "typ": "liste",
-            "label": "Heizvorgabe",
-            "optionen": HEIZ_PRESETS,
+            "type": "select",
+            "label": "Heating preset",
+            "options": HEATING_PRESETS,
         },
     ),
-    "benachrichtigung": (
-        {"key": "meldung", "typ": "text", "label": "Meldung (Pflicht)"},
+    "notifications": (
+        {"key": "message", "type": "text", "label": "Message (required)"},
         {
-            "key": "dringlichkeit",
-            "typ": "liste",
-            "label": "Dringlichkeit",
-            "optionen": ["info", "wichtig", "kritisch"],
+            "key": "urgency",
+            "type": "select",
+            "label": "Urgency",
+            "options": ["info", "warning", "critical"],
         },
     ),
-    "aufgaben": (
-        {"key": "an", "typ": "bool", "label": "Anstehen (an) / Lauf stoppen (aus)"},
-    ),
+    "tasks": ({"key": "on", "type": "bool", "label": "Start (on) / stop run (off)"},),
 }
 
-AUFHEBUNG_TOKENS: dict[str, list[str]] = {"beschattung": ["offen", "zu"]}
+RELEASE_TOKENS: dict[str, list[str]] = {"shading": ["open", "closed"]}
 
 DOMAIN_LABELS = {
-    "licht": "Beleuchtung",
-    "beschattung": "Beschattung",
-    "heizung": "Heizung",
-    "benachrichtigung": "Benachrichtigung",
-    "aufgaben": "Aufgaben",
+    "lighting": "Lighting",
+    "shading": "Shading",
+    "heating": "Heating",
+    "notifications": "Notifications",
+    "tasks": "Tasks",
 }
 
 
 def build_schema() -> dict[str, Any]:
     """The machine-readable DSL description the panel UI renders from."""
     return {
-        "domaenen": [
-            {"id": d, "label": DOMAIN_LABELS.get(d, d), "aktionen": list(AKTIONEN[d])}
+        "domains": [
+            {"id": d, "label": DOMAIN_LABELS.get(d, d), "actions": list(ACTIONS[d])}
             for d in ALL_DOMAINS
-            if d in AKTIONEN  # v2 domains without a controller stay unwritable
+            if d in ACTIONS  # v2 domains without a controller stay unwritable
         ],
-        "fakten": list(EDITOR_FACTS),
-        "operatoren": list(OPERATORS),
-        "modi": list(MODE_REGISTRY),
-        "klassen": list(AREA_CLASSES),
-        "aufhebung": AUFHEBUNG_TOKENS,
-        "hinweis": (
-            "Datei-Reihenfolge ist Priorität: Die letzte passende Regel gewinnt. "
-            "Unbekannte oder unbekannte Werte von Fakten erfüllen eine Regel nie."
+        "facts": list(EDITOR_FACTS),
+        "operators": list(OPERATORS),
+        "modes": list(MODE_REGISTRY),
+        "classes": list(AREA_CLASSES),
+        "release": RELEASE_TOKENS,
+        "hint": (
+            "File order is priority: the last matching rule wins. "
+            "Unknown facts or values never satisfy a rule."
         ),
     }
 
@@ -431,12 +429,12 @@ def _user_dir(hass: HomeAssistant) -> Path:
 
 
 def _builtin_dir() -> Path:
-    return Path(__file__).parent / "rulesets_hausintern"
+    return Path(__file__).parent / "rulesets_builtin"
 
 
 def _safe_name(name: str) -> str:
     if not _FILE_RE.fullmatch(name) or ".." in name:
-        raise ValueError(f"unzulässiger Dateiname: {name!r}")
+        raise ValueError(f"invalid file name: {name!r}")
     return name
 
 
@@ -448,14 +446,14 @@ def _list_dir(directory: Path) -> list[dict[str, Any]]:
         try:
             text = path.read_text("utf-8")
         except OSError as err:
-            out.append({"datei": path.name, "fehler": [f"nicht lesbar: {err}"]})
+            out.append({"file": path.name, "errors": [f"unreadable: {err}"]})
             continue
-        _regeln, fehler = parse_rules_yaml(text)
+        _rules_parsed, errors = parse_rules_yaml(text)
         out.append(
             {
-                "datei": path.name,
-                "anzahl": len(_regeln),
-                "fehler": fehler,
+                "file": path.name,
+                "count": len(_rules_parsed),
+                "errors": errors,
                 "bytes": path.stat().st_size,
             }
         )
@@ -502,21 +500,21 @@ class RulesetsView(_EditorView):
         self._guard(request)
         hass = request.app["hass"]
         user_dir = _user_dir(hass)
-        nutzer, hausintern = await hass.async_add_executor_job(
+        user, builtin = await hass.async_add_executor_job(
             lambda: (_list_dir(user_dir), _list_dir(_builtin_dir()))
         )
-        return self.json({"nutzer": nutzer, "hausintern": hausintern})
+        return self.json({"user": user, "builtin": builtin})
 
 
 class RulesetView(_EditorView):
-    url = f"{API_BASE}/ruleset/{{datei}}"
+    url = f"{API_BASE}/ruleset/{{file}}"
     name = "dynamic_environment:editor:ruleset"
 
-    async def get(self, request, datei: str):
+    async def get(self, request, file: str):
         self._guard(request)
         hass = request.app["hass"]
         try:
-            name = _safe_name(datei)
+            name = _safe_name(file)
         except ValueError as err:
             return self._fail(str(err))
         path = _user_dir(hass) / name
@@ -530,40 +528,40 @@ class RulesetView(_EditorView):
 
         text = await hass.async_add_executor_job(read)
         if text is None:
-            return self._fail("Datei nicht gefunden", 404)
-        regeln, fehler = parse_rules_yaml(text)
+            return self._fail("File not found", 404)
+        rules, errors = parse_rules_yaml(text)
         return self.json(
             {
-                "datei": name,
+                "file": name,
                 "text": text,
-                "regeln": regeln,
-                "fehler": fehler,
-                "nur_lesen": not path.exists(),  # built-in file: read-only
+                "rules": rules,
+                "errors": errors,
+                "read_only": not path.exists(),  # built-in file: read-only
             }
         )
 
-    async def post(self, request, datei: str):
+    async def post(self, request, file: str):
         self._guard(request)
         hass = request.app["hass"]
         try:
-            name = _safe_name(datei)
+            name = _safe_name(file)
             body = await request.json()
         except ValueError as err:  # bad filename or bad JSON body
-            return self._fail(f"Ungültige Anfrage: {err}")
+            return self._fail(f"Invalid request: {err}")
 
-        if "regeln" in body:
+        if "rules" in body:
             try:
-                text = dump_rules_yaml(body["regeln"])
+                text = dump_rules_yaml(body["rules"])
             except Exception as err:
-                return self._fail(f"Serialisieren fehlgeschlagen: {err}")
+                return self._fail(f"Serialization failed: {err}")
         elif "text" in body:
             text = str(body["text"])
         else:
-            return self._fail("Body braucht 'regeln' oder 'text'")
+            return self._fail("Body needs 'rules' or 'text'")
 
-        _regeln, fehler = parse_rules_yaml(text)
-        if fehler:
-            return self.json({"ok": False, "fehler": fehler}, status_code=400)
+        _rules_parsed, errors = parse_rules_yaml(text)
+        if errors:
+            return self.json({"ok": False, "errors": errors}, status_code=400)
 
         path = _user_dir(hass) / name
 
@@ -575,13 +573,13 @@ class RulesetView(_EditorView):
         coord = _coordinator_or_none(hass)
         reload_errors = await coord.async_reload_rules() if coord else []
         _LOGGER.info("editor saved ruleset %s", name)
-        return self.json({"ok": True, "text": text, "fehler": reload_errors})
+        return self.json({"ok": True, "text": text, "errors": reload_errors})
 
-    async def delete(self, request, datei: str):
+    async def delete(self, request, file: str):
         self._guard(request)
         hass = request.app["hass"]
         try:
-            name = _safe_name(datei)
+            name = _safe_name(file)
         except ValueError as err:
             return self._fail(str(err))
         path = _user_dir(hass) / name
@@ -593,10 +591,10 @@ class RulesetView(_EditorView):
             return False
 
         if not await hass.async_add_executor_job(remove):
-            return self._fail("Datei nicht gefunden", 404)
+            return self._fail("File not found", 404)
         coord = _coordinator_or_none(hass)
         reload_errors = await coord.async_reload_rules() if coord else []
-        return self.json({"ok": True, "fehler": reload_errors})
+        return self.json({"ok": True, "errors": reload_errors})
 
 
 # ---------------------------------------------------------------------------
@@ -642,7 +640,7 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name=PANEL_PATH,
-        sidebar_title="Regel-Editor",
+        sidebar_title="Rule editor",
         sidebar_icon="mdi:axis-arrow",
         module_url=f"{STATIC_URL}/panel.js",
         require_admin=True,

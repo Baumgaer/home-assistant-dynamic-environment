@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .aufgaben import AufgabenController
 from .base import AreaView, DomainController, HouseView
-from .benachrichtigung import BenachrichtigungController
-from .beschattung import BeschattungController
-from .heizung import HeizungController
-from .licht import LichtController
+from .heating import HeatingController
+from .lighting import LightingController
+from .notifications import NotificationsController
+from .shading import ShadingController
+from .tasks import TasksController
 
 if TYPE_CHECKING:
     from ..coordinator import DynamicEnvironmentCoordinator
@@ -23,11 +23,11 @@ __all__ = [
 
 #: Instantiation order matters only for dispatch order; independent domains.
 CONTROLLER_CLASSES = (
-    LichtController,
-    BeschattungController,
-    HeizungController,
-    AufgabenController,
-    BenachrichtigungController,
+    LightingController,
+    ShadingController,
+    HeatingController,
+    TasksController,
+    NotificationsController,
 )
 
 

@@ -1,0 +1,13 @@
+# Shading: close at dusk, open again after sunrise.
+# Position semantics (Home Assistant): 0 = open, 100 = closed.
+- id: nachtruhe_rolladen
+  domain: shading
+  scope: area
+  when:
+    sun.elevation: { below: -4 }
+    house.mode: !not [Manual]
+  then: { position: 100, reason: night_rest }
+  release:
+    when:
+      - sun.elevation: { above: 2 }
+    return: open

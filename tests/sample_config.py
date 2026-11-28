@@ -1,21 +1,21 @@
 """Shared sample configuration for the integration tests.
 
-A miniature version of the reference house: one inhabited area (wohnzimmer,
-lighting + heating + notifications), one mixed area (kuche, lighting +
-shading) and one transit area (flur) connected by two passage sensors.
+A miniature version of the reference house: one inhabited area (living_room,
+lighting + heating + notifications), one mixed area (kitchen, lighting +
+shading) and one transit area (hallway) connected by two passage sensors.
 """
 
 from __future__ import annotations
 
 from custom_components.dynamic_environment.const import (
-    CLASS_BEWOHNT,
-    CLASS_GEMISCHT,
+    CLASS_INHABITED,
+    CLASS_MIXED,
     CLASS_TRANSIT,
-    DOMAIN_AUFGABEN,
-    DOMAIN_BENACHRICHTIGUNG,
-    DOMAIN_BESCHATTUNG,
-    DOMAIN_HEIZUNG,
-    DOMAIN_LICHT,
+    DOMAIN_HEATING,
+    DOMAIN_LIGHTING,
+    DOMAIN_NOTIFICATIONS,
+    DOMAIN_SHADING,
+    DOMAIN_TASKS,
 )
 
 
@@ -27,79 +27,79 @@ def raw_for_test_house() -> dict:
             "persons": [
                 {
                     "person": "person.rene",
-                    "weckzeit": "06:30",
-                    "weckzeit_wochenende": "08:00",
+                    "wake_time": "06:30",
+                    "wake_time_weekend": "08:00",
                     "betten": [],
                 }
             ],
         },
         "areas": {
-            "wohnzimmer": {
-                "klasse": CLASS_BEWOHNT,
+            "living_room": {
+                "class": CLASS_INHABITED,
                 "domains": {
-                    DOMAIN_LICHT: True,
-                    DOMAIN_HEIZUNG: True,
-                    DOMAIN_BENACHRICHTIGUNG: True,
-                    DOMAIN_AUFGABEN: True,
+                    DOMAIN_LIGHTING: True,
+                    DOMAIN_HEATING: True,
+                    DOMAIN_NOTIFICATIONS: True,
+                    DOMAIN_TASKS: True,
                 },
-                "teilnahme": [
-                    "light.wz_decke",
-                    "light.wz_stehlampe",
-                    "binary_sensor.praesenz_wz",
-                    "sensor.lux_wz",
-                    "climate.wz_thermostat",
+                "membership": [
+                    "light.lr_ceiling",
+                    "light.lr_floor_lamp",
+                    "binary_sensor.presence_lr",
+                    "sensor.lux_lr",
+                    "climate.lr_thermostat",
                     "vacuum.staubsauger",
-                    "media_player.wohnzimmer",
+                    "media_player.living_room",
                 ],
-                "rollen": {
-                    "hauptlicht": ["light.wz_decke", "light.wz_stehlampe"],
-                    "praesenz": ["binary_sensor.praesenz_wz"],
-                    "helligkeit": ["sensor.lux_wz"],
-                    "thermostate": ["climate.wz_thermostat"],
-                    "push_ziel": ["notify.mobile_app_rene"],
-                    "speaker": ["media_player.wohnzimmer"],
+                "roles": {
+                    "main_light": ["light.lr_ceiling", "light.lr_floor_lamp"],
+                    "presence": ["binary_sensor.presence_lr"],
+                    "illuminance": ["sensor.lux_lr"],
+                    "thermostats": ["climate.lr_thermostat"],
+                    "push_target": ["notify.mobile_app_rene"],
+                    "speaker": ["media_player.living_room"],
                     "cleaner": ["vacuum.staubsauger"],
                 },
-                "schranken": {
+                "bounds": {
                     "lux_min": 45.0,
-                    "zeit_start_stunde": 0.0,
-                    "zeit_ende_stunde": 24.0,
+                    "start_hour": 0.0,
+                    "end_hour": 24.0,
                 },
             },
-            "kuche": {
-                "klasse": CLASS_GEMISCHT,
-                "domains": {DOMAIN_LICHT: True, DOMAIN_BESCHATTUNG: True},
-                "teilnahme": [
-                    "light.kueche_decke",
-                    "binary_sensor.kueche_bewegung",
-                    "sensor.lux_kueche",
-                    "cover.kueche_rollo",
-                    "binary_sensor.kueche_fenster",
+            "kitchen": {
+                "class": CLASS_MIXED,
+                "domains": {DOMAIN_LIGHTING: True, DOMAIN_SHADING: True},
+                "membership": [
+                    "light.kitchen_ceiling",
+                    "binary_sensor.kitchen_motion",
+                    "sensor.lux_kitchen",
+                    "cover.kitchen_rollo",
+                    "binary_sensor.kitchen_window",
                 ],
-                "rollen": {
-                    "hauptlicht": ["light.kueche_decke"],
-                    "praesenz": ["binary_sensor.kueche_bewegung"],
-                    "helligkeit": ["sensor.lux_kueche"],
-                    "rolladen": ["cover.kueche_rollo"],
-                    "fensterkontakt": ["binary_sensor.kueche_fenster"],
+                "roles": {
+                    "main_light": ["light.kitchen_ceiling"],
+                    "presence": ["binary_sensor.kitchen_motion"],
+                    "illuminance": ["sensor.lux_kitchen"],
+                    "blinds": ["cover.kitchen_rollo"],
+                    "window_contact": ["binary_sensor.kitchen_window"],
                 },
             },
-            "flur": {
-                "klasse": CLASS_TRANSIT,
-                "domains": {DOMAIN_LICHT: True},
-                "teilnahme": ["binary_sensor.flur_bewegung"],
-                "rollen": {"praesenz": ["binary_sensor.flur_bewegung"]},
+            "hallway": {
+                "class": CLASS_TRANSIT,
+                "domains": {DOMAIN_LIGHTING: True},
+                "membership": ["binary_sensor.hallway_motion"],
+                "roles": {"presence": ["binary_sensor.hallway_motion"]},
             },
         },
         "graph": {
-            "kanten": [
+            "edges": [
                 {
-                    "sensor": "binary_sensor.tuer_flur_kueche",
-                    "zwischen": ["flur", "kuche"],
+                    "sensor": "binary_sensor.tuer_hallway_kitchen",
+                    "between": ["hallway", "kitchen"],
                 },
                 {
-                    "sensor": "binary_sensor.tuer_flur_wz",
-                    "zwischen": ["flur", "wohnzimmer"],
+                    "sensor": "binary_sensor.tuer_hallway_lr",
+                    "between": ["hallway", "living_room"],
                 },
             ]
         },

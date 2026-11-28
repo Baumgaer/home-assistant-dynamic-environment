@@ -1,5 +1,5 @@
 """Rules runtime: loads shipped + user rulesets, evaluates them per tick and
-tracks ``aufhebung`` activations (plan §9, decisions D-2026-09)."""
+tracks ``release`` activations (plan §9, decisions D-2026-09)."""
 
 from __future__ import annotations
 
@@ -51,16 +51,16 @@ class RulesRuntime:
         rules: list[Rule] = []
         sources: list[tuple[str, str]] = []
         try:
-            pkg = files("custom_components.dynamic_environment") / "rulesets_hausintern"
+            pkg = files("custom_components.dynamic_environment") / "rulesets_builtin"
             for item in sorted(pkg.iterdir(), key=lambda p: p.name):
                 if item.suffix == ".yaml" and not item.name.startswith("."):
-                    sources.append((f"hausintern/{item.name}", item.read_text("utf-8")))
+                    sources.append((f"builtin/{item.name}", item.read_text("utf-8")))
         except (FileNotFoundError, OSError):  # pragma: no cover - packaging defect
             _LOGGER.warning("built-in rulesets not found")
         user_dir = Path(hass_config_dir) / DATA_DIR / RULESETS_USER_DIR
         if user_dir.is_dir():
             for path in sorted(user_dir.glob("*.yaml")):
-                sources.append((f"nutzer/{path.name}", path.read_text("utf-8")))
+                sources.append((f"user/{path.name}", path.read_text("utf-8")))
         for source, text in sources:
             try:
                 rules.extend(load_rules(text, source=source))
@@ -84,8 +84,8 @@ class RulesRuntime:
         """Evaluate all rules for the current tick.
 
         Returns ``(intents, releases)`` where releases are
-        ``(rule, scope_key, zurueck)`` tuples for activations whose
-        ``aufhebung.wenn`` fired. Rules with ``aufhebung`` hold their intent
+        ``(rule, scope_key, return_to)`` tuples for activations whose
+        ``release.when`` fired. Rules with ``release`` hold their intent
         even after ``when`` stopped matching — until they are released
         (decisions D-2026-09).
         """
@@ -95,7 +95,7 @@ class RulesRuntime:
 
         for rule in self.rules:
             for scope_key, facts in scopes.items():
-                if (scope_key == "") != (rule.scope == "haus"):
+                if (scope_key == "") != (rule.scope == "house"):
                     continue
                 if not domain_enabled(rule.domain, scope_key):
                     continue
@@ -116,15 +116,15 @@ class RulesRuntime:
             facts = scopes.get(scope_key)
             if key not in matched:
                 release_now = (
-                    bool(rule.aufhebung)
+                    bool(rule.release)
                     and facts is not None
-                    and any(w.evaluate(facts) for w in rule.aufhebung.wenn)
+                    and any(w.evaluate(facts) for w in rule.release.when)
                 )
                 if release_now:
-                    releases.append((rule, scope_key, rule.aufhebung.zurueck))
+                    releases.append((rule, scope_key, rule.release.return_to))
                     del self._active[key]
                     continue
-                if rule.aufhebung:
+                if rule.release:
                     # hold the intent until released
                     intents.setdefault(
                         (rule.domain, scope_key),

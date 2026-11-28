@@ -15,21 +15,21 @@ verified and where gaps remain.
 
 | Legacy mechanism | New | Status |
 |---|---|---|
-| `praesenz_*` pickups → room "belegt", trailing times | coordinator: `praesenz` role, `belegt`/`belegt_seit_min` facts | ✅ PHCC + live smoke (on → light on, off → light off) |
-| light level by illuminance (`lux_min` threshold per room) | `licht` controller auto path, thresholds as number entities | ✅ PHCC (`lux=30` switches, `lux=400` does not) |
+| `praesenz_*` pickups → room "occupied", trailing times | coordinator: `presence` role, `occupied`/`occupied_for_min` facts | ✅ PHCC + live smoke (on → light on, off → light off) |
+| light level by illuminance (`lux_min` threshold per room) | `lighting` controller auto path, thresholds as number entities | ✅ PHCC (`lux=30` switches, `lux=400` does not) |
 | circadian dimming/colour temperature (day curve) | `engine/circadian.py`, `brightness_pct`/`color_temp_kelvin` | ✅ unit tests; live: on/off verified, values not asserted (template lamps without brightness) |
-| manual lamp on → automation holds back until room empty | override window (`override_dauer`), empty room = fresh start | ✅ PHCC + live (incl. the found bug "override never ended") |
-| shutters: close after sunset, open after sunrise | `nachtruhe_rolladen` rule (elevation −4°/+2°) with `aufhebung` | ✅ PHCC rule tests + live against a demo cover (intent 40→80, D-2026-16) |
-| anti-glare: shutters to 40 % under low sun | `blendfrei` rule | ✅ unit + rule-engine tests |
-| heating: eco after x min empty, recovery via learned heat-up rate | `heizung` controller, learned `aufheizrate` (window/override filters), `rücksicht` buffer | ✅ PHCC + live against a demo climate (eco intent 22→20, lapse→17) |
-| night rest/rücksicht: bright lamps off, dim cap 12 % | `rücksicht` fact + `rücksicht_kapp` rule + controller caps | ✅ unit/PHCC |
-| away → everything off, frost protection | house mode resolution (rank 0), `Abwesenheit` paths | ✅ PHCC |
-| Alarmo modes as triggers | optional `security_entity` bridge (D-2026-04, off by default) | ✅ PHCC integration test (armed_away→Abwesenheit outranks presence); real Alarmo never tested |
+| manual lamp on → automation holds back until room empty | override window (`override_duration`), empty room = fresh start | ✅ PHCC + live (incl. the found bug "override never ended") |
+| shutters: close after sunset, open after sunrise | `nachtruhe_rolladen` rule (elevation −4°/+2°) with `release` | ✅ PHCC rule tests + live against a demo cover (intent 40→80, D-2026-16) |
+| anti-glare: shutters to 40 % under low sun | `anti_glare` rule | ✅ unit + rule-engine tests |
+| heating: eco after x min empty, recovery via learned heat-up rate | `heating` controller, learned `reheat_rate` (window/override filters), `consideration` buffer | ✅ PHCC + live against a demo climate (eco intent 22→20, lapse→17) |
+| night rest/consideration: bright lamps off, dim cap 12 % | `consideration` fact + `consideration_cap` rule + controller caps | ✅ unit/PHCC |
+| away → everything off, frost protection | house mode resolution (rank 0), `Away` paths | ✅ PHCC |
+| Alarmo modes as triggers | optional `security_entity` bridge (D-2026-04, off by default) | ✅ PHCC integration test (armed_away→Away outranks presence); real Alarmo never tested |
 | occupancy simulation | deliberately not ported (PLAN: security out of scope) | n/a |
-| vacuum by time window, not occupied/not rücksicht | `aufgaben` scheduler (single lane, interval, window) | ✅ PHCC + live against a demo vacuum (start→cleaning, `an:false`→returning) |
-| notification grants per mode/urgency | `kanal_freigabe` matrix, `ducking_level` | ✅ PHCC (matrix); ducking code-only |
-| person wake times / bed detection | `persons.py` (wake times, `wach` window) | ✅ reconciled: the legacy anchor is the bed-occupancy automation (`input_select.schlafzimmermodus`); the new one is a superset with motion confirmation — no legacy behaviour lost |
-| energy price / PV hard-codings | `energiepreis` fact present; control is v2 | open (PLAN: v2) |
+| vacuum by time window, not occupied/not consideration | `tasks` scheduler (single lane, interval, window) | ✅ PHCC + live against a demo vacuum (start→cleaning, `on:false`→returning) |
+| notification grants per mode/urgency | `channel_grants` matrix, `ducking_level` | ✅ PHCC (matrix); ducking code-only |
+| person wake times / bed detection | `persons.py` (wake times, `awake` window) | ✅ reconciled: the legacy anchor is the bed-occupancy automation (`input_select.schlafzimmermodus`); the new one is a superset with motion confirmation — no legacy behaviour lost |
+| energy price / PV hard-codings | `energy_price` fact present; control is v2 | open (PLAN: v2) |
 
 ## Where the rebuild delivers **more** than legacy
 
@@ -59,21 +59,21 @@ verified and where gaps remain.
 8. on→off→on with an identical payload was swallowed by the dedup — the
    second room visit stayed dark; the dedup is now "last command per
    entity" (D-2026-13a, found by the live override smoke).
-9. Heating intents never got through the `preset_halt_min` anti-thrash —
+9. Heating intents never got through the `preset_hold_min` anti-thrash —
    changed/lapsed intents now unlock the hold and dedup memory (D-2026-16a,
    found by the live smoke against the demo climate).
 10. The vacuum's run interval was memory-only — after an HA restart it
     could start again immediately (legacy kept it in an `input_datetime`);
-    the run end now persists as `sauge_ende` in the learned store
+    the run end now persists as `vacuum_end` in the learned store
     (restart regression test).
 11. The channel value `nie` sat at −1 on the urgency scale, switching
     notification channels fully **on** instead of closed; `nie` now sits
     above every urgency and unknown values fail closed (code review,
     regression test).
-12. Tick storm: a permanently held `an: true` intent wrote the run end (0)
+12. Tick storm: a permanently held `on: true` intent wrote the run end (0)
     into `entry.data` on every tick, and every persist triggered a new
     tick via `config_changed` — self-amplifying until the API became
-    unusable (found by the live smoke after the sauge_ende extension).
+    unusable (found by the live smoke after the vacuum_end extension).
     Double guard: the re-queue is idempotent and learned-value writes
     persist silently (`notify=False`, D-2026-05 addendum); convergence
     regression test.
@@ -84,9 +84,9 @@ verified and where gaps remain.
   verified point-for-point against `scripts.yaml`, values pinned in
   `test_circadian_legacy_table`; two deliberate deviations documented in
   D-2026-08 (addendum).
-- **Person/bed logic**: `person_wach` depends on sensor reliability (PLAN
+- **Person/bed logic**: `person_awake` depends on sensor reliability (PLAN
   open point 4) — the "motion + time window" fallback *is* the current
-  implementation; faulty bed sensors only shift `wach`.
+  implementation; faulty bed sensors only shift `awake`.
 - **Heating recovery buffer** vs. legacy trailing times: formulas are
   analogous, the deltas live in the bounds — fine-tuning needs real-house
   operation.

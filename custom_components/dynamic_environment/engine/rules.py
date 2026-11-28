@@ -1,31 +1,31 @@
-"""Rule interpreter for the ``when``/``then``/``aufhebung`` DSL (plan §9).
+"""Rule interpreter for the ``when``/``then``/``release`` DSL (plan §9).
 
 Grammar (YAML, German keywords):
 
 .. code-block:: yaml
 
-    - id: blendfrei
-      domain: beschattung
-      scope: flaeche            # flaeche | haus
+    - id: anti_glare
+      domain: shading
+      scope: area            # area | house
       when:
-        sonne.elevation: [10, 45]          # range [min, max] inclusive
-        wetter.zustand: [sunny, partlycloudy]  # set membership
-        flaeche.lux: { ueber: blend_lux_min }  # bound reference (bare word)
-        haus.modus: !not [Manuell]             # negated set
-        oder:                                  # disjunction of conditions
-          - flaeche.belegt: true
-          - flaeche.belegt_seit_min: { ueber: eco_verzug_min }
-      then: { position: 40, grund: blendfrei }
-      aufhebung:
-        wenn: [{ sonne.elevation: { unter: 10 } }, { flaeche.belegt: false }]
-        zurueck: offen
+        sun.elevation: [10, 45]          # range [min, max] inclusive
+        weather.state: [sunny, partlycloudy]  # set membership
+        area.lux: { above: glare_lux_min }  # bound reference (bare word)
+        house.mode: !not [Manual]             # negated set
+        or:                                  # disjunction of conditions
+          - area.occupied: true
+          - area.occupied_for_min: { above: eco_delay_min }
+      then: { position: 40, reason: anti_glare }
+      release:
+        when: [{ sun.elevation: { below: 10 } }, { area.occupied: false }]
+        return: open
 
 Semantics: condition maps AND; a two-number list is the inclusive range
 ``[min, max]``, any other list is set membership; ``!not`` negates a matcher;
 later rules in file order override earlier ones (decisions D-2026-09);
-``aufhebung.wenn`` ORs its entries. Comparison ops: ``ueber``,
-``ueber_gleich``, ``unter``, ``unter_gleich``, ``zwischen``, ``gleich``,
-``ungleich``. Comparison operands may be numbers or bare bound names resolved
+``release.when`` ORs its entries. Comparison ops: ``above``,
+``at_least``, ``below``, ``at_most``, ``between``, ``equals``,
+``not_equals``. Comparison operands may be numbers or bare bound names resolved
 per area by the caller.
 
 No Home Assistant imports here (decisions D-2026-07).
@@ -43,15 +43,15 @@ from ..const import ALL_DOMAINS
 #: Sentinel returned by :class:`FactSource` for facts that do not exist.
 MISSING = object()
 
-SCOPES = ("flaeche", "haus")
-VERGLEICHS_OPS = (
-    "ueber",
-    "ueber_gleich",
-    "unter",
-    "unter_gleich",
-    "zwischen",
-    "gleich",
-    "ungleich",
+SCOPES = ("area", "house")
+COMPARISON_OPS = (
+    "above",
+    "at_least",
+    "below",
+    "at_most",
+    "between",
+    "equals",
+    "not_equals",
 )
 
 
@@ -70,7 +70,7 @@ class Not:
 
 
 @dataclass(frozen=True, slots=True)
-class Vergleich:
+class Comparison:
     """Numeric/string comparison with an optional bound reference."""
 
     op: str
@@ -79,19 +79,19 @@ class Vergleich:
 
 
 @dataclass(frozen=True, slots=True)
-class Bedingung:
-    """One ``when``/``wenn`` condition: AND over items, plus ``oder``."""
+class Condition:
+    """One ``when`` condition: AND over items, plus ``any_of``."""
 
     tests: tuple[tuple[str, Any], ...]  # (fact path, matcher)
-    oder: tuple[Bedingung, ...] = ()
+    any_of: tuple[Condition, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
-class Aufhebung:
-    """Release behavior (plan §9): OR over ``wenn``, then ``zurueck`` token."""
+class Release:
+    """Release behavior (plan §9): OR over ``when``, then ``return`` token."""
 
-    wenn: tuple[Bedingung, ...]
-    zurueck: str
+    when: tuple[Condition, ...]
+    return_to: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,9 +99,9 @@ class Rule:
     id: str
     domain: str
     scope: str
-    when: Bedingung
+    when: Condition
     then: dict[str, Any]
-    aufhebung: Aufhebung | None
+    release: Release | None
     source: str
 
     def matches(self, facts: FactSource) -> bool:
@@ -123,8 +123,8 @@ class FactSource(Protocol):
 class DictFacts:
     """Reference :class:`FactSource` over a flat mapping + bound mapping.
 
-    Bare names try ``name`` → ``flaeche.<name>`` → ``haus.<name>`` so rules
-    can say ``belegt_seit_min`` instead of ``flaeche.belegt_seit_min``.
+    Bare names try ``name`` → ``area.<name>`` → ``house.<name>`` so rules
+    can say ``occupied_for_min`` instead of ``area.occupied_for_min``.
     """
 
     facts: dict[str, Any]
@@ -133,7 +133,7 @@ class DictFacts:
     def fact(self, path: str) -> Any:
         if path in self.facts:
             return self.facts[path]
-        for prefix in ("flaeche.", "haus."):
+        for prefix in ("area.", "house."):
             if path.startswith(prefix):
                 bare = path[len(prefix) :]
                 if bare in self.facts:
@@ -157,7 +157,7 @@ def _to_number(value: Any) -> float | None:
     return None
 
 
-def _resolve_operand(op: Vergleich, facts: FactSource) -> Any:
+def _resolve_operand(op: Comparison, facts: FactSource) -> Any:
     if op.bound_name is not None:
         resolved = facts.bound(op.bound_name)
         if resolved is None:
@@ -174,23 +174,23 @@ def _test_matcher(path: str, matcher: Any, facts: FactSource) -> bool:
     if actual is MISSING:
         return False  # an unknown fact never satisfies a condition
 
-    if isinstance(matcher, Vergleich):
+    if isinstance(matcher, Comparison):
         operand = _resolve_operand(matcher, facts)
-        if matcher.op == "zwischen":
+        if matcher.op == "between":
             lo, hi = operand
             num, lo_n, hi_n = _to_number(actual), _to_number(lo), _to_number(hi)
             return None not in (num, lo_n, hi_n) and lo_n <= num <= hi_n
-        if matcher.op in ("gleich", "ungleich"):
+        if matcher.op in ("equals", "not_equals"):
             equal = actual == operand or _to_number(actual) == _to_number(operand)
-            return equal if matcher.op == "gleich" else not equal
+            return equal if matcher.op == "equals" else not equal
         num, op_num = _to_number(actual), _to_number(operand)
         if num is None or op_num is None:
             return False
         return {
-            "ueber": lambda: num > op_num,
-            "ueber_gleich": lambda: num >= op_num,
-            "unter": lambda: num < op_num,
-            "unter_gleich": lambda: num <= op_num,
+            "above": lambda: num > op_num,
+            "at_least": lambda: num >= op_num,
+            "below": lambda: num < op_num,
+            "at_most": lambda: num <= op_num,
         }[matcher.op]()
 
     if isinstance(matcher, list):
@@ -207,14 +207,14 @@ def _same_number(actual: Any, expected: Any) -> bool:
     return a is not None and b is not None and a == b
 
 
-def _evaluate_bedingung(cond: Bedingung, facts: FactSource) -> bool:
+def _evaluate_bedingung(cond: Condition, facts: FactSource) -> bool:
     for path, matcher in cond.tests:
         if not _test_matcher(path, matcher, facts):
             return False
-    return not cond.oder or any(o.evaluate(facts) for o in cond.oder)
+    return not cond.any_of or any(o.evaluate(facts) for o in cond.any_of)
 
 
-Bedingung.evaluate = _evaluate_bedingung  # type: ignore[attr-defined]
+Condition.evaluate = _evaluate_bedingung  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------------------
@@ -224,24 +224,24 @@ def _compile_matcher(value: Any, path: str) -> Any:
     if isinstance(value, Not):
         return Not(_compile_matcher(value.matcher, path))
     if isinstance(value, dict):
-        unknown = set(value) - set(VERGLEICHS_OPS)
+        unknown = set(value) - set(COMPARISON_OPS)
         if unknown or not value:
-            raise RuleError(f"{path}: comparison keys must be one of {VERGLEICHS_OPS}")
+            raise RuleError(f"{path}: comparison keys must be one of {COMPARISON_OPS}")
         if len(value) > 1:
             raise RuleError(f"{path}: only one comparison key allowed")
         op, operand = next(iter(value.items()))
         bound_name = None
         if isinstance(operand, str) and _to_number(operand) is None:
-            if op == "zwischen":
-                raise RuleError(f"{path}: 'zwischen' needs [lo, hi]")
+            if op == "between":
+                raise RuleError(f"{path}: 'between' needs [lo, hi]")
             bound_name = operand
-        elif op == "zwischen" and (not isinstance(operand, list) or len(operand) != 2):
-            raise RuleError(f"{path}: 'zwischen' needs [lo, hi]")
-        return Vergleich(op=op, operand=operand, bound_name=bound_name)
+        elif op == "between" and (not isinstance(operand, list) or len(operand) != 2):
+            raise RuleError(f"{path}: 'between' needs [lo, hi]")
+        return Comparison(op=op, operand=operand, bound_name=bound_name)
     if isinstance(value, list):
         if len(value) == 2 and all(_to_number(item) is not None for item in value):
             # PLAN §9: a two-number list is the inclusive range [min, max].
-            return Vergleich(op="zwischen", operand=[float(v) for v in value])
+            return Comparison(op="between", operand=[float(v) for v in value])
         return [
             _compile_matcher(item, path) if isinstance(item, dict | Not) else item
             for item in value
@@ -249,39 +249,39 @@ def _compile_matcher(value: Any, path: str) -> Any:
     return value
 
 
-def _compile_condition(raw: Any, *, where: str) -> Bedingung:
+def _compile_condition(raw: Any, *, where: str) -> Condition:
     if not isinstance(raw, dict):
         raise RuleError(f"{where}: condition must be a mapping")
     tests: list[tuple[str, Any]] = []
-    oder: list[Bedingung] = []
+    any_of: list[Condition] = []
     for key, value in raw.items():
-        if key == "oder":
+        if key == "or":
             entries = value if isinstance(value, list) else [value]
-            oder.extend(
-                _compile_condition(entry, where=f"{where}.oder") for entry in entries
+            any_of.extend(
+                _compile_condition(entry, where=f"{where}.any_of") for entry in entries
             )
-        elif key == "und":
+        elif key == "and":
             entries = value if isinstance(value, list) else [value]
             for entry in entries:  # splice nested AND conditions
-                sub = _compile_condition(entry, where=f"{where}.und")
+                sub = _compile_condition(entry, where=f"{where}.all_of")
                 tests.extend(sub.tests)
-                oder.extend(sub.oder)
+                any_of.extend(sub.any_of)
         else:
             tests.append((key, _compile_matcher(value, f"{where}.{key}")))
-    return Bedingung(tests=tuple(tests), oder=tuple(oder))
+    return Condition(tests=tuple(tests), any_of=tuple(any_of))
 
 
-def _compile_aufhebung(raw: Any, *, where: str) -> Aufhebung:
-    if not isinstance(raw, dict) or "zurueck" not in raw:
-        raise RuleError(f"{where}: aufhebung needs 'zurueck'")
-    wenn = raw.get("wenn", [])
-    if isinstance(wenn, dict):
-        wenn = [wenn]
-    return Aufhebung(
-        wenn=tuple(
-            _compile_condition(entry, where=f"{where}.aufhebung") for entry in wenn
+def _compile_release(raw: Any, *, where: str) -> Release:
+    if not isinstance(raw, dict) or "return" not in raw:
+        raise RuleError(f"{where}: release needs 'return'")
+    entries = raw.get("when", [])
+    if isinstance(entries, dict):
+        entries = [entries]
+    return Release(
+        when=tuple(
+            _compile_condition(entry, where=f"{where}.release") for entry in entries
         ),
-        zurueck=str(raw["zurueck"]),
+        return_to=str(raw["return"]),
     )
 
 
@@ -301,16 +301,16 @@ def compile_rule(raw: Any, *, source: str, index: int) -> Rule:
         raise RuleError(f"{where}: scope must be one of {SCOPES}")
     if not isinstance(raw["then"], dict):
         raise RuleError(f"{where}: 'then' must be a mapping")
-    aufhebung = None
-    if "aufhebung" in raw:
-        aufhebung = _compile_aufhebung(raw["aufhebung"], where=where)
+    release = None
+    if "release" in raw:
+        release = _compile_release(raw["release"], where=where)
     return Rule(
         id=rule_id,
         domain=domain,
         scope=scope,
         when=_compile_condition(raw["when"], where=where),
         then=dict(raw["then"]),
-        aufhebung=aufhebung,
+        release=release,
         source=source,
     )
 

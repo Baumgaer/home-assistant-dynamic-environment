@@ -5,16 +5,16 @@ from datetime import datetime
 import pytest
 
 from custom_components.dynamic_environment.const import (
-    CLASS_BEWOHNT,
-    CLASS_GEMISCHT,
+    CLASS_INHABITED,
+    CLASS_MIXED,
     CLASS_TRANSIT,
-    MODE_ABWESENHEIT,
     MODE_AUTO,
+    MODE_AWAY,
     MODE_DERIVE,
     MODE_FOLLOW,
-    MODE_MANUELL,
+    MODE_MANUAL,
     MODE_PARTY,
-    MODE_SCHLAFEN,
+    MODE_SLEEP,
 )
 from custom_components.dynamic_environment.engine.graph import Graph, GraphEdge
 from custom_components.dynamic_environment.engine.modes import (
@@ -25,13 +25,13 @@ from custom_components.dynamic_environment.engine.modes import (
     resolve_area_mode,
     resolve_house_mode,
     room_options,
-    update_gemischt_promotion,
+    update_mixed_promotion,
 )
 from custom_components.dynamic_environment.engine.persons import (
-    BettInfo,
-    PersonWachState,
-    RuecksichtState,
-    rücksicht_active,
+    BedInfo,
+    ConsiderationState,
+    PersonAwakeState,
+    consideration_active,
 )
 from custom_components.dynamic_environment.engine.timeutil import (
     in_window,
@@ -66,33 +66,33 @@ def test_wake_time_weekend_and_until():
 # ---------------------------------------------------------------------------
 def _graph() -> Graph:
     return Graph(
-        areas=("flur", "kueche", "wohnzimmer", "badezimmer", "keller"),
+        areas=("hallway", "kitchen", "living_room", "badezimmer", "keller"),
         edges=(
-            GraphEdge("binary_sensor.tuer_flur_kueche", ("flur", "kueche")),
-            GraphEdge("binary_sensor.tuer_flur_wohn", ("flur", "wohnzimmer")),
-            GraphEdge("binary_sensor.tuer_flur_bad", ("flur", "badezimmer")),
+            GraphEdge("binary_sensor.tuer_hallway_kitchen", ("hallway", "kitchen")),
+            GraphEdge("binary_sensor.tuer_hallway_wohn", ("hallway", "living_room")),
+            GraphEdge("binary_sensor.tuer_hallway_bad", ("hallway", "badezimmer")),
         ),
     )
 
 
 def test_graph_reachability_and_barriers():
     g = _graph()
-    assert g.reachable("kueche") == {"kueche", "flur", "wohnzimmer", "badezimmer"}
-    g.barrier_states["binary_sensor.tuer_flur_kueche"] = False
-    assert g.reachable("kueche") == {"kueche"}
-    assert g.path_length("kueche", "wohnzimmer") is None
-    assert g.path_length("flur", "badezimmer") == 1
-    assert g.reachable("kueche", ignore_barriers=True) >= {"kueche", "flur"}
+    assert g.reachable("kitchen") == {"kitchen", "hallway", "living_room", "badezimmer"}
+    g.barrier_states["binary_sensor.tuer_hallway_kitchen"] = False
+    assert g.reachable("kitchen") == {"kitchen"}
+    assert g.path_length("kitchen", "living_room") is None
+    assert g.path_length("hallway", "badezimmer") == 1
+    assert g.reachable("kitchen", ignore_barriers=True) >= {"kitchen", "hallway"}
 
 
 def test_graph_islands_and_fail_open():
     g = _graph()
     assert g.islands() == {"keller"}
     # unknown barrier sensor => passable (D-2026-03)
-    g.barrier_states["binary_sensor.tuer_flur_kueche"] = True
-    assert g.path_length("kueche", "wohnzimmer") == 2
-    main = [c for c in g.components() if "flur" in c]
-    assert main == [{"flur", "kueche", "wohnzimmer", "badezimmer"}]
+    g.barrier_states["binary_sensor.tuer_hallway_kitchen"] = True
+    assert g.path_length("kitchen", "living_room") == 2
+    main = [c for c in g.components() if "hallway" in c]
+    assert main == [{"hallway", "kitchen", "living_room", "badezimmer"}]
     assert {"keller"} in g.components()
 
 
@@ -100,125 +100,123 @@ def test_graph_islands_and_fail_open():
 # modes
 # ---------------------------------------------------------------------------
 def _profiles():
-    return (("06:30", "22:30", MODE_AUTO), ("22:30", "06:30", MODE_SCHLAFEN))
+    return (("06:30", "22:30", MODE_AUTO), ("22:30", "06:30", MODE_SLEEP))
 
 
 def test_house_priority_manuell_over_alarm_over_time_over_presence():
     now = datetime(2026, 11, 27, 14, 0)
     st = HouseSourceState(
-        select_value=MODE_MANUELL,
-        alarm_mode=MODE_ABWESENHEIT,
+        select_value=MODE_MANUAL,
+        alarm_mode=MODE_AWAY,
         time_profiles=_profiles(),
     )
-    assert resolve_house_mode(st, now) == (MODE_MANUELL, "manuell")
+    assert resolve_house_mode(st, now) == (MODE_MANUAL, "manual")
 
-    st = HouseSourceState(select_value=MODE_AUTO, alarm_mode=MODE_ABWESENHEIT)
-    assert resolve_house_mode(st, now) == (MODE_ABWESENHEIT, "alarm")
+    st = HouseSourceState(select_value=MODE_AUTO, alarm_mode=MODE_AWAY)
+    assert resolve_house_mode(st, now) == (MODE_AWAY, "alarm")
 
     st = HouseSourceState(
         select_value=MODE_AUTO, alarm_mode=None, time_profiles=_profiles()
     )
-    assert resolve_house_mode(st, now) == (MODE_AUTO, "zeit")
+    assert resolve_house_mode(st, now) == (MODE_AUTO, "time")
 
     st = HouseSourceState(
         select_value=MODE_AUTO, alarm_mode=None, time_profiles=(), at_home=False
     )
-    assert resolve_house_mode(st, now) == (MODE_ABWESENHEIT, "anwesenheit")
+    assert resolve_house_mode(st, now) == (MODE_AWAY, "presence")
 
 
 def test_area_resolution_follow_and_explicit():
-    state = AreaModeState("wu", CLASS_BEWOHNT, MODE_FOLLOW)
-    assert resolve_area_mode(state, MODE_SCHLAFEN) == MODE_SCHLAFEN
-    state.select_value = MODE_MANUELL
-    assert resolve_area_mode(state, MODE_SCHLAFEN) == MODE_MANUELL
+    state = AreaModeState("wu", CLASS_INHABITED, MODE_FOLLOW)
+    assert resolve_area_mode(state, MODE_SLEEP) == MODE_SLEEP
+    state.select_value = MODE_MANUAL
+    assert resolve_area_mode(state, MODE_SLEEP) == MODE_MANUAL
     state.select_value = MODE_PARTY
     assert resolve_area_mode(state, MODE_AUTO) == MODE_PARTY
 
 
 def test_gemischt_promotion_hysteresis():
-    state = AreaModeState("ki", CLASS_GEMISCHT, MODE_DERIVE)
-    state.praesenz_min = 9
-    assert update_gemischt_promotion(state, hoch_min=10, rueck_min=15) is False
-    state.praesenz_min = 11
-    assert update_gemischt_promotion(state, hoch_min=10, rueck_min=15) is True
-    state.praesenz_min = None
-    state.abwesenheit_min = 14
-    assert update_gemischt_promotion(state, hoch_min=10, rueck_min=15) is True
-    state.abwesenheit_min = 16
-    assert update_gemischt_promotion(state, hoch_min=10, rueck_min=15) is False
+    state = AreaModeState("ki", CLASS_MIXED, MODE_DERIVE)
+    state.presence_min = 9
+    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is False
+    state.presence_min = 11
+    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is True
+    state.presence_min = None
+    state.away_min = 14
+    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is True
+    state.away_min = 16
+    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is False
 
 
-def _area(area_id, klasse, select, **kw):
-    return AreaModeState(area_id, klasse, select, **kw)
+def _area(area_id, area_class, select, **kw):
+    return AreaModeState(area_id, area_class, select, **kw)
 
 
 def test_transit_derivation_most_active_wins():
-    flur = _area("flur", CLASS_TRANSIT, MODE_DERIVE)
-    wohn = _area("wu", CLASS_BEWOHNT, MODE_FOLLOW)
-    kueche = _area("ki", CLASS_GEMISCHT, MODE_DERIVE, promoted=True)
+    hallway = _area("hallway", CLASS_TRANSIT, MODE_DERIVE)
+    wohn = _area("wu", CLASS_INHABITED, MODE_FOLLOW)
+    kitchen = _area("ki", CLASS_MIXED, MODE_DERIVE, promoted=True)
     # follow falls through to house mode
-    assert derive_transit_mode([wohn, kueche, flur], MODE_AUTO) == MODE_AUTO
+    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_AUTO
     wohn.select_value = MODE_PARTY
-    assert derive_transit_mode([wohn, kueche, flur], MODE_AUTO) == MODE_PARTY
+    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_PARTY
     # manual areas are excluded from derivation
-    wohn.select_value = MODE_MANUELL
-    assert derive_transit_mode([wohn, kueche, flur], MODE_AUTO) == MODE_AUTO
+    wohn.select_value = MODE_MANUAL
+    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_AUTO
     # inhabited but sleeping house: rest-rank tie prefers the house mode
-    wohn.select_value = MODE_SCHLAFEN
-    assert derive_transit_mode([wohn, kueche], MODE_ABWESENHEIT) == MODE_ABWESENHEIT
+    wohn.select_value = MODE_SLEEP
+    assert derive_transit_mode([wohn, kitchen], MODE_AWAY) == MODE_AWAY
 
 
 def test_transit_without_inhabited_falls_back_to_house():
-    flur = _area("flur", CLASS_TRANSIT, MODE_DERIVE)
+    hallway = _area("hallway", CLASS_TRANSIT, MODE_DERIVE)
     bad = _area("bad", CLASS_TRANSIT, MODE_DERIVE)
-    assert derive_transit_mode([flur, bad], MODE_SCHLAFEN) == MODE_SCHLAFEN
+    assert derive_transit_mode([hallway, bad], MODE_SLEEP) == MODE_SLEEP
 
 
 def test_rank_tie_break_order():
-    assert rank_of(MODE_SCHLAFEN) == rank_of(MODE_ABWESENHEIT) == 0
-    assert rank_of(MODE_MANUELL) == -1  # rankless
-    assert "Folge Haus" in room_options() and MODE_MANUELL in room_options()
+    assert rank_of(MODE_SLEEP) == rank_of(MODE_AWAY) == 0
+    assert rank_of(MODE_MANUAL) == -1  # rankless
+    assert "Follow house" in room_options() and MODE_MANUAL in room_options()
 
 
 # ---------------------------------------------------------------------------
 # persons
 # ---------------------------------------------------------------------------
-def test_wach_requires_motion_streak_while_in_bed():
-    st = PersonWachState()
+def test_awake_requires_motion_streak_while_in_bed():
+    st = PersonAwakeState()
     changed = False
     for minute in range(0, 10):
         changed |= st.update(
-            bett_belegt=True, bewegung=(minute in (0, 3, 7)), now_min=minute
+            bed_occupied=True, motion=(minute in (0, 3, 7)), now_min=minute
         )
-    assert changed and st.wach
-    st.update(bett_belegt=False, bewegung=False, now_min=11)
-    assert not st.wach
+    assert changed and st.awake
+    st.update(bed_occupied=False, motion=False, now_min=11)
+    assert not st.awake
 
 
-def test_rücksicht_condition_and_timeout():
-    assert rücksicht_active(2, [BettInfo(True, True), BettInfo(True, False)])
-    assert not rücksicht_active(2, [BettInfo(True, True), BettInfo(True, True)])
-    assert not rücksicht_active(1, [BettInfo(True, True), BettInfo(True, False)])
+def test_consideration_condition_and_timeout():
+    assert consideration_active(2, [BedInfo(True, True), BedInfo(True, False)])
+    assert not consideration_active(2, [BedInfo(True, True), BedInfo(True, True)])
+    assert not consideration_active(1, [BedInfo(True, True), BedInfo(True, False)])
 
-    st = RuecksichtState()
-    betten = [BettInfo(True, True), BettInfo(True, False)]
-    assert st.update(now_min=6 * 60, personen_im_raum=2, betten=betten, max_min=120)
-    assert st.aktiv
+    st = ConsiderationState()
+    betten = [BedInfo(True, True), BedInfo(True, False)]
+    assert st.update(now_min=6 * 60, people_in_room=2, betten=betten, max_min=120)
+    assert st.active
     # second person wakes up -> window ends
-    betten = [BettInfo(True, True), BettInfo(True, True)]
-    assert st.update(
-        now_min=6 * 60 + 30, personen_im_raum=2, betten=betten, max_min=120
-    )
-    assert not st.aktiv
+    betten = [BedInfo(True, True), BedInfo(True, True)]
+    assert st.update(now_min=6 * 60 + 30, people_in_room=2, betten=betten, max_min=120)
+    assert not st.active
     # timeout path
-    st2 = RuecksichtState()
-    mixed = [*betten[:1], BettInfo(True, False)]
-    st2.update(now_min=6 * 60, personen_im_raum=2, betten=mixed, max_min=120)
-    assert st2.aktiv
+    st2 = ConsiderationState()
+    mixed = [*betten[:1], BedInfo(True, False)]
+    st2.update(now_min=6 * 60, people_in_room=2, betten=mixed, max_min=120)
+    assert st2.active
     assert st2.update(
         now_min=6 * 60 + 121,
-        personen_im_raum=2,
-        betten=[BettInfo(True, True), BettInfo(True, False)],
+        people_in_room=2,
+        betten=[BedInfo(True, True), BedInfo(True, False)],
         max_min=120,
     )
-    assert not st2.aktiv
+    assert not st2.active

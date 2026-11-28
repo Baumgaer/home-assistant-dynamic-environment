@@ -13,63 +13,102 @@
           "security_entity": "Security entity (optional)"
         }
       },
-      "bereiche": {
+      "areas": {
         "title": "Areas",
         "description": "Which HA areas should Dynamic Environment take over?",
         "data": {
-          "bereiche": "Areas"
+          "areas": "Areas"
         }
       },
-      "area_klasse": {
+      "area_class": {
         "title": "Class: {area}",
-        "description": "bewohnt (inhabited) follows the house, gemischt (mixed) promotes on longer stays, transit is derived.",
+        "description": "inhabited follows the house, mixed promotes on longer stays, transit is derived.",
         "data": {
-          "klasse": "Class"
+          "class": "Class"
         }
       },
-      "area_rollen": {
+      "area_roles": {
         "title": "Roles: {area}",
-        "description": "Discovery proposals — remove whatever does not belong (opt-out).",
+        "description": "Discovery proposals - remove whatever does not belong (opt-out).",
         "data": {
-          "rolle_hauptlicht": "Main lights",
-          "rolle_ambientlicht": "Ambient lights",
-          "rolle_tasklicht": "Task lights",
-          "rolle_nachtlicht": "Night lights",
-          "rolle_praesenz": "Presence",
-          "rolle_helligkeit": "Illuminance",
-          "rolle_rolladen": "Blinds",
-          "rolle_fensterkontakt": "Window contacts",
-          "rolle_thermostate": "Thermostats",
-          "rolle_cleaner": "Robot vacuum",
-          "rolle_power_sensor": "Power sensor",
-          "rolle_kontakt": "Contact",
-          "rolle_speaker": "Smart speakers",
-          "rolle_push_ziel": "Push targets"
+          "role_main_light": "Main lights",
+          "role_ambient_light": "Ambient lights",
+          "role_task_light": "Task lights",
+          "role_night_light": "Night lights",
+          "role_presence": "Presence",
+          "role_illuminance": "Illuminance",
+          "role_blinds": "Blinds",
+          "role_window_contact": "Window contacts",
+          "role_thermostats": "Thermostats",
+          "role_cleaner": "Robot vacuum",
+          "role_power_sensor": "Power sensor",
+          "role_contact": "Contact",
+          "role_speaker": "Smart speakers",
+          "role_push_target": "Push targets"
         }
       },
       "area_domains": {
         "title": "Domains: {area}",
         "description": "Which domains does this area belong to?",
         "data": {
-          "dom_licht": "Lighting",
-          "dom_beschattung": "Shading",
-          "dom_heizung": "Heating",
-          "dom_aufgaben": "Tasks",
-          "dom_benachrichtigung": "Notifications"
+          "dom_lighting": "Lighting",
+          "dom_shading": "Shading",
+          "dom_heating": "Heating",
+          "dom_tasks": "Tasks",
+          "dom_notifications": "Notifications"
         }
       },
       "graph": {
         "title": "Passages",
-        "description": "Edge: door/passage sensor between at least two areas. So far: {kanten} edges. Islands: {inseln}. Leave empty to finish.",
+        "description": "Edge: door/passage sensor between at least two areas. So far: {edges} edges. Isolated: {isolated}. Leave empty to finish.",
         "data": {
           "sensor": "Sensor",
-          "zwischen": "Between areas"
+          "between": "Between areas"
+        },
+        "menu_options": {
+          "graph": "Add another edge",
+          "create": "Finish"
         }
       }
+    },
+    "error": {
+      "invalid_edge": "Each edge needs a sensor and at least two areas."
     },
     "abort": {
       "single_entry_allowed": "Only one Dynamic Environment entry can be created.",
       "invalid_config": "The configuration was invalid."
+    }
+  },
+  "entity": {
+    "select": {
+      "house_mode": {
+        "name": "House mode",
+        "state": {
+          "Auto": "Auto",
+          "Eco": "Eco",
+          "Away": "Away",
+          "Sleep": "Sleep",
+          "Focus": "Focus",
+          "Ambience": "Ambience",
+          "Party": "Party",
+          "Manual": "Manual"
+        }
+      },
+      "area_mode": {
+        "name": "Area mode",
+        "state": {
+          "Auto": "Auto",
+          "Eco": "Eco",
+          "Away": "Away",
+          "Sleep": "Sleep",
+          "Focus": "Focus",
+          "Ambience": "Ambience",
+          "Party": "Party",
+          "Manual": "Manual",
+          "Follow house": "Follow house",
+          "Auto (derive)": "Auto (derive)"
+        }
+      }
     }
   },
   "services": {
@@ -87,41 +126,41 @@
     },
     "import": {
       "name": "Import",
-      "description": "Load configuration (and user rulesets) from an export file — the moving-house box.",
+      "description": "Load configuration (and user rulesets) from an export file - the moving-house box.",
       "fields": {
-        "datei": {
+        "file": {
           "name": "File",
           "description": "Path or file name of the export YAML."
         }
       }
     },
-    "benachrichtige": {
+    "notify": {
       "name": "Notify",
       "description": "Emit a message with urgency; the mode's channel grants decide (speakers only in occupied areas).",
       "fields": {
-        "nachricht": {
+        "message": {
           "name": "Message",
           "description": "Message text."
         },
-        "dringlichkeit": {
+        "urgency": {
           "name": "Urgency",
-          "description": "info < wichtig < kritisch; decides which channels are granted."
+          "description": "info < warning < critical; decides which channels are granted."
         },
-        "titel": {
+        "title": {
           "name": "Title",
           "description": "Optional title for push channels."
         }
       }
     },
-    "setze_override": {
+    "set_override": {
       "name": "Set override",
       "description": "Open a manual window for an area (automation pauses).",
       "fields": {
-        "bereich": {
+        "area": {
           "name": "Area",
-          "description": "Area id, e.g. wohnzimmer."
+          "description": "Area id, e.g. living_room."
         },
-        "minuten": {
+        "minutes": {
           "name": "Minutes",
           "description": "Length of the manual window in minutes (default 90)."
         }

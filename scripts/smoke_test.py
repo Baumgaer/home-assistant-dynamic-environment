@@ -218,26 +218,26 @@ def create_mock_house() -> None:
                 }
             ]
         )
-    for name in ("Wohnzimmer", "Küche", "Flur"):
+    for name in ("Wohnzimmer", "Kitchen", "Hallway"):
         res = ws([{"type": "config/area_registry/create", "name": name}])[0]
         assert res.get("success"), (name, res)
 
     states: dict[str, tuple[str, dict]] = {
-        "binary_sensor.praesenz_wz": ("on", {"device_class": "occupancy"}),
-        "sensor.lux_wz": (
+        "binary_sensor.presence_lr": ("on", {"device_class": "occupancy"}),
+        "sensor.lux_lr": (
             "30",
             {"device_class": "illuminance", "unit_of_measurement": "lx"},
         ),
-        "binary_sensor.tuer_flur_kueche": ("on", {}),
-        "binary_sensor.tuer_flur_wz": ("on", {}),
-        "binary_sensor.kueche_bewegung": ("off", {"device_class": "motion"}),
-        "sensor.lux_kueche": (
+        "binary_sensor.tuer_hallway_kitchen": ("on", {}),
+        "binary_sensor.tuer_hallway_lr": ("on", {}),
+        "binary_sensor.kitchen_motion": ("off", {"device_class": "motion"}),
+        "sensor.lux_kitchen": (
             "400",
             {"device_class": "illuminance", "unit_of_measurement": "lx"},
         ),
-        "cover.kueche_rollo": ("open", {}),
-        "binary_sensor.kueche_fenster": ("off", {"device_class": "window"}),
-        "climate.wz_thermostat": (
+        "cover.kitchen_rollo": ("open", {}),
+        "binary_sensor.kitchen_window": ("off", {"device_class": "window"}),
+        "climate.lr_thermostat": (
             "heat",
             {"temperature": 21.0, "current_temperature": 20.2},
         ),
@@ -269,36 +269,44 @@ def run_config_flow() -> None:
     out = submit({})  # user step
     assert out["step_id"] == "global", out
     out = submit({})  # global (no weather/security)
-    assert out["step_id"] == "bereiche", out
-    out = submit({"bereiche": ["wohnzimmer", "kuche", "flur"]})
-    assert out["step_id"] == "area_klasse", out
-    for i, klasse in enumerate(("bewohnt", "gemischt", "transit")):
-        assert submit({"klasse": klasse})["step_id"] == "area_rollen"
+    assert out["step_id"] == "areas", out
+    out = submit({"areas": ["living_room", "kitchen", "hallway"]})
+    assert out["step_id"] == "area_class", out
+    for i, area_class in enumerate(("inhabited", "mixed", "transit")):
+        assert submit({"class": area_class})["step_id"] == "area_roles"
         submit({})  # accept discovery defaults
-        out = submit(
-            {"dom_licht": True, "dom_heizung": i == 0, "dom_beschattung": True}
-        )
+        out = submit({"dom_lighting": True, "dom_heating": i == 0, "dom_shading": True})
         if i < 2:
-            assert out["step_id"] == "area_klasse", out
+            assert out["step_id"] == "area_class", out
     assert out["step_id"] == "graph", out
-    submit({"sensor": "binary_sensor.tuer_flur_kueche", "zwischen": ["flur", "kuche"]})
-    submit({"sensor": "binary_sensor.tuer_flur_wz", "zwischen": ["flur", "wohnzimmer"]})
+    submit(
+        {
+            "sensor": "binary_sensor.tuer_hallway_kitchen",
+            "between": ["hallway", "kitchen"],
+        }
+    )
+    submit(
+        {
+            "sensor": "binary_sensor.tuer_hallway_lr",
+            "between": ["hallway", "living_room"],
+        }
+    )
     out = submit({})  # finish edges → menu
     assert out.get("type") == "menu", out
-    out = submit({"next_step_id": "anlegen"})
+    out = submit({"next_step_id": "create"})
     assert out["type"] == "create_entry", out
     print("entry created:", out["result"])
 
 
 def check_entities() -> None:
     must = [
-        "select.dynamic_environment_hausmodus",
-        "select.dynamic_environment_wohnzimmer_modus",
-        "select.dynamic_environment_flur_modus",
-        "number.dynamic_environment_wohnzimmer_lux_min",
-        "switch.dynamic_environment_wohnzimmer_licht",
-        "binary_sensor.dynamic_environment_wohnzimmer_belegt",
-        "sensor.dynamic_environment_wohnzimmer_lux",
+        "select.dynamic_environment_house_mode",
+        "select.dynamic_environment_living_room_mode",
+        "select.dynamic_environment_hallway_mode",
+        "number.dynamic_environment_living_room_lux_min",
+        "switch.dynamic_environment_living_room_lighting",
+        "binary_sensor.dynamic_environment_living_room_occupied",
+        "sensor.dynamic_environment_living_room_lux",
     ]
     # platform entities appear shortly after the entry loads — poll instead
     # of racing the event loop (the editor panel registration can add a beat)
@@ -325,17 +333,17 @@ def check_services() -> None:
     assert status == 200
     status, _ = req(
         "POST",
-        "/api/services/dynamic_environment/benachrichtige",
-        {"nachricht": "Smoke-Test", "dringlichkeit": "info"},
+        "/api/services/dynamic_environment/notify",
+        {"message": "Smoke-Test", "urgency": "info"},
     )
-    print("benachrichtige:", status)
+    print("notify:", status)
     assert status == 200
     status, _ = req(
         "POST",
-        "/api/services/dynamic_environment/setze_override",
-        {"bereich": "wohnzimmer", "minuten": 5},
+        "/api/services/dynamic_environment/set_override",
+        {"area": "living_room", "minutes": 5},
     )
-    print("setze_override:", status)
+    print("set_override:", status)
     assert status == 200
     time.sleep(4)  # let the debounced tick run
     status, all_states = req("GET", "/api/states")
@@ -343,7 +351,7 @@ def check_services() -> None:
         s
         for s in all_states
         if s["entity_id"]
-        == "binary_sensor.dynamic_environment_wohnzimmer_manueller_eingriff"
+        == "binary_sensor.dynamic_environment_living_room_manual_override"
     )
     assert flag["state"] == "on", flag
 
@@ -351,51 +359,54 @@ def check_services() -> None:
 IMPORTED_CONFIG = {
     "version": 1,
     "global": {
-        "persons": [{"person": "person.rene", "weckzeit": "06:30", "betten": []}]
+        "persons": [{"person": "person.rene", "wake_time": "06:30", "betten": []}]
     },
     "areas": {
-        "wohnzimmer": {
-            "klasse": "bewohnt",
-            "domains": {"licht": True},
-            "teilnahme": [
-                "light.wz_decke",
-                "light.wz_stehlampe",
-                "binary_sensor.praesenz_wz",
-                "sensor.lux_wz",
+        "living_room": {
+            "class": "inhabited",
+            "domains": {"lighting": True},
+            "membership": [
+                "light.lr_ceiling",
+                "light.lr_floor_lamp",
+                "binary_sensor.presence_lr",
+                "sensor.lux_lr",
             ],
-            "rollen": {
-                "hauptlicht": ["light.wz_decke", "light.wz_stehlampe"],
-                "praesenz": ["binary_sensor.praesenz_wz"],
-                "helligkeit": ["sensor.lux_wz"],
+            "roles": {
+                "main_light": ["light.lr_ceiling", "light.lr_floor_lamp"],
+                "presence": ["binary_sensor.presence_lr"],
+                "illuminance": ["sensor.lux_lr"],
             },
         },
-        "kuche": {
-            "klasse": "gemischt",
-            "domains": {"licht": True},
-            "teilnahme": [
-                "light.kueche_decke",
-                "binary_sensor.kueche_bewegung",
-                "sensor.lux_kueche",
+        "kitchen": {
+            "class": "mixed",
+            "domains": {"lighting": True},
+            "membership": [
+                "light.kitchen_ceiling",
+                "binary_sensor.kitchen_motion",
+                "sensor.lux_kitchen",
             ],
-            "rollen": {
-                "hauptlicht": ["light.kueche_decke"],
-                "praesenz": ["binary_sensor.kueche_bewegung"],
-                "helligkeit": ["sensor.lux_kueche"],
+            "roles": {
+                "main_light": ["light.kitchen_ceiling"],
+                "presence": ["binary_sensor.kitchen_motion"],
+                "illuminance": ["sensor.lux_kitchen"],
             },
         },
-        "flur": {
-            "klasse": "transit",
-            "domains": {"licht": True},
-            "teilnahme": ["binary_sensor.flur_bewegung"],
-            "rollen": {"praesenz": ["binary_sensor.flur_bewegung"]},
+        "hallway": {
+            "class": "transit",
+            "domains": {"lighting": True},
+            "membership": ["binary_sensor.hallway_motion"],
+            "roles": {"presence": ["binary_sensor.hallway_motion"]},
         },
     },
     "graph": {
-        "kanten": [
-            {"sensor": "binary_sensor.tuer_flur_kueche", "zwischen": ["flur", "kuche"]},
+        "edges": [
             {
-                "sensor": "binary_sensor.tuer_flur_wz",
-                "zwischen": ["flur", "wohnzimmer"],
+                "sensor": "binary_sensor.tuer_hallway_kitchen",
+                "between": ["hallway", "kitchen"],
+            },
+            {
+                "sensor": "binary_sensor.tuer_hallway_lr",
+                "between": ["hallway", "living_room"],
             },
         ]
     },
@@ -409,7 +420,7 @@ def import_full_config() -> None:
     drop.mkdir(parents=True, exist_ok=True)
     (drop / "smoke_import.yaml").write_text(
         yaml.safe_dump(
-            {"exportiert": "smoke", "konfiguration": IMPORTED_CONFIG},
+            {"exported": "smoke", "configuration": IMPORTED_CONFIG},
             allow_unicode=True,
         ),
         "utf-8",
@@ -417,7 +428,7 @@ def import_full_config() -> None:
     status, out = req(
         "POST",
         "/api/services/dynamic_environment/import",
-        {"datei": "smoke_import.yaml"},
+        {"file": "smoke_import.yaml"},
     )
     print("import:", status)
     assert status == 200, (status, out)
@@ -433,22 +444,22 @@ def light_state(entity_id: str) -> dict:
 def check_lighting_behavior() -> None:
     req("POST", "/api/states/person.rene", {"state": "home"})  # house → Auto
     time.sleep(1)
-    # empty the room first: that ends the setze_override window (legacy
+    # empty the room first: that ends the set_override window (legacy
     # parity — an empty room is a fresh start)
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "off"})
     time.sleep(4)
-    assert light_state("light.wz_decke")["state"] == "off", "empty room must be dark"
+    assert light_state("light.lr_ceiling")["state"] == "off", "empty room must be dark"
 
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "on"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "on"})
     time.sleep(4)
-    state = light_state("light.wz_decke")
-    print("wz_decke after presence:", state["state"])
+    state = light_state("light.lr_ceiling")
+    print("lr_ceiling after presence:", state["state"])
     assert state["state"] == "on", state
 
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "off"})
     time.sleep(4)
-    state = light_state("light.wz_decke")
-    print("wz_decke after leaving:", state["state"])
+    state = light_state("light.lr_ceiling")
+    print("lr_ceiling after leaving:", state["state"])
     assert state["state"] == "off", state
 
 
@@ -456,18 +467,18 @@ def check_user_ruleset() -> None:
     """A user ruleset must override the shipped behavior after reload."""
     import yaml
 
-    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop = CONF / "dynamic_environment" / "rulesets-user"
     drop.mkdir(parents=True, exist_ok=True)
-    rule_file = drop / "smoke_dunkelhalten.yaml"
+    rule_file = drop / "smoke_keep_dark.yaml"
     rule_file.write_text(
         yaml.safe_dump(
             [
                 {
-                    "id": "smoke_dunkelhalten",
-                    "domain": "licht",
-                    "scope": "flaeche",
-                    "when": {"flaeche.klasse": "bewohnt", "flaeche.belegt": True},
-                    "then": {"an": False, "grund": "smoke"},
+                    "id": "smoke_keep_dark",
+                    "domain": "lighting",
+                    "scope": "area",
+                    "when": {"area.class": "inhabited", "area.occupied": True},
+                    "then": {"on": False, "reason": "smoke"},
                 }
             ],
             allow_unicode=True,
@@ -478,10 +489,10 @@ def check_user_ruleset() -> None:
         status, out = req("POST", "/api/services/dynamic_environment/reload", {})
         print("reload (with user ruleset):", status, out)
         assert status == 200 and not out, (status, out)  # out = list of errors
-        req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "on"})
+        req("POST", "/api/states/binary_sensor.presence_lr", {"state": "on"})
         time.sleep(4)
-        state = light_state("light.wz_decke")
-        print("wz_decke under user rule:", state["state"])
+        state = light_state("light.lr_ceiling")
+        print("lr_ceiling under user rule:", state["state"])
         assert state["state"] == "off", f"user rule must win: {state}"
     finally:
         rule_file.unlink(missing_ok=True)
@@ -489,15 +500,15 @@ def check_user_ruleset() -> None:
         assert status == 200 and not out, (status, out)
     req("POST", "/api/services/dynamic_environment/recompute", {})
     time.sleep(4)
-    state = light_state("light.wz_decke")
-    print("wz_decke after removing rule:", state["state"])
+    state = light_state("light.lr_ceiling")
+    print("lr_ceiling after removing rule:", state["state"])
     assert state["state"] == "on", f"auto path must resume: {state}"
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "off"})
     time.sleep(3)
 
 
 def mutate_live_config(mutator) -> None:
-    """Export the live config, apply ``mutator(konfiguration)``, re-import."""
+    """Export the live config, apply ``mutator(configuration)``, re-import."""
     import glob
 
     import yaml
@@ -508,13 +519,13 @@ def mutate_live_config(mutator) -> None:
     exports = sorted(glob.glob(str(CONF / "dynamic_environment" / "export_*.yaml")))
     assert exports, "export service produced no file"
     payload = yaml.safe_load(Path(exports[-1]).read_text("utf-8"))
-    mutator(payload["konfiguration"])
+    mutator(payload["configuration"])
     target = CONF / "dynamic_environment" / "smoke_mutated.yaml"
     target.write_text(yaml.safe_dump(payload, allow_unicode=True), "utf-8")
     status, out = req(
         "POST",
         "/api/services/dynamic_environment/import",
-        {"datei": "smoke_mutated.yaml"},
+        {"file": "smoke_mutated.yaml"},
     )
     assert status == 200, (status, out)
     time.sleep(4)
@@ -533,7 +544,7 @@ def wait_state(entity_id: str, done, timeout: float = 20) -> str | None:
 
 
 def check_override_window() -> None:
-    """A setze_override window must freeze the automation and release it.
+    """A set_override window must freeze the automation and release it.
 
     The room is lit (occupied + dark). While the window is open the lux
     fact is raised above ``lux_max`` — the automatic path would switch
@@ -542,40 +553,40 @@ def check_override_window() -> None:
     window — that is correct behavior and therefore not used here.)
     """
     req("POST", "/api/states/person.rene", {"state": "home"})
-    req("POST", "/api/states/sensor.lux_wz", {"state": "10"})
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "on"})
+    req("POST", "/api/states/sensor.lux_lr", {"state": "10"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "on"})
     time.sleep(5)
-    assert light_state("light.wz_decke")["state"] == "on", "auto lights the room"
+    assert light_state("light.lr_ceiling")["state"] == "on", "auto lights the room"
 
     status, _ = req(
         "POST",
-        "/api/services/dynamic_environment/setze_override",
-        {"bereich": "wohnzimmer", "minuten": 0.5},
+        "/api/services/dynamic_environment/set_override",
+        {"area": "living_room", "minutes": 0.5},
     )
     assert status == 200
-    req("POST", "/api/states/sensor.lux_wz", {"state": "500"})  # >= lux_max
+    req("POST", "/api/states/sensor.lux_lr", {"state": "500"})  # >= lux_max
     time.sleep(3)
     req("POST", "/api/services/dynamic_environment/recompute", {})
     time.sleep(3)
-    state = light_state("light.wz_decke")["state"]
-    print("wz_decke during override window:", state)
+    state = light_state("light.lr_ceiling")["state"]
+    print("lr_ceiling during override window:", state)
     assert state == "on", "the window must freeze the automation"
 
     time.sleep(35)  # window lapses (0.5 min); lux is still >= lux_max
     req("POST", "/api/services/dynamic_environment/recompute", {})
     time.sleep(4)
-    state = light_state("light.wz_decke")["state"]
-    print("wz_decke after the window lapsed:", state)
+    state = light_state("light.lr_ceiling")["state"]
+    print("lr_ceiling after the window lapsed:", state)
     assert state == "off", "auto must take over again after the window"
 
-    req("POST", "/api/states/binary_sensor.praesenz_wz", {"state": "off"})
+    req("POST", "/api/states/binary_sensor.presence_lr", {"state": "off"})
     time.sleep(3)
 
 
 def check_domain_backends() -> None:
     """Controllers must actuate real backends (the demo cover/climate).
 
-    Re-imports the live config with beschattung/heizung enabled on the
+    Re-imports the live config with shading/heating enabled on the
     living room, wired to demo entities, then verifies a rule intent
     drives the cover (including the D-2026-16 re-issue on intent change)
     and the heating ladder lowers the climate target.
@@ -608,27 +619,27 @@ def check_domain_backends() -> None:
     )
     print(f"domain backends: cover={cover} climate={climate} temp0={temp0}")
 
-    # the heating setback ladder is the Abwesenheit path — and it must run
+    # the heating setback ladder is the Away path — and it must run
     # as the FIRST heating tick (anti-thrash holds later changes for a while)
     persons = [s["entity_id"] for s in states if s["entity_id"].startswith("person.")]
     for pid in persons:
         req("POST", f"/api/states/{pid}", {"state": "not_home"})
     time.sleep(3)
 
-    # snapshot the live config, wire the two domains onto wohnzimmer
+    # snapshot the live config, wire the two domains onto living_room
     def apply(cfg: dict) -> None:
-        wz = cfg["areas"]["wohnzimmer"]
+        wz = cfg["areas"]["living_room"]
         wz.setdefault("domains", {})
-        wz["domains"]["beschattung"] = True
-        wz["domains"]["heizung"] = True
-        roles = wz.setdefault("rollen", {})
-        roles["rolladen"] = [cover]
-        roles["thermostate"] = [climate]
-        wz.setdefault("teilnahme", []).extend([cover, climate])
+        wz["domains"]["shading"] = True
+        wz["domains"]["heating"] = True
+        roles = wz.setdefault("roles", {})
+        roles["blinds"] = [cover]
+        roles["thermostats"] = [climate]
+        wz.setdefault("membership", []).extend([cover, climate])
 
     mutate_live_config(apply)
 
-    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop = CONF / "dynamic_environment" / "rulesets-user"
     drop.mkdir(parents=True, exist_ok=True)
 
     def wait_attr(entity_id: str, attr: str, expected: float | int) -> object:
@@ -643,7 +654,7 @@ def check_domain_backends() -> None:
         return value
 
     def write_rule(rule: dict) -> None:
-        rule_file = drop / "smoke_heizung.yaml"
+        rule_file = drop / "smoke_heating.yaml"
         rule_file.write_text(yaml.safe_dump([rule], allow_unicode=True), "utf-8")
 
     try:
@@ -657,11 +668,11 @@ def check_domain_backends() -> None:
         time.sleep(3)
         write_rule(
             {
-                "id": "smoke_heizung_eco",
-                "domain": "heizung",
-                "scope": "flaeche",
-                "when": {"flaeche.klasse": "bewohnt"},
-                "then": {"preset": "eco", "grund": "smoke"},
+                "id": "smoke_heating_eco",
+                "domain": "heating",
+                "scope": "area",
+                "when": {"area.class": "inhabited"},
+                "then": {"preset": "eco", "reason": "smoke"},
             }
         )
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
@@ -672,18 +683,18 @@ def check_domain_backends() -> None:
         )
 
         # shading: intent position, then a changed intent must re-issue
-        rule_file = drop / "smoke_rolladen.yaml"
+        rule_file = drop / "smoke_blinds.yaml"
 
         def write_cover_rule(position: int) -> None:
             rule_file.write_text(
                 yaml.safe_dump(
                     [
                         {
-                            "id": "smoke_rolladen",
-                            "domain": "beschattung",
-                            "scope": "flaeche",
-                            "when": {"flaeche.klasse": "bewohnt"},
-                            "then": {"position": position, "grund": "smoke"},
+                            "id": "smoke_blinds",
+                            "domain": "shading",
+                            "scope": "area",
+                            "when": {"area.class": "inhabited"},
+                            "then": {"position": position, "reason": "smoke"},
                         }
                     ],
                     allow_unicode=True,
@@ -703,10 +714,10 @@ def check_domain_backends() -> None:
         print(f"cover after intent changed to 80: {got}")
         assert got == 80, f"changed intent must re-issue: {got}"
     finally:
-        for stale in ("smoke_heizung.yaml", "smoke_rolladen.yaml"):
+        for stale in ("smoke_heating.yaml", "smoke_blinds.yaml"):
             (drop / stale).unlink(missing_ok=True)
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
-    # lapsed intent: the auto ladder (Abwesenheit → eco_tief, -5 K) must
+    # lapsed intent: the auto ladder (Away → eco_deep, -5 K) must
     # re-assert against the eco state the rule left behind
     req("POST", "/api/services/dynamic_environment/recompute", {})
     got = wait_attr(climate, "temperature", 17.0)
@@ -717,7 +728,7 @@ def check_domain_backends() -> None:
     req("POST", "/api/services/dynamic_environment/recompute", {})
 
 
-def check_aufgaben_live() -> None:
+def check_tasks_live() -> None:
     """The cleaning scheduler must start and stop a real (demo) vacuum."""
     import yaml
 
@@ -730,35 +741,35 @@ def check_aufgaben_live() -> None:
         and s["attributes"].get("supported_features", 0) & 16  # RETURN_HOME
     )
     if not vacuums:
-        print("aufgaben: no demo vacuum — skipped")
+        print("tasks: no demo vacuum — skipped")
         return
     vacuum = vacuums[0]
 
     def apply(cfg: dict) -> None:
-        wz = cfg["areas"]["wohnzimmer"]
+        wz = cfg["areas"]["living_room"]
         wz.setdefault("domains", {})
-        wz["domains"]["aufgaben"] = True
-        wz.setdefault("rollen", {})["cleaner"] = [vacuum]
-        wz.setdefault("teilnahme", []).append(vacuum)
-        wz.setdefault("schranken", {})["zeit_start_stunde"] = 0
-        wz["schranken"]["zeit_ende_stunde"] = 24
+        wz["domains"]["tasks"] = True
+        wz.setdefault("roles", {})["cleaner"] = [vacuum]
+        wz.setdefault("membership", []).append(vacuum)
+        wz.setdefault("bounds", {})["start_hour"] = 0
+        wz["bounds"]["end_hour"] = 24
 
     mutate_live_config(apply)
 
-    drop = CONF / "dynamic_environment" / "rulesets-nutzer"
+    drop = CONF / "dynamic_environment" / "rulesets-user"
     drop.mkdir(parents=True, exist_ok=True)
-    rule_file = drop / "smoke_sauger.yaml"
+    rule_file = drop / "smoke_vacuum.yaml"
 
     def write_sauger_rule(on: bool) -> None:
         rule_file.write_text(
             yaml.safe_dump(
                 [
                     {
-                        "id": "smoke_sauger",
-                        "domain": "aufgaben",
-                        "scope": "flaeche",
-                        "when": {"flaeche.klasse": "bewohnt"},
-                        "then": {"an": on, "grund": "smoke"},
+                        "id": "smoke_vacuum",
+                        "domain": "tasks",
+                        "scope": "area",
+                        "when": {"area.class": "inhabited"},
+                        "then": {"on": on, "reason": "smoke"},
                     }
                 ],
                 allow_unicode=True,
@@ -766,8 +777,8 @@ def check_aufgaben_live() -> None:
             "utf-8",
         )
 
-    # an earlier run (boot, or stopped by rücksicht during the smoke) would
-    # hold the intervall_stunden lane — an:true re-queues deterministically
+    # an earlier run (boot, or stopped by consideration during the smoke) would
+    # hold the interval_hours lane — an:true re-queues deterministically
     write_sauger_rule(True)
     assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
     req("POST", "/api/services/dynamic_environment/recompute", {})
@@ -830,25 +841,25 @@ def check_editor_api() -> None:
     base = "/api/dynamic_environment_editor"
     status, schema = req("GET", f"{base}/schema")
     assert status == 200, status
-    assert any(f["key"] == "sonne.azimut" for f in schema["fakten"]), "no azimut fact"
-    ids = [d["id"] for d in schema["domaenen"]]
-    assert "beschattung" in ids and "licht" in ids, ids
+    assert any(f["key"] == "sun.azimuth" for f in schema["facts"]), "no azimuth fact"
+    ids = [d["id"] for d in schema["domains"]]
+    assert "shading" in ids and "lighting" in ids, ids
     status, listen = req("GET", f"{base}/rulesets")
-    assert status == 200 and listen["hausintern"], listen
+    assert status == 200 and listen["builtin"], listen
     # a broken rule must be refused with 400 and never touch the disk
     kaputt = {
-        "regeln": [
+        "rules": [
             {
                 "id": "editor-smoke",
-                "domain": "licht",
-                "scope": "flaeche",
-                "when": {"flaeche.lux": {"moechtegern": 5}},
-                "then": {"an": True},
+                "domain": "lighting",
+                "scope": "area",
+                "when": {"area.lux": {"bogus": 5}},
+                "then": {"on": True},
             }
         ]
     }
     status, out = req("POST", f"{base}/ruleset/editor-smoke.yaml", kaputt)
-    assert status == 400 and out.get("fehler"), (status, out)
+    assert status == 400 and out.get("errors"), (status, out)
     status, _ = req("GET", f"{base}/ruleset/editor-smoke.yaml")
     assert status == 404, "broken file must not have been written"
     print("editor api ok (schema, read-only list, 400 on invalid)")
@@ -866,7 +877,7 @@ def main() -> int:
     check_editor_api()
     check_override_window()
     check_domain_backends()
-    check_aufgaben_live()
+    check_tasks_live()
     check_diagnostics()
     check_error_log()
     print("SMOKE GREEN")

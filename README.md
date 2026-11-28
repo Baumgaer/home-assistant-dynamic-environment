@@ -33,9 +33,9 @@ moves the *knowledge* into one inspectable model of your house:
 
 | Instead of…                                   | you get…                                        |
 | --------------------------------------------- | ----------------------------------------------- |
-| hard-wired entity ids scattered over YAML     | typed **roles** per room (`hauptlicht`, `rolladen`, `thermostate`, …) |
-| `input_boolean` note pads as state memory     | a **world model**: `belegt`, `lux`, modes, override windows |
-| timers that *are* your business logic         | **modes** (`Auto`, `Energiespar`, `Abwesenheit`, `Schlafen`, …) resolved house → room → transit |
+| hard-wired entity ids scattered over YAML     | typed **roles** per room (`main_light`, `blinds`, `thermostats`, …) |
+| `input_boolean` note pads as state memory     | a **world model**: `occupied`, `lux`, modes, override windows |
+| timers that *are* your business logic         | **modes** (`Auto`, `Eco`, `Away`, `Sleep`, …) resolved house → room → transit |
 | trigger spaghetti                             | **declarative rules** in validated YAML files    |
 | "which rule fired?" black boxes               | diagnostics, repairs entries and per-area fact sensors |
 
@@ -44,10 +44,10 @@ moves the *knowledge* into one inspectable model of your house:
 ```mermaid
 flowchart LR
     E[(Entity states)] --> F["Facts<br/>per area + house"]
-    F --> M["Modes<br/>haus → raum → transit"]
-    F --> R["Rules<br/>when / then / aufhebung"]
+    F --> M["Modes<br/>house → room → transit"]
+    F --> R["Rules<br/>when / then / release"]
     M --> R
-    R --> C["Domain controllers<br/>licht · beschattung · heizung<br/>aufgaben · benachrichtigung"]
+    R --> C["Domain controllers<br/>lighting · shading · heating<br/>tasks · notifications"]
     M --> C
     C --> S["Service calls<br/>with override awareness"]
 
@@ -63,38 +63,38 @@ flowchart LR
 
 - **Facts** — normalized room/global sensors are the only language rules read.
 - **Modes** are policy sets resolved on three levels; transit areas
-  (`Flur`) derive their mode automatically from the rooms they connect.
+  (`hallway`) derive their mode automatically from the rooms they connect.
 - **Manual operation** opens a time-boxed *override window* — the automation
   freezes, then takes over again when the window lapses.
 - **Domain controllers** know only their typed roles and the winning rule
-  intent; the German-first DSL and mode names are defined in the plan.
+  intent; the English-first DSL and mode names are defined in the plan.
 
 ## The five domains
 
 | Domain             | What it does out of the box                                                        |
 | ------------------ | ---------------------------------------------------------------------------------- |
-| 💡 `licht`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps |
-| 🪟 `beschattung`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
-| 🔥 `heizung`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h)       |
-| 🤖 `aufgaben`      | single-lane task scheduler (cleaning windows, intervals — survives restarts)        |
-| 🔔 `benachrichtigung` | urgency × mode channel grants: push vs. speakers, night silence                  |
+| 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps |
+| 🪟 `shading`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
+| 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h)       |
+| 🤖 `tasks`      | single-lane task scheduler (cleaning windows, intervals — survives restarts)        |
+| 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence                  |
 
 ## The rule DSL in six lines
 
 ```yaml
-- id: abenddaemmerung
-  domain: licht
-  scope: flaeche
+- id: evening_dusk
+  domain: lighting
+  scope: area
   when:
-    flaeche.belegt: true
-    flaeche.lux: { unter: 40 }
-    haus.modus: !not [Manuell]
-  then: { an: true, grund: daemmerung }
+    area.occupied: true
+    area.lux: { below: 40 }
+    house.mode: !not [Manual]
+  then: { on: true, reason: dusk }
 ```
 
-Operators are German (`unter`, `ueber`, `zwischen`), lists are ranges or set
+Operators are English (`below`, `above`, `between`), lists are ranges or set
 membership, `!not` negates, later rules win. User rulesets in
-`<config>/dynamic_environment/rulesets-nutzer/` survive updates; a broken
+`<config>/dynamic_environment/rulesets-user/` survive updates; a broken
 file shows up in **Settings → Repairs** and never takes the engine down.
 You never have to type any of this: the built-in **rule editor** builds it
 from dropdowns (see below). Full reference: [docs/RULES.md](docs/RULES.md) ·
@@ -106,18 +106,18 @@ The bundled control dashboard (built-in cards only, no JavaScript) ships as
 [`dashboards/dynamic_environment.yaml`](dashboards/dynamic_environment.yaml) —
 one house view, one view per area:
 
-<img src="docs/images/dashboard-haus.png" alt="House dashboard: house mode select and per-area occupancy" width="720"/>
+<img src="docs/images/dashboard-house.png" alt="House dashboard: house mode select and per-area occupancy" width="720"/>
 
-The room view exposes the live facts (`Belegt`, `Helligkeit`), a switch per
+The room view exposes the live facts (`Occupied`, `Brightness`), a switch per
 domain and every threshold as a number you can tune while walking past:
 
-<img src="docs/images/dashboard-wohnzimmer.png" alt="Room dashboard: facts, domain switches and tunable thresholds" width="720"/>
+<img src="docs/images/dashboard-living_room.png" alt="Room dashboard: facts, domain switches and tunable thresholds" width="720"/>
 
 Every area exposes its modes, facts and thresholds as regular Home
 Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
 88 of them for a three-room demo house:
 
-<img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: belegt, aufheizrate, blend_lux and friends" width="720"/>
+<img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: occupied, reheat_rate, glare_lux and friends" width="720"/>
 
 And when a user ruleset is broken, the engine keeps running on the shipped
 rules while a repairs card tells you exactly what failed to compile:
@@ -126,27 +126,27 @@ rules while a repairs card tells you exactly what failed to compile:
 
 ## Rule editor — no YAML, no compass required
 
-Rules are built from dropdowns in an admin panel (**Regel-Editor**): fact
-pickers per scope, German operators, per-domain actions, negation,
-or-groups and optional `aufhebung`. Every save runs through the real
+Rules are built from dropdowns in an admin panel (**Rule editor**): fact
+pickers per scope, typed operators, per-domain actions, negation,
+or-groups and optional `release`. Every save runs through the real
 interpreter first — the editor physically cannot write a broken ruleset,
 and an expert mode exposes the plain YAML whenever you want it.
 
-<img src="docs/images/editor-regel.png" alt="Rule editor: a beschattung rule built from dropdowns, Sonnenkompass button next to the azimuth condition" width="720"/>
+<img src="docs/images/editor-rule.png" alt="Rule editor: a shading rule built from dropdowns, Sun compass button next to the azimuth condition" width="720"/>
 
 Sun conditions are the one thing nobody fills in blind, so the azimuth
-field opens a **Sonnenkompass**: drag a needle to the way your facade
+field opens a **Sun compass**: drag a needle to the way your facade
 faces (or pick one of eight directions), and the dialog draws today's
 sun path for your latitude, shows the live sun, answers "direct sun
-roughly 12:10–15:30" — and writes the matcher (`zwischen: [135, 315]`,
-or the wrapping `oder` pair over north) into the rule.
+roughly 12:10–15:30" — and writes the matcher (`between: [135, 315]`,
+or the wrapping `or` pair over north) into the rule.
 
-<img src="docs/images/editor-kompass.png" alt="Sun compass dialog: draggable facade needle on a compass rose with today's sun path and the live sun position" width="720"/>
+<img src="docs/images/editor-compass.png" alt="Sun compass dialog: draggable facade needle on a compass rose with today's sun path and the live sun position" width="720"/>
 
 The shipped house rules are browsable read-only in the same UI — each one
 a working, explained starting point you can copy into your own file:
 
-<img src="docs/images/editor-hausintern.png" alt="Read-only view of the shipped blendfrei rule: negated class list, bound threshold, aufhebung groups" width="720"/>
+<img src="docs/images/editor-builtin.png" alt="Read-only view of the shipped anti_glare rule: negated class list, bound threshold, release groups" width="720"/>
 
 ## Install
 

@@ -1,8 +1,8 @@
 """Config flow: create the entry, pick areas, class, roles, domains, graph.
 
 Flow (plan §10, condensed to the v1 steps — see decisions D-2026-12):
-user → global → bereiche (which HA areas participate) → per area:
-klasse → rollen (discovery proposal, opt-out) → domains → graph → create.
+user → global → areas (which HA areas participate) → per area:
+area_class → roles (discovery proposal, opt-out) → domains → graph → create.
 Zones and per-bound tuning are edited afterwards (reconfigure flow /
 number entities / YAML import-export).
 """
@@ -26,7 +26,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     AREA_CLASSES,
     BOUNDS_BY_DOMAIN,
-    CLASS_BEWOHNT,
+    CLASS_INHABITED,
     CLASS_TRANSIT,
     CONF_CLASS,
     CONF_SECURITY_ENTITY,
@@ -38,7 +38,7 @@ from .const import (
 )
 from .models import AreaConfig, Edge, HouseConfig, dump, parse
 
-STEP_AREAS = "bereiche"
+STEP_AREAS = "areas"
 STEP_GLOBAL = "global"
 STEP_GRAPH = "graph"
 
@@ -101,7 +101,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._config.global_.weather_entity = user_input.get(CONF_WEATHER_ENTITY)
             self._config.global_.security_entity = user_input.get(CONF_SECURITY_ENTITY)
-            return await self.async_step_bereiche()
+            return await self.async_step_areas()
         return self.async_show_form(
             step_id=STEP_GLOBAL,
             data_schema=vol.Schema(
@@ -117,23 +117,23 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_bereiche(
+    async def async_step_areas(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         registry = ar.async_get(self.hass)
         known = {a.id for a in registry.async_list_areas()}
         if user_input is not None:
-            picked = user_input.get("bereiche", [])
+            picked = user_input.get("areas", [])
             for area_id in picked:
                 self._config.areas.setdefault(area_id, AreaConfig(area_id))
             self._pending = [a for a in picked if a not in self._setup_done()]
             if self._pending:
                 self._current = self._pending.pop(0)
-                return await self.async_step_area_klasse()
+                return await self.async_step_area_class()
             return await self._async_step_graph_or_create()
         schema = vol.Schema(
             {
-                vol.Required("bereiche"): SelectSelector(
+                vol.Required("areas"): SelectSelector(
                     SelectSelectorConfig(
                         options=sorted(known - set(self._config.areas)),
                         multiple=True,
@@ -148,7 +148,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         return {a for a, cfg in self._config.areas.items() if cfg.domains}
 
     # ------------------------------------------------------------- per area
-    async def async_step_area_klasse(
+    async def async_step_area_class(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         area_id = self._current
@@ -156,22 +156,22 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         registry = ar.async_get(self.hass)
         area = registry.async_get_area(area_id)
         if user_input is not None:
-            self._config.areas[area_id].klasse = user_input[CONF_CLASS]
-            return await self.async_step_area_rollen()
+            self._config.areas[area_id].area_class = user_input[CONF_CLASS]
+            return await self.async_step_area_roles()
         schema = vol.Schema(
             {
-                vol.Required(CONF_CLASS, default=CLASS_BEWOHNT): SelectSelector(
+                vol.Required(CONF_CLASS, default=CLASS_INHABITED): SelectSelector(
                     SelectSelectorConfig(options=list(AREA_CLASSES))
                 )
             }
         )
         return self.async_show_form(
-            step_id="area_klasse",
+            step_id="area_class",
             data_schema=schema,
             description_placeholders={"area": area.name if area else area_id},
         )
 
-    async def async_step_area_rollen(
+    async def async_step_area_roles(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         area_id = self._current
@@ -179,20 +179,20 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         area_cfg = self._config.areas[area_id]
         proposals = _discovery(self.hass, area_id)
         if user_input is not None:
-            rollen = {}
-            teilnahme: list[str] = []
+            roles = {}
+            membership: list[str] = []
             for role, _spec in ROLE_REGISTRY.items():
-                chosen = user_input.get(f"rolle_{role}") or []
+                chosen = user_input.get(f"role_{role}") or []
                 if chosen:
-                    rollen[role] = list(chosen)
-                    teilnahme.extend(chosen)
-            area_cfg.rollen = rollen
-            area_cfg.teilnahme = sorted(set(teilnahme))
+                    roles[role] = list(chosen)
+                    membership.extend(chosen)
+            area_cfg.roles = roles
+            area_cfg.membership = sorted(set(membership))
             return await self.async_step_area_domains()
         fields: dict = {}
         for role, _spec in ROLE_REGISTRY.items():
             options = proposals.get(role, [])
-            fields[vol.Optional(f"rolle_{role}", default=options)] = SelectSelector(
+            fields[vol.Optional(f"role_{role}", default=options)] = SelectSelector(
                 SelectSelectorConfig(
                     options=options, multiple=True, mode=SelectSelectorMode.DROPDOWN
                 )
@@ -200,7 +200,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         registry = ar.async_get(self.hass)
         area = registry.async_get_area(area_id)
         return self.async_show_form(
-            step_id="area_rollen",
+            step_id="area_roles",
             data_schema=vol.Schema(fields),
             description_placeholders={"area": area.name if area else area_id},
         )
@@ -219,14 +219,14 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
                 if area_cfg.domains[domain]:
                     # materialise the class defaults so bounds entities appear
                     for bound in BOUNDS_BY_DOMAIN[domain]:
-                        area_cfg.schranken.setdefault(bound, _default(bound))
+                        area_cfg.bounds.setdefault(bound, _default(bound))
             if self._pending:
                 self._current = self._pending.pop(0)
-                return await self.async_step_area_klasse()
+                return await self.async_step_area_class()
             return await self._async_step_graph_or_create()
         defaults = {f"dom_{d}": d in (DOMAIN_DEFAULTS_ON) for d in V1_DOMAINS}
-        if area_cfg.klasse == CLASS_TRANSIT:
-            defaults["dom_heizung"] = True  # frost protection everywhere
+        if area_cfg.area_class == CLASS_TRANSIT:
+            defaults["dom_heating"] = True  # frost protection everywhere
         schema = vol.Schema(
             {
                 vol.Optional(key, default=value): BooleanSelector()
@@ -251,12 +251,12 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             sensor = user_input.get("sensor")
-            between = user_input.get("zwischen", [])
+            between = user_input.get("between", [])
             if sensor and len(between) >= 2:
                 try:
-                    self._config.edges.append(Edge(sensor=sensor, zwischen=between))
+                    self._config.edges.append(Edge(sensor=sensor, between=between))
                 except Exception:
-                    errors["base"] = "kante_ungueltig"
+                    errors["base"] = "invalid_edge"
                 else:
                     return await self.async_step_graph()
             return await self._async_create_or_graph_menu()
@@ -265,7 +265,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
                 vol.Optional("sensor"): EntitySelector(
                     {"domain": ["binary_sensor", "cover", "door"]}
                 ),
-                vol.Optional("zwischen"): SelectSelector(
+                vol.Optional("between"): SelectSelector(
                     SelectSelectorConfig(
                         options=sorted(self._config.areas),
                         multiple=True,
@@ -279,8 +279,8 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=schema,
             errors=errors,
             description_placeholders={
-                "kanten": str(len(self._config.edges)),
-                "inseln": ", ".join(sorted(self._islands())) or "-",
+                "edges": str(len(self._config.edges)),
+                "isolated": ", ".join(sorted(self._islands())) or "-",
             },
         )
 
@@ -288,14 +288,14 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         # the menu reuses the ``graph`` step id (its handler method)
         return self.async_show_menu(
             step_id=STEP_GRAPH,
-            menu_options=["graph", "anlegen"],
+            menu_options=["graph", "create"],
             description_placeholders={
-                "kanten": str(len(self._config.edges)),
-                "inseln": ", ".join(sorted(self._islands())) or "-",
+                "edges": str(len(self._config.edges)),
+                "isolated": ", ".join(sorted(self._islands())) or "-",
             },
         )
 
-    async def async_step_anlegen(
+    async def async_step_create(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         raw = dump(self._config)
@@ -308,10 +308,10 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
             title="Dynamic Environment",
             data=raw,
             description=(
-                f"Bereiche: {', '.join(sorted(self._config.areas))}; "
-                f"Inseln: {', '.join(sorted(islands))}"
+                f"Areas: {', '.join(sorted(self._config.areas))}; "
+                f"Isolated: {', '.join(sorted(islands))}"
                 if islands
-                else f"Bereiche: {', '.join(sorted(self._config.areas))}"
+                else f"Areas: {', '.join(sorted(self._config.areas))}"
             ),
         )
 
@@ -321,14 +321,14 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         g = Graph(
             areas=tuple(self._config.areas),
             edges=tuple(
-                GraphEdge(sensor=e.sensor, between=tuple(e.zwischen))
+                GraphEdge(sensor=e.sensor, between=tuple(e.between))
                 for e in self._config.edges
             ),
         )
         return g.islands()
 
 
-DOMAIN_DEFAULTS_ON = ("licht", "benachrichtigung")
+DOMAIN_DEFAULTS_ON = ("lighting", "notifications")
 
 
 def _default(bound: str) -> float:

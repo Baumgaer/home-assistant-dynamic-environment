@@ -1,60 +1,60 @@
-# Beispiel-Regelwerk — copy to
-#   <config>/dynamic_environment/rulesets-nutzer/beispiel.yaml
+# Example ruleset — copy to
+#   <config>/dynamic_environment/rulesets-user/my-rules.yaml
 # then call the service dynamic_environment.reload.
 # Every rule below is valid DSL (see docs/RULES.md); delete what you do
-# not need. German keys are the language of the DSL, comments may be English.
+# not need. The DSL is English-first, comments may be any language.
 
 # 1) Shading: close the kitchen blind while afternoon sun hits the counter.
-- id: kueche-sonst-schattig
-  domain: beschattung
-  scope: flaeche
+- id: kitchen-afternoon-shade
+  domain: shading
+  scope: area
   when:
-    sonne.elevation: [15, 55]
-    sonne.azimut: [200, 300]        # west-ish
-    wetter.zustand: [sunny, partlycloudy]
-    flaeche.lux: { ueber: blend_lux_max }
-  then: { position: 60, grund: sonnenschutz }
-  aufhebung:
-    wenn:
-      - sonne.elevation: { unter: 10 }
-      - wetter.zustand: [cloudy, rainy, snowy]
-    zurueck: offen
+    sun.elevation: [15, 55]
+    sun.azimuth: [200, 300]        # west-ish
+    weather.state: [sunny, partlycloudy]
+    area.lux: { above: glare_lux_max }
+  then: { position: 60, reason: sun_protection }
+  release:
+    when:
+      - sun.elevation: { below: 10 }
+      - weather.state: [cloudy, rainy, snowy]
+    return: open
 
 # 2) Lighting: reading nook dimmer than the circadian cap in the evening.
-- id: leseplatz-daemmerung
-  domain: licht
-  scope: flaeche
+- id: reading-nook-dusk
+  domain: lighting
+  scope: area
   when:
-    sonne.elevation: { unter: 4 }
-    flaeche.belegt: true
-    haus.modus: !not [Manuell, Schlafen]
-  then: { an: true, dimm_frac: 0.55, grund: leseplatz }
+    sun.elevation: { below: 4 }
+    area.occupied: true
+    house.mode: !not [Manual, Sleep]
+  then: { on: true, dimm_frac: 0.55, reason: reading_nook }
 
 # 3) Heating: warm the bathroom before the early riser gets up (weekday
 #    only — dates/time profiles land with the v2 scheduler, so emulate via
 #    an occupancy-independent window rule).
-- id: bad-morgens
-  domain: heizung
-  scope: flaeche
+- id: bathroom-morning
+  domain: heating
+  scope: area
   when:
-    flaeche.klasse: bewohnt
-    haus.anwesend: true
-  then: { preset: comfort, grund: morgenroutine }
+    area.class: inhabited
+    house.at_home: true
+  then: { preset: comfort, reason: morning_routine }
 
 # 4) Tasks: never let the vacuum run after the household asked for quiet.
-- id: sauger-ruhe
-  domain: aufgaben
-  scope: flaeche
+- id: vacuum-quiet-hours
+  domain: tasks
+  scope: area
   when:
-    flaeche.rücksicht: true
-  then: { an: false, grund: rücksicht }
+    area.consideration: true
+  then: { on: false, reason: consideration }
 
 # 5) Notifications: announce door events loudly while somebody is home,
 #    house scope = once per tick regardless of area.
-- id: tuer-klingel-ersatz
-  domain: benachrichtigung
-  scope: haus
+- id: door-doorbell
+  domain: notifications
+  scope: house
   when:
-    haus.anwesend: true
+    house.at_home: true
   then:
-    { meldung: "Besuch?", dringlichkeit: info, grund: klingel }
+    { message: "Guests?", urgency: info, reason: doorbell }

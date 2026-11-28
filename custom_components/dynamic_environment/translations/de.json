@@ -2,136 +2,175 @@
   "config": {
     "step": {
       "user": {
-        "title": "Dynamic Environment anlegen",
-        "description": "Ein einzelner Eintrag steuert das ganze Haus. Im nächsten Schritt kommen globale Quellen, Bereiche, Rollen und der Laufweg-Graph."
+        "title": "Dynamic Environment einrichten",
+        "description": "Ein Eintrag steuert das ganze Haus. Weiter: globale Quellen, Bereiche, Rollen und das Durchgangs-Graph."
       },
       "global": {
         "title": "Globale Quellen",
-        "description": "Wetter (für Beschattungs-Fakten) und optional eine Sicherheits-/Alarm-Quelle als Hausmodus-Upstream.",
+        "description": "Wetter (Beschattungs-Fakten) und optional eine Sicherheits-/Alarmquelle als Hausmodus-Upstream.",
         "data": {
-          "weather_entity": "Wetterentität",
-          "security_entity": "Sicherheitsentität (optional)"
+          "weather_entity": "Wetter-Entität",
+          "security_entity": "Sicherheits-Entität (optional)"
         }
       },
-      "bereiche": {
+      "areas": {
         "title": "Bereiche",
         "description": "Welche HA-Bereiche soll Dynamic Environment übernehmen?",
         "data": {
-          "bereiche": "Bereiche"
+          "areas": "Bereiche"
         }
       },
-      "area_klasse": {
+      "area_class": {
         "title": "Klasse: {area}",
-        "description": "bewohnt = folgt dem Haus, gemischt = wird bei längerem Aufenthalt hochgestuft, transit = wird abgeleitet.",
+        "description": "inhabited folgt dem Haus, mixed promoet bei längerem Aufenthalt, transit wird abgeleitet.",
         "data": {
-          "klasse": "Klasse"
+          "class": "Klasse"
         }
       },
-      "area_rollen": {
+      "area_roles": {
         "title": "Rollen: {area}",
-        "description": "Vorschläge aus der Geräteerkundung — entfernen, was nicht dazugehört (Opt-out).",
+        "description": "Vorschläge aus der Discovery — entferne, was nicht dazugehört (Opt-out).",
         "data": {
-          "rolle_hauptlicht": "Hauptlicht",
-          "rolle_ambientlicht": "Ambientelicht",
-          "rolle_tasklicht": "Tasklicht",
-          "rolle_nachtlicht": "Nachtlicht",
-          "rolle_praesenz": "Präsenz",
-          "rolle_helligkeit": "Helligkeit",
-          "rolle_rolladen": "Rollladen",
-          "rolle_fensterkontakt": "Fensterkontakt",
-          "rolle_thermostate": "Thermostate",
-          "rolle_cleaner": "Saugroboter",
-          "rolle_power_sensor": "Leistungssensor",
-          "rolle_kontakt": "Kontakt",
-          "rolle_speaker": "Smart Speaker",
-          "rolle_push_ziel": "Push-Ziel"
+          "role_main_light": "Hauptlicht",
+          "role_ambient_light": "Stimmungslicht",
+          "role_task_light": "Arbeitslicht",
+          "role_night_light": "Nachtlicht",
+          "role_presence": "Präsenz",
+          "role_illuminance": "Helligkeit",
+          "role_blinds": "Rolladen",
+          "role_window_contact": "Fensterkontakte",
+          "role_thermostats": "Thermostate",
+          "role_cleaner": "Saugroboter",
+          "role_power_sensor": "Leistungssensor",
+          "role_contact": "Kontakt",
+          "role_speaker": "Smart Speaker",
+          "role_push_target": "Push-Ziel"
         }
       },
       "area_domains": {
         "title": "Domains: {area}",
         "description": "Welchen Domains gehört dieser Bereich an?",
         "data": {
-          "dom_licht": "Beleuchtung",
-          "dom_beschattung": "Beschattung",
-          "dom_heizung": "Heizung",
-          "dom_aufgaben": "Aufgaben",
-          "dom_benachrichtigung": "Benachrichtigung"
+          "dom_lighting": "Beleuchtung",
+          "dom_shading": "Beschattung",
+          "dom_heating": "Heizung",
+          "dom_tasks": "Aufgaben",
+          "dom_notifications": "Benachrichtigungen"
         }
       },
       "graph": {
-        "title": "Laufwege",
-        "description": "Kante: Tür-/Durchgangssensor zwischen mindestens zwei Bereichen. Bisher: {kanten} Kanten. Inseln: {inseln}. Leer lassen zum Abschließen.",
+        "title": "Durchgänge",
+        "description": "Kante: Tür-/Durchgangssensor zwischen mindestens zwei Bereichen. Bisher: {edges} Kanten. Inseln: {isolated}. Leer lassen zum Abschluss.",
         "data": {
           "sensor": "Sensor",
-          "zwischen": "Zwischen Bereichen"
+          "between": "Zwischen Bereichen"
+        },
+        "menu_options": {
+          "graph": "Weitere Kante hinzufügen",
+          "create": "Abschließen"
         }
       }
+    },
+    "error": {
+      "invalid_edge": "Jede Kante braucht einen Sensor und mindestens zwei Bereiche."
     },
     "abort": {
       "single_entry_allowed": "Es kann nur ein Dynamic-Environment-Eintrag angelegt werden.",
       "invalid_config": "Die Konfiguration war ungültig."
     }
   },
+  "entity": {
+    "select": {
+      "house_mode": {
+        "name": "Hausmodus",
+        "state": {
+          "Auto": "Auto",
+          "Eco": "Energiespar",
+          "Away": "Abwesenheit",
+          "Sleep": "Schlafen",
+          "Focus": "Konzentriert",
+          "Ambience": "Ambiente",
+          "Party": "Party",
+          "Manual": "Manuell"
+        }
+      },
+      "area_mode": {
+        "name": "Bereichsmodus",
+        "state": {
+          "Auto": "Auto",
+          "Eco": "Energiespar",
+          "Away": "Abwesenheit",
+          "Sleep": "Schlafen",
+          "Focus": "Konzentriert",
+          "Ambience": "Ambiente",
+          "Party": "Party",
+          "Manual": "Manuell",
+          "Follow house": "Dem Haus folgen",
+          "Auto (derive)": "Auto (leiten ab)"
+        }
+      }
+    }
+  },
   "services": {
     "reload": {
       "name": "Regelwerke neu laden",
-      "description": "Hausinterne und Nutzer-Regelwerke neu einlesen."
+      "description": "Hausinterne und eigene Regelwerke erneut einlesen."
     },
     "recompute": {
       "name": "Neu berechnen",
-      "description": "Weltenmodell und Regeln sofort neu auswerten."
+      "description": "Weltmodell und Regeln sofort neu auswerten."
     },
     "export": {
       "name": "Exportieren",
-      "description": "Komplette Konfiguration plus Nutzer-Regelwerke als eine YAML-Datei unter dynamic_environment/export_<Datum>.yaml sichern."
+      "description": "Komplette Konfiguration plus eigene Regelwerke als eine YAML unter dynamic_environment/export_<Datum>.yaml sichern."
     },
     "import": {
       "name": "Importieren",
-      "description": "Konfiguration (und Nutzer-Regelwerke) aus einer Export-Datei einspielen — der Umzugskasten.",
+      "description": "Konfiguration (und eigene Regelwerke) aus einer Exportdatei laden — die Umzugskiste.",
       "fields": {
-        "datei": {
+        "file": {
           "name": "Datei",
           "description": "Pfad oder Dateiname der Export-YAML."
         }
       }
     },
-    "benachrichtige": {
-      "name": "Benachrichtige",
-      "description": "Nachricht mit Dringlichkeit ausgeben; die Kanal-Freigaben des Modus entscheiden (Speaker nur in belegten Räumen).",
+    "notify": {
+      "name": "Benachrichtigen",
+      "description": "Meldung mit Dringlichkeit aussenden; die Kanal-Freigaben des Modi entscheiden (Speaker nur in belegten Bereichen).",
       "fields": {
-        "nachricht": {
+        "message": {
           "name": "Nachricht",
-          "description": "Benachrichtigungstext."
+          "description": "Nachrichtentext."
         },
-        "dringlichkeit": {
+        "urgency": {
           "name": "Dringlichkeit",
-          "description": "Dringlichkeit — steuert, welche Kanäle freigegeben sind (info < wichtig < kritisch)."
+          "description": "info < warning < critical; entscheidet, welche Kanäle freigegeben sind."
         },
-        "titel": {
+        "title": {
           "name": "Titel",
-          "description": "Titel der Benachrichtigung."
+          "description": "Optionaler Titel für Push-Kanäle."
         }
       }
     },
-    "setze_override": {
+    "set_override": {
       "name": "Override setzen",
-      "description": "Manuelles Fenster für einen Bereich öffnen (Automatik pausiert).",
+      "description": "Manuelles Fenster für einen Bereich öffnen (Automation pausiert).",
       "fields": {
-        "bereich": {
+        "area": {
           "name": "Bereich",
-          "description": "Name des Bereichs, für den das Override-Fenster gilt."
+          "description": "Bereichs-ID, z. B. living_room."
         },
-        "minuten": {
+        "minutes": {
           "name": "Minuten",
-          "description": "Dauer des Override-Fensters in Minuten."
+          "description": "Dauer des manuellen Fensters in Minuten (Standard 90)."
         }
       }
     }
   },
   "issues": {
     "ruleset_errors": {
-      "title": "Regelwerk-Dateien fehlerhaft",
-      "description": "Folgende Regelwerke konnten nicht geladen werden und werden ignoriert (die zuletzt gültige Version der Datei bleibt geladen, falls vorhanden):\n\n{errors}\n\nNach dem Korrigieren den Dienst `dynamic_environment.reload` aufrufen."
+      "title": "Regelwerk-Dateien sind fehlerhaft",
+      "description": "Diese Regelwerke konnten nicht geladen werden und werden ignoriert (die letzte gültige Version einer Datei bleibt geladen, falls vorhanden):\n\n{errors}\n\nNach der Korrektur den Dienst `dynamic_environment.reload` aufrufen."
     }
   }
 }

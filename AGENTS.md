@@ -11,11 +11,10 @@ Everything in this repository is written in English **at all times**:
 - Documentation, rules examples, commit messages, issue/PR text
 - Anything newly created in this repo
 
-Exception: user-facing Home Assistant strings and the rule-DSL keywords defined by
-this project are German-first by design (see the language note in the plan). German
-appears only where the plan explicitly defines it as a domain term
-(e.g. mode names, roles, DSL keywords like `aufhebung`) — never as the language
-of documentation or code.
+There is no exception: Home Assistant UI strings come from `strings.json` /
+`translations/en.json` (English), and German appears **only** in
+`translations/de.json` as a translation — including translated mode names
+(Auto/Energiespar/…). The rule DSL itself is English-first (D-2026-19).
 
 ## Git: no write commands without explicit instruction
 

@@ -2,21 +2,21 @@
 
 One house-wide scheduler, single lane (only one task runs at a time):
 
-- A cleaning run starts in an area when: the house mode is not ``Manuell``,
-  it is inside ``zeit_start_stunde`` to ``zeit_ende_stunde``, the area is
-  unoccupied, no ``rücksicht`` is active, the cleaner role is configured
-  and the last finished run is older than ``intervall_stunden``.
+- A cleaning run starts in an area when: the house mode is not ``Manual``,
+  it is inside ``start_hour`` to ``end_hour``, the area is
+  unoccupied, no ``consideration`` is active, the cleaner role is configured
+  and the last finished run is older than ``interval_hours``.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - A run ends when the vacuum reports ``idle``/``docked``/``paused`` after
-  having started to clean, after ``max_laufzeit`` (forced
-  ``return_to_base``), when it never left the dock, or when ``rücksicht``
+  having started to clean, after ``max_runtime`` (forced
+  ``return_to_base``), when it never left the dock, or when ``consideration``
   or the time window closes. A blocked/ended run counts as "finished now"
   so it retries on the next interval instead of hammering.
 - Rule intent ``an: false`` stops a running area; ``an: true`` re-queues
   it immediately.
 
 Run bookkeeping: the last *finished* run persists through the area's
-learned store (``sauge_ende``), so the interval lock survives restarts
+learned store (``vacuum_end``), so the interval lock survives restarts
 (the legacy kept it in an ``input_datetime``). A run in flight does not —
 rebooting mid-run at most shifts the next one by one interval.
 """
@@ -27,7 +27,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from ..const import DOMAIN_AUFGABEN, MODE_MANUELL, ROLE_CLEANER
+from ..const import DOMAIN_TASKS, MODE_MANUAL, ROLE_CLEANER
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
@@ -42,10 +42,10 @@ RUHE_ZUSTANDE = ("idle", "docked", "paused", "unavailable", "error")
 ANLAUF_FRIST = timedelta(minutes=10)
 
 
-class AufgabenController(DomainController):
+class TasksController(DomainController):
     """Single-lane cleaning scheduler across all enabled areas."""
 
-    domain = DOMAIN_AUFGABEN
+    domain = DOMAIN_TASKS
 
     def __init__(self, coordinator: DynamicEnvironmentCoordinator) -> None:
         super().__init__(coordinator)
@@ -57,7 +57,7 @@ class AufgabenController(DomainController):
         await self._lauefe_pruefen(view)
         if self._lauf:
             return  # single lane
-        if view.mode == MODE_MANUELL:
+        if view.mode == MODE_MANUAL:
             return
         candidate = self._naechste_flaeche(view)
         if candidate is None:
@@ -75,13 +75,13 @@ class AufgabenController(DomainController):
                 lauf["gereinigt"] = True
                 continue
             elapsed = now - lauf["start"]
-            max_min = self.coord.bound(area_id, "max_laufzeit")
+            max_min = self.coord.bound(area_id, "max_runtime")
             zu_ende = (
                 status == "unavailable"
                 or (started_cleaning and status in RUHE_ZUSTANDE)
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > ANLAUF_FRIST)
-                or self._rücksicht(area_id)
+                or self._consideration(area_id)
                 or not self._fenster_offen(area_id, now)
             )
             if not zu_ende:
@@ -100,12 +100,12 @@ class AufgabenController(DomainController):
                 continue
             if not self.role(area_id, ROLE_CLEANER):
                 continue
-            if rt.belegt or self._rücksicht(area_id):
+            if rt.occupied or self._consideration(area_id):
                 continue
             if not self._fenster_offen(area_id, now):
                 continue
             zuletzt = self._zuletzt_fuer(area_id)
-            intervall = timedelta(hours=self.coord.bound(area_id, "intervall_stunden"))
+            intervall = timedelta(hours=self.coord.bound(area_id, "interval_hours"))
             if zuletzt is not None and now - zuletzt < intervall:
                 continue
             ready.append((zuletzt or datetime.min, area_id))
@@ -124,7 +124,7 @@ class AufgabenController(DomainController):
     def _beende(self, area_id: str, now: datetime) -> None:
         self._lauf.pop(area_id, None)
         self._zuletzt[area_id] = now
-        self.coord.note_learned(area_id, "sauge_ende", now.timestamp())
+        self.coord.note_learned(area_id, "vacuum_end", now.timestamp())
         # the real world moved on (dock, manual stop): the next run must
         # not be swallowed by the issue dedup cache (D-2026-13)
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
@@ -136,20 +136,20 @@ class AufgabenController(DomainController):
         mem = self._zuletzt.get(area_id)
         if mem is not None:
             return mem
-        epoch = self.coord.config.areas[area_id].gelernt.get("sauge_ende")
+        epoch = self.coord.config.areas[area_id].learned.get("vacuum_end")
         if epoch:
             mem = datetime.fromtimestamp(epoch)
             self._zuletzt[area_id] = mem
         return mem
 
     # -------------------------------------------------------------- helpers
-    def _rücksicht(self, area_id: str) -> bool:
+    def _consideration(self, area_id: str) -> bool:
         rt = self.coord.areas[area_id]
-        return rt.ruecksicht.aktiv
+        return rt.consideration.active
 
     def _fenster_offen(self, area_id: str, now: datetime) -> bool:
-        start = int(self.coord.bound(area_id, "zeit_start_stunde"))
-        ende = int(self.coord.bound(area_id, "zeit_ende_stunde"))
+        start = int(self.coord.bound(area_id, "start_hour"))
+        ende = int(self.coord.bound(area_id, "end_hour"))
         return start <= now.hour < ende
 
     # ----------------------------------------------------------------- area
@@ -158,16 +158,16 @@ class AufgabenController(DomainController):
         if intent is None:
             return
         action = intent.action
-        if action.get("an") is False and view.area_id in self._lauf:
+        if action.get("on") is False and view.area_id in self._lauf:
             cleaner = next(iter(self.role(view.area_id, ROLE_CLEANER)), None)
             if cleaner:
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
             self._beende(view.area_id, view.now)
-        elif action.get("an") is True:
+        elif action.get("on") is True:
             # "run this now" — allowed again on the next house tick; the
             # persisted lock must not resurrect after a restart. Idempotent:
             # a held ``an: true`` intent must not re-write storage every tick
             had = self._zuletzt.pop(view.area_id, None)
-            persisted = self.coord.config.areas[view.area_id].gelernt.get("sauge_ende")
+            persisted = self.coord.config.areas[view.area_id].learned.get("vacuum_end")
             if had is not None or persisted:
-                self.coord.note_learned(view.area_id, "sauge_ende", 0.0)
+                self.coord.note_learned(view.area_id, "vacuum_end", 0.0)

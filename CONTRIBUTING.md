@@ -4,9 +4,10 @@
 
 Code, comments, docstrings, commit messages and docs are **English**.
 String sources follow HA convention: `strings.json` and `translations/en.json`
-are English, the German UI ships in `translations/de.json`. Domain
+are English, the German UI ships in `translations/de.json` only. Domain
 identifiers that *are* the product (mode names, roles, DSL keywords such as
-`aufhebung`, service field names) stay **German-first** by design.
+`release`, service field names) are **English-first** by design (D-2026-19);
+German mode names are a translation concern (`entity.select.*.state`).
 
 ## Commits
 

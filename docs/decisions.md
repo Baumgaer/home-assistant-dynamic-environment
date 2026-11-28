@@ -87,12 +87,12 @@ API drift: engine code cannot call `hass.services`.
 
 **Decision.** All entities get the explicit name
 `"Dynamic Environment <flaeche_id> <Merkmal>"` (e.g.
-`select.dynamic_environment_wohnzimmer_modus`), per PLAN §11. German display
+`select.dynamic_environment_wohnzimmer_mode`), per PLAN §11. German display
 names come from translations via `translation_key` where useful.
 
 **Why.** Greppability and collision safety against the legacy helpers
 (`input_select.wohnzimmermodus` …). Device-based naming would produce
-`select.wohnzimmer_modus`-style ids that clash conceptually with legacy
+`select.wohnzimmer_mode`-style ids that clash conceptually with legacy
 entities during the parallel-run phase.
 
 ## D-2026-05 · Configuration lives entirely in `entry.data` (versioned)
@@ -110,7 +110,7 @@ entities constantly; the internal update path avoids that while keeping
 `entry.data` the single persisted truth.
 
 **Addendum (learned values persist silently).** Bookkeeping writes that
-ride the same store — learned `aufheizrate`, `comfort_temp`, the cleaning
+ride the same store — learned `reheat_rate`, `comfort_temp`, the cleaning
 run lock — persist via `mutate(..., notify=False)`: the caller has already
 applied the runtime effect, and a full config-change fan-out for them once
 fed the flushing tick back into itself (storm found by the live smoke).
@@ -316,7 +316,7 @@ the controller did not cause).
 ## D-2026-17 · Temperatures are °C-first; non-metric instances are out of scope for v1
 
 **Decision.** All temperature semantics in the engine — learned
-`comfort_temp`, eco offsets, `aufheizrate` (K/h), bound ranges — are
+`comfort_temp`, eco offsets, `reheat_rate` (K/h), bound ranges — are
 Celsius. The heating controller reads and writes `temperature` attributes
 raw, without `UnitSystem` conversion, so an instance running
 `us_customary` units would apply a 2 °F offset where 2 °C is meant.
@@ -369,3 +369,36 @@ pair the DSL expects — knowledge the user should not need.
 (`editor.py`, `editor_panel/`); they stay admin-only and are never
 required for rule execution. The panel JS is intentionally not
 transpiled — HA's browser baseline already covers ES modules.
+
+## D-2026-19 · English-first everywhere; German is a translation concern
+
+**Context.** The project started German-first: DSL keywords (`wenn`, `dann`,
+`aufhebung`), mode names, roles, domain ids, entity ids and even file names
+were German, with the argument that the DSL is our own invention. In practice
+this hurt: every code sample, doc, error message and editor string needed two
+languages at once, HA platform conventions (English `strings.json` +
+`en.json`) clashed with German config keys, and sharing or upstreaming
+anything meant translating the *product* itself, not just its UI.
+
+**Decision.** Everything is English-first from now on — code, identifiers,
+the rule DSL (`when`/`then`/`release`, `or`/`and`, operators
+`above`/`at_least`/`below`/`at_most`/`between`/`equals`/`not_equals`), modes
+(`Auto`/`Eco`/`Away`/`Sleep`/`Focus`/`Ambience`/`Party`/`Manual`), classes
+(`inhabited`/`mixed`/`transit`), domains (`lighting`/`shading`/`heating`/
+`tasks`/`notifications`), roles, fact keys (`area.*`, `house.*`, `sun.*`),
+entity object-ids, service names and file names (`rulesets_builtin/`).
+German exists **only** in the translation layer: `translations/de.json`
+carries the UI strings *and* the translated mode names via
+`entity.select.house_mode.state` / `entity.select.area_mode.state` plus
+`translation_key` on the select entities. The `!not` tag keeps its name.
+
+**Supersedes.** The "German-first" language note of D-2026-01 (and every
+earlier entry that mentions German DSL tokens). Those entries stay as
+history; their German tokens are to be read as their English equivalents.
+
+**Consequence.** A breaking rename of all persisted data: ruleset YAMLs,
+`<config>/dynamic_environment/` layouts and dashboards written before this
+flip must be re-exported/rewritten. Accepted — nothing was released and the
+legacy system remains the only installed prior art. Legacy automation names
+quoted in docstrings (e.g. `deaktivierte_lampe_aktivieren`) stay German:
+they are proper nouns of the old system, not our DSL.

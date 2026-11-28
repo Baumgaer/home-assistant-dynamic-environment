@@ -20,8 +20,8 @@ def test_median():
 
 def test_lux_smoother_reacts_fast_to_darkness_and_storms():
     s = LuxSmoother(value=1000.0)
-    dunkel = s.update(700.0)  # -30 %: moderate dimming 70/30
-    assert dunkel is not None and 880 < dunkel < 920
+    dark = s.update(700.0)  # -30 %: moderate dimming 70/30
+    assert dark is not None and 880 < dark < 920
     sturm = LuxSmoother(value=1000.0).update(300.0)  # -70 %: storm 30/70
     assert sturm is not None and 480 < sturm < 540
 
@@ -29,7 +29,7 @@ def test_lux_smoother_reacts_fast_to_darkness_and_storms():
 def test_lux_smoother_brightens_slowly_with_deadband():
     s = LuxSmoother(value=100.0)
     assert s.update(103.0) == 100.0  # 3 % noise -> discarded
-    v1 = s.update(200.0)  # +100 % raw -> 5 % blend
+    v1 = s.update(200.0)  # +100 % raw -> 5 % glare
     assert v1 is not None and 104 < v1 < 106
     v2 = s.update(200.0)  # keeps creeping toward the raw value
     assert v2 is not None and v1 < v2 < 111

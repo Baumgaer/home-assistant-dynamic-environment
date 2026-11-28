@@ -1,0 +1,380 @@
+// Sun compass dialog for the Dynamic Environment rule editor.
+//
+// Solves the "I have no compass, which way does my window face?" problem:
+// the user drags a facade needle (or picks one of eight directions) and the
+// dialog turns it into a sun-azimuth matcher for the rule — including the
+// wrap-around case, which the DSL expresses as an `or` pair.
+//
+// Pure DOM/SVG, no dependencies, no build step. English-first UI strings.
+
+const RAD = Math.PI / 180;
+
+const DIRECTIONS = [
+  ["North", 0],
+  ["theast", 45],
+  ["East", 90],
+  ["theast", 135],
+  ["South", 180],
+  ["thwest", 225],
+  ["West", 270],
+  ["thwest", 315],
+];
+
+function directionName(az) {
+  const names = [
+    "North", "theast", "East", "theast", "South", "thwest",
+    "West", "thwest", "North",
+  ];
+  return names[Math.round((((az % 360) + 360) % 360) / 45)];
+}
+
+// --- solar geometry (NOAA approximation, good to well under a degree) ----
+function sonnenStand(latDeg, date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const yearStart = new Date(date.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((start - yearStart) / 86400000);
+  const decl =
+    23.45 * Math.sin(RAD * ((360 * (284 + dayOfYear)) / 365));
+  const lat = latDeg * RAD;
+  const points = [];
+  for (let min = 0; min <= 24 * 60; min += 10) {
+    const hour = min / 60;
+    const h = 15 * (hour - 12); // hour angle, solar time
+    const hR = h * RAD;
+    const sinEl =
+      Math.sin(lat) * Math.sin(decl * RAD) +
+      Math.cos(lat) * Math.cos(decl * RAD) * Math.cos(hR);
+    const el = Math.asin(Math.max(-1, Math.min(1, sinEl))) / RAD;
+    const az =
+      (((180 +
+        Math.atan2(
+          Math.sin(hR),
+          Math.cos(hR) * Math.sin(lat) - Math.tan(decl * RAD) * Math.cos(lat),
+        ) /
+          RAD) %
+        360) +
+        360) %
+      360;
+    points.push({ hour, el, az });
+  }
+  return points;
+}
+
+// direct light on a facade whose normal faces `facadeAz`: sun within ±halfWidth
+// of the normal and above the horizon.
+function litPoints(points, facadeAz, halfWidth) {
+  return points.filter(
+    (p) =>
+      p.el > 2 &&
+      Math.abs((((p.az - facadeAz + 540) % 360) - 180)) < halfWidth,
+  );
+}
+
+function timeLabel(hour) {
+  const h = Math.floor(hour);
+  const m = Math.round((hour - h) * 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+const ELEVATION_PRESETS = [
+  ["Deep winter / evening sun", 0, 20],
+  ["Spring / autumn", 20, 45],
+  ["Midsummer noon", 45, 75],
+  ["Nearly overhead", 60, 90],
+];
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function el(name, attrs = {}, ...kids) {
+  const node =
+    name === "div" || name === "span" || name === "button" || name === "p" ||
+    name === "label" || name === "small" || name === "h3" || name === "input" ||
+    name === "select" || name === "option"
+      ? document.createElement(name)
+      : document.createElementNS(SVG_NS, name);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
+    else if (k === "class") node.setAttribute("class", v);
+    else if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid) node.appendChild(kid);
+  return node;
+}
+
+export function sunDialog(hass, { art, current, onApply }) {
+  // art: "azimut" | "sun_elevation"; current: current value to prefill
+  const overlay = el("div", { class: "de-overlay" });
+  const card = el("div", { class: "de-dialog" });
+  overlay.appendChild(card);
+
+  const close = () => overlay.remove();
+  overlay.addEventListener("pointerdown", (ev) => {
+    if (ev.target === overlay) close();
+  });
+
+  if (art === "sun_elevation") {
+    buildElevationDialog(card, current, onApply, close);
+  } else {
+    bauAzimutDialog(hass, card, current, onApply, close);
+  }
+  document.body.appendChild(overlay);
+  return close;
+}
+
+function kopf(card, titel, subtitle) {
+  card.appendChild(
+    el(
+      "div",
+      { class: "de-dialog-head" },
+      el("h3", { text: titel }),
+      el("small", { text: subtitle }),
+    ),
+  );
+}
+
+function footer(card, onOk, close) {
+  const zeile = el("div", { class: "de-dialog-footer" });
+  const ok = el("button", { class: "de-ok", text: "Apply", onclick: onOk });
+  const cancel = el("button", { class: "de-cancel", text: "Cancel", onclick: close });
+  zeile.append(cancel, ok);
+  card.appendChild(zeile);
+  return ok;
+}
+
+function buildElevationDialog(card, current, onApply, close) {
+  kopf(card, "Sun position · elevation", "A shortcut for glare and shading rules");
+  const presets = el("div", { class: "de-presets" });
+  let lo = (current && current[0]) ?? 10;
+  let hi = (current && current[1]) ?? 45;
+  const loInput = el("input", { type: "number", min: "-20", max: "90", step: "1" });
+  const hiInput = el("input", { type: "number", min: "-20", max: "90", step: "1" });
+  loInput.value = lo;
+  hiInput.value = hi;
+  for (const [label, a, b] of ELEVATION_PRESETS) {
+    presets.appendChild(
+      el("button", {
+        class: "de-chip",
+        text: `${label} (${a}–${b}°)`,
+        onclick: () => {
+          loInput.value = a;
+          hiInput.value = b;
+        },
+      }),
+    );
+  }
+  const zeile = el("div", { class: "de-row" },
+    el("label", { text: "from (°)" }), loInput, el("label", { text: "to (°)" }), hiInput);
+  card.appendChild(el("div", {}, presets, zeile,
+    el("small", { text: "Tip: 0–20° is the low sun that blinds — blind rules help best against it." })));
+  footer(card, () => {
+    onApply([Number(loInput.value), Number(hiInput.value)]);
+    close();
+  }, close);
+}
+
+function bauAzimutDialog(hass, card, current, onApply, close) {
+  kopf(
+    card,
+    "Which way does your façade face?",
+    "Drag the needle or pick a direction — no compass needed. The arc shows the sun today at your location.",
+  );
+
+  const lat = hass.config.latitude ?? 50;
+  const now = new Date();
+  const arc = sonnenStand(lat, now);
+
+  let facadeAz = (current && ((current[0] + current[1]) / 2)) ?? 180; // default south
+  let halfWidth = 45; // main side; 90 = both wall sides
+
+  const R = 130;
+  const CX = 150;
+  const CY = 150;
+  const polar = (az, elv) => {
+    const r = R * (1 - Math.max(0, Math.min(90, elv)) / 90);
+    return [CX + r * Math.sin(az * RAD), CY - r * Math.cos(az * RAD)];
+  };
+
+  const svg = el("svg", { viewBox: "0 0 300 300", class: "de-compass" });
+
+  // dial plate + ticks + cardinal labels
+  svg.appendChild(el("circle", { cx: CX, cy: CY, r: R + 12, class: "de-plate" }));
+  for (let deg = 0; deg < 360; deg += 15) {
+    const [x1, y1] = polar(deg, 0);
+    const [x2, y2] = [
+      CX + (R + 9) * Math.sin(deg * RAD),
+      CY - (R + 9) * Math.cos(deg * RAD),
+    ];
+    svg.appendChild(el("line", { x1, y1, x2, y2, class: deg % 45 === 0 ? "de-tick-major" : "de-tick" }));
+  }
+  for (const [name, grad] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) {
+    const [x, y] = polar(deg, -16);
+    svg.appendChild(el("text", { x, y, class: "de-cardinal", "text-anchor": "middle", "dominant-baseline": "middle", text: name }));
+  }
+
+  // today's sun path (above horizon only)
+  let pfad = "";
+  let started = false;
+  for (const p of arc) {
+    const [x, y] = polar(p.az, Math.max(p.el, 0));
+    if (p.el >= 0) {
+      pfad += `${started ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+      started = true;
+    } else started = false;
+  }
+  svg.appendChild(el("path", { d: pfad, class: "de-sun-path" }));
+
+  // hour dots on the path
+  for (const stunde of [6, 9, 12, 15, 18, 21]) {
+    const p = arc.find((b) => Math.abs(b.hour - stunde) < 0.09);
+    if (p && p.el > 0) {
+      const [x, y] = polar(p.az, p.el);
+      svg.appendChild(el("circle", { cx: x, cy: y, r: 2.5, class: "de-hour-dot" }));
+    }
+  }
+
+  // lit wedge of the facade
+  const wedge = el("path", { class: "de-wedge" });
+  svg.appendChild(wedge);
+  const needle = el("g", { class: "de-needle" });
+  const needleLine = el("line", { x1: CX, y1: CY, x2: CX, y2: CY - R, class: "de-needle" });
+  const needleTip = el("circle", { cx: CX, cy: CY - R, r: 9, class: "de-handle" });
+  needle.append(needleLine, needleTip);
+  svg.appendChild(needle);
+
+  // live sun position from sun.sun
+  const live = el("circle", { r: 7, class: "de-sun" });
+  const liveLabel = el("text", { class: "de-sun-label", "text-anchor": "middle" });
+  svg.append(live, liveLabel);
+
+  function updateLive() {
+    const s = hass.states && hass.states["sun.sun"];
+    if (!s || !s.attributes) return;
+    const elv = Number(s.attributes.elevation);
+    const az = Number(s.attributes.azimuth);
+    if (Number.isNaN(elv) || Number.isNaN(az)) return;
+    if (elv > 0) {
+      const [x, y] = polar(az, elv);
+      live.setAttribute("cx", x);
+      live.setAttribute("cy", y);
+      live.style.opacity = 1;
+      liveLabel.setAttribute("x", Math.max(60, Math.min(240, x)));
+      liveLabel.setAttribute("y", Math.max(20, y - 12));
+      liveLabel.textContent = `Sun now: ${Math.round(elv)}° up, az ${Math.round(az)}°`;
+    } else {
+      live.style.opacity = 0;
+      liveLabel.setAttribute("x", CX);
+      liveLabel.setAttribute("y", 16);
+      liveLabel.textContent = "The sun is currently below the horizon";
+    }
+  }
+
+  const info = el("div", { class: "de-info" });
+
+  function update() {
+    const [tx, ty] = [
+      CX + R * Math.sin(facadeAz * RAD),
+      CY - R * Math.cos(facadeAz * RAD),
+    ];
+    needleLine.setAttribute("x2", tx);
+    needleLine.setAttribute("y2", ty);
+    needleTip.setAttribute("cx", tx);
+    needleTip.setAttribute("cy", ty);
+    // wedge between facadeAz ± halfWidth at the rim
+    const a1 = facadeAz - halfWidth;
+    const a2 = facadeAz + halfWidth;
+    const [x1, y1] = polar(a1, 0);
+    const [x2, y2] = polar(a2, 0);
+    const large = 2 * halfWidth > 180 ? 1 : 0;
+    wedge.setAttribute(
+      "d",
+      `M${CX} ${CY} L${x1} ${y1} A${R} ${R} 0 ${large} 1 ${x2} ${y2} Z`,
+    );
+    const lit = litPoints(arc, facadeAz, halfWidth);
+    const name = directionName(facadeAz);
+    let text = `Façade faces: ${Math.round(facadeAz)}° (${name}) · captured sector ±${halfWidth}°`;
+    if (lit.length) {
+      const fromT = lit[0].hour;
+      const toT = lit[lit.length - 1].hour;
+      const maxEl = Math.max(...lit.map((p) => p.el));
+      text += ` — in direct sun today approx. ${timeLabel(fromT)}–${timeLabel(toT)} , max ${Math.round(maxEl)}°`;
+    } else {
+      text += " — no direct sun today";
+    }
+    info.textContent = text;
+    updateLive();
+  }
+
+  // pointer drag on the dial
+  let dragging = false;
+  const setFromPointer = (ev) => {
+    const rect = svg.getBoundingClientRect();
+    const x = ((ev.clientX - rect.left) / rect.width) * 300 - CX;
+    const y = CY - ((ev.clientY - rect.top) / rect.height) * 300;
+    facadeAz = (Math.atan2(x, y) / RAD + 360) % 360;
+    facadeAz = Math.round(facadeAz / 5) * 5 % 360;
+    update();
+  };
+  svg.addEventListener("pointerdown", (ev) => {
+    dragging = true;
+    svg.setPointerCapture(ev.pointerId);
+    setFromPointer(ev);
+  });
+  svg.addEventListener("pointermove", (ev) => zog && setFromPointer(ev));
+  svg.addEventListener("pointerup", () => (dragging = false));
+
+  const dirRow = el("div", { class: "de-presets" });
+  for (const [name, grad] of DIRECTIONS) {
+    dirRow.appendChild(
+      el("button", {
+        class: "de-chip",
+        text: name,
+        onclick: () => {
+          facadeAz = grad;
+          update();
+        },
+      }),
+    );
+  }
+  const halfWidthZeile = el("div", { class: "de-row" });
+  const radioFn = (wert, isDefault) =>
+    el("label", { class: "de-radio" },
+      el("input", {
+        type: "radio", name: "de-halfWidth", checked: isDefault === true,
+        onclick: () => { halfWidth = wert; update(); },
+      }),
+      document.createTextNode(wert === 45 ? "main side only (±45°)" : "both wall sides (±90°)"),
+    );
+  halfWidthZeile.append(el("small", { text: "Capture:" }), radioFn(45, true), radioFn(90));
+
+  card.append(
+    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, info, dirRow, halfWidthZeile,
+      el("small", { text: "The sun travels clockwise over the compass rose: east on the right, south below, west on the left. A sector that crosses north is written automatically as an OR condition (at_least/at_most)." }))),
+  );
+
+  update();
+
+  footer(card, () => {
+    let lo = facadeAz - halfWidth;
+    let hi = facadeAz + halfWidth;
+    if (lo >= 0 && hi <= 360) {
+      onApply({ kind: "between", values: [mod360(lo), mod360(hi)] });
+    } else {
+      // wrap over north: split into azimuth >= lo' OR azimuth <= hi'
+      const a = lo < 0 ? lo + 360 : lo;
+      const b = hi > 360 ? hi - 360 : hi;
+      onApply({
+        kind: "or",
+        groups: [
+          [{ key: "sun.azimuth", op: "at_least", value: mod360(a) }],
+          [{ key: "sun.azimuth", op: "at_most", value: mod360(b) }],
+        ],
+      });
+    }
+    close();
+  }, close);
+}
+
+function mod360(w) {
+  return ((Math.round(w * 10) / 10) % 360 + 360) % 360;
+}

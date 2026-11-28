@@ -19,15 +19,15 @@ async def async_setup_entry(
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities = [
-        DomainSchalter(coord, area_id, domain)
+        DomainSwitch(coord, area_id, domain)
         for area_id in coord.config.areas
         for domain in V1_DOMAINS
     ]
     async_add_entities(entities)
 
 
-class DomainSchalter(DEEntityBase, SwitchEntity):
-    """``switch.dynamic_environment_<flaeche>_<domain>``."""
+class DomainSwitch(DEEntityBase, SwitchEntity):
+    """``switch.dynamic_environment_<area>_<domain>``."""
 
     def __init__(
         self, coord: DynamicEnvironmentCoordinator, area_id: str, domain: str

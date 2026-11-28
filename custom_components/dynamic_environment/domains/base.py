@@ -25,17 +25,17 @@ class HouseView:
     """Read-only snapshot of house-level facts for one tick."""
 
     mode: str
-    quelle: str
+    source: str
     at_home: bool
     security_mode: str | None
     elevation: float | None
     azimuth: float | None
-    wetter_zustand: str | None
-    aussen_lux: float | None
-    temp_aussen: float | None
-    energiepreis: float | None
-    personen_zuhause: int
-    nachtruhe: bool
+    weather_state: str | None
+    outdoor_lux: float | None
+    outdoor_temperature: float | None
+    energy_price: float | None
+    people_home: int
+    night_rest: bool
     now: datetime
 
 
@@ -44,19 +44,19 @@ class AreaView:
     """Read-only snapshot of one area for one tick."""
 
     area_id: str
-    klasse: str
-    modus: str
-    haus_modus: str
-    belegt: bool
-    belegt_seit_min: float | None
+    area_class: str
+    mode: str
+    house_mode: str
+    occupied: bool
+    occupied_for_min: float | None
     lux: float | None
-    temp_ist: float | None
+    temperature: float | None
     preset_ist: str | None
-    personen_im_raum: int
-    rücksicht: bool
+    people_in_room: int
+    consideration: bool
     override: bool
-    erwartet_ab_min: float | None
-    aufheizrate: float | None
+    away_in_min: float | None
+    reheat_rate: float | None
     zone_belegt: Mapping[str, bool] = field(default_factory=dict)
     bounds: Mapping[str, float] = field(default_factory=dict)
     now: datetime | None = None
@@ -73,7 +73,7 @@ class DomainController(ABC):
     def __init__(self, coordinator: DynamicEnvironmentCoordinator) -> None:
         self.coord = coordinator
         #: last issued command per (area, kind) for cheap dedup
-        self._letzte_befehle: dict[tuple[str, str], Any] = {}
+        self._letzte_commands: dict[tuple[str, str], Any] = {}
 
     # -- helpers ------------------------------------------------------------
     def role(self, area_id: str, role: str) -> list[str]:
@@ -99,7 +99,7 @@ class DomainController(ABC):
         entities = sorted(target) if isinstance(target, list) else [target]
         key = (domain, service, tuple(entities))
         signature = repr(sorted((k, v) for k, v in payload.items() if k != "entity_id"))
-        if self._letzte_befehle.get(key) == signature:
+        if self._letzte_commands.get(key) == signature:
             return True
         # never fire at entities that do not exist: HA only *warns* for a
         # missing target and no-ops, so the cached entry would swallow the
@@ -112,22 +112,22 @@ class DomainController(ABC):
         wanted = set(entities)
         for stale in [
             k
-            for k in self._letzte_befehle
+            for k in self._letzte_commands
             if len(k) == 3 and k[0] == domain and k[2] and wanted & set(k[2])
         ]:
-            del self._letzte_befehle[stale]
-        self._letzte_befehle[key] = signature
+            del self._letzte_commands[stale]
+        self._letzte_commands[key] = signature
         await self.coord.async_issue(domain, service, payload)
         return True
 
     def remember(self, area_id: str, kind: str) -> Any:
-        return self._letzte_befehle.get((area_id, kind))
+        return self._letzte_commands.get((area_id, kind))
 
     def forget(self, area_id: str, kind: str) -> None:
-        self._letzte_befehle.pop((area_id, kind), None)
+        self._letzte_commands.pop((area_id, kind), None)
 
     def mark(self, area_id: str, kind: str, value: Any) -> None:
-        self._letzte_befehle[(area_id, kind)] = value
+        self._letzte_commands[(area_id, kind)] = value
 
     def purge_entity_cache(self, entity_ids: list[str]) -> None:
         """Drop the ``issue`` dedup entries targeting these entities.
@@ -138,10 +138,10 @@ class DomainController(ABC):
         wanted = set(entity_ids)
         for key in [
             k
-            for k in self._letzte_befehle
+            for k in self._letzte_commands
             if len(k) == 3 and k[2] and wanted & set(k[2])
         ]:
-            del self._letzte_befehle[key]
+            del self._letzte_commands[key]
 
     # -- lifecycle ------------------------------------------------------------
     @abstractmethod
@@ -156,7 +156,7 @@ class DomainController(ABC):
     async def release(  # noqa: B027  (intentional default no-op)
         self, view: AreaView, token: str
     ) -> None:
-        """An ``aufhebung`` fired for a rule intent of this domain."""
+        """An ``release`` fired for a rule intent of this domain."""
 
     async def house_release(  # noqa: B027  (intentional default no-op)
         self, view: HouseView, token: str

@@ -1,4 +1,4 @@
-"""Bound number entities (``schranken``) for the enabled domains per area."""
+"""Bound number entities (``bounds``) for the enabled domains per area."""
 
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ async def async_setup_entry(
     for area_id, area in coord.config.areas.items():
         for domain in (d for d in area.domains if area.domain_enabled(d)):
             for bound_name in BOUNDS_BY_DOMAIN.get(domain, ()):
-                entities.append(Schranke(coord, area_id, bound_name))
+                entities.append(Bound(coord, area_id, bound_name))
     async_add_entities(entities)
 
 
-class Schranke(DEEntityBase, NumberEntity):
+class Bound(DEEntityBase, NumberEntity):
     """One bound; writes go through the store and persist instantly."""
 
     _attr_mode = NumberMode.BOX
@@ -36,7 +36,7 @@ class Schranke(DEEntityBase, NumberEntity):
         self, coord: DynamicEnvironmentCoordinator, area_id: str, bound: str
     ) -> None:
         spec = BOUNDS[bound]
-        super().__init__(coord, f"{area_id}:schranke:{bound}", area_id, bound)
+        super().__init__(coord, f"{area_id}:bound:{bound}", area_id, bound)
         self._area_id = area_id
         self._bound = bound
         self._attr_native_min_value = spec.min
@@ -54,7 +54,7 @@ class Schranke(DEEntityBase, NumberEntity):
         )
 
         def apply(cfg) -> None:  # cfg: HouseConfig
-            cfg.areas[self._area_id].schranken[self._bound] = value
+            cfg.areas[self._area_id].bounds[self._bound] = value
 
         try:
             self.coord.store.mutate(apply)

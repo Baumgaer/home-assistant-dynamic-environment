@@ -4,10 +4,10 @@ import pytest
 
 from custom_components.dynamic_environment.const import (
     BOUNDS,
-    CLASS_GEMISCHT,
+    CLASS_MIXED,
     CLASS_TRANSIT,
-    DOMAIN_HEIZUNG,
-    DOMAIN_LICHT,
+    DOMAIN_HEATING,
+    DOMAIN_LIGHTING,
     MODE_REGISTRY,
 )
 from custom_components.dynamic_environment.models import (
@@ -25,48 +25,51 @@ def sample_raw() -> dict:
             "persons": [
                 {
                     "person": "person.rene",
-                    "weckzeit": "06:30",
-                    "weckzeit_wochenende": "08:00",
+                    "wake_time": "06:30",
+                    "wake_time_weekend": "08:00",
                     "betten": [
                         {
-                            "name": "links",
-                            "seite": "links",
+                            "name": "left",
+                            "side": "left",
                             "entity": "binary_sensor.bett_rene_links",
                         }
                     ],
                 }
             ],
-            "zeitprofile": [{"von": "22:30", "bis": "06:30", "modus": "Schlafen"}],
+            "time_profiles": [{"start": "22:30", "end": "06:30", "mode": "Sleep"}],
         },
         "areas": {
-            "wohnzimmer": {
-                "klasse": "bewohnt",
-                "domains": {DOMAIN_LICHT: True, DOMAIN_HEIZUNG: True},
-                "teilnahme": ["light.wohnzimmer_1", "binary_sensor.wohnzimmerbewegung"],
-                "rollen": {
-                    "hauptlicht": ["light.wohnzimmer_1"],
-                    "praesenz": ["binary_sensor.wohnzimmerbewegung"],
-                    "thermostate": ["climate.wohnzimmer"],
+            "living_room": {
+                "class": "inhabited",
+                "domains": {DOMAIN_LIGHTING: True, DOMAIN_HEATING: True},
+                "membership": [
+                    "light.living_room_1",
+                    "binary_sensor.living_room_motion",
+                ],
+                "roles": {
+                    "main_light": ["light.living_room_1"],
+                    "presence": ["binary_sensor.living_room_motion"],
+                    "thermostats": ["climate.living_room"],
                 },
-                "zonen": {
+                "zones": {
                     "sofa": {
-                        "praesenz": ["binary_sensor.zone_sofa"],
-                        "lampen": ["light.wohnzimmer_2"],
+                        "presence": ["binary_sensor.zone_sofa"],
+                        "lampen": ["light.living_room_2"],
                     }
                 },
-                "schranken": {"lux_min": 45.0},
+                "bounds": {"lux_min": 45.0},
             },
-            "kueche": {"klasse": CLASS_GEMISCHT},
-            "flur": {
-                "klasse": CLASS_TRANSIT,
-                "domains": {DOMAIN_LICHT: True},
+            "kitchen": {"class": CLASS_MIXED},
+            "hallway": {
+                "class": CLASS_TRANSIT,
+                "domains": {DOMAIN_LIGHTING: True},
             },
         },
         "graph": {
-            "kanten": [
+            "edges": [
                 {
-                    "sensor": "binary_sensor.tuer_flur_kueche",
-                    "zwischen": ["flur", "kueche"],
+                    "sensor": "binary_sensor.tuer_hallway_kitchen",
+                    "between": ["hallway", "kitchen"],
                 }
             ]
         },
@@ -78,28 +81,28 @@ def test_round_trip_is_stable():
     config = parse(raw)
     again = dump(config)
     assert dump(parse(again)) == again
-    assert config.areas["wohnzimmer"].bound("lux_min") == 45.0
-    assert config.areas["kueche"].bound("lux_min") == BOUNDS["lux_min"].default
+    assert config.areas["living_room"].bound("lux_min") == 45.0
+    assert config.areas["kitchen"].bound("lux_min") == BOUNDS["lux_min"].default
     assert config.bound("unbekannt", "lux_max") == BOUNDS["lux_max"].default
-    assert config.enabled_domains("wohnzimmer") == [DOMAIN_LICHT, DOMAIN_HEIZUNG]
+    assert config.enabled_domains("living_room") == [DOMAIN_LIGHTING, DOMAIN_HEATING]
     assert config.global_.persons[0].betten[0].entity == "binary_sensor.bett_rene_links"
 
 
 def test_semantic_validation():
     raw = sample_raw()
-    raw["graph"]["kanten"][0]["zwischen"] = ["flur", "nixda"]
+    raw["graph"]["edges"][0]["between"] = ["hallway", "nixda"]
     with pytest.raises(ConfigError, match="unknown area"):
         parse(raw)
 
     raw = sample_raw()
-    raw["areas"]["flur"]["zonen"] = {"bad": {"praesenz": ["binary_sensor.x"]}}
+    raw["areas"]["hallway"]["zones"] = {"bad": {"presence": ["binary_sensor.x"]}}
     with pytest.raises(ConfigError, match="transit areas must not define"):
         parse(raw)
 
 
 def test_schema_rejects_bad_entities_and_versions():
     raw = sample_raw()
-    raw["areas"]["wohnzimmer"]["rollen"]["hauptlicht"] = ["light wohnzimmer"]
+    raw["areas"]["living_room"]["roles"]["main_light"] = ["light living_room"]
     with pytest.raises(ConfigError):
         parse(raw)
 
@@ -112,18 +115,22 @@ def test_schema_rejects_bad_entities_and_versions():
 def test_edge_requires_two_areas():
     with pytest.raises(ConfigError):
         parse(
-            {"graph": {"kanten": [{"sensor": "binary_sensor.a", "zwischen": ["flur"]}]}}
+            {
+                "graph": {
+                    "edges": [{"sensor": "binary_sensor.a", "between": ["hallway"]}]
+                }
+            }
         )
 
 
 def test_mode_registry_covers_plan():
     assert set(MODE_REGISTRY) == {
         "Auto",
-        "Energiespar",
-        "Abwesenheit",
-        "Schlafen",
-        "Konzentriert",
-        "Ambiente",
+        "Eco",
+        "Away",
+        "Sleep",
+        "Focus",
+        "Ambience",
         "Party",
-        "Manuell",
+        "Manual",
     }

@@ -1,8 +1,8 @@
 """Shared entity base for Dynamic Environment entities.
 
 Naming scheme (decisions D-2026-06): every entity is named
-``dynamic_environment <flaeche> <Merkmal>`` so its entity_id is
-``<platform>.dynamic_environment_<flaeche>_<merkmal>`` — greppable and
+``dynamic_environment <area> <Merkmal>`` so its entity_id is
+``<platform>.dynamic_environment_<area>_<merkmal>`` — greppable and
 collision-safe against the legacy helpers. Unique ids are namespaced by
 entry id so they survive entity renames.
 """

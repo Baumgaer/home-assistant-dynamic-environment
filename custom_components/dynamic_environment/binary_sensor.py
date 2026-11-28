@@ -1,4 +1,4 @@
-"""Binary facts: occupancy, rücksicht and override windows per area."""
+"""Binary facts: occupancy, consideration and override windows per area."""
 
 from __future__ import annotations
 
@@ -27,46 +27,46 @@ async def async_setup_entry(
     for area_id in coord.config.areas:
         entities.extend(
             [
-                BereichsBelegt(coord, area_id),
-                Rücksicht(coord, area_id),
+                AreaOccupiedSensor(coord, area_id),
+                Consideration(coord, area_id),
                 Override(coord, area_id),
             ]
         )
     async_add_entities(entities)
 
 
-class BereichsBelegt(DEEntityBase, BinarySensorEntity):
+class AreaOccupiedSensor(DEEntityBase, BinarySensorEntity):
     _attr_device_class = BinarySensorDeviceClass.OCCUPANCY
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:belegt", area_id, "belegt")
+        super().__init__(coord, f"{area_id}:occupied", area_id, "occupied")
         self._area_id = area_id
 
     @property
     def is_on(self) -> bool:
-        return self.coord.areas[self._area_id].belegt
+        return self.coord.areas[self._area_id].occupied
 
 
-class Rücksicht(DEEntityBase, BinarySensorEntity):
+class Consideration(DEEntityBase, BinarySensorEntity):
     _attr_icon = "mdi:sleep"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:rücksicht", area_id, "rücksicht")
+        super().__init__(coord, f"{area_id}:consideration", area_id, "consideration")
         self._area_id = area_id
 
     @property
     def is_on(self) -> bool:
-        return self.coord.areas[self._area_id].ruecksicht.aktiv
+        return self.coord.areas[self._area_id].consideration.active
 
 
 class Override(DEEntityBase, BinarySensorEntity):
     _attr_icon = "mdi:hand-back-right"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:override", area_id, "manueller", "eingriff")
+        super().__init__(coord, f"{area_id}:override", area_id, "manual", "override")
         self._area_id = area_id
 
     @property
     def is_on(self) -> bool:
         rt = self.coord.areas[self._area_id]
-        return rt.override_aktiv(datetime.now())
+        return rt.override_active(datetime.now())

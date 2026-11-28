@@ -5,20 +5,20 @@
 // Talks to the integration's REST API (/api/dynamic_environment_editor),
 // edits rules as structured JSON and lets the server do the YAML
 // serialization — the user never has to write YAML unless they opt into
-// the expert text mode. German-first UI (this is a UI, not code).
+// the expert text mode. English-first UI strings.
 
-import { sonnenDialog } from "./kompass.js";
+import { sunDialog } from "./compass.js";
 
-const STIL = `
+const STYLE = `
 :host { display:block; padding:16px; box-sizing:border-box; min-height:100%;
   color:var(--primary-text-color); background:var(--background-color);
   font-family:var(--font-family, Roboto, sans-serif); }
 * { box-sizing:border-box; }
 .de-wrapper { max-width:880px; margin:0 auto; }
-.de-kopf { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
-.de-kopf h2 { margin:0 auto 0 0; font-size:1.4em; font-weight:500; }
-.de-datei { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
-.de-datei select { min-width:220px; }
+.de-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+.de-head h2 { margin:0 auto 0 0; font-size:1.4em; font-weight:500; }
+.de-file { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.de-file select { min-width:220px; }
 select,input[type=text],input[type=number],textarea {
   background:var(--card-background-color); color:var(--primary-text-color);
   border:1px solid var(--divider-color); border-radius:8px; padding:8px 10px;
@@ -31,203 +31,203 @@ button { background:var(--card-background-color); color:var(--primary-text-color
 button:hover { filter:brightness(1.08); }
 button.de-primary { background:var(--primary-color); border-color:var(--primary-color);
   color:var(--text-primary-color,#fff); font-weight:500; }
-button.de-gefahr { color:var(--error-color); border-color:var(--error-color); }
-button.de-win { border:none; background:transparent; padding:4px 7px; font-size:15px; }
-.de-hinweis { font-size:.85em; color:var(--secondary-text-color); margin:0 0 12px; }
-.de-karte { background:var(--card-background-color); border:1px solid var(--divider-color);
+button.de-danger { color:var(--error-color); border-color:var(--error-color); }
+button.de-iconButton { border:none; background:transparent; padding:4px 7px; font-size:15px; }
+.de-hint { font-size:.85em; color:var(--secondary-text-color); margin:0 0 12px; }
+.de-card { background:var(--card-background-color); border:1px solid var(--divider-color);
   border-radius:14px; padding:12px 14px; margin-bottom:12px; }
-.de-karte-verfaltet .de-regel-body { display:none; }
-.de-regel-kopf { display:flex; align-items:center; gap:8px; }
-.de-regel-kopf .de-titel { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.de-card-collapsed .de-rule-body { display:none; }
+.de-rule-head { display:flex; align-items:center; gap:8px; }
+.de-rule-head .de-titleEl { font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-chip-status { font-size:.75em; border-radius:6px; padding:2px 7px; margin-left:6px;
   background:var(--secondary-background-color); color:var(--secondary-text-color); }
-.de-aktionen { margin-left:auto; display:flex; gap:2px; }
-.de-regel-body { margin-top:10px; display:grid; gap:10px; }
-.de-zeile { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-.de-zeile label { font-size:.85em; color:var(--secondary-text-color); }
-.de-gruppe { border:1px dashed var(--divider-color); border-radius:10px; padding:8px 10px; display:grid; gap:6px; }
-.de-gruppe-kopf { display:flex; align-items:center; gap:8px; font-size:.85em; color:var(--secondary-text-color); }
-.de-gruppe-kopf button { margin-left:auto; }
-.de-abschnitt { font-size:.8em; text-transform:uppercase; letter-spacing:.06em;
+.de-actions { margin-left:auto; display:flex; gap:2px; }
+.de-rule-body { margin-top:10px; display:grid; gap:10px; }
+.de-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.de-row label { font-size:.85em; color:var(--secondary-text-color); }
+.de-group { border:1px dashed var(--divider-color); border-radius:10px; padding:8px 10px; display:grid; gap:6px; }
+.de-group-head { display:flex; align-items:center; gap:8px; font-size:.85em; color:var(--secondary-text-color); }
+.de-group-head button { margin-left:auto; }
+.de-sectionLabel { font-size:.8em; text-transform:uppercase; letter-spacing:.06em;
   color:var(--secondary-text-color); margin-top:4px; }
 .de-status { padding:8px 12px; border-radius:10px; margin:10px 0; font-size:.9em;
   background:var(--secondary-background-color); }
-.de-status.fehler { color:var(--error-color); }
+.de-status.errors { color:var(--error-color); }
 .de-status.ok { color:var(--success-color,#4caf50); }
-.de-leer { text-align:center; color:var(--secondary-text-color); padding:40px 0; }
+.de-empty { text-align:center; color:var(--secondary-text-color); padding:40px 0; }
 input[type=checkbox] { accent-color:var(--primary-color); }
 .de-neg { display:flex; gap:4px; align-items:center; font-size:.85em; }
 .de-chips { display:flex; flex-wrap:wrap; gap:5px; }
 .de-chips label { border:1px solid var(--divider-color); border-radius:999px;
   padding:3px 10px; font-size:.85em; cursor:pointer; display:flex; gap:5px; align-items:center; }
-.de-chips label.aktiv { background:var(--primary-color); color:var(--text-primary-color,#fff);
+.de-chips label.isSet { background:var(--primary-color); color:var(--text-primary-color,#fff);
   border-color:var(--primary-color); }
 .de-chips input { display:none; }
-.de-fuss { position:sticky; bottom:0; background:var(--background-color);
+.de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:10px 0 14px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
-.de-dialog-punkt { color:var(--primary-color); font-size:.85em; }
+.de-dialog-helper { color:var(--primary-color); font-size:.85em; }
 
 .de-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:1000;
   display:flex; align-items:center; justify-content:center; padding:16px; }
 .de-dialog { background:var(--card-background-color); color:var(--primary-text-color);
   border-radius:16px; padding:18px 20px; max-width:760px; width:100%;
   max-height:92vh; overflow:auto; box-shadow:0 12px 40px rgba(0,0,0,.4); }
-.de-dialog-kopf h3 { margin:0 0 4px; }
-.de-dialog-kopf small { color:var(--secondary-text-color); }
-.de-kompass-zeile { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; }
-.de-kompass { width:320px; height:320px; flex:0 0 auto; touch-action:none; cursor:crosshair; }
-.de-rechts { flex:1 1 260px; display:grid; gap:10px; align-content:start; }
-.de-platte { fill:var(--secondary-background-color); stroke:var(--divider-color); }
+.de-dialog-head h3 { margin:0 0 4px; }
+.de-dialog-head small { color:var(--secondary-text-color); }
+.de-compass-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; }
+.de-compass { width:320px; height:320px; flex:0 0 auto; touch-action:none; cursor:crosshair; }
+.de-side { flex:1 1 260px; display:grid; gap:10px; align-content:start; }
+.de-plate { fill:var(--secondary-background-color); stroke:var(--divider-color); }
 .de-tick { stroke:var(--divider-color); stroke-width:1; }
-.de-tick-gross { stroke:var(--primary-text-color); stroke-width:1.4; }
-.de-kardinal { fill:var(--primary-text-color); font-size:13px; font-weight:600; }
-.de-sonnenbahn { fill:none; stroke:#f9ab00; stroke-width:2.5; stroke-dasharray:4 3; }
-.de-stunde { fill:#f9ab00; }
-.de-keil { fill:rgba(249,171,0,.18); stroke:none; }
-.de-nadel { stroke:var(--primary-color); stroke-width:3; }
-.de-griff { fill:var(--primary-color); cursor:grab; }
-.de-sonne { fill:#ff9800; stroke:#fff59d; stroke-width:2; }
-.de-sonnen-label { fill:var(--primary-text-color); font-size:11px; }
+.de-tick-major { stroke:var(--primary-text-color); stroke-width:1.4; }
+.de-cardinal { fill:var(--primary-text-color); font-size:13px; font-weight:600; }
+.de-sun-path { fill:none; stroke:#f9ab00; stroke-width:2.5; stroke-dasharray:4 3; }
+.de-hour-dot { fill:#f9ab00; }
+.de-wedge { fill:rgba(249,171,0,.18); stroke:none; }
+.de-needle { stroke:var(--primary-color); stroke-width:3; }
+.de-handle { fill:var(--primary-color); cursor:grab; }
+.de-sun { fill:#ff9800; stroke:#fff59d; stroke-width:2; }
+.de-sun-label { fill:var(--primary-text-color); font-size:11px; }
 .de-info { font-size:.9em; min-height:44px; }
 .de-presets { display:flex; flex-wrap:wrap; gap:6px; }
 .de-chip { font-size:.82em; padding:5px 10px; }
 .de-radio { font-size:.85em; display:flex; gap:5px; align-items:center; }
-.de-dialog-fuss { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+.de-dialog-footer { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 .de-ok { background:var(--primary-color) !important; color:#fff !important;
   border-color:var(--primary-color) !important; }
 `;
-if (!document.getElementById("de-editor-stil")) {
-  const stil = document.createElement("style");
-  stil.id = "de-editor-stil";
-  stil.textContent = STIL;
-  document.head.appendChild(stil);
+if (!document.getElementById("de-editor-styleEl")) {
+  const styleEl = document.createElement("style");
+  styleEl.id = "de-editor-styleEl";
+  styleEl.textContent = STYLE;
+  document.head.appendChild(styleEl);
 }
 
-const VERGLEICHS_OPS = [
-  "ueber", "ueber_gleich", "unter", "unter_gleich", "zwischen", "gleich", "ungleich",
+const COMPARISON_OPS = [
+  "above", "at_least", "below", "at_most", "between", "equals", "not_equals",
 ];
 
 // ---------------------------------------------------------------------------
 // DSL raw <-> builder model (conditions)
 // ---------------------------------------------------------------------------
-function istZahl(w) {
+function isNumber(w) {
   return typeof w === "number" || (typeof w === "string" && w.trim() !== "" && !Number.isNaN(Number(w)));
 }
 
-function bedingungAusSchluessel(key, wert) {
+function conditionFromEntry(key, value) {
   let neg = false;
-  if (wert && typeof wert === "object" && !Array.isArray(wert) && "!not" in wert) {
+  if (value && typeof value === "object" && !Array.isArray(value) && "!not" in value) {
     neg = true;
-    wert = wert["!not"];
+    value = value["!not"];
   }
-  if (Array.isArray(wert)) {
-    if (wert.length === 2 && wert.every(istZahl)) {
-      return { key, neg, art: "bereich", werte: wert.map(Number) };
+  if (Array.isArray(value)) {
+    if (value.length === 2 && value.every(isNumber)) {
+      return { key, neg, kind: "range", values: value.map(Number) };
     }
-    return { key, neg, art: "liste", werte: wert };
+    return { key, neg, kind: "list", values: value };
   }
-  if (wert && typeof wert === "object") {
-    const op = Object.keys(wert)[0];
-    const operand = wert[op];
-    if (!VERGLEICHS_OPS.includes(op)) return { key, roh: { [key]: neg ? { "!not": wert } : wert } };
+  if (value && typeof value === "object") {
+    const op = Object.keys(value)[0];
+    const operand = value[op];
+    if (!COMPARISON_OPS.includes(op)) return { key, raw: { [key]: neg ? { "!not": value } : value } };
     const bound = typeof operand === "string" && Number.isNaN(Number(operand));
-    return { key, neg, art: "vergleich", op, wert: operand, bound };
+    return { key, neg, kind: "compare", op, value: operand, bound };
   }
-  if (typeof wert === "boolean" || istZahl(wert) || typeof wert === "string") {
-    return { key, neg, art: "ist", wert };
+  if (typeof value === "boolean" || isNumber(value) || typeof value === "string") {
+    return { key, neg, kind: "is", value };
   }
-  return { key, roh: { [key]: neg ? { "!not": wert } : wert } };
+  return { key, raw: { [key]: neg ? { "!not": value } : value } };
 }
 
-function schluesselAusBedingung(b) {
+function entryFromCondition(b) {
   let matcher;
-  if (b.roh) return Object.entries(b.roh)[0];
-  switch (b.art) {
-    case "bereich":
-      matcher = { zwischen: b.werte.map(Number) };
+  if (b.raw) return Object.entries(b.raw)[0];
+  switch (b.kind) {
+    case "range":
+      matcher = { between: b.values.map(Number) };
       break;
-    case "liste":
-      matcher = b.werte.length === 1 ? b.werte[0] : b.werte;
+    case "list":
+      matcher = b.values.length === 1 ? b.values[0] : b.values;
       break;
-    case "vergleich":
-      matcher = { [b.op]: b.bound ? String(b.wert) : Number(b.wert) };
+    case "compare":
+      matcher = { [b.op]: b.bound ? String(b.value) : Number(b.value) };
       break;
     default:
-      matcher = b.wert;
+      matcher = b.value;
   }
   if (b.neg) matcher = { "!not": matcher };
   return [b.key, matcher];
 }
 
-function whenAusRegel(when) {
-  const bedingungen = [];
-  const oder = [];
-  for (const [key, wert] of Object.entries(when || {})) {
-    if (key === "oder" && Array.isArray(wert)) {
-      for (const unter of wert) {
-        const gruppe = whenAusRegel(unter);
-        oder.push(gruppe);
+function whenFromRule(when) {
+  const conditions = [];
+  const or = [];
+  for (const [key, value] of Object.entries(when || {})) {
+    if (key === "or" && Array.isArray(value)) {
+      for (const sub of value) {
+        const group = whenFromRule(sub);
+        or.push(group);
       }
-    } else if (key === "und" && Array.isArray(wert)) {
-      for (const unter of wert) {
-        const gruppe = whenAusRegel(unter);
-        if (gruppe.oder.length) oder.push(gruppe);
-        else bedingungen.push(...gruppe.bedingungen);
+    } else if (key === "and" && Array.isArray(value)) {
+      for (const sub of value) {
+        const group = whenFromRule(sub);
+        if (group.or.length) or.push(group);
+        else conditions.push(...group.conditions);
       }
     } else {
-      bedingungen.push(bedingungAusSchluessel(key, wert));
+      conditions.push(conditionFromEntry(key, value));
     }
   }
-  return { bedingungen, oder };
+  return { conditions, or };
 }
 
-function whenNachRegel(modell) {
+function whenToRule(model) {
   const when = {};
-  for (const b of modell.bedingungen) {
-    const [key, matcher] = schluesselAusBedingung(b);
+  for (const b of model.conditions) {
+    const [key, matcher] = entryFromCondition(b);
     when[key] = matcher;
   }
-  if (modell.oder.length) {
-    when.oder = modell.oder.map((gruppe) => whenNachRegel(gruppe));
+  if (model.or.length) {
+    when.or = model.or.map((group) => whenToRule(group));
   }
   return when;
 }
 
-function regelAusRaw(raw) {
-  const { bedingungen, oder } = whenAusRegel(raw.when);
-  const dann = { ...(raw.then || {}) };
-  const grund = dann.grund ?? "";
-  delete dann.grund;
+function ruleFromRaw(raw) {
+  const { conditions, or } = whenFromRule(raw.when);
+  const intent = { ...(raw.then || {}) };
+  const reason = intent.reason ?? "";
+  delete intent.reason;
   const extra = {};
   for (const key of Object.keys(raw)) {
-    if (!["id", "domain", "scope", "when", "then", "aufhebung"].includes(key)) extra[key] = raw[key];
+    if (!["id", "domain", "scope", "when", "then", "release"].includes(key)) extra[key] = raw[key];
   }
   return {
     id: raw.id ?? "",
-    domain: raw.domain ?? "licht",
-    scope: raw.scope ?? "flaeche",
-    bedingungen,
-    oder,
-    dann,
-    grund,
-    aufhebung: raw.aufhebung ?? null,
+    domain: raw.domain ?? "lighting",
+    scope: raw.scope ?? "area",
+    conditions,
+    or,
+    intent,
+    reason,
+    release: raw.release ?? null,
     extra,
   };
 }
 
-function rawAusRegel(regel) {
-  const raw = { id: String(regel.id || "regel"), domain: regel.domain, scope: regel.scope };
-  raw.when = whenNachRegel(regel);
-  raw.then = { ...regel.dann };
-  if (regel.grund) raw.then.grund = String(regel.grund);
-  if (regel.aufhebung && (regel.aufhebung.gruppen ?? regel.aufhebung.wenn ?? []).length) {
-    const gruppen = (regel.aufhebung.gruppen ?? (regel.aufhebung.wenn ?? []).map(whenAusRegel))
-      .filter((g) => (g.bedingungen ?? []).length)
-      .map(whenNachRegel);
-    raw.aufhebung = { wenn: gruppen, zurueck: regel.aufhebung.zurueck ?? "offen" };
+function rawFromRule(rule) {
+  const raw = { id: String(rule.id || "rule"), domain: rule.domain, scope: rule.scope };
+  raw.when = whenToRule(rule);
+  raw.then = { ...rule.intent };
+  if (rule.reason) raw.then.reason = String(rule.reason);
+  if (rule.release && (rule.release.groups ?? rule.release.when ?? []).length) {
+    const groups = (rule.release.groups ?? (rule.release.when ?? []).map(whenFromRule))
+      .filter((g) => (g.conditions ?? []).length)
+      .map(whenToRule);
+    raw.release = { when: groups, return: rule.release.return ?? "open" };
   }
-  Object.assign(raw, regel.extra || {});
+  Object.assign(raw, rule.extra || {});
   return raw;
 }
 
@@ -237,16 +237,16 @@ function rawAusRegel(regel) {
 class DynamicEnvironmentEditor extends HTMLElement {
   constructor() {
     super();
-    this._zustand = {
+    this._state = {
       schema: null,
-      dateien: { nutzer: [], hausintern: [] },
-      datei: null, // { name, regeln[], fehler[], neu, nurLesen }
+      files: { nutzer: [], hausintern: [] },
+      file: null, // { name, rules[], errors[], isNew, readOnly }
       dirty: false,
       expert: false,
       expertText: "",
-      status: null, // {art:'ok'|'fehler', text}
-      einguKlappen: new Set(),
-      geladen: false,
+      status: null, // {kind:'ok'|'fehler', text}
+      collapsed: new Set(),
+      loaded: false,
     };
   }
 
@@ -254,10 +254,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._hass = hass;
     if (!this._gebaut) {
       this._gebaut = true;
-      this._geruestBauen();
-      this._starten();
-    } else if (this._zustand.geladen) {
-      this._leben(); // sun marker / live bits may re-render
+      this._buildScaffold();
+      this._start();
+    } else if (this._state.loaded) {
+      this._render(); // sun marker / live bits may re-render
     }
   }
 
@@ -265,405 +265,405 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return this._hass;
   }
 
-  async _api(pfad, optionen = {}) {
-    const antwort = await fetch(`/api/dynamic_environment_editor/${pfad}`, {
-      ...optionen,
+  async _api(path, opts = {}) {
+    const resp = await fetch(`/api/dynamic_environment_editor/${path}`, {
+      ...opts,
       headers: {
         Authorization: `Bearer ${this._hass.auth.data.access_token}`,
         "Content-Type": "application/json",
-        ...(optionen.headers || {}),
+        ...(opts.headers || {}),
       },
     });
-    let daten = {};
+    let data = {};
     try {
-      daten = await antwort.json();
+      data = await resp.json();
     } catch {
       /* non-JSON error body */
     }
-    if (antwort.status === 401) {
-      daten = { message: "Nicht angemeldet / kein Admin." };
+    if (resp.status === 401) {
+      data = { message: "Not signed in / not an admin." };
     }
-    return { ok: antwort.ok, status: antwort.status, daten };
+    return { ok: resp.ok, status: resp.status, data };
   }
 
-  async _starten() {
+  async _start() {
     const schema = await this._api("schema");
     if (!schema.ok) {
-      this._zeige({ art: "fehler", text: schema.daten?.message || "Schema konnte nicht geladen werden." });
+      this._showStatus({ kind: "error", text: schema.data?.message || "Failed to load schema." });
       return;
     }
-    this._zustand.schema = schema.daten;
-    await this._dateienLaden();
-    this._zustand.geladen = true;
-    this._leben();
+    this._state.schema = schema.data;
+    await this._filesLaden();
+    this._state.loaded = true;
+    this._render();
   }
 
-  async _dateienLaden() {
+  async _filesLaden() {
     const resp = await this._api("rulesets");
-    if (resp.ok) this._zustand.dateien = resp.daten;
+    if (resp.ok) this._state.files = resp.data;
   }
 
   // ----------------------------------------------------------------- UI ---
-  _geruestBauen() {
+  _buildScaffold() {
     const shadow = this.attachShadow({ mode: "open" });
-    const stil = document.createElement("style");
-    stil.textContent = STIL;
-    shadow.appendChild(stil);
-    const geruest = document.createElement("div");
-    geruest.innerHTML = `<div class="de-wrapper">
-      <div class="de-kopf"><h2>⛅ Dynamic Environment · Regel-Editor</h2></div>
-      <div class="de-datei"></div>
+    const styleEl = document.createElement("style");
+    styleEl.textContent = STYLE;
+    shadow.appendChild(styleEl);
+    const scaffold = document.createElement("div");
+    scaffold.innerHTML = `<div class="de-wrapper">
+      <div class="de-head"><h2>⛅ Dynamic Environment · Rule-Editor</h2></div>
+      <div class="de-file"></div>
       <div class="de-status" style="display:none"></div>
       <div class="de-content"></div>
-      <div class="de-fuss">
-        <button class="de-primary" id="speichern">Speichern &amp; aktivieren</button>
-        <button id="expert">YAML-Expertenmodus</button>
+      <div class="de-footer">
+        <button class="de-primary" id="save">Save &amp; activate</button>
+        <button id="expert">YAML expert mode</button>
         <span class="de-dirty"></span>
       </div>
     </div>`;
-    shadow.appendChild(geruest);
+    shadow.appendChild(scaffold);
     this._$ = (id) => shadow.getElementById(id);
-    this._$bereich = geruest.querySelector(".de-content");
-    this._$datei = geruest.querySelector(".de-datei");
-    this._$status = geruest.querySelector(".de-status");
-    this._$dirty = geruest.querySelector(".de-dirty");
-    this._$("speichern").addEventListener("click", () => this._speichern());
-    this._$("expert").addEventListener("click", () => this._expertUmschalten());
+    this._$content = scaffold.querySelector(".de-content");
+    this._$file = scaffold.querySelector(".de-file");
+    this._$status = scaffold.querySelector(".de-status");
+    this._$dirty = scaffold.querySelector(".de-dirty");
+    this._$("save").addEventListener("click", () => this._save());
+    this._$("expert").addEventListener("click", () => this._toggleExpert());
   }
 
-  _zeige(status) {
-    this._zustand.status = status;
+  _showStatus(status) {
+    this._state.status = status;
   }
 
   _markDirty() {
-    this._zustand.dirty = true;
-    this._leben();
+    this._state.dirty = true;
+    this._render();
   }
 
-  _expertUmschalten() {
-    this._zustand.expert = !this._zustand.expert;
-    if (this._zustand.expert && this._zustand.datei) {
-      this._zustand.expertText = this._zustand.datei.text ?? "";
+  _toggleExpert() {
+    this._state.expert = !this._state.expert;
+    if (this._state.expert && this._state.file) {
+      this._state.expertText = this._state.file.text ?? "";
     }
-    this._leben();
+    this._render();
   }
 
-  _leben() {
-    const z = this._zustand;
+  _render() {
+    const z = this._state;
     // status bar
     if (z.status) {
       this._$status.style.display = "";
-      this._$status.className = `de-status ${z.status.art}`;
+      this._$status.className = `de-status ${z.status.kind}`;
       this._$status.textContent = z.status.text;
     } else {
       this._$status.style.display = "none";
     }
-    this._$dirty.textContent = z.dirty ? "· ungespeicherte Änderungen" : "";
-    const offen = Boolean(z.datei) && !z.datei.nurLesen;
-    this._$("speichern").style.display = offen ? "" : "none";
-    this._$("expert").style.display = z.datei ? "" : "none";
-    this._dateiZeileBauen();
-    this._contentBauen();
+    this._$dirty.textContent = z.dirty ? "· unsaved changes" : "";
+    const editable = Boolean(z.file) && !z.file.readOnly;
+    this._$("save").style.display = editable ? "" : "none";
+    this._$("expert").style.display = z.file ? "" : "none";
+    this._buildFileRow();
+    this._buildContent();
   }
 
-  _dateiZeileBauen() {
-    const z = this._zustand;
-    const feld = this._$datei;
-    feld.replaceChildren();
-    const auswahl = document.createElement("select");
-    const gruppe1 = document.createElement("optgroup");
-    gruppe1.label = "Meine Regelwerke";
-    for (const d of z.dateien.nutzer) {
-      const opt = new Option(`${d.datei}${d.fehler.length ? " ⚠" : ""}`, d.datei);
-      gruppe1.appendChild(opt);
+  _buildFileRow() {
+    const z = this._state;
+    const el = this._$file;
+    el.replaceChildren();
+    const picker = document.createElement("select");
+    const groupA = document.createElement("optgroup");
+    groupA.label = "My rulesets";
+    for (const d of z.files.user) {
+      const opt = new Option(`${d.file}${d.errors.length ? " ⚠" : ""}`, d.file);
+      groupA.appendChild(opt);
     }
-    const leer = new Option("— keine —", "");
-    if (!z.dateien.nutzer.length) gruppe1.appendChild(leer);
-    auswahl.appendChild(gruppe1);
-    const gruppe2 = document.createElement("optgroup");
-    gruppe2.label = "Hausintern (unveränderlich)";
-    for (const d of z.dateien.hausintern) {
-      gruppe2.appendChild(new Option(d.datei, `!${d.datei}`));
+    const noneOpt = new Option("— none —", "");
+    if (!z.files.user.length) groupA.appendChild(noneOpt);
+    picker.appendChild(groupA);
+    const groupB = document.createElement("optgroup");
+    groupB.label = "Built-in (read-only)";
+    for (const d of z.files.builtin) {
+      groupB.appendChild(new Option(d.file, `!${d.file}`));
     }
-    auswahl.appendChild(gruppe2);
-    if (z.datei) {
-      const wert = (z.datei.nurLesen ? "!" : "") + z.datei.name;
-      if (![...auswahl.options].some((o) => o.value === wert)) {
+    picker.appendChild(groupB);
+    if (z.file) {
+      const value = (z.file.readOnly ? "!" : "") + z.file.name;
+      if (![...picker.options].some((o) => o.value === value)) {
         // unsaved or just-created file — show it in the picker anyway
-        gruppe1.insertBefore(new Option(`${z.datei.name} (neu)`, wert), gruppe1.firstChild);
+        groupA.insertBefore(new Option(`${z.file.name} (new)`, value), groupA.firstChild);
       }
-      auswahl.value = wert;
+      picker.value = value;
     }
-    auswahl.addEventListener("change", () => this._dateiWaehlen(auswahl.value));
-    feld.appendChild(auswahl);
+    picker.addEventListener("change", () => this._pickFile(picker.value));
+    el.appendChild(picker);
 
-    feld.appendChild(
-      button("＋ Neue Datei", { onclick: () => this._neueDatei() }),
-      button("🗑 Löschen", { class: "de-gefahr", onclick: () => this._dateiLoeschen() }),
-      button("📋 Hausintern kopieren …", { onclick: () => this._kopieren() }),
+    el.appendChild(
+      button("＋ New file", { onclick: () => this._newFile() }),
+      button("🗑 Delete", { class: "de-danger", onclick: () => this._deleteFile() }),
+      button("📋 Copy built-in …", { onclick: () => this._copy() }),
     );
   }
 
-  _contentBauen() {
-    const z = this._zustand;
-    const inhalt = this._$bereich;
-    inhalt.replaceChildren();
-    if (!z.datei) {
+  _buildContent() {
+    const z = this._state;
+    const content = this._$content;
+    content.replaceChildren();
+    if (!z.file) {
       const d = document.createElement("div");
-      d.className = "de-leer";
+      d.className = "de-empty";
       d.innerHTML =
-        "<p>Noch kein eigenes Regelwerk.</p><p>Lege eine Datei an — Regeln werden hier komfortabel gebaut, das YAML schreibt die Integration.</p>";
-      inhalt.appendChild(d);
+        "<p>No ruleset of your own yet.</p><p>Create a file — rules are built comfortably here; the integration writes the YAML.</p>";
+      content.appendChild(d);
       return;
     }
-    inhalt.appendChild(
-      hinweis(z.schema.hinweis + (z.datei.nurLesen ? " · Hausinterne Dateien sind schreibgeschützt — nutze „kopieren“." : "")),
+    content.appendChild(
+      hint(z.schema.hint + (z.file.readOnly ? " · Built-in files are read-only — use “copy”." : "")),
     );
 
     if (z.expert) {
-      const feld = document.createElement("textarea");
-      feld.value = z.expertText;
-      feld.addEventListener("input", () => {
-        z.expertText = feld.value;
+      const el = document.createElement("textarea");
+      el.value = z.expertText;
+      el.addEventListener("input", () => {
+        z.expertText = el.value;
         z.dirty = true;
-        this._lebenStatusNur();
+        this._renderDirtyOnly();
       });
-      inhalt.appendChild(feld);
+      content.appendChild(el);
       return;
     }
 
-    if (!z.datei.regeln.length) {
+    if (!z.file.rules.length) {
       const d = document.createElement("div");
-      d.className = "de-leer";
-      d.innerHTML = "<p>Diese Datei ist noch leer.</p>";
-      inhalt.appendChild(d);
+      d.className = "de-empty";
+      d.innerHTML = "<p>This file is still empty.</p>";
+      content.appendChild(d);
     }
 
-    z.datei.regeln.forEach((regel, index) => {
-      inhalt.appendChild(this._regelKarte(regel, index));
+    z.file.rules.forEach((rule, index) => {
+      content.appendChild(this._ruleCard(rule, index));
     });
 
-    if (!z.datei.nurLesen) {
-      inhalt.appendChild(button("＋ Neue Regel", { class: "de-primary", onclick: () => this._regelHinzufuegen() }));
+    if (!z.file.readOnly) {
+      content.appendChild(button("＋ New rule", { class: "de-primary", onclick: () => this._addRule() }));
     }
   }
 
-    _lebenStatusNur() {
-    const z = this._zustand;
-    this._$dirty.textContent = z.dirty ? "· ungespeicherte Änderungen" : "";
+    _renderDirtyOnly() {
+    const z = this._state;
+    this._$dirty.textContent = z.dirty ? "· unsaved changes" : "";
   }
 
-  _regelKarte(regel, index) {
-    const z = this._zustand;
-    const karte = document.createElement("div");
-    karte.className = "de-karte" + (z.einguKlappen.has(index) ? " de-karte-verfaltet" : "");
-    const kopf = document.createElement("div");
-    kopf.className = "de-regel-kopf";
-    const titel = document.createElement("span");
-    titel.className = "de-titel";
-    const dom = z.schema.domaenen.find((d) => d.id === regel.domain);
-    titel.textContent = `${index + 1}. ${regel.id || "(ohne Namen)"} — ${dom ? dom.label : regel.domain}`;
-    titel.style.cursor = "pointer";
-    titel.addEventListener("click", () => {
-      z.einguKlappen.has(index) ? z.einguKlappen.delete(index) : z.einguKlappen.add(index);
-      this._leben();
+  _ruleCard(rule, index) {
+    const z = this._state;
+    const card = document.createElement("div");
+    card.className = "de-card" + (z.collapsed.has(index) ? " de-card-collapsed" : "");
+    const head = document.createElement("div");
+    head.className = "de-rule-head";
+    const titleEl = document.createElement("span");
+    titleEl.className = "de-titleEl";
+    const dom = z.schema.domains.find((d) => d.id === rule.domain);
+    titleEl.textContent = `${index + 1}. ${rule.id || "(unnamed)"} — ${dom ? dom.label : rule.domain}`;
+    titleEl.style.cursor = "pointer";
+    titleEl.addEventListener("click", () => {
+      z.collapsed.has(index) ? z.collapsed.delete(index) : z.collapsed.add(index);
+      this._render();
     });
-    kopf.appendChild(titel);
-    kopf.appendChild(chip(regel.scope === "haus" ? "Haus" : "pro Raum"));
-    kopf.appendChild(chip("Priorität: " + (z.datei.regeln.length - index) + (index === z.datei.regeln.length - 1 ? " (höchste)" : "")));
+    head.appendChild(titleEl);
+    head.appendChild(chip(rule.scope === "house" ? "House" : "Per room"));
+    head.appendChild(chip("Priority: " + (z.file.rules.length - index) + (index === z.file.rules.length - 1 ? " (highest)" : "")));
 
-    const aktionen = document.createElement("div");
-    aktionen.className = "de-aktionen";
-    if (!z.datei.nurLesen) {
-      aktionen.append(
-        win("↑", index > 0 ? () => this._regellVerruecken(index, -1) : null, "nach oben"),
-        win("↓", index < z.datei.regeln.length - 1 ? () => this._regellVerruecken(index, 1) : null, "nach unten"),
-        win("⧉", () => this._regelKopieren(index), "duplizieren"),
-        win("🗑", () => {
-          z.datei.regeln.splice(index, 1);
+    const actions = document.createElement("div");
+    actions.className = "de-actions";
+    if (!z.file.readOnly) {
+      actions.append(
+        iconButton("↑", index > 0 ? () => this._moveRule(index, -1) : null, "up"),
+        iconButton("↓", index < z.file.rules.length - 1 ? () => this._moveRule(index, 1) : null, "down"),
+        iconButton("⧉", () => this._copyRule(index), "duplicate"),
+        iconButton("🗑", () => {
+          z.file.rules.splice(index, 1);
           this._markDirty();
-        }, "löschen"),
+        }, "delete"),
       );
     }
-    kopf.appendChild(aktionen);
-    karte.appendChild(kopf);
-    if (z.einguKlappen.has(index)) return karte;
+    head.appendChild(actions);
+    card.appendChild(head);
+    if (z.collapsed.has(index)) return card;
 
     const body = document.createElement("div");
-    body.className = "de-regel-body";
+    body.className = "de-rule-body";
 
     // id + domain + scope
-    const zeile = document.createElement("div");
-    zeile.className = "de-zeile";
-    zeile.append(
-      feld("Regelname", textEingabe(regel.id, (v) => {
-        regel.id = v;
+    const row = document.createElement("div");
+    row.className = "de-row";
+    row.append(
+      field("Rule name", textInput(rule.id, (v) => {
+        rule.id = v;
         this._markDirty();
-      }, "z. B. abenddaemmerung", z.datei.nurLesen)),
-      feld("Bereich", auswahl([{ id: "flaeche", label: "Pro Raum" }, { id: "haus", label: "Ganzes Haus" }], regel.scope, (v) => {
-        regel.scope = v;
+      }, "e.g. evening_dusk", z.file.readOnly)),
+      field("Scope", picker([{ id: "area", label: "Per room" }, { id: "house", label: "Whole house" }], rule.scope, (v) => {
+        rule.scope = v;
         this._markDirty();
-      }, z.datei.nurLesen)),
-      feld("Domain", auswahl(z.schema.domaenen, regel.domain, (v) => {
-        regel.domain = v;
+      }, z.file.readOnly)),
+      field("Domain", picker(z.schema.domains, rule.domain, (v) => {
+        rule.domain = v;
         this._markDirty();
-      }, z.datei.nurLesen)),
+      }, z.file.readOnly)),
     );
-    body.appendChild(zeile);
+    body.appendChild(row);
 
     // conditions
-    body.appendChild(abschnitt("Wenn — alle Bedingungen müssen passen"));
-    regel.bedingungen.forEach((b, i) => body.appendChild(this._bedingungZeile(regel.bedingungen, i, regel)));
+    body.appendChild(sectionLabel("When — all conditions must match"));
+    rule.conditions.forEach((b, i) => body.appendChild(this._conditionRow(rule.conditions, i, rule)));
     const oderBox = document.createElement("div");
-    oderBox.className = "de-zeile";
-    if (!z.datei.nurLesen) {
+    oderBox.className = "de-row";
+    if (!z.file.readOnly) {
       oderBox.append(
-        button("+ Bedingung", { onclick: () => { regel.bedingungen.push({ key: "flaeche.belegt", neg: false, art: "ist", wert: true }); this._markDirty(); } }),
-        button("+ Oder-Gruppe", { onclick: () => { regel.oder.push({ bedingungen: [{ key: "haus.anwesend", neg: false, art: "ist", wert: true }], oder: [] }); this._markDirty(); } }),
+        button("+ Condition", { onclick: () => { rule.conditions.push({ key: "area.occupied", neg: false, kind: "is", value: true }); this._markDirty(); } }),
+        button("+ OR group", { onclick: () => { rule.or.push({ conditions: [{ key: "house.at_home", neg: false, kind: "is", value: true }], or: [] }); this._markDirty(); } }),
       );
     }
     body.appendChild(oderBox);
 
-    // oder groups
-    regel.oder.forEach((gruppe, gi) => {
+    // or groups
+    rule.or.forEach((group, gi) => {
       const box = document.createElement("div");
-      box.className = "de-gruppe";
-      const boxKopf = document.createElement("div");
-      boxKopf.className = "de-gruppe-kopf";
-      boxKopf.appendChild(document.createTextNode(`Zusätzlich: mindestens eine Bedingung aus „Oder“ (Gruppe ${gi + 1})`));
-      if (!z.datei.nurLesen) {
-        boxKopf.appendChild(button("–", { onclick: () => { regel.oder.splice(gi, 1); this._markDirty(); } }));
+      box.className = "de-group";
+      const boxHead = document.createElement("div");
+      boxHead.className = "de-group-head";
+      boxHead.appendChild(document.createTextNode(`Additionally: at least one condition from OR group ${gi + 1}`));
+      if (!z.file.readOnly) {
+        boxHead.appendChild(button("–", { onclick: () => { rule.or.splice(gi, 1); this._markDirty(); } }));
       }
-      box.appendChild(boxKopf);
-      gruppe.bedingungen.forEach((b, i) => box.appendChild(this._bedingungZeile(gruppe.bedingungen, i, gruppe)));
-      if (!z.datei.nurLesen) {
-        box.appendChild(button("+ Bedingung in Gruppe", { onclick: () => { gruppe.bedingungen.push({ key: "flaeche.lux", neg: false, art: "ist", wert: 50 }); this._markDirty(); } }));
+      box.appendChild(boxHead);
+      group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
+      if (!z.file.readOnly) {
+        box.appendChild(button("+ Condition in group", { onclick: () => { group.conditions.push({ key: "area.lux", neg: false, kind: "is", value: 50 }); this._markDirty(); } }));
       }
       body.appendChild(box);
     });
 
     // actions (then)
-    body.appendChild(abschnitt("Dann — die Absicht"));
-    const domSchema = z.schema.domaenen.find((d) => d.id === regel.domain);
+    body.appendChild(sectionLabel("Then — the intent"));
+    const domSchema = z.schema.domains.find((d) => d.id === rule.domain);
     if (domSchema) {
-      for (const feldSchema of domSchema.aktionen) {
-        body.appendChild(this._aktionsZeile(regel, feldSchema));
+      for (const fieldSchema of domSchema.actions) {
+        body.appendChild(this._actionRow(rule, fieldSchema));
       }
     }
     body.appendChild(
-      feld("Begründung (frei, erscheint in Diagnose)", textEingabe(regel.grund, (v) => { regel.grund = v; this._markDirty(); }, "z. B. daemmerung", z.datei.nurLesen)),
+      field("Reason (free text, shown in diagnostics)", textInput(rule.reason, (v) => { rule.reason = v; this._markDirty(); }, "e.g. dusk", z.file.readOnly)),
     );
 
-    // aufhebung
-    const tokens = (z.schema.aufhebung[regel.domain] || [])[0];
-    if (tokens || regel.aufhebung) {
-      body.appendChild(abschnitt("Aufhebung — optionale Rückkehr"));
-      if (!regel.aufhebung) {
-        if (!z.datei.nurLesen) {
-          body.appendChild(button("+ Aufhebung hinzufügen", { onclick: () => {
-            regel.aufhebung = { wenn: [], zurueck: z.schema.aufhebung[regel.domain]?.[0] ?? "offen" };
+    // release
+    const tokens = (z.schema.release[rule.domain] || [])[0];
+    if (tokens || rule.release) {
+      body.appendChild(sectionLabel("Release — optional return"));
+      if (!rule.release) {
+        if (!z.file.readOnly) {
+          body.appendChild(button("+ Add release", { onclick: () => {
+            rule.release = { when: [], return: z.schema.release[rule.domain]?.[0] ?? "open" };
             this._markDirty();
           } }));
         }
       } else {
-        // build the builder-groups once from the raw `wenn`; edits live on
+        // build the builder-groups once from the raw `when`; edits live on
         // the group models themselves so re-renders must not rebuild them
-        if (!regel.aufhebung.gruppen) {
-          regel.aufhebung.gruppen = (regel.aufhebung.wenn ?? []).map((u) => whenAusRegel(u));
-          if (!regel.aufhebung.gruppen.length) regel.aufhebung.gruppen = [{ bedingungen: [], oder: [] }];
+        if (!rule.release.groups) {
+          rule.release.groups = (rule.release.when ?? []).map((u) => whenFromRule(u));
+          if (!rule.release.groups.length) rule.release.groups = [{ conditions: [], or: [] }];
         }
-        for (const [gi, gruppe] of regel.aufhebung.gruppen.entries()) {
+        for (const [gi, group] of rule.release.groups.entries()) {
           const box = document.createElement("div");
-          box.className = "de-gruppe";
-          const boxKopf = document.createElement("div");
-          boxKopf.className = "de-gruppe-kopf";
-          boxKopf.appendChild(document.createTextNode(gi === 0 ? "Freigeben, wenn:" : "… oder wenn:"));
-          if (!z.datei.nurLesen) boxKopf.appendChild(button("–", { onclick: () => { gruppe.bedingungen.length = 0; this._markDirty(); } }));
-          box.appendChild(boxKopf);
-          gruppe.bedingungen.forEach((b, i) => box.appendChild(this._bedingungZeile(gruppe.bedingungen, i, gruppe)));
-          if (!z.datei.nurLesen) box.appendChild(button("+ Bedingung", { onclick: () => { gruppe.bedingungen.push({ key: "sonne.elevation", neg: false, art: "bereich", werte: [0, 5] }); this._markDirty(); } }));
+          box.className = "de-group";
+          const boxHead = document.createElement("div");
+          boxHead.className = "de-group-head";
+          boxHead.appendChild(document.createTextNode(gi === 0 ? "Freigeben, when:" : "… or when:"));
+          if (!z.file.readOnly) boxHead.appendChild(button("–", { onclick: () => { group.conditions.length = 0; this._markDirty(); } }));
+          box.appendChild(boxHead);
+          group.conditions.forEach((b, i) => box.appendChild(this._conditionRow(group.conditions, i, group)));
+          if (!z.file.readOnly) box.appendChild(button("+ Condition", { onclick: () => { group.conditions.push({ key: "sun.elevation", neg: false, kind: "range", values: [0, 5] }); this._markDirty(); } }));
           body.appendChild(box);
         }
-        const rueck = document.createElement("div");
-        rueck.className = "de-zeile";
-        rueck.append(
-          feld("Rückkehr", auswahl((z.schema.aufhebung[regel.domain] || ["offen", "zu"]).map((t) => ({ id: t, label: t })), regel.aufhebung.zurueck, (v) => {
-            regel.aufhebung.zurueck = v;
+        const retRow = document.createElement("div");
+        retRow.className = "de-row";
+        retRow.append(
+          field("Return", picker((z.schema.release[rule.domain] || ["open", "closed"]).map((t) => ({ id: t, label: t })), rule.release.return, (v) => {
+            rule.release.return = v;
             this._markDirty();
-          }, z.datei.nurLesen)),
+          }, z.file.readOnly)),
         );
-        if (!z.datei.nurLesen) {
-          rueck.appendChild(button("Aufhebung entfernen", { class: "de-gefahr", onclick: () => { regel.aufhebung = null; this._markDirty(); } }));
+        if (!z.file.readOnly) {
+          retRow.appendChild(button("Remove release", { class: "de-danger", onclick: () => { rule.release = null; this._markDirty(); } }));
         }
-        body.appendChild(rueck);
+        body.appendChild(retRow);
       }
     }
 
-    karte.appendChild(body);
-    return karte;
+    card.appendChild(body);
+    return card;
   }
 
-  _bedingungZeile(sammlung, index, besitzer) {
-    const z = this._zustand;
-    const b = sammlung[index];
-    const zeile = document.createElement("div");
-    zeile.className = "de-zeile";
-    if (b.roh) {
+  _conditionRow(list, index, owner) {
+    const z = this._state;
+    const b = list[index];
+    const row = document.createElement("div");
+    row.className = "de-row";
+    if (b.raw) {
       const chip2 = document.createElement("span");
       chip2.className = "de-chip-status";
-      chip2.textContent = "erweiterte Bedingung (YAML): " + JSON.stringify(b.roh);
-      zeile.appendChild(chip2);
-      if (!z.datei.nurLesen) zeile.appendChild(win("🗑", () => { sammlung.splice(index, 1); this._markDirty(); }));
-      return zeile;
+      chip2.textContent = "erweiterte Condition (YAML): " + JSON.stringify(b.raw);
+      row.appendChild(chip2);
+      if (!z.file.readOnly) row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
+      return row;
     }
-    const fakta = z.schema.fakten;
+    const factList = z.schema.facts;
     const faktSel = document.createElement("select");
-    for (const bereich of ["flaeche", "haus"]) {
+    for (const scope of ["area", "house"]) {
       const og = document.createElement("optgroup");
-      og.label = bereich === "flaeche" ? "Raum" : "Haus / Sonne / Wetter";
-      for (const f of fakta.filter((x) => x.scope === bereich)) og.appendChild(new Option(f.label, f.key));
+      og.label = scope === "area" ? "Raum" : "House / Sun / Wetter";
+      for (const f of factList.filter((x) => x.scope === scope)) og.appendChild(new Option(f.label, f.key));
       faktSel.appendChild(og);
     }
     faktSel.value = b.key;
-    if (!faktSel.value) faktSel.value = "flaeche.belegt";
-    faktSel.disabled = !!z.datei.nurLesen;
+    if (!faktSel.value) faktSel.value = "area.occupied";
+    faktSel.disabled = !!z.file.readOnly;
     faktSel.addEventListener("change", () => {
-      const schema = schemaFuer(b.key = faktSel.value, z.schema);
+      const schema = schemaFor(b.key = faktSel.value, z.schema);
       b.neg = false;
-      delete b.wert; delete b.werte; delete b.op; delete b.bound;
-      this._sinnvolleVoreinstellung(b, schema);
+      delete b.value; delete b.values; delete b.op; delete b.bound;
+      this._sensibleDefault(b, schema);
       this._markDirty();
     });
-    zeile.appendChild(faktSel);
+    row.appendChild(faktSel);
 
-    const schema = schemaFuer(b.key, z.schema);
-    if (!schema) return zeile;
+    const schema = schemaFor(b.key, z.schema);
+    if (!schema) return row;
 
     // operator selection depends on the fact type
-    const ops = operatorenFuer(schema);
-    if (ops.length > 1 || ops[0] !== "ist") {
+    const ops = operatorsFor(schema);
+    if (ops.length > 1 || ops[0] !== "is") {
       const opSel = document.createElement("select");
       for (const op of ops) opSel.appendChild(new Option(OPERATOR_LABEL[op] ?? op, op));
-      opSel.value = b.art === "bereich" ? "zwischen" : b.art === "liste" ? "in" : b.art === "vergleich" ? b.op : "ist";
-      opSel.disabled = !!z.datei.nurLesen;
+      opSel.value = b.kind === "range" ? "between" : b.kind === "list" ? "in" : b.kind === "compare" ? b.op : "is";
+      opSel.disabled = !!z.file.readOnly;
       opSel.addEventListener("change", () => {
         const op = opSel.value;
-        if (op === "zwischen") { b.art = "bereich"; b.werte = b.werte ?? [0, 10]; }
-        else if (op === "in") { b.art = "liste"; b.werte = []; }
-        else if (op === "ist") { b.art = "ist"; b.wert = schemaFuer(b.key, z.schema).typ === "bool" ? true : ""; }
-        else { b.art = "vergleich"; b.op = op; b.wert = b.wert ?? (schemaFuer(b.key, z.schema).typ === "bool" ? true : 0); }
+        if (op === "between") { b.kind = "range"; b.values = b.values ?? [0, 10]; }
+        else if (op === "in") { b.kind = "list"; b.values = []; }
+        else if (op === "is") { b.kind = "is"; b.value = schemaFor(b.key, z.schema).type === "bool" ? true : ""; }
+        else { b.kind = "compare"; b.op = op; b.value = b.value ?? (schemaFor(b.key, z.schema).type === "bool" ? true : 0); }
         this._markDirty();
       });
-      zeile.appendChild(opSel);
+      row.appendChild(opSel);
     }
 
-    zeile.appendChild(this._wertSteuerung(b, schema));
+    row.appendChild(this._valueControl(b, schema));
 
-    if (schema.helper && !z.datei.nurLesen) {
-      zeile.appendChild(
-        button(schema.helper === "azimut" ? "Sonnenkompass" : "Sonnenhöhe-Presets", {
-          class: "de-dialog-punkt",
-          onclick: () => this._sonnenHelfer(b, schema),
+    if (schema.helper && !z.file.readOnly) {
+      row.appendChild(
+        button(schema.helper === "azimuth" ? "Sun compass" : "Sun elevation presets", {
+          class: "de-dialog-helper",
+          onclick: () => this._sunHelper(b, schema),
         }),
       );
     }
@@ -672,312 +672,312 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const kbox = document.createElement("input");
     kbox.type = "checkbox";
     kbox.checked = !!b.neg;
-    kbox.disabled = !!z.datei.nurLesen;
+    kbox.disabled = !!z.file.readOnly;
     kbox.addEventListener("change", () => { b.neg = kbox.checked; this._markDirty(); });
-    neg.append(kbox, document.createTextNode(" nicht"));
-    zeile.appendChild(neg);
-    if (!z.datei.nurLesen) zeile.appendChild(win("🗑", () => { sammlung.splice(index, 1); this._markDirty(); }));
-    return zeile;
+    neg.append(kbox, document.createTextNode(" not"));
+    row.appendChild(neg);
+    if (!z.file.readOnly) row.appendChild(iconButton("🗑", () => { list.splice(index, 1); this._markDirty(); }));
+    return row;
   }
 
-  _wertSteuerung(b, schema) {
-    const um = document.createElement("span");
-    um.className = "de-zeile";
-    const nurLesen = !!this._zustand.datei.nurLesen;
-    if (schema.typ === "bool") {
+  _valueControl(b, schema) {
+    const wrap = document.createElement("span");
+    wrap.className = "de-row";
+    const readOnly = !!this._state.file.readOnly;
+    if (schema.type === "bool") {
       const sel = document.createElement("select");
-      sel.append(new Option("ja", "1"), new Option("nein", "0"));
-      sel.value = (b.art === "ist" ? b.wert : true) ? "1" : "0";
-      sel.disabled = nurLesen;
-      sel.addEventListener("change", () => { b.art = "ist"; b.wert = sel.value === "1"; this._markDirty(); });
-      um.appendChild(sel);
-      return um;
+      sel.append(new Option("yes", "1"), new Option("no", "0"));
+      sel.value = (kind === "is" ? b.value : true) ? "1" : "0";
+      sel.disabled = readOnly;
+      sel.addEventListener("change", () => { b.kind = "is"; b.value = sel.value === "1"; this._markDirty(); });
+      wrap.appendChild(sel);
+      return wrap;
     }
-    if (schema.typ === "modus" || schema.typ === "klasse" || schema.typ === "liste") {
-      const optionen = schema.typ === "modus" ? this._zustand.schema.modi : schema.optionen || [];
-      if (b.art === "bereich" || b.art === "vergleich") {
+    if (schema.type === "mode" || schema.type === "class" || schema.type === "select") {
+      const opts = schema.type === "mode" ? this._state.schema.modes : schema.opts || [];
+      if (b.kind === "range" || b.kind === "compare") {
         // fact switched to an enum type — reset the matcher
-        b.art = "liste"; b.werte = [];
+        b.kind = "list"; b.values = [];
       }
-      b.art = "liste";
-      b.werte = b.werte ?? [];
+      b.kind = "list";
+      b.values = b.values ?? [];
       const chips = document.createElement("div");
       chips.className = "de-chips";
-      for (const opt of optionen) {
+      for (const opt of opts) {
         const label = document.createElement("label");
-        label.className = b.werte.includes(opt) ? "aktiv" : "";
+        label.className = b.values.includes(opt) ? "isSet" : "";
         const box = document.createElement("input");
         box.type = "checkbox";
-        box.checked = b.werte.includes(opt);
-        box.disabled = nurLesen;
+        box.checked = b.values.includes(opt);
+        box.disabled = readOnly;
         box.addEventListener("change", () => {
-          if (box.checked) b.werte.push(opt); else b.werte = b.werte.filter((x) => x !== opt);
+          if (box.checked) b.values.push(opt); else b.values = b.values.filter((x) => x !== opt);
           this._markDirty();
         });
         label.append(box, document.createTextNode(opt));
         chips.appendChild(label);
       }
-      um.appendChild(chips);
-      return um;
+      wrap.appendChild(chips);
+      return wrap;
     }
-    if (schema.typ === "text") {
-      const feld = textEingabe(b.wert ?? "", (v) => { b.art = "ist"; b.wert = v; this._markDirty(); }, "Wert", nurLesen);
-      um.appendChild(feld);
-      return um;
+    if (schema.type === "text") {
+      const el = textInput(b.value ?? "", (v) => { b.kind = "is"; b.value = v; this._markDirty(); }, "value", readOnly);
+      wrap.appendChild(el);
+      return wrap;
     }
     // numeric (zahl / grad)
-    if (b.art === "bereich") {
-      const lo = zahlEingabe(b.werte[0], (v) => { b.werte[0] = v; this._markDirty(); }, schema, nurLesen, "von");
-      const hi = zahlEingabe(b.werte[1], (v) => { b.werte[1] = v; this._markDirty(); }, schema, nurLesen, "bis");
-      um.append(lo, document.createTextNode("–"), hi);
-      return um;
+    if (b.kind === "range") {
+      const lo = numberInput(b.values[0], (v) => { b.values[0] = v; this._markDirty(); }, schema, readOnly, "from");
+      const hi = numberInput(b.values[1], (v) => { b.values[1] = v; this._markDirty(); }, schema, readOnly, "to");
+      wrap.append(lo, document.createTextNode("–"), hi);
+      return wrap;
     }
-    if (b.art === "liste") {
-      b.art = "ist";
+    if (b.kind === "list") {
+      b.kind = "is";
     }
-    if (b.art === "ist") {
-      if (schema.typ === "grad" || schema.typ === "zahl") {
-        um.append(zahlEingabe(b.wert ?? 0, (v) => { b.wert = v; this._markDirty(); }, schema, nurLesen));
+    if (kind === "is") {
+      if (schema.type === "degrees" || schema.type === "number") {
+        wrap.append(numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema, readOnly));
       } else {
-        um.append(textEingabe(String(b.wert ?? ""), (v) => { b.wert = v; this._markDirty(); }, "Wert", nurLesen));
+        wrap.append(textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "value", readOnly));
       }
-      return um;
+      return wrap;
     }
-    // vergleich
+    // compare
     const boundBox = document.createElement("label");
     boundBox.className = "de-neg";
     const kbox = document.createElement("input");
     kbox.type = "checkbox";
     kbox.checked = !!b.bound;
-    kbox.disabled = nurLesen;
+    kbox.disabled = readOnly;
     kbox.addEventListener("change", () => { b.bound = kbox.checked; this._markDirty(); });
-    boundBox.append(kbox, document.createTextNode("Schwelle"));
+    boundBox.append(kbox, document.createTextNode("threshold"));
     if (b.bound) {
-      um.append(boundBox, textEingabe(String(b.wert ?? ""), (v) => { b.wert = v; this._markDirty(); }, "lux_min", nurLesen));
+      wrap.append(boundBox, textInput(String(b.value ?? ""), (v) => { b.value = v; this._markDirty(); }, "lux_min", readOnly));
     } else {
-      um.append(boundBox, zahlEingabe(b.wert ?? 0, (v) => { b.wert = v; this._markDirty(); }, schema, nurLesen));
+      wrap.append(boundBox, numberInput(b.value ?? 0, (v) => { b.value = v; this._markDirty(); }, schema, readOnly));
     }
-    return um;
+    return wrap;
   }
 
-  _aktionsZeile(regel, feldSchema) {
-    const z = this._zustand;
-    const nurLesen = !!z.datei.nurLesen;
-    const zeile = document.createElement("div");
-    zeile.className = "de-zeile";
-    const aktiv = Object.prototype.hasOwnProperty.call(regel.dann, feldSchema.key);
-    if (feldSchema.typ !== "bool") {
+  _actionRow(rule, fieldSchema) {
+    const z = this._state;
+    const readOnly = !!z.file.readOnly;
+    const row = document.createElement("div");
+    row.className = "de-row";
+    const isSet = Object.prototype.hasOwnProperty.call(rule.intent, fieldSchema.key);
+    if (fieldSchema.type !== "bool") {
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.checked = aktiv;
-      box.disabled = nurLesen;
+      box.checked = isSet;
+      box.disabled = readOnly;
       box.addEventListener("change", () => {
-        if (box.checked) regel.dann[feldSchema.key] = feldSchema.optionen ? feldSchema.optionen[0] : Number(feldSchema.min ?? 0);
-        else delete regel.dann[feldSchema.key];
+        if (box.checked) rule.intent[fieldSchema.key] = fieldSchema.opts ? fieldSchema.opts[0] : Number(fieldSchema.min ?? 0);
+        else delete rule.intent[fieldSchema.key];
         this._markDirty();
       });
-      zeile.appendChild(box);
+      row.appendChild(box);
     }
-    zeile.appendChild(labelText(feldSchema.label));
-    if (!aktiv && feldSchema.typ !== "bool") return zeile;
-    if (feldSchema.typ === "bool") {
+    row.appendChild(labelText(fieldSchema.label));
+    if (!isSet && fieldSchema.type !== "bool") return row;
+    if (fieldSchema.type === "bool") {
       const sel = document.createElement("select");
-      sel.append(new Option("an", "1"), new Option("aus", "0"));
-      sel.value = regel.dann[feldSchema.key] ? "1" : "0";
-      sel.disabled = nurLesen;
-      sel.addEventListener("change", () => { regel.dann[feldSchema.key] = sel.value === "1"; this._markDirty(); });
-      zeile.appendChild(sel);
-    } else if (feldSchema.optionen) {
+      sel.append(new Option("on", "1"), new Option("off", "0"));
+      sel.value = rule.intent[fieldSchema.key] ? "1" : "0";
+      sel.disabled = readOnly;
+      sel.addEventListener("change", () => { rule.intent[fieldSchema.key] = sel.value === "1"; this._markDirty(); });
+      row.appendChild(sel);
+    } else if (fieldSchema.opts) {
       const sel = document.createElement("select");
-      for (const opt of feldSchema.optionen) sel.appendChild(new Option(opt, opt));
-      sel.value = regel.dann[feldSchema.key];
-      sel.disabled = nurLesen;
-      sel.addEventListener("change", () => { regel.dann[feldSchema.key] = sel.value; this._markDirty(); });
-      zeile.appendChild(sel);
-    } else if (feldSchema.typ === "text") {
-      zeile.appendChild(textEingabe(String(regel.dann[feldSchema.key] ?? ""), (v) => { regel.dann[feldSchema.key] = v; this._markDirty(); }, "…", nurLesen));
+      for (const opt of fieldSchema.opts) sel.appendChild(new Option(opt, opt));
+      sel.value = rule.intent[fieldSchema.key];
+      sel.disabled = readOnly;
+      sel.addEventListener("change", () => { rule.intent[fieldSchema.key] = sel.value; this._markDirty(); });
+      row.appendChild(sel);
+    } else if (fieldSchema.type === "text") {
+      row.appendChild(textInput(String(rule.intent[fieldSchema.key] ?? ""), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, "…", readOnly));
     } else {
-      zeile.appendChild(zahlEingabe(Number(regel.dann[feldSchema.key] ?? 0), (v) => { regel.dann[feldSchema.key] = v; this._markDirty(); }, feldSchema, nurLesen));
+      row.appendChild(numberInput(Number(rule.intent[fieldSchema.key] ?? 0), (v) => { rule.intent[fieldSchema.key] = v; this._markDirty(); }, fieldSchema, readOnly));
     }
-    return zeile;
+    return row;
   }
 
-  _sinnvolleVoreinstellung(b, schema) {
+  _sensibleDefault(b, schema) {
     if (!schema) return;
-    if (schema.typ === "bool") { b.art = "ist"; b.wert = true; }
-    else if (["modus", "klasse", "liste"].includes(schema.typ)) { b.art = "liste"; b.werte = []; }
-    else if (schema.helper === "azimut") { b.art = "bereich"; b.werte = [90, 180]; }
-    else if (schema.typ === "grad" || schema.typ === "zahl") { b.art = "bereich"; b.werte = [0, 10]; }
-    else { b.art = "ist"; b.wert = ""; }
+    if (schema.type === "bool") { b.kind = "is"; b.value = true; }
+    else if (["mode", "class", "select"].includes(schema.type)) { b.kind = "list"; b.values = []; }
+    else if (schema.helper === "azimuth") { b.kind = "range"; b.values = [90, 180]; }
+    else if (schema.type === "degrees" || schema.type === "number") { b.kind = "range"; b.values = [0, 10]; }
+    else { b.kind = "is"; b.value = ""; }
   }
 
-  _sonnenHelfer(b, schema) {
-    const aktuell = b.art === "bereich" ? b.werte : undefined;
-    sonnenDialog(this._hass, {
-      art: schema.helper,
-      aktuell,
-      onUbernehmen: (ergebnis) => {
-        if (typeof ergebnis === "object" && ergebnis.art === "oder") {
-          const regel = this._aktuelleRegelFuer(b);
-          if (regel && regel.oder.length) {
-            this._zeige({ art: "fehler", text: "Diese Regel hat bereits Oder-Gruppen — ein über Nord hinweglaufender Sektor braucht eine Regel ohne Oder-Gruppen." });
+  _sunHelper(b, schema) {
+    const current = b.kind === "range" ? b.values : undefined;
+    sunDialog(this._hass, {
+      kind: schema.helper,
+      current,
+      onApply: (result) => {
+        if (typeof result === "object" && result.kind === "or") {
+          const rule = this._ruleFor(b);
+          if (rule && rule.or.length) {
+            this._showStatus({ kind: "error", text: "This rule already has OR groups — a sector crossing north needs a rule without OR groups." });
             return;
           }
-          if (regel) {
-            const i = regel.bedingungen.indexOf(b);
-            if (i >= 0) regel.bedingungen.splice(i, 1);
-            for (const gruppe of ergebnis.gruppen) regel.oder.push({ bedingungen: gruppe.map((g) => ({ ...g, neg: false, art: "vergleich" })), oder: [] });
+          if (rule) {
+            const i = rule.conditions.indexOf(b);
+            if (i >= 0) rule.conditions.splice(i, 1);
+            for (const group of result.groups) rule.or.push({ conditions: group.map((g) => ({ ...g, neg: false, kind: "compare" })), or: [] });
           }
         } else {
-          b.art = "bereich";
-          b.werte = Array.isArray(ergebnis) ? ergebnis : ergebnis.werte;
+          b.kind = "range";
+          b.values = Array.isArray(result) ? result : result.values;
         }
         this._markDirty();
       },
     });
   }
 
-  _aktuelleRegelFuer(b) {
-    for (const regel of this._zustand.datei?.regeln || []) {
-      if (regel.bedingungen.includes(b)) return regel;
+  _ruleFor(b) {
+    for (const rule of this._state.file?.rules || []) {
+      if (rule.conditions.includes(b)) return rule;
     }
     return null;
   }
 
   // ------------------------------------------------------------- actions ---
-  _regelHinzufuegen() {
-    const z = this._zustand;
-    z.datei.regeln.push({
-      id: `neue-regel-${z.datei.regeln.length + 1}`,
-      domain: "licht",
-      scope: "flaeche",
-      bedingungen: [{ key: "flaeche.belegt", neg: false, art: "ist", wert: true }],
-      oder: [],
-      dann: {},
-      grund: "",
-      aufhebung: null,
+  _addRule() {
+    const z = this._state;
+    z.file.rules.push({
+      id: `new-rule-${z.file.rules.length + 1}`,
+      domain: "lighting",
+      scope: "area",
+      conditions: [{ key: "area.occupied", neg: false, kind: "is", value: true }],
+      or: [],
+      intent: {},
+      reason: "",
+      release: null,
       extra: {},
     });
     this._markDirty();
   }
 
-  _regellVerruecken(index, richtung) {
-    const regeln = this._zustand.datei.regeln;
-    const [regel] = regeln.splice(index, 1);
-    regeln.splice(index + richtung, 0, regel);
+  _moveRule(index, dir) {
+    const rules = this._state.file.rules;
+    const [rule] = rules.splice(index, 1);
+    rules.splice(index + dir, 0, rule);
     this._markDirty();
   }
 
-  _regelKopieren(index) {
-    const regeln = this._zustand.datei.regeln;
-    const kopie = JSON.parse(JSON.stringify(regeln[index]));
-    kopie.id = `${kopie.id}-kopie`;
-    regeln.splice(index + 1, 0, kopie);
+  _copyRule(index) {
+    const rules = this._state.file.rules;
+    const copy = JSON.parse(JSON.stringify(rules[index]));
+    copy.id = `${copy.id}-copy`;
+    rules.splice(index + 1, 0, copy);
     this._markDirty();
   }
 
-  async _neueDatei() {
-    const name = window.prompt("Dateiname (endet auf .yaml):", "mein-regelwerk.yaml");
+  async _newFile() {
+    const name = window.prompt("File name (ends in .yaml):", "my-ruleset.yaml");
     if (!name) return;
-    this._zustand.datei = { name, regeln: [], fehler: [], neu: true, nurLesen: false, text: "" };
-    this._zustand.expert = false;
-    this._zustand.dirty = true;
-    this._zeige(null);
-    this._leben();
+    this._state.file = { name, rules: [], errors: [], isNew: true, readOnly: false, text: "" };
+    this._state.expert = false;
+    this._state.dirty = true;
+    this._showStatus(null);
+    this._render();
   }
 
-  async _dateiWaehlen(wert) {
-    if (!wert) { this._zustand.datei = null; this._leben(); return; }
-    const nurLesen = wert.startsWith("!");
-    const name = nurLesen ? wert.slice(1) : wert;
+  async _pickFile(value) {
+    if (!value) { this._state.file = null; this._render(); return; }
+    const readOnly = value.startsWith("!");
+    const name = readOnly ? value.slice(1) : value;
     const resp = await this._api(`ruleset/${encodeURIComponent(name)}`);
     if (!resp.ok) {
-      this._zeige({ art: "fehler", text: resp.daten?.message || "Datei konnte nicht geladen werden." });
+      this._showStatus({ kind: "error", text: resp.data?.message || "Failed to load the file." });
       return;
     }
-    this._zustand.datei = {
-      name: resp.daten.datei,
-      regeln: (resp.daten.regeln || []).map(regelAusRaw),
-      fehler: resp.daten.fehler || [],
-      text: resp.daten.text,
-      neu: false,
-      nurLesen: nurLesen || resp.daten.nur_lesen,
+    this._state.file = {
+      name: resp.data.file,
+      rules: (resp.data.rules || []).map(ruleFromRaw),
+      fehler: resp.data.errors || [],
+      text: resp.data.text,
+      isNew: false,
+      readOnly: readOnly || resp.data.read_only,
     };
-    this._zustand.expert = false;
-    this._zustand.dirty = false;
-    this._zeige(null);
-    this._leben();
+    this._state.expert = false;
+    this._state.dirty = false;
+    this._showStatus(null);
+    this._render();
   }
 
-  async _dateiLoeschen() {
-    const z = this._zustand;
-    if (!z.datei || z.datei.nurLesen) return;
-    if (!window.confirm(`${z.datei.name} wirklich löschen?`)) return;
-    const resp = await this._api(`ruleset/${encodeURIComponent(z.datei.name)}`, { method: "DELETE" });
+  async _deleteFile() {
+    const z = this._state;
+    if (!z.file || z.file.readOnly) return;
+    if (!window.confirm(`${z.file.name}  really delete?`)) return;
+    const resp = await this._api(`ruleset/${encodeURIComponent(z.file.name)}`, { method: "DELETE" });
     if (!resp.ok) {
-      this._zeige({ art: "fehler", text: resp.daten?.message || "Löschen fehlgeschlagen." });
+      this._showStatus({ kind: "error", text: resp.data?.message || "Delete failed." });
       return;
     }
-    z.datei = null;
+    z.file = null;
     z.dirty = false;
-    await this._dateienLaden();
-    this._zeige({ art: "ok", text: "Datei gelöscht — Regeln neu geladen." });
-    this._leben();
+    await this._filesLaden();
+    this._showStatus({ kind: "ok", text: "File deleted — rules reloaded." });
+    this._render();
   }
 
-  async _kopieren() {
-    const z = this._zustand;
-    const namen = z.dateien.hausintern.map((d) => d.datei);
-    if (!namen.length) return;
-    const quelle = window.prompt(`Welches hausinterne Regelwerk kopieren?\n${namen.join("\n")}`, namen[0]);
-    if (!quelle) return;
-    const resp = await this._api(`ruleset/${encodeURIComponent(quelle)}`);
+  async _copy() {
+    const z = this._state;
+    const names = z.files.builtin.map((d) => d.file);
+    if (!names.length) return;
+    const src = window.prompt(`Which built-in ruleset to copy?\n${names.join("\n")}`, names[0]);
+    if (!src) return;
+    const resp = await this._api(`ruleset/${encodeURIComponent(src)}`);
     if (!resp.ok) return;
-    const ziel = (window.prompt("Als neue Datei speichern unter:", "kopie-" + quelle) || "").trim();
-    if (!ziel) return;
-    z.datei = {
-      name: ziel.endsWith(".yaml") ? ziel : `${ziel}.yaml`,
-      regeln: (resp.daten.regeln || []).map(regelAusRaw),
-      fehler: [],
+    const dst = (window.prompt("Save as new file named:", "copy-" + src) || "").trim();
+    if (!dst) return;
+    z.file = {
+      name: dst.endsWith(".yaml") ? dst : `${dst}.yaml`,
+      rules: (resp.data.rules || []).map(ruleFromRaw),
+      errors: [],
       text: "",
-      neu: true,
-      nurLesen: false,
+      isNew: true,
+      readOnly: false,
     };
     z.dirty = true;
-    this._zeige(null);
-    this._leben();
+    this._showStatus(null);
+    this._render();
   }
 
-  async _speichern() {
-    const z = this._zustand;
-    if (!z.datei || z.datei.nurLesen) return;
+  async _save() {
+    const z = this._state;
+    if (!z.file || z.file.readOnly) return;
     let body;
     if (z.expert) body = { text: z.expertText };
-    else body = { regeln: z.datei.regeln.map(rawAusRegel) };
-    const resp = await this._api(`ruleset/${encodeURIComponent(z.datei.name)}`, {
+    else body = { rules: z.file.rules.map(rawFromRule) };
+    const resp = await this._api(`ruleset/${encodeURIComponent(z.file.name)}`, {
       method: "POST",
       body: JSON.stringify(body),
     });
     if (!resp.ok) {
-      const fehler = resp.daten?.fehler || [resp.daten?.message || "Unbekannter Fehler"];
-      this._zeige({ art: "fehler", text: "Nicht gespeichert — " + fehler.join(" · ") });
-      this._leben();
+      const fehler = resp.data?.errors || [resp.data?.message || "Unknown error"];
+      this._showStatus({ kind: "error", text: "Not saved — " + fehler.join(" · ") });
+      this._render();
       return;
     }
-    z.datei.neu = false;
-    z.datei.text = resp.daten.text;
+    z.file.isNew = false;
+    z.file.text = resp.data.text;
     z.dirty = false;
     if (z.expert) {
       // text mode saved — reparse into the builder model
-      const neu = await this._api(`ruleset/${encodeURIComponent(z.datei.name)}`);
-      if (neu.ok) {
-        z.datei.regeln = (neu.daten.regeln || []).map(regelAusRaw);
-        z.datei.text = neu.daten.text;
+      const refetch = await this._api(`ruleset/${encodeURIComponent(z.file.name)}`);
+      if (refetch.ok) {
+        z.file.rules = (refetch.data.rules || []).map(ruleFromRaw);
+        z.file.text = refetch.data.text;
       }
     }
-    await this._dateienLaden();
-    this._zeige({ art: "ok", text: "Gespeichert und aktiv." });
-    this._leben();
+    await this._filesLaden();
+    this._showStatus({ kind: "ok", text: "Saved and active." });
+    this._render();
   }
 }
 
@@ -985,23 +985,25 @@ class DynamicEnvironmentEditor extends HTMLElement {
 // small DOM helpers
 // ---------------------------------------------------------------------------
 const OPERATOR_LABEL = {
-  ist: "ist",
-  ungleich: "ist nicht",
-  ueber: "größer als",
-  ueber_gleich: "größer/gleich",
-  unter: "kleiner als",
-  unter_gleich: "kleiner/gleich",
-  zwischen: "zwischen",
+  is: "is",
+  in: "is one of",
+  equals: "is",
+  not_equals: "is not",
+  above: "greater than",
+  at_least: "greater/equal",
+  below: "less than",
+  at_most: "less/equal",
+  between: "between",
 };
 
-function schemaFuer(key, schema) {
-  return schema.fakten.find((f) => f.key === key);
+function schemaFor(key, schema) {
+  return schema.facts.find((f) => f.key === key);
 }
 
-function operatorenFuer(schema) {
-  if (schema.typ === "bool" || ["modus", "klasse", "liste"].includes(schema.typ)) return ["ist"];
-  if (schema.typ === "text") return ["ist", "ungleich"];
-  return ["ist", "ungleich", "ueber", "ueber_gleich", "unter", "unter_gleich", "zwischen"];
+function operatorsFor(schema) {
+  if (schema.type === "bool" || ["mode", "class", "select"].includes(schema.type)) return ["is"];
+  if (schema.type === "text") return ["is", "not_equals"];
+  return ["is", "not_equals", "above", "at_least", "below", "at_most", "between"];
 }
 
 function button(text, { onclick, class: kls } = {}) {
@@ -1012,10 +1014,10 @@ function button(text, { onclick, class: kls } = {}) {
   return b;
 }
 
-function win(text, onclick, titel = "") {
-  const b = button(text, { onclick, class: "de-win" });
+function iconButton(text, onclick, titleEl = "") {
+  const b = button(text, { onclick, class: "de-iconButton" });
   if (!onclick) { b.disabled = true; b.style.opacity = 0.35; }
-  if (titel) b.title = titel;
+  if (titleEl) b.title = titleEl;
   return b;
 }
 
@@ -1026,16 +1028,16 @@ function chip(text) {
   return s;
 }
 
-function hinweis(text) {
+function hint(text) {
   const p = document.createElement("p");
-  p.className = "de-hinweis";
+  p.className = "de-hint";
   p.textContent = text;
   return p;
 }
 
-function abschnitt(text) {
+function sectionLabel(text) {
   const d = document.createElement("div");
-  d.className = "de-abschnitt";
+  d.className = "de-sectionLabel";
   d.textContent = text;
   return d;
 }
@@ -1046,41 +1048,41 @@ function labelText(text) {
   return l;
 }
 
-function feld(label, steuerung, steuerung2) {
+function field(label, control, control2) {
   const wrap = document.createElement("div");
-  wrap.className = "de-zeile";
-  wrap.append(labelText(label), steuerung);
-  if (steuerung2) wrap.appendChild(steuerung2);
+  wrap.className = "de-row";
+  wrap.append(labelText(label), control);
+  if (control2) wrap.appendChild(control2);
   return wrap;
 }
 
-function textEingabe(wert, onChange, platz, deaktiviert) {
+function textInput(value, onChange, ph, dis) {
   const f = document.createElement("input");
   f.type = "text";
-  f.value = wert ?? "";
-  f.placeholder = platz || "";
-  f.disabled = !!deaktiviert;
+  f.value = value ?? "";
+  f.placeholder = ph || "";
+  f.disabled = !!dis;
   f.addEventListener("change", () => onChange(f.value));
   return f;
 }
 
-function zahlEingabe(wert, onChange, schema, deaktiviert) {
+function numberInput(value, onChange, schema, dis) {
   const f = document.createElement("input");
   f.type = "number";
-  f.value = Number.isFinite(wert) ? wert : 0;
+  f.value = Number.isFinite(value) ? value : 0;
   if (schema.min !== undefined) f.min = schema.min;
   if (schema.max !== undefined) f.max = schema.max;
   if (schema.step) f.step = schema.step;
-  f.disabled = !!deaktiviert;
+  f.disabled = !!dis;
   f.addEventListener("change", () => onChange(Number(f.value)));
   return f;
 }
 
-function auswahl(optionen, wert, onChange, deaktiviert) {
+function selectBox(opts, value, onChange, dis) {
   const sel = document.createElement("select");
-  for (const o of optionen) sel.appendChild(new Option(o.label ?? o.id, o.id));
-  sel.value = wert;
-  sel.disabled = !!deaktiviert;
+  for (const o of opts) sel.appendChild(new Option(o.label ?? o.id, o.id));
+  sel.value = value;
+  sel.disabled = !!dis;
   sel.addEventListener("change", () => onChange(sel.value));
   return sel;
 }

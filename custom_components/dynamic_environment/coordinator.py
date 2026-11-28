@@ -30,35 +30,35 @@ from .const import (
     BOUNDS,
     CLASS_TRANSIT,
     DOMAIN,
-    FACT_AREA_ABGELEITET,
-    FACT_AREA_BELEGT,
-    FACT_AREA_BELEGT_SEIT,
+    FACT_AREA_AWAY_IN,
     FACT_AREA_CLASS,
-    FACT_AREA_ERWARTET_AB,
+    FACT_AREA_CONSIDERATION,
+    FACT_AREA_DERIVED,
     FACT_AREA_LUX,
     FACT_AREA_MODE,
+    FACT_AREA_OCCUPIED,
+    FACT_AREA_OCCUPIED_FOR,
     FACT_AREA_OVERRIDE,
-    FACT_AREA_PERSONEN,
+    FACT_AREA_PEOPLE,
     FACT_AREA_PRESET,
-    FACT_AREA_RÜCKSICHT,
     FACT_AREA_TEMP,
     FACT_AT_HOME,
-    FACT_ENERGIEPREIS,
-    FACT_HAUS_MODUS,
+    FACT_ENERGY_PRICE,
+    FACT_HOUSE_MODE,
     FACT_SECURITY,
     MODE_DERIVE,
     MODE_FOLLOW,
     PERIODIC_TICK_MIN,
-    ROLE_HELLIGKEIT,
-    ROLE_PRAEZENZ,
-    ROLE_THERMOSTATE,
+    ROLE_ILLUMINANCE,
+    ROLE_PRESENCE,
+    ROLE_THERMOSTATS,
     TICK_DEBOUNCE_S,
 )
 from .domains import build_controllers
 from .domains.base import AreaView, DomainController, HouseView
 from .engine import modes as modes_engine
 from .engine.graph import Graph, GraphEdge
-from .engine.persons import BettInfo, PersonWachState
+from .engine.persons import BedInfo, PersonAwakeState
 from .engine.rules import DictFacts
 from .engine.smoothing import median
 from .engine.timeutil import in_window, minutes_of, minutes_until, wake_time
@@ -74,8 +74,8 @@ AUF_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
 BLOCKED_STATES = ("off", "closed", "closing")
 
-#: HA weather states → the canonical ``wetter.zustand`` fact (rules vocabulary).
-WETTER_MAP = {
+#: HA weather states → the canonical ``weather.state`` fact (rules vocabulary).
+WEATHER_MAP = {
     "sunny": "sunny",
     "clear": "sunny",
     "clear-night": "sunny",
@@ -183,9 +183,9 @@ class DynamicEnvironmentCoordinator:
             rt = old or AreaRuntime(area_id)
             if rt.select_value == rt.mode and old is None:
                 rt.select_value = (
-                    MODE_DERIVE if area.klasse == CLASS_TRANSIT else MODE_FOLLOW
+                    MODE_DERIVE if area.area_class == CLASS_TRANSIT else MODE_FOLLOW
                 )
-            rt.zone_belegt = dict.fromkeys(area.zonen, False)
+            rt.zone_belegt = dict.fromkeys(area.zones, False)
             new[area_id] = rt
         self.areas = new
         registry = er.async_get(self.hass)
@@ -207,11 +207,11 @@ class DynamicEnvironmentCoordinator:
         if g.security_entity:
             watched.add(g.security_entity)
         for area in cfg.areas.values():
-            watched.update(area.teilnahme)
-            for ents in area.rollen.values():
+            watched.update(area.membership)
+            for ents in area.roles.values():
                 watched.update(ents)
-            for zone in area.zonen.values():
-                watched.update(zone.praesenz)
+            for zone in area.zones.values():
+                watched.update(zone.presence)
                 watched.update(zone.lampen)
         watched.update(e.sensor for e in cfg.edges)
         return frozenset(e for e in watched if "." in e)
@@ -284,10 +284,10 @@ class DynamicEnvironmentCoordinator:
         if event.context.parent_id is not None:
             return  # automation-driven, not a human
         for area_id, area in self.config.areas.items():
-            if entity_id in area.teilnahme and area.domain_enabled("licht"):
+            if entity_id in area.membership and area.domain_enabled("lighting"):
                 now = datetime.now()
-                dauer = self.config.bound(area_id, "override_dauer")
-                self.areas[area_id].override_bis = now + timedelta(minutes=dauer)
+                duration = self.config.bound(area_id, "override_duration")
+                self.areas[area_id].override_bis = now + timedelta(minutes=duration)
                 _LOGGER.debug("override opened for %s until %s", area_id, now)
                 self._schedule_tick()
                 return
@@ -341,7 +341,7 @@ class DynamicEnvironmentCoordinator:
         for person in self.config.global_.persons:
             if st.get(person.person) and st.get(person.person).state == "home":
                 at_home += 1
-        house.personen_zuhause = at_home
+        house.people_home = at_home
         house.at_home = at_home > 0
         sun = st.get("sun.sun")
         if sun:
@@ -350,11 +350,11 @@ class DynamicEnvironmentCoordinator:
         weather = self.config.global_.weather_entity
         if weather and (ws := st.get(weather)):
             if ws.state not in ("unknown", "unavailable"):
-                house.wetter_zustand = WETTER_MAP.get(ws.state, "other")
-                house.aussen_lux = _state_float(
+                house.weather_state = WEATHER_MAP.get(ws.state, "other")
+                house.outdoor_lux = _state_float(
                     ws.attributes.get("forecast_home_illuminance")
                 )
-            house.temp_aussen = _state_float(ws.attributes.get("temperature"))
+            house.outdoor_temperature = _state_float(ws.attributes.get("temperature"))
         sec = self.config.global_.security_entity
         if sec and (ss := st.get(sec)):
             house.security_mode = (
@@ -369,9 +369,9 @@ class DynamicEnvironmentCoordinator:
         """Map the configured security entity state to a house mode."""
         g = self.config.global_
         if raw_state == g.security_armed_state:
-            return "Abwesenheit"
+            return "Away"
         if raw_state in ("armed_home", "armed_night"):
-            return "Schlafen"
+            return "Sleep"
         return None
 
     def _refresh_area_facts(self, rt: AreaRuntime, now: datetime) -> None:
@@ -381,51 +381,51 @@ class DynamicEnvironmentCoordinator:
             return
         st = self.hass.states
 
-        auf_werte = []
-        for entity_id in area.role(ROLE_PRAEZENZ):
+        auf_values = []
+        for entity_id in area.role(ROLE_PRESENCE):
             state = _state_auf(st.get(entity_id).state if st.get(entity_id) else None)
             if state is not None:
-                auf_werte.append(state)
-        zone_werte = {}
-        for name, zone in area.zonen.items():
+                auf_values.append(state)
+        zone_values = {}
+        for name, zone in area.zones.items():
             z = [
                 _state_auf(st.get(e).state if st.get(e) else None)
-                for e in zone.praesenz
+                for e in zone.presence
             ]
-            zone_werte[name] = any(v for v in z if v is not None)
-        rt.zone_belegt = zone_werte
-        belegt = any(auf_werte) or any(zone_werte.values())
+            zone_values[name] = any(v for v in z if v is not None)
+        rt.zone_belegt = zone_values
+        occupied = any(auf_values) or any(zone_values.values())
         last_flip = self._umschaltzeiten.get(rt.area_id)
-        if belegt != rt.belegt or last_flip is None:
+        if occupied != rt.occupied or last_flip is None:
             self._umschaltzeiten[rt.area_id] = now
             last_flip = now
-        rt.belegt = belegt
-        dauer = (now - last_flip).total_seconds() / 60
-        rt.praesenz_min = dauer if belegt else None
-        rt.abwesenheit_min = None if belegt else dauer
+        rt.occupied = occupied
+        duration = (now - last_flip).total_seconds() / 60
+        rt.presence_min = duration if occupied else None
+        rt.away_min = None if occupied else duration
 
         lux_raw = [
             _state_float(st.get(e).state if st.get(e) else None)
-            for e in area.role(ROLE_HELLIGKEIT)
+            for e in area.role(ROLE_ILLUMINANCE)
         ]
         lux_values = [v for v in lux_raw if v is not None]
         if lux_values:
             rt.lux = rt.smoother.update(median(lux_values))
 
-        thermostate = area.role(ROLE_THERMOSTATE)
-        if thermostate and (ts := st.get(thermostate[0])):
+        thermostats = area.role(ROLE_THERMOSTATS)
+        if thermostats and (ts := st.get(thermostats[0])):
             rt.preset_ist = ts.attributes.get("preset_mode") or ts.state
-            rt.temp_ist = _state_float(ts.attributes.get("current_temperature"))
-            ziel = _state_float(ts.attributes.get("temperature"))
+            rt.temperature = _state_float(ts.attributes.get("current_temperature"))
+            target = _state_float(ts.attributes.get("temperature"))
             if (
-                ziel is not None
-                and ziel >= 15
-                and (rt.comfort_temp is None or ziel > rt.comfort_temp)
+                target is not None
+                and target >= 15
+                and (rt.comfort_temp is None or target > rt.comfort_temp)
             ):
-                rt.comfort_temp = ziel
-                self.note_learned(rt.area_id, "comfort_temp", ziel)
+                rt.comfort_temp = target
+                self.note_learned(rt.area_id, "comfort_temp", target)
 
-        rt.personen_im_raum = min(self.house.personen_zuhause, 2) if rt.belegt else 0
+        rt.people_in_room = min(self.house.people_home, 2) if rt.occupied else 0
 
         # wake state per bed side located in this area
         betten = []
@@ -436,20 +436,20 @@ class DynamicEnvironmentCoordinator:
                 key = f"{person.person}:{bed.name}"
                 state = st.get(bed.entity)
                 belegt_bett = bool(_state_auf(state.state if state else None))
-                ws = rt.wach.get(key)
+                ws = rt.awake.get(key)
                 if ws is None:
-                    ws = rt.wach[key] = PersonWachState()
+                    ws = rt.awake[key] = PersonAwakeState()
                 ws.update(
                     bett_belegt=belegt_bett,
-                    bewegung=rt.belegt,
+                    motion=rt.occupied,
                     now_min=minutes_of(now),
                 )
-                betten.append(BettInfo(belegt=belegt_bett, wach=ws.wach))
-        rt.ruecksicht.update(
+                betten.append(BedInfo(occupied=belegt_bett, awake=ws.awake))
+        rt.consideration.update(
             now_min=minutes_of(now),
-            personen_im_raum=rt.personen_im_raum,
+            people_in_room=rt.people_in_room,
             betten=betten,
-            max_min=cfg.global_.rücksicht_max_min,
+            max_min=cfg.global_.consideration_max_min,
         )
 
         erwartet = None
@@ -458,16 +458,16 @@ class DynamicEnvironmentCoordinator:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 target = wake_time(
-                    person.weckzeit, person.weckzeit_wochenende, now.date()
+                    person.wake_time, person.wake_time_weekend, now.date()
                 )
                 delta = minutes_until(target, now)
                 erwartet = delta if erwartet is None else min(erwartet, delta)
-        rt.erwartet_ab_min = erwartet
+        rt.away_in_min = erwartet
 
-        rt.promoted = modes_engine.update_gemischt_promotion(
+        rt.promoted = modes_engine.update_mixed_promotion(
             _as_mode_state(rt, area),
-            hoch_min=area.aufenthalt_hoch_min,
-            rueck_min=area.aufenthalt_rueck_min,
+            hoch_min=area.promote_after_min,
+            rueck_min=area.demote_after_min,
         )
 
     def _resolve_modes(self, now: datetime) -> None:
@@ -476,11 +476,11 @@ class DynamicEnvironmentCoordinator:
             select_value=self.house.select_value,
             alarm_mode=self.house.security_mode,
             time_profiles=tuple(
-                (p.von, p.bis, p.modus) for p in cfg.global_.zeitprofile
+                (p.start, p.end, p.mode) for p in cfg.global_.time_profiles
             ),
             at_home=self.house.at_home,
         )
-        self.house.mode, self.house.quelle = modes_engine.resolve_house_mode(
+        self.house.mode, self.house.source = modes_engine.resolve_house_mode(
             source, now
         )
         area_states = []
@@ -493,7 +493,7 @@ class DynamicEnvironmentCoordinator:
             rt = self.areas[st.area_id]
             rt.mode = modes_engine.resolve_area_mode(st, self.house.mode)
             area = cfg.areas[st.area_id]
-            if area.klasse == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
+            if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
 
     # ------------------------------------------------------------------ facts
@@ -509,34 +509,34 @@ class DynamicEnvironmentCoordinator:
     def _house_facts(self) -> dict[str, Any]:
         house = self.house
         return {
-            FACT_HAUS_MODUS: house.mode,
+            FACT_HOUSE_MODE: house.mode,
             FACT_AT_HOME: house.at_home,
             FACT_SECURITY: house.security_mode,
-            "sonne.elevation": house.elevation,
-            "sonne.azimut": house.azimuth,
-            "wetter.zustand": house.wetter_zustand,
-            "aussen.lux": house.aussen_lux,
-            "aussen.temperatur": house.temp_aussen,
-            FACT_ENERGIEPREIS: house.energiepreis,
+            "sun.elevation": house.elevation,
+            "sun.azimuth": house.azimuth,
+            "weather.state": house.weather_state,
+            "outdoor.lux": house.outdoor_lux,
+            "outdoor.temperature": house.outdoor_temperature,
+            FACT_ENERGY_PRICE: house.energy_price,
         }
 
     def _area_facts(self, rt: AreaRuntime) -> dict[str, Any]:
         area = self.config.areas[rt.area_id]
         return {
             f"{FACT_AREA_PREFIX}{FACT_AREA_MODE}": rt.mode,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_ABGELEITET}": (
-                rt.mode if area.klasse == CLASS_TRANSIT else None
+            f"{FACT_AREA_PREFIX}{FACT_AREA_DERIVED}": (
+                rt.mode if area.area_class == CLASS_TRANSIT else None
             ),
-            f"{FACT_AREA_PREFIX}{FACT_AREA_CLASS}": area.klasse,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_BELEGT}": rt.belegt,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_BELEGT_SEIT}": rt.praesenz_min,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_CLASS}": area.area_class,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_OCCUPIED}": rt.occupied,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_OCCUPIED_FOR}": rt.presence_min,
             f"{FACT_AREA_PREFIX}{FACT_AREA_LUX}": rt.lux,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temp_ist,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temperature,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_ist,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_PERSONEN}": rt.personen_im_raum,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_RÜCKSICHT}": rt.ruecksicht.aktiv,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_PEOPLE}": rt.people_in_room,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": rt.override_bis is not None,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_ERWARTET_AB}": rt.erwartet_ab_min,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_AWAY_IN}": rt.away_in_min,
         }
 
     def _build_scopes(self, now: datetime) -> dict[str, DictFacts]:
@@ -554,17 +554,17 @@ class DynamicEnvironmentCoordinator:
         house = self.house
         return HouseView(
             mode=house.mode,
-            quelle=house.quelle,
+            source=house.source,
             at_home=house.at_home,
             security_mode=house.security_mode,
             elevation=house.elevation,
             azimuth=house.azimuth,
-            wetter_zustand=house.wetter_zustand,
-            aussen_lux=house.aussen_lux,
-            temp_aussen=house.temp_aussen,
-            energiepreis=house.energiepreis,
-            personen_zuhause=house.personen_zuhause,
-            nachtruhe=in_window(minutes_of(now), *self.config.global_.nachtruhe),
+            weather_state=house.weather_state,
+            outdoor_lux=house.outdoor_lux,
+            outdoor_temperature=house.outdoor_temperature,
+            energy_price=house.energy_price,
+            people_home=house.people_home,
+            night_rest=in_window(minutes_of(now), *self.config.global_.night_rest),
             now=now,
         )
 
@@ -573,19 +573,19 @@ class DynamicEnvironmentCoordinator:
         area = self.config.areas[area_id]
         return AreaView(
             area_id=area_id,
-            klasse=area.klasse,
-            modus=rt.mode,
-            haus_modus=self.house.mode,
-            belegt=rt.belegt,
-            belegt_seit_min=rt.praesenz_min,
+            area_class=area.area_class,
+            mode=rt.mode,
+            house_mode=self.house.mode,
+            occupied=rt.occupied,
+            occupied_for_min=rt.presence_min,
             lux=rt.lux,
-            temp_ist=rt.temp_ist,
+            temperature=rt.temperature,
             preset_ist=rt.preset_ist,
-            personen_im_raum=rt.personen_im_raum,
-            rücksicht=rt.ruecksicht.aktiv,
-            override=rt.override_aktiv(now),
-            erwartet_ab_min=rt.erwartet_ab_min,
-            aufheizrate=rt.aufheizrate,
+            people_in_room=rt.people_in_room,
+            consideration=rt.consideration.active,
+            override=rt.override_active(now),
+            away_in_min=rt.away_in_min,
+            reheat_rate=rt.reheat_rate,
             zone_belegt=dict(rt.zone_belegt),
             bounds={name: self.bound(area_id, name) for name in BOUNDS},
             now=now,
@@ -603,7 +603,7 @@ class DynamicEnvironmentCoordinator:
             house_intent = intents.get((domain, ""))
             if self._domain_enabled(domain, ""):
                 await self._guarded(
-                    controller.house_tick, house_view, house_intent, domain, "haus"
+                    controller.house_tick, house_view, house_intent, domain, "house"
                 )
             for area_id in self.areas:
                 if not self._domain_enabled(domain, area_id):
@@ -622,7 +622,7 @@ class DynamicEnvironmentCoordinator:
                 continue
             if scope_key == "":
                 await self._guarded(
-                    controller.house_release, house_view, token, rule.domain, "haus"
+                    controller.house_release, house_view, token, rule.domain, "house"
                 )
             else:
                 await self._guarded(
@@ -648,8 +648,8 @@ class DynamicEnvironmentCoordinator:
     def note_learned(self, area_id: str, key: str, value: float) -> None:
         """Controllers report learned values (aufheiz_rate); persisted batched."""
         self._learned_flush[f"{area_id}|{key}"] = value
-        if key == "aufheizrate":
-            self.areas[area_id].aufheizrate = value
+        if key == "reheat_rate":
+            self.areas[area_id].reheat_rate = value
 
     def _flush_learned(self) -> None:
         if not self._learned_flush:
@@ -661,7 +661,7 @@ class DynamicEnvironmentCoordinator:
                 area_id, _, key = combo.partition("|")
                 area = cfg.areas.get(area_id)
                 if area is not None:
-                    area.gelernt[key] = value
+                    area.learned[key] = value
 
         try:
             # silent: learned values are runtime state persisted as a
@@ -677,16 +677,16 @@ class DynamicEnvironmentCoordinator:
         if rt is None:
             return None
         if rt.comfort_temp is None:
-            rt.comfort_temp = self.config.areas[area_id].gelernt.get("comfort_temp")
+            rt.comfort_temp = self.config.areas[area_id].learned.get("comfort_temp")
         return rt.comfort_temp
 
     def empty_minutes(self, area_id: str) -> float | None:
         rt = self.areas.get(area_id)
-        return rt.abwesenheit_min if rt else None
+        return rt.away_min if rt else None
 
     def graph(self) -> Graph:
         edges = tuple(
-            GraphEdge(sensor=e.sensor, between=tuple(e.zwischen))
+            GraphEdge(sensor=e.sensor, between=tuple(e.between))
             for e in self.config.edges
         )
         barrier_states = {}
@@ -753,16 +753,16 @@ class DynamicEnvironmentCoordinator:
             listener()
 
 
-FACT_AREA_PREFIX = "flaeche."
+FACT_AREA_PREFIX = "area."
 
 
 def _as_mode_state(rt: AreaRuntime, area: AreaConfigT) -> modes_engine.AreaModeState:
     return modes_engine.AreaModeState(
         area_id=rt.area_id,
-        klasse=area.klasse,
+        area_class=area.area_class,
         select_value=rt.select_value,
-        belegt=rt.belegt,
-        praesenz_min=rt.praesenz_min,
-        abwesenheit_min=rt.abwesenheit_min,
+        occupied=rt.occupied,
+        presence_min=rt.presence_min,
+        away_min=rt.away_min,
         promoted=rt.promoted,
     )

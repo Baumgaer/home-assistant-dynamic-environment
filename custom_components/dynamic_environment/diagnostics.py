@@ -29,33 +29,31 @@ async def async_get_config_entry_diagnostics(
             "persons": [
                 {
                     "person": p.person,
-                    "weckzeit": p.weckzeit,
-                    "weckzeit_wochenende": p.weckzeit_wochenende,
+                    "wake_time": p.wake_time,
+                    "wake_time_weekend": p.wake_time_weekend,
                     "betten": [
-                        {"name": b.name, "seite": b.seite, "entity": b.entity}
+                        {"name": b.name, "side": b.side, "entity": b.entity}
                         for b in p.betten
                     ],
                 }
                 for p in cfg.global_.persons
             ],
-            "wetter": cfg.global_.weather_entity,
+            "weather": cfg.global_.weather_entity,
             "security": cfg.global_.security_entity,
         },
         "areas": {
             area_id: {
-                "klasse": area.klasse,
+                "class": area.area_class,
                 "domains": dict(area.domains),
-                "rollen": dict(area.rollen),
-                "teilnahme": list(area.teilnahme),
-                "zonen": list(area.zonen),
-                "schranken": dict(area.schranken),
-                "gelernt": dict(area.gelernt),
+                "roles": dict(area.roles),
+                "membership": list(area.membership),
+                "zones": list(area.zones),
+                "bounds": dict(area.bounds),
+                "learned": dict(area.learned),
             }
             for area_id, area in cfg.areas.items()
         },
-        "graph": [
-            {"sensor": e.sensor, "zwischen": list(e.zwischen)} for e in cfg.edges
-        ],
+        "graph": [{"sensor": e.sensor, "between": list(e.between)} for e in cfg.edges],
         "rules": {
             "loaded": [
                 {"source": r.source, "id": r.id, "domain": r.domain, "scope": r.scope}
@@ -66,20 +64,22 @@ async def async_get_config_entry_diagnostics(
         },
         "house": {
             "mode": coord.house.mode,
-            "quelle": coord.house.quelle,
+            "source": coord.house.source,
             "at_home": coord.house.at_home,
-            "personen_zuhause": coord.house.personen_zuhause,
-            "energiepreis": coord.house.energiepreis,
-            "rücksicht_aktiv": any(rt.ruecksicht.aktiv for rt in coord.areas.values()),
+            "people_home": coord.house.people_home,
+            "energy_price": coord.house.energy_price,
+            "consideration_active": any(
+                rt.consideration.active for rt in coord.areas.values()
+            ),
         },
         "runtime": {
             area_id: {
                 "mode": rt.mode,
-                "belegt": rt.belegt,
+                "occupied": rt.occupied,
                 "lux": rt.lux,
                 "override": rt.override_bis is not None,
-                "rücksicht": rt.ruecksicht.aktiv,
-                "aufheizrate": rt.aufheizrate,
+                "consideration": rt.consideration.active,
+                "reheat_rate": rt.reheat_rate,
             }
             for area_id, rt in coord.areas.items()
         },

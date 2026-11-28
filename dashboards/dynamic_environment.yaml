@@ -6,90 +6,90 @@
 # dashboard setup.
 #
 # The entity ids below follow the D-2026-06 naming scheme
-# (dynamic_environment_<area>_<merkmal>) for the smoke/demo house with
-# areas wohnzimmer, kuche and flur — duplicate the area cards for your own
+# (dynamic_environment_<area>_<feature>) for the smoke/demo house with
+# areas living_room, kitchen and hallway — duplicate the area cards for your own
 # area ids. Every row is a real entity of the integration: selects,
 # switches (domains), numbers (bounds) and read-only facts.
 title: Dynamic Environment
 views:
-  - title: Haus
-    path: haus
+  - title: House
+    path: house
     icon: mdi:home-automation
     cards:
       - type: markdown
         content: >-
           # Dynamic Environment
 
-          Hausmodus steuert alle Räume; Regeln laufen im Hintergrund.
-          Defekte Regelwerke erscheinen unter Einstellungen → Reparaturen.
+          The house mode drives every room; rules run in the background.
+          Broken rulesets show up under Settings → Repairs.
       - type: entities
-        title: Haus
+        title: House
         entities:
-          - entity: select.dynamic_environment_hausmodus
-          - entity: sensor.dynamic_environment_hausmodus_quelle
+          - entity: select.dynamic_environment_house_mode
+          - entity: sensor.dynamic_environment_house_mode_source
       - type: entities
-        title: Bereiche
+        title: Areas
         entities:
-          - entity: select.dynamic_environment_wohnzimmer_modus
-          - entity: binary_sensor.dynamic_environment_wohnzimmer_belegt
-          - entity: select.dynamic_environment_kuche_modus
-          - entity: binary_sensor.dynamic_environment_kuche_belegt
-          - entity: select.dynamic_environment_flur_modus
-          - entity: binary_sensor.dynamic_environment_flur_belegt
-  - title: Wohnzimmer
-    path: wohnzimmer
+          - entity: select.dynamic_environment_living_room_mode
+          - entity: binary_sensor.dynamic_environment_living_room_occupied
+          - entity: select.dynamic_environment_kitchen_mode
+          - entity: binary_sensor.dynamic_environment_kitchen_occupied
+          - entity: select.dynamic_environment_hallway_mode
+          - entity: binary_sensor.dynamic_environment_hallway_occupied
+  - title: Living room
+    path: living_room
     icon: mdi:sofa
     cards:
       - type: glance
-        title: Fakten
+        title: Facts
         entities:
-          - entity: binary_sensor.dynamic_environment_wohnzimmer_belegt
-            name: Belegt
-          - entity: sensor.dynamic_environment_wohnzimmer_lux
-            name: Helligkeit
+          - entity: binary_sensor.dynamic_environment_living_room_occupied
+            name: Occupied
+          - entity: sensor.dynamic_environment_living_room_lux
+            name: Brightness
       - type: entities
         title: Domains
         entities:
-          - entity: switch.dynamic_environment_wohnzimmer_licht
-          - entity: switch.dynamic_environment_wohnzimmer_beschattung
-          - entity: switch.dynamic_environment_wohnzimmer_heizung
-          - entity: switch.dynamic_environment_wohnzimmer_aufgaben
-          - entity: switch.dynamic_environment_wohnzimmer_benachrichtigung
+          - entity: switch.dynamic_environment_living_room_lighting
+          - entity: switch.dynamic_environment_living_room_shading
+          - entity: switch.dynamic_environment_living_room_heating
+          - entity: switch.dynamic_environment_living_room_tasks
+          - entity: switch.dynamic_environment_living_room_notifications
       - type: entities
-        title: Schwellen
+        title: Thresholds
         entities:
-          - entity: number.dynamic_environment_wohnzimmer_lux_min
-          - entity: number.dynamic_environment_wohnzimmer_override_dauer
-          - entity: number.dynamic_environment_wohnzimmer_eco_delta
-          - entity: number.dynamic_environment_wohnzimmer_eco_verzug_min
-  - title: Küche
-    path: kuche
+          - entity: number.dynamic_environment_living_room_lux_min
+          - entity: number.dynamic_environment_living_room_override_duration
+          - entity: number.dynamic_environment_living_room_eco_delta
+          - entity: number.dynamic_environment_living_room_eco_delay_min
+  - title: Kitchen
+    path: kitchen
     icon: mdi:stove
     cards:
       - type: glance
-        title: Fakten
+        title: Facts
         entities:
-          - entity: binary_sensor.dynamic_environment_kuche_belegt
-            name: Belegt
-          - entity: sensor.dynamic_environment_kuche_lux
-            name: Helligkeit
+          - entity: binary_sensor.dynamic_environment_kitchen_occupied
+            name: Occupied
+          - entity: sensor.dynamic_environment_kitchen_lux
+            name: Brightness
       - type: entities
         title: Domains
         entities:
-          - entity: switch.dynamic_environment_kuche_licht
-          - entity: switch.dynamic_environment_kuche_benachrichtigung
-  - title: Flur
-    path: flur
+          - entity: switch.dynamic_environment_kitchen_lighting
+          - entity: switch.dynamic_environment_kitchen_notifications
+  - title: Hallway
+    path: hallway
     icon: mdi:door
     cards:
       - type: glance
-        title: Fakten
+        title: Facts
         entities:
-          - entity: binary_sensor.dynamic_environment_flur_belegt
-            name: Belegt
-          - entity: sensor.dynamic_environment_flur_lux
-            name: Helligkeit
+          - entity: binary_sensor.dynamic_environment_hallway_occupied
+            name: Occupied
+          - entity: sensor.dynamic_environment_hallway_lux
+            name: Brightness
       - type: entities
         title: Domains
         entities:
-          - entity: switch.dynamic_environment_flur_licht
+          - entity: switch.dynamic_environment_hallway_lighting

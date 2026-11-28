@@ -23,43 +23,41 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
-    entities: list[SensorEntity] = [HausQuelle(coord)]
+    entities: list[SensorEntity] = [HouseSourceSensor(coord)]
     for area_id, area in coord.config.areas.items():
         entities.extend(
             [
-                BereichsLux(coord, area_id),
-                BelegtSeit(coord, area_id),
-                ErwaertetAb(coord, area_id),
-                Aufheizrate(coord, area_id),
+                AreaLuxSensor(coord, area_id),
+                OccupiedForSensor(coord, area_id),
+                AwayInSensor(coord, area_id),
+                ReheatRateSensor(coord, area_id),
             ]
         )
-        if area.klasse == CLASS_TRANSIT:
-            entities.append(AbgeleiteterModus(coord, area_id))
+        if area.area_class == CLASS_TRANSIT:
+            entities.append(DerivedModeSensor(coord, area_id))
     async_add_entities(entities)
 
 
-class HausQuelle(DEEntityBase, SensorEntity):
+class HouseSourceSensor(DEEntityBase, SensorEntity):
     """Which source currently decides the house mode (debug aid)."""
 
     _attr_icon = "mdi:source-branch"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
-        super().__init__(coord, "haus:quelle", "hausmodus", "quelle")
+        super().__init__(coord, "house:source", "house_mode", "source")
 
     @property
     def native_value(self) -> str:
-        return self.coord.house.quelle
+        return self.coord.house.source
 
 
-class AbgeleiteterModus(DEEntityBase, SensorEntity):
+class DerivedModeSensor(DEEntityBase, SensorEntity):
     """The derived mode of a transit area (read-only twin of the select)."""
 
     _attr_icon = "mdi:call-split"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(
-            coord, f"{area_id}:abgeleitet", area_id, "abgeleiteter", "modus"
-        )
+        super().__init__(coord, f"{area_id}:derived", area_id, "derived", "mode")
         self._area_id = area_id
 
     @property
@@ -67,7 +65,7 @@ class AbgeleiteterModus(DEEntityBase, SensorEntity):
         return self.coord.areas[self._area_id].mode
 
 
-class BereichsLux(DEEntityBase, SensorEntity):
+class AreaLuxSensor(DEEntityBase, SensorEntity):
     """Smoothed room illuminance (legacy ``geglaettet`` successor)."""
 
     _attr_device_class = SensorDeviceClass.ILLUMINANCE
@@ -84,8 +82,8 @@ class BereichsLux(DEEntityBase, SensorEntity):
         return round(value) if value is not None else None
 
 
-class BelegtSeit(DEEntityBase, SensorEntity):
-    """Continuous presence in minutes (``belegt_seit_min`` fact)."""
+class OccupiedForSensor(DEEntityBase, SensorEntity):
+    """Continuous presence in minutes (``occupied_for_min`` fact)."""
 
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -93,16 +91,16 @@ class BelegtSeit(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:timer-outline"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:belegt_seit", area_id, "belegt", "seit")
+        super().__init__(coord, f"{area_id}:occupied_for", area_id, "occupied", "for")
         self._area_id = area_id
 
     @property
     def native_value(self) -> float | None:
-        value = self.coord.areas[self._area_id].praesenz_min
+        value = self.coord.areas[self._area_id].presence_min
         return round(value, 1) if value is not None else None
 
 
-class ErwaertetAb(DEEntityBase, SensorEntity):
+class AwayInSensor(DEEntityBase, SensorEntity):
     """Minutes until the earliest expected presence (reheat driver)."""
 
     _attr_device_class = SensorDeviceClass.DURATION
@@ -110,16 +108,16 @@ class ErwaertetAb(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:alarm-check"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:erwartet_ab", area_id, "erwartet", "ab")
+        super().__init__(coord, f"{area_id}:away_in", area_id, "away", "in")
         self._area_id = area_id
 
     @property
     def native_value(self) -> float | None:
-        value = self.coord.areas[self._area_id].erwartet_ab_min
+        value = self.coord.areas[self._area_id].away_in_min
         return round(value, 1) if value is not None else None
 
 
-class Aufheizrate(DEEntityBase, SensorEntity):
+class ReheatRateSensor(DEEntityBase, SensorEntity):
     """Learned heating rate K/h (plan §6), ``unknown`` until first ramp."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -127,9 +125,9 @@ class Aufheizrate(DEEntityBase, SensorEntity):
     _attr_icon = "mdi:thermometer-chevron-up"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(coord, f"{area_id}:aufheizrate", area_id, "aufheizrate")
+        super().__init__(coord, f"{area_id}:reheat_rate", area_id, "reheat_rate")
         self._area_id = area_id
 
     @property
     def native_value(self) -> float | None:
-        return self.coord.areas[self._area_id].aufheizrate
+        return self.coord.areas[self._area_id].reheat_rate

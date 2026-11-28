@@ -118,9 +118,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
         coord = _coordinator(hass)
         errors = await coord.async_reload_rules()
         notification = (
-            f"Regelwerke neu geladen, {len(errors)} Fehler — siehe Protokoll."
+            f"Rulesets reloaded, {len(errors)} errors - see the log."
             if errors
-            else "Regelwerke neu geladen."
+            else "Rulesets reloaded."
         )
         hass.async_create_task(
             hass.services.async_call(
@@ -147,9 +147,9 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 for path in sorted(user_dir.glob("*.yaml")):
                     user_rules[path.name] = path.read_text("utf-8")
             payload = {
-                "exportiert": datetime.now().isoformat(timespec="seconds"),
-                "konfiguration": dict(coord.entry.data),
-                "regelwerke_nutzer": user_rules,
+                "exported": datetime.now().isoformat(timespec="seconds"),
+                "configuration": dict(coord.entry.data),
+                "user_rulesets": user_rules,
             }
             target.write_text(
                 yaml.safe_dump(payload, allow_unicode=True, sort_keys=False), "utf-8"
@@ -159,15 +159,15 @@ def _async_register_services(hass: HomeAssistant) -> None:
         _LOGGER.info("export written to %s", target)
 
     async def handle_import(call: ServiceCall) -> None:
-        path = Path(call.data["datei"])
+        path = Path(call.data["file"])
         if not path.is_absolute():
-            path = Path(hass.config.path(DATA_DIR)) / call.data["datei"]
+            path = Path(hass.config.path(DATA_DIR)) / call.data["file"]
         raw = await hass.async_add_executor_job(path.read_text, "utf-8")
         payload = yaml.safe_load(raw)
-        config = payload["konfiguration"]
+        config = payload["configuration"]
         store = _coordinator(hass).store
         store.replace(config)
-        user_rules = payload.get("regelwerke_nutzer") or {}
+        user_rules = payload.get("user_rulesets") or {}
         if user_rules:
             user_dir = Path(hass.config.path(DATA_DIR, RULESETS_USER_DIR))
 
@@ -181,18 +181,18 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def handle_notify(call: ServiceCall) -> None:
         coord = _coordinator(hass)
-        controller = coord._controller_for("benachrichtigung")
+        controller = coord._controller_for("notifications")
         if controller is None:
             return
         await controller.async_notify(
-            call.data["nachricht"],
-            dringlichkeit=call.data.get("dringlichkeit", "wichtig"),
-            titel=call.data.get("titel"),
+            call.data["message"],
+            urgency=call.data.get("urgency", "warning"),
+            title=call.data.get("title"),
         )
 
     async def handle_override(call: ServiceCall) -> None:
         coord = _coordinator(hass)
-        coord.open_override(call.data["bereich"], float(call.data["minuten"]))
+        coord.open_override(call.data["area"], float(call.data["minutes"]))
 
     hass.services.async_register(DOMAIN, SERVICE_RELOAD, handle_reload)
     hass.services.async_register(DOMAIN, SERVICE_RECOMPUTE, handle_recompute)
@@ -201,7 +201,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_IMPORT,
         handle_import,
-        vol.Schema({vol.Required("datei"): str}),
+        vol.Schema({vol.Required("file"): str}),
     )
     hass.services.async_register(
         DOMAIN,
@@ -209,11 +209,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
         handle_notify,
         vol.Schema(
             {
-                vol.Required("nachricht"): str,
-                vol.Optional("dringlichkeit", default="wichtig"): vol.In(
-                    ["info", "wichtig", "kritisch"]
+                vol.Required("message"): str,
+                vol.Optional("urgency", default="warning"): vol.In(
+                    ["info", "warning", "critical"]
                 ),
-                vol.Optional("titel"): str,
+                vol.Optional("title"): str,
             }
         ),
     )
@@ -223,8 +223,8 @@ def _async_register_services(hass: HomeAssistant) -> None:
         handle_override,
         vol.Schema(
             {
-                vol.Required("bereich"): str,
-                vol.Optional("minuten", default=90): vol.Coerce(float),
+                vol.Required("area"): str,
+                vol.Optional("minutes", default=90): vol.Coerce(float),
             }
         ),
     )

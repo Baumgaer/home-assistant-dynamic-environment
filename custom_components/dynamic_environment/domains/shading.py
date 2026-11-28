@@ -1,7 +1,7 @@
 """Shading controller — applies rule intents to roller shutters (plan §5).
 
 Positions use Home Assistant semantics: 0 = fully open, 100 = fully closed.
-The controller itself is deliberately dumb (blend logic lives in rulesets);
+The controller itself is deliberately dumb (glare logic lives in rulesets);
 its guards are: never move while a window contact in the area is open, and
 never re-send an unchanged position.
 """
@@ -10,40 +10,40 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..const import DOMAIN_BESCHATTUNG, ROLE_FENSTERKONTAKT, ROLE_ROLLADEN
+from ..const import DOMAIN_SHADING, ROLE_BLINDS, ROLE_WINDOW_CONTACT
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
     from ..rules_runtime import Intent
 
-ZURUECK_POSITION = {"offen": 0, "zu": 100}
+RETURN_POSITION = {"open": 0, "closed": 100}
 
 
-class BeschattungController(DomainController):
+class ShadingController(DomainController):
     """Position actuator with window-contact guard."""
 
-    domain = DOMAIN_BESCHATTUNG
+    domain = DOMAIN_SHADING
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
-        if intent is None or not self.role(view.area_id, ROLE_ROLLADEN):
+        if intent is None or not self.role(view.area_id, ROLE_BLINDS):
             return
         if self._fenster_offen(view.area_id):
-            return  # do not grind the rolladen of a vented room
+            return  # do not grind the blinds of a vented room
         if "position" in intent.action:
             await self._position(view.area_id, int(intent.action["position"]))
 
     async def release(self, view: AreaView, token: str) -> None:
-        position = ZURUECK_POSITION.get(token)
+        position = RETURN_POSITION.get(token)
         if position is None:
             return
-        # the real world moved (aufhebung says so) — the dedup cache must
+        # the real world moved (release says so) — the dedup cache must
         # not swallow the forced re-send
-        self.purge_entity_cache(self.role(view.area_id, ROLE_ROLLADEN))
+        self.purge_entity_cache(self.role(view.area_id, ROLE_BLINDS))
         await self._position(view.area_id, position)
 
     def _fenster_offen(self, area_id: str) -> bool:
         states = self.coord.hass.states
-        for entity_id in self.role(area_id, ROLE_FENSTERKONTAKT):
+        for entity_id in self.role(area_id, ROLE_WINDOW_CONTACT):
             state = states.get(entity_id)
             if state is not None and state.state == "on":
                 return True
@@ -53,7 +53,7 @@ class BeschattungController(DomainController):
         await self.issue(
             "cover",
             "set_cover_position",
-            entity_id=self.role(area_id, ROLE_ROLLADEN),
+            entity_id=self.role(area_id, ROLE_BLINDS),
             position=position,
         )
 

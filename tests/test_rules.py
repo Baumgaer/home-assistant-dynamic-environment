@@ -1,4 +1,4 @@
-"""Tests for the rule DSL: parsing, matchers, aufhebung, errors."""
+"""Tests for the rule DSL: parsing, matchers, release, errors."""
 
 import pytest
 
@@ -9,14 +9,14 @@ from custom_components.dynamic_environment.engine.rules import (
 )
 
 FACTS = {
-    "sonne.elevation": 23.0,
-    "wetter.zustand": "sunny",
-    "flaeche.lux": 3000.0,
-    "flaeche.belegt": True,
-    "flaeche.belegt_seit_min": 45.0,
-    "haus.modus": "Auto",
+    "sun.elevation": 23.0,
+    "weather.state": "sunny",
+    "area.lux": 3000.0,
+    "area.occupied": True,
+    "area.occupied_for_min": 45.0,
+    "house.mode": "Auto",
 }
-BOUNDS = {"blend_lux_min": 2000.0, "eco_verzug_min": 30.0}
+BOUNDS = {"glare_lux_min": 2000.0, "eco_delay_min": 30.0}
 
 
 def facts(**over):
@@ -24,81 +24,73 @@ def facts(**over):
 
 
 BLEND_RULE = """
-- id: blendfrei
-  domain: beschattung
-  scope: flaeche
+- id: anti_glare
+  domain: shading
+  scope: area
   when:
-    sonne.elevation: [10, 45]
-    wetter.zustand: [sunny, partlycloudy]
-    flaeche.lux: { ueber: blend_lux_min }
-    flaeche.belegt: true
-    haus.modus: !not [Manuell]
-  then: { position: 40, grund: blendfrei }
-  aufhebung:
-    wenn: [{ sonne.elevation: { unter: 10 } }, { flaeche.belegt: false }]
-    zurueck: offen
+    sun.elevation: [10, 45]
+    weather.state: [sunny, partlycloudy]
+    area.lux: { above: glare_lux_min }
+    area.occupied: true
+    house.mode: !not [Manual]
+  then: { position: 40, reason: anti_glare }
+  release:
+    when: [{ sun.elevation: { below: 10 } }, { area.occupied: false }]
+    return: open
 """
 
 
 def test_plan_example_rule_matches_and_releases():
     (rule,) = load_rules(BLEND_RULE, source="t.yaml")
     assert rule.matches(facts())
-    assert rule.then == {"position": 40, "grund": "blendfrei"}
-    assert rule.aufhebung is not None
-    assert rule.aufhebung.zurueck == "offen"
+    assert rule.then == {"position": 40, "reason": "anti_glare"}
+    assert rule.release is not None
+    assert rule.release.return_to == "open"
     # release when the sun is low OR nobody is there
-    assert any(
-        w.evaluate(facts(**{"sonne.elevation": 5.0})) for w in rule.aufhebung.wenn
-    )
-    assert any(
-        w.evaluate(facts(**{"flaeche.belegt": False})) for w in rule.aufhebung.wenn
-    )
-    assert not any(w.evaluate(facts()) for w in rule.aufhebung.wenn)
+    assert any(w.evaluate(facts(**{"sun.elevation": 5.0})) for w in rule.release.when)
+    assert any(w.evaluate(facts(**{"area.occupied": False})) for w in rule.release.when)
+    assert not any(w.evaluate(facts()) for w in rule.release.when)
     # set membership + negation
-    assert not rule.matches(facts(**{"wetter.zustand": "rainy"}))
-    assert not rule.matches(facts(**{"haus.modus": "Manuell"}))
-    assert not rule.matches(facts(**{"sonne.elevation": 60.0}))
+    assert not rule.matches(facts(**{"weather.state": "rainy"}))
+    assert not rule.matches(facts(**{"house.mode": "Manual"}))
+    assert not rule.matches(facts(**{"sun.elevation": 60.0}))
 
 
-def test_heiz_regel_mit_oder_und_bound_referenz():
+def test_heating_rule_mit_oder_und_bound_referenz():
     (rule,) = load_rules(
         """
 - id: heizung_eco
-  domain: heizung
-  scope: flaeche
+  domain: heating
+  scope: area
   when:
-    oder:
-      - haus.modus: [Abwesenheit, Energiespar]
-      - flaeche.belegt_seit_min: { ueber: eco_verzug_min }
+    or:
+      - house.mode: [Away, Eco]
+      - area.occupied_for_min: { above: eco_delay_min }
   then: { preset: eco }
 """,
         source="t.yaml",
     )
-    assert rule.matches(facts())  # belegt_seit 45 > bound 30
-    assert rule.matches(
-        facts(**{"haus.modus": "Energiespar", "flaeche.belegt_seit_min": 5})
-    )
-    assert not rule.matches(facts(**{"flaeche.belegt_seit_min": 5}))
+    assert rule.matches(facts())  # occupied_for 45 > bound 30
+    assert rule.matches(facts(**{"house.mode": "Eco", "area.occupied_for_min": 5}))
+    assert not rule.matches(facts(**{"area.occupied_for_min": 5}))
 
 
 def test_bare_fact_paths_resolve_with_prefixes():
     (rule,) = load_rules(
         """
-- id: rueckholung
-  domain: heizung
-  scope: flaeche
+- id: reheat
+  domain: heating
+  scope: area
   when:
-    erwartet_ab_min: { unter: 30 }
-    preset: [eco, eco_tief, schlaf]
-  then: { preset: comfort, grund: rueckholung }
+    away_in_min: { below: 30 }
+    preset: [eco, eco_deep, schlaf]
+  then: { preset: comfort, reason: reheat }
 """,
         source="t.yaml",
     )
-    f = DictFacts(
-        facts={"flaeche.erwartet_ab_min": 12.0, "flaeche.preset": "eco"}, bounds={}
-    )
+    f = DictFacts(facts={"area.away_in_min": 12.0, "area.preset": "eco"}, bounds={})
     assert rule.matches(f)
-    f2 = DictFacts(facts={"haus.modus": "Auto"}, bounds={})
+    f2 = DictFacts(facts={"house.mode": "Auto"}, bounds={})
     assert not rule.matches(f2)  # missing facts never match
 
 
@@ -106,9 +98,9 @@ def test_unknown_bound_reference_raises():
     (rule,) = load_rules(
         """
 - id: x
-  domain: heizung
-  scope: flaeche
-  when: { flaeche.lux: { ueber: kein_bound } }
+  domain: heating
+  scope: area
+  when: { area.lux: { above: kein_bound } }
   then: { preset: eco }
 """,
         source="t.yaml",
@@ -121,27 +113,27 @@ def test_unknown_bound_reference_raises():
     ("text", "pattern"),
     [
         (
-            "- id: a\n  domain: unbkannt\n  scope: flaeche\n  when: {}\n  then: {}\n",
+            "- id: a\n  domain: unbkannt\n  scope: area\n  when: {}\n  then: {}\n",
             "domain",
         ),
         (
-            "- id: a\n  domain: heizung\n  scope: welt\n  when: {}\n  then: {}\n",
+            "- id: a\n  domain: heating\n  scope: welt\n  when: {}\n  then: {}\n",
             "scope",
         ),
         (
-            "- id: a\n  domain: heizung\n  scope: flaeche\n"
+            "- id: a\n  domain: heating\n  scope: area\n"
             "  when: {x: {quer: 1}}\n  then: {}\n",
             "comparison",
         ),
         (
-            "- id: a\n  domain: heizung\n  scope: flaeche\n  when: {}\n  then: 7\n",
+            "- id: a\n  domain: heating\n  scope: area\n  when: {}\n  then: 7\n",
             "then",
         ),
-        ("{id: kein-list}", "list"),
+        ("{id: not-a-list}", "list"),
         (
-            "- id: a\n  domain: heizung\n  scope: flaeche\n"
-            "  when: {}\n  then: {}\n  aufhebung: {}\n",
-            "zurueck",
+            "- id: a\n  domain: heating\n  scope: area\n"
+            "  when: {}\n  then: {}\n  release: {}\n",
+            "return",
         ),
     ],
 )
@@ -150,23 +142,23 @@ def test_malformed_rules_rejected(text, pattern):
         load_rules(text, source="bad.yaml")
 
 
-def test_und_splices_and_semantics():
+def test_and_splices_and_semantics():
     (rule,) = load_rules(
         """
 - id: kombi
-  domain: licht
-  scope: flaeche
+  domain: lighting
+  scope: area
   when:
-    und:
-      - haus.modus: Auto
-      - flaeche.belegt: true
-    sonne.elevation: { ueber_gleich: 0 }
+    and:
+      - house.mode: Auto
+      - area.occupied: true
+    sun.elevation: { at_least: 0 }
   then: { an: true }
 """,
         source="t.yaml",
     )
     assert rule.matches(facts())
-    assert not rule.matches(facts(**{"haus.modus": "Party"}))
+    assert not rule.matches(facts(**{"house.mode": "Party"}))
 
 
 def test_shipped_docs_examples_compile() -> None:
@@ -197,4 +189,4 @@ def test_readme_teaser_rule_compiles() -> None:
     block = re.search(r"```yaml\n(.*?)```", readme, re.S)
     assert block is not None
     (rule,) = load_rules(block.group(1), source="README.md")
-    assert rule.domain == "licht"
+    assert rule.domain == "lighting"

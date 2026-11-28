@@ -6,38 +6,38 @@ export:
   fields: {}
 import:
   fields:
-    datei:
+    file:
       required: true
       example: export_20261128_0600.yaml
       selector:
         text:
-benachrichtige:
+notify:
   fields:
-    nachricht:
+    message:
       required: true
       selector:
         text:
           multiline: true
-    dringlichkeit:
+    urgency:
       required: false
-      default: wichtig
+      default: warning
       selector:
         select:
           options:
             - info
-            - wichtig
-            - kritisch
-    titel:
+            - warning
+            - critical
+    title:
       required: false
       selector:
         text:
-setze_override:
+set_override:
   fields:
-    bereich:
+    area:
       required: true
       selector:
         text:
-    minuten:
+    minutes:
       required: false
       default: 90
       selector:
