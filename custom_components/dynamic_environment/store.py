@@ -42,8 +42,7 @@ class ConfigStore:
             self._entry, data=models.dump(candidate)
         )
         self._config = candidate
-        for listener in list(self._listeners):
-            listener(candidate)
+        self._fan_out(candidate)
 
     def add_listener(self, listener: ChangeListener) -> Callable[[], None]:
         self._listeners.append(listener)
@@ -58,8 +57,8 @@ class ConfigStore:
     def mutate(self, callback: Callable[[HouseConfig], None]) -> None:
         """Apply *callback* to the config tree and persist atomically.
 
-        On schema/semantic error the in-memory config is rebuilt from the
-        last persisted data, so a bad mutation cannot corrupt runtime state.
+        The callback works on a deep copy: any schema/semantic error leaves
+        both the stored and the in-memory config untouched.
         """
         candidate = models.parse(models.dump(self._config))
         callback(candidate)
@@ -67,8 +66,11 @@ class ConfigStore:
         models.parse(raw)  # validate before touching entry.data
         self._hass.config_entries.async_update_entry(self._entry, data=raw)
         self._config = candidate
+        self._fan_out(candidate)
+
+    def _fan_out(self, config: HouseConfig) -> None:
         for listener in list(self._listeners):
             try:
-                listener(candidate)
+                listener(config)
             except Exception:  # one bad listener must not stop fan-out
                 _LOGGER.exception("config change listener failed")

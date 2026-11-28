@@ -109,6 +109,13 @@ YAML dump of entry.data + rulesets. Reload-on-every-bound-change would churn
 entities constantly; the internal update path avoids that while keeping
 `entry.data` the single persisted truth.
 
+**v1 limitation.** The coordinator rebuilds runtime, rules and subscriptions
+on every config change, but the entity *platforms* register their per-area
+entities at setup only. An import that adds or removes areas is fully
+effective for automation behavior; the number/select entities for the new
+areas (or stale ones) need one config-entry reload. Acceptable while the
+config flow is the primary editing path (D-2026-12).
+
 ## D-2026-04 · Alarmo bridge becomes a generic "security fact" (disabled default)
 
 **Decision.** The live instance (inspected 2026-11-27, HA 2026.11.3) has
