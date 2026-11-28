@@ -55,7 +55,7 @@ class RulesRuntime:
             for item in sorted(pkg.iterdir(), key=lambda p: p.name):
                 if item.suffix == ".yaml" and not item.name.startswith("."):
                     sources.append((f"hausintern/{item.name}", item.read_text("utf-8")))
-        except FileNotFoundError, OSError:  # pragma: no cover - packaging defect
+        except (FileNotFoundError, OSError):  # pragma: no cover - packaging defect
             _LOGGER.warning("built-in rulesets not found")
         user_dir = Path(hass_config_dir) / DATA_DIR / RULESETS_USER_DIR
         if user_dir.is_dir():
