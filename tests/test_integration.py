@@ -511,6 +511,30 @@ async def test_diagnostics_expose_config_and_runtime(hass: HomeAssistant) -> Non
     assert data["runtime"]["wohnzimmer"]["mode"] == "Auto"
 
 
+async def test_unload_and_setup_entry_again(hass: HomeAssistant) -> None:
+    """Unload must drop entities and services; setup must work again."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    entry = await setup_de(hass)
+    assert hass.states.get("select.dynamic_environment_hausmodus") is not None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    st = hass.states.get("select.dynamic_environment_hausmodus")
+    assert st is None or st.state == "unavailable"  # restored placeholder only
+    assert not hass.services.has_service(DOMAIN, "recompute")
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.services.has_service(DOMAIN, "recompute")
+    hass.states.async_set("person.rene", "home")
+    await hass.async_block_till_done()
+    assert hass.states.get("select.dynamic_environment_hausmodus").state == "Auto"
+
+
 async def test_export_import_roundtrip(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
