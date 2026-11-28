@@ -44,25 +44,25 @@ Gegenprüfung listet, was davon verifiziert ist und wo Lücken bleiben.
 1. `Event` ohne `.entity_id` → kein State-Event kam je an (7db17c1).
 2. Tick/Override-Laufer im Executor-Thread statt Eventloop (7db17c1).
 3. Override endete nie, wenn der Raum leer wurde (4942054).
-4. Rulesets luden `str(hass.config.path)` (Methode, nicht Verzeichnis) →
+4. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
+5. Rulesets luden `str(hass.config.path)` (Methode, nicht Verzeichnis) →
    Nutzer-Rulewerke wurden **nie** geladen; erst durch die Live-Gegenprüfung
    im Smoke gefunden (7f16921).
-5. Intent-Dedup konnte verordnete Befehle schlucken (7f16921, D-2026-16).
-6. Befehle auf nicht existierende Entities galten als zugestellt (HA
+6. Intent-Dedup konnte verordnete Befehle schlucken (7f16921, D-2026-16).
+7. Befehle auf nicht existierende Entities galten als zugestellt (HA
    warnt nur und lässt es sein) — ein Boot-Race verlor den Saugerlauf
    für ein volles Intervall; issue() prüft jetzt die Targets (Regression
    im Test), gefunden vom Frisch-Boot-Smoke.
-7. on→off→on bei gleichem Payload wurde vom Dedup geschluckt — zweiter
+8. on→off→on bei gleichem Payload wurde vom Dedup geschluckt — zweiter
    Raum-Besuch blieb dunkel; Dedup ist jetzt „letzte Kommandos pro Entity“
    (D-2026-13a, vom Live-Override-Smoke gefunden).
-8. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
+9. Heizungs-Intents kamen nie gegen den `preset_halt_min`-Anti-Thrash an —
    changed/lapsed Intents entsperren jetzt Halte- und Dedup-Gedächtnis
    (D-2026-16a, vom Live-Smoke gegen das Demo-Climate gefunden).
-6. Blockierendes Disk-I/O im `async_setup_entry` → Executor-Job (4942054).
-9. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
-   Benachrichtigungskanäle damit komplett **an** statt zu sperren; `nie`
-   liegt jetzt oberhalb aller Stufen und unbekannte Werte sperren fail-closed
-   (Code-Review, Regressionstest).
+10. Der Kanalwert `nie` stand in der Dringlichkeits-Skala auf −1 und schaltete
+    Benachrichtigungskanäle damit komplett **an** statt zu sperren; `nie`
+    liegt jetzt oberhalb aller Stufen und unbekannte Werte sperren fail-closed
+    (Code-Review, Regressionstest).
 
 ## Restrisiken / offene Gegenprüfung
 
