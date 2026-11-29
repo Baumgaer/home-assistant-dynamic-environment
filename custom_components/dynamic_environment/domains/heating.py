@@ -12,6 +12,7 @@ within the lead time — the learned ramp, floored by ``reheat_lead_min``.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -45,6 +46,8 @@ REIHENFOLGIE = (
 
 DEFAULT_AUFHEIZRATE = 3.0  # K/h until the room has taught us better
 
+_LOGGER = logging.getLogger(__name__)
+
 
 @dataclass(slots=True)
 class _Ramp:
@@ -70,14 +73,32 @@ class HeatingController(DomainController):
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
+        _LOGGER.debug(
+            "heat tick %s: mode=%s occupied=%s held=%s override=%s cons=%s "
+            "temp=%s comfort=%s intent=%s zuletzt=%s",
+            view.area_id,
+            view.house_mode,
+            view.occupied,
+            view.held,
+            view.override,
+            view.consideration,
+            view.temperature,
+            self.coord.comfort_temp(view.area_id),
+            intent.action if intent else None,
+            self._zuletzt.get(view.area_id),
+        )
+        if view.temperature is not None:
+            self._lerne(view)  # observation continues even while held
         # a thermostat the human touched is theirs until released (D-2026-32)
+        # — even a rule intent does not reset it while it is held
         thermostats = [
             t for t in self.role(view.area_id, ROLE_THERMOSTATS) if t not in view.held
         ]
         if not thermostats or view.temperature is None:
             return
-        self._lerne(view)
         if intent and "preset" in intent.action:
+            if view.override:
+                return  # a human still owns this room — remember nothing
             # intents are imperative (D-2026-16): hold on the identical
             # intent, but a changed intent must punch through anti-thrash
             sig = (intent.action["preset"], tuple(thermostats))
@@ -85,8 +106,6 @@ class HeatingController(DomainController):
                 return
             self._regel[view.area_id] = sig
             self._entsperren(view.area_id, thermostats)
-            if view.override:
-                return
             preset = intent.action["preset"]
             target = self._target(view, preset)
             await self._set_preset(view.area_id, thermostats, preset, target, view)
@@ -111,8 +130,10 @@ class HeatingController(DomainController):
 
     def release_entities(self, entity_ids: list[str], area_id: str) -> None:
         super().release_entities(entity_ids, area_id)
-        # the anti-thrash memory must not swallow the post-release write
+        # the anti-thrash memory must not swallow the post-release write —
+        # neither the preset stamp nor an applied rule intent
         self._zuletzt_gesetzt.pop(area_id, None)
+        self._regel.pop(area_id, None)
 
     # ----------------------------------------------------------- stufenleiter
     def _stufenleiter(self, view: AreaView) -> str:

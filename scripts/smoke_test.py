@@ -668,29 +668,52 @@ def check_domain_backends() -> None:
         rule_file.write_text(yaml.safe_dump([rule], allow_unicode=True), "utf-8")
 
     try:
-        # heating: an external 22 °C set defines the comfort reference, then a
-        # rule intent (eco, default -2 K) must punch through anti-thrash
+        # heating: a manual set holds the thermostat per device (D-2026-32) —
+        # not even a rule intent may reset it — until release_override frees it
+        req("POST", "/api/states/binary_sensor.presence_lr", {"state": "on"})
+        time.sleep(3)  # occupied — a hold taken now must stay in force
         req(
             "POST",
             "/api/services/climate/set_temperature",
             {"entity_id": climate, "temperature": 22},
         )
-        time.sleep(3)
+        time.sleep(4)  # the hold must be tracked before the rule lands
+        _, flag = req(
+            "GET",
+            "/api/states/binary_sensor.dynamic_environment_living_room_manual_override",
+        )
+        assert flag["state"] == "on", f"manual set must flag the override: {flag}"
         write_rule(
             {
                 "id": "smoke_heating_eco",
                 "domain": "heating",
                 "scope": "area",
                 "when": {"area.class": "inhabited"},
-                "then": {"preset": "eco", "reason": "smoke"},
+                "then": {"preset": "eco_deep", "reason": "smoke"},
             }
         )
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
-        got = wait_attr(climate, "temperature", 20.0)
-        print(f"climate under eco intent: {got} (external set was 22)")
-        assert got is not None and abs(float(got) - 20.0) < 0.01, (
-            f"eco intent must reach 20 °C: {got}"
+        time.sleep(8)  # several ticks — a held thermostat must not move
+        _, s = req("GET", f"/api/states/{climate}")
+        got = s["attributes"].get("temperature")
+        print(f"held thermostat through eco intent: {got} (held at 22)")
+        assert got is not None and abs(float(got) - 22.0) < 0.01, (
+            f"a held thermostat must ignore rule intents: {got}"
         )
+        status, _ = req(
+            "POST",
+            "/api/services/dynamic_environment/release_override",
+            {"entity_id": climate},
+        )
+        assert status == 200, status
+        # released — the intent applies again; the 22 °C set was learned as
+        # the comfort reference, eco_deep defaults to comfort - 5 K
+        got = wait_attr(climate, "temperature", 17.0)
+        print(f"climate under eco_deep intent after release: {got}")
+        assert got is not None and abs(float(got) - 17.0) < 0.01, (
+            f"eco_deep intent must reach 17 °C after release: {got}"
+        )
+        req("POST", "/api/states/binary_sensor.presence_lr", {"state": "off"})
 
         # shading: intent position, then a changed intent must re-issue
         rule_file = drop / "smoke_blinds.yaml"
@@ -727,13 +750,18 @@ def check_domain_backends() -> None:
         for stale in ("smoke_heating.yaml", "smoke_blinds.yaml"):
             (drop / stale).unlink(missing_ok=True)
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
-    # lapsed intent: the auto ladder (Away → eco_deep, -5 K) must
-    # re-assert against the eco state the rule left behind
+    # lapsed intent: the auto ladder (Away → eco_deep, or eco while the
+    # consideration window keeps a sleeping side warm) must re-assert
+    # against the 17 °C the deep rule left behind
     req("POST", "/api/services/dynamic_environment/recompute", {})
-    got = wait_attr(climate, "temperature", 17.0)
-    print(f"climate after intent lapse: {got}")
-    assert got is not None and abs(float(got) - 17.0) < 0.01, (
-        f"ladder must reach 17 °C: {got}"
+    _, cons = req(
+        "GET", "/api/states/binary_sensor.dynamic_environment_living_room_consideration"
+    )
+    ladder = 20.0 if cons.get("state") == "on" else 17.0  # eco vs eco_deep
+    got = wait_attr(climate, "temperature", ladder)
+    print(f"climate after intent lapse (consideration={cons.get('state')}): {got}")
+    assert got is not None and abs(float(got) - ladder) < 0.01, (
+        f"ladder must reach {ladder} °C: {got}"
     )
     req("POST", "/api/services/dynamic_environment/recompute", {})
 

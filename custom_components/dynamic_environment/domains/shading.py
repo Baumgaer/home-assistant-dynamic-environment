@@ -55,16 +55,18 @@ class ShadingController(DomainController):
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
         if intent is not None:
-            if not self.role(view.area_id, ROLE_BLINDS):
+            # manual holds win even over rules (D-2026-32) — a device the
+            # human touched stays theirs until release or an empty room
+            covers = [
+                c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held
+            ]
+            if not covers:
                 return
             self.forget(view.area_id, "nacht")  # rule owns the blinds now
             if self._window_open(view.area_id):
                 return  # do not grind the blinds of a vented room
             if "position" in intent.action:
-                await self._positions(
-                    self.role(view.area_id, ROLE_BLINDS),
-                    int(intent.action["position"]),
-                )
+                await self._positions(covers, int(intent.action["position"]))
             return
         await self._auto_shade(view)
         await self._night_rest(view)

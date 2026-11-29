@@ -456,7 +456,10 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     # the release tick just wrote comfort, so jump past the preset hold time)
     coord._umschaltzeiten["living_room"] = datetime.now() - timedelta(minutes=45)
     heating = coord._controller_for("heating")
-    heating._zuletzt_gesetzt["living_room"] -= 31.0
+    # release cleared the preset stamp (D-2026-32) — stamp it 31 min ago
+    # (the anti-thrash clock counts minutes of day)
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    heating._zuletzt_gesetzt["living_room"] = now_min - 31
     temps.clear()
     await coord.force_recompute()
     assert any(
@@ -603,6 +606,104 @@ async def test_heating_intent_hold_change_lapse(hass: HomeAssistant) -> None:
         assert temps[-1] == 19.0, temps
     finally:
         warm.unlink(missing_ok=True)
+        assert await coord.async_reload_rules() == []
+
+
+async def test_manual_hold_blocks_rule_intent(hass: HomeAssistant) -> None:
+    """A held thermostat ignores even rule intents until it is released.
+
+    D-2026-32 is explicit about this: a hand on the device outranks the
+    automation — rules included — until release or an empty room.
+    """
+    import yaml
+
+    from custom_components.dynamic_environment.const import (
+        DATA_DIR,
+        RULESETS_USER_DIR,
+    )
+
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    # the thermostat exists before the entry loads — the coordinator must
+    # not mistake the setup snapshot for a hand at the dial
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await setup_de(hass)
+    coord = coord_of(hass)
+    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+    user.mkdir(parents=True, exist_ok=True)
+    rule = user / "sparen.yaml"
+    try:
+        rule.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "sparen",
+                        "domain": "heating",
+                        "scope": "area",
+                        "when": {"area.class": "inhabited"},
+                        "then": {"preset": "eco"},
+                    }
+                ],
+                allow_unicode=True,
+            ),
+            "utf-8",
+        )
+        assert await coord.async_reload_rules() == []
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        hass.states.async_set(
+            "climate.lr_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 20.2},
+        )
+        await coord.force_recompute()
+        assert temps, "the eco intent must reach the thermostat unheld"
+
+        # a hand turns it up while the rule still says eco → held
+        hass.states.async_set(
+            "climate.lr_thermostat",
+            "heat",
+            {"temperature": 24.0, "current_temperature": 20.2},
+        )
+        await hass.async_block_till_done()
+        assert coord.areas["living_room"].held == {"climate.lr_thermostat"}
+
+        # a *changed* intent (would normally punch through anti-thrash)…
+        rule.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "id": "sparen",
+                        "domain": "heating",
+                        "scope": "area",
+                        "when": {"area.class": "inhabited"},
+                        "then": {"preset": "eco_deep"},
+                    }
+                ],
+                allow_unicode=True,
+            ),
+            "utf-8",
+        )
+        assert await coord.async_reload_rules() == []
+        n = len(temps)
+        await coord.force_recompute()
+        await coord.force_recompute()
+        assert len(temps) == n, "the held thermostat must ignore the rule"
+
+        # released → the rule gets its way again
+        await hass.services.async_call(
+            DOMAIN,
+            "release_override",
+            {"entity_id": "climate.lr_thermostat"},
+            blocking=True,
+        )
+        await coord.force_recompute()
+        assert len(temps) > n, "after release the rule intent must apply again"
+    finally:
+        rule.unlink(missing_ok=True)
         assert await coord.async_reload_rules() == []
 
 
@@ -1007,6 +1108,22 @@ async def test_announcements_duck_speakers_and_are_rate_limited(
     volumes = async_mock_service(hass, "media_player", "set_volume_level")
     entry = await setup_de(hass)
     coord = coord_of(hass)
+
+    # info announcements are muted during the global night-rest window —
+    # pin it to a window that never contains the wall clock (D-2026-34)
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    quiet = (now_min + 720) % 1440
+    q_end = (quiet + 1) % 1440
+    coord.store.mutate(
+        lambda cfg: setattr(
+            cfg.global_,
+            "night_rest",
+            (
+                f"{quiet // 60:02d}:{quiet % 60:02d}",
+                f"{q_end // 60:02d}:{q_end % 60:02d}",
+            ),
+        )
+    )
 
     hass.states.async_set("person.rene", "home")
     hass.states.async_set("binary_sensor.presence_lr", "on")
