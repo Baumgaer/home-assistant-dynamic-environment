@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **One device per room (D-2026-27).** Every configured room is now a
+  Home Assistant *device* — named after its area, placed inside it (so
+  it appears on the room's dashboard too) and carrying that room's
+  facts, switches and tunables; house-level entities stay under the
+  integration itself. Entity ids and friendly names are unchanged.
+- **Mode documentation.** The README explains every house mode: source
+  priority (Manual > alarm > time > presence), the rank ladder with
+  what each mode does to lighting, heating and notifications, and
+  `Auto` last as the baseline that walks through the day.
 - **Configuration-first Environment editor (D-2026-26).** The editor is
   now one page of pure configuration: a global card (weather, alarm
   panel, night rest, consideration cap and **global exceptions** —
@@ -21,6 +30,21 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   (the engine and its YAML files are unchanged).
 
 ### Changed
+- **The phone compass works on Android (D-2026-28).** `deviceorientation`
+  is *relative* on Chrome/Android — the north reference arrives on
+  `deviceorientationabsolute` (and via the Generic Sensor API), which the
+  control now listens to as well; plain relative events are never taken
+  for a bearing. A device that reports movement but no north direction now
+  says so instead of the misleading "no compass signal", and the
+  first-signal grace period is longer.
+- **Editor takes the Home Assistant Material look (D-2026-28).** Cards are
+  elevated surfaces with wider room inside, sub-cards read as tonal
+  layers, chips and buttons follow HA's filled/outlined variants, and
+  every removal is one trash icon at the top right of its section.
+  Controllers sit below their heading as wrapping chips, comfort ranges
+  collapse into one group per controller ("n adjusted" badge), entity
+  chips wrap instead of overflowing on phones, and removing a person from
+  a room card deletes the entry instead of leaving an empty shell.
 - Night rest now also closes a room's configured **window** covers, not
   only blinds-role covers — rooms shaded purely through windows go
   dark at night too.

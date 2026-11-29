@@ -70,6 +70,46 @@ flowchart LR
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.
 
+## House modes — one mode at a time, strongest first
+
+The house always runs exactly one mode. **Who may set it** follows a strict
+source priority — the first active source wins:
+
+| Priority | Source    | Sets                                                        |
+| -------- | --------- | ----------------------------------------------------------- |
+| 1        | `Manual`  | the `House mode` select — freezes resolution entirely        |
+| 2        | Alarm     | an armed panel maps directly to `Away` or `Sleep`            |
+| 3        | Time      | `time_profiles` (from → to → mode) on the house              |
+| 4        | Presence  | someone home → `Auto`, empty house → `Away`                  |
+
+Each mode carries a **rank** (shown below) used to derive transit-area modes:
+a hallway runs the strongest mode of the inhabited rooms it connects, ties
+fall back to the house mode. Rooms may also pin their own mode
+(`Follow` · explicit mode · `Manual`). What each mode actually does:
+
+| Mode       | Rank | Lighting                                | Heating                    | Notifications           |
+| ---------- | ---- | --------------------------------------- | -------------------------- | ----------------------- |
+| `Manual`   | —    | frozen; manual state stands             | frozen                     | push ≥ warning          |
+| `Party`    | 5    | ambient lights, 75 %, rotating hues     | as `Auto`                  | everything allowed      |
+| `Ambience` | 4    | ambient lights, warm circadian dim      | as `Auto`                  | everything allowed      |
+| `Focus`    | 3    | main + task lights, 100 % @ 4000 K      | as `Auto`                  | push ≥ warning          |
+| `Eco`      | 1    | circadian look under the eco cap        | empty → eco, present → comfort | speakers off        |
+| `Sleep`    | 0    | night lights only                       | sleep preset (eco if up)   | push critical only      |
+| `Away`     | 0    | all off                                 | deep eco setback¹          | speakers off            |
+
+¹ While someone *should* still be asleep (consideration), the sleeping side
+only drops to eco, and a *learned* return time preheats before you're back.
+
+**`Auto` comes last because it is the baseline everything else overrides** —
+and the one that walks through the others as your day unfolds: presence and
+illuminance drive circadian lighting, an empty room past `eco_delay_min`
+slips to eco behaviour, shading follows the sun, all notification channels
+are open. Presence puts you into `Auto` the moment you're home; time
+profiles can hand the evening to `Ambience` or the night to `Sleep` without
+you touching anything; the alarm takes over at the door. Note the separate
+*time-of-day* **night rest** window (default 22:30–06:30): speakers go
+silent and blinds close — independent of which mode is active.
+
 ## The five domains
 
 | Domain             | What it does out of the box                                                        |
@@ -117,9 +157,13 @@ domain and every threshold as a number you can tune while walking past:
 
 Every area exposes its modes, facts and thresholds as regular Home
 Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
-95 of them for a three-room demo house:
+88 of them for a three-room demo house. Each room is also a *device* of
+the integration, placed in its HA area, so all of a room's controls sit
+together on one device page and on the room's own dashboard:
 
 <img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: occupied, reheat_rate, glare_lux and friends" width="720"/>
+
+<img src="docs/images/integration-device.png" alt="Device page: the Living room room-environment controller with all its threshold and switch entities" width="720"/>
 
 And when a user ruleset is broken, the engine keeps running on the healthy
 files while a repairs card tells you exactly what failed to compile:
@@ -244,7 +288,7 @@ presence model knows where people can walk — then the hub is live:
 
 The finished hub looks like this:
 
-<img src="docs/images/integration-entry.png" alt="The configured hub: Dynamic Environment, 95 entities" width="720"/>
+<img src="docs/images/integration-entry.png" alt="The configured integration: Dynamic Environment with one controller device per room, 88 entities" width="720"/>
 
 After that, add the bundled dashboard under Settings → Dashboards (paste the
 YAML file).

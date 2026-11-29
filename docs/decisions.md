@@ -724,3 +724,92 @@ every feedback point — sidebar title, tab-less one-page configuration,
 collapsible rooms with add/remove, typed zone lights through a
 domain-filtered room-aware picker, global exception taking a cover out
 of the runtime view, compass labelling, persistence round trip.
+
+## D-2026-27 · Every configured room is a device
+
+**Context.** User feedback: the integration entry under
+Settings → Devices & Services showed a single bare hub — no way to see
+which rooms exist, no room dashboard grouping, and the entities of a
+room were only findable by their id prefix.
+
+**Decision.** `DEEntityBase` now gives every area entity a
+`device_info`: one "room environment controller" device per configured
+area, named after the HA area. Because the entity-registry entries are
+pre-created with an explicit `suggested_object_id` (D-2026-06), adding
+a device cannot re-derive entity ids — they stay byte-identical. The
+`{area}` placeholder in the translated trait names is dropped: with
+`has_entity_name` semantics the *device* name supplies the area prefix,
+so friendly names ("Living Room Max Brightness" / "Wohnzimmer Max.
+Helligkeit") stay exactly as D-2026-22 defined them. House-level
+entities stay device-less and appear under the integration itself.
+
+`DeviceInfo` carries no `area_id` in this HA generation (and
+`async_get_or_create` rejects it), so placement is a post-setup step:
+after the platforms forward, the integration puts each room device
+inside its HA area — the room then shows on its own dashboard too.
+Devices of areas that left the configuration are pruned at every setup
+(next to the existing entity-re pruning).
+
+Side effect handled deliberately: the integration's own fact entities
+now appear among an area's entities, so role discovery, the config-flow
+auto-suggest and all panel pickers filter `.dynamic_environment_`
+ids out — outputs are never candidates for configuration.
+
+**Verification.** `test_rooms_appear_as_devices` (device exists, named
+and placed in the area; area entity on the device; house entity
+device-less), editor config API test asserts the device of a removed
+area disappears while the added area's appears; display-name tests pass
+unchanged in EN and DE.
+
+## D-2026-28 · Editor refinement round: Material look, phone compass fix
+
+**Context.** Eight-point feedback batch after D-2026-26: controller
+chips pushed to the right edge, entity chips overflowing the picker on
+phones, comfort ranges as an undifferentiated wall, the phone compass
+never starting on Android ("No compass signal"), a person removed from
+a room card lingering as an empty row in the global list, inconsistent
+removal affordances, the hub-only device view (→ D-2026-27) and missing
+mode documentation. Plus: "Der Editor darf ruhig mehr wie das gängige
+Material-Design von Home Assistant aussehen."
+
+**Decision.**
+
+- *Layout.* Controllers moved below their heading into a full-width
+  block of wrapping filter chips; `.de-pick` wraps its chips and the
+  input shrinks (`flex:1 1 130px; min-width:0`), long chip labels get
+  an ellipsis — nothing runs off the right edge at 390 px any more.
+  Comfort ranges became one collapsible `<details>` group per
+  controller with an "n adjusted" badge; open/closed state persists per
+  room+domain in localStorage (separate from room-card collapse).
+- *Removal semantics.* All removal affordances are a 🗑 at the right
+  edge of their section (room cards, zones, sleepers, people rows,
+  zone lights, bed sides). The room card's sleeper trash now deletes
+  the **whole person entry** instead of clearing `bedroom` — the old
+  behaviour left an empty shell in the global "People in this house"
+  list; the person can be re-assigned from any room card at any time.
+- *Phone compass.* The Android bug: Chrome fires `deviceorientation`
+  with `absolute: false` and delivers the north reference only via
+  `deviceorientationabsolute` — the listener saw events but computed
+  nothing, and the watchdog printed "No compass signal". The control
+  now listens to both events, prefers `webkitCompassHeading` /
+  absolute alpha, additionally reads `DeviceOrientationSensor`
+  (`absolute === true`) where available, waits 6 s and distinguishes a
+  silent device from one that reports orientation *without* a north
+  reference (no magnetometer or blocked) with distinct, actionable
+  messages.
+- *Material look.* Cards became borderless elevated surfaces (HA
+  dashboard shadow), nested surfaces use the secondary background
+  tone instead of borders, outlined text fields got hover/focus rings,
+  buttons and chips picked up elevation and weight 500, spacing
+  loosened throughout — explicitly accepted to cost vertical room.
+- *Docs.* README gained a "House modes" section: source priority
+  (Manual > alarm > time > presence), the rank ladder with what each
+  mode does per domain, and `Auto` last — it is the baseline the other
+  modes override and what walks through the day.
+
+**Verification.** Strings catalogue symmetric and fully referenced;
+full suite (116) green; live headless runs: comfort groups with badge
+and persisted collapse, wrapping chips at 390 px without overflow,
+sleeper trash removing the global entry, global trash rows at the right
+edge, phone compass driven through `deviceorientationabsolute`
+events (Android path) and the no-north-reference watchdog message.
