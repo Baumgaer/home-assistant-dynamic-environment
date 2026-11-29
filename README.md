@@ -187,12 +187,16 @@ this integration may never touch, even though their Home Assistant area
 belongs to a room. Every person sleeps in exactly one room, so wake
 times, alarm-clock entity and bed sides live on that room's card.
 
-**Every room card** configures itself from Home Assistant: the area's
-covers appear as shading rows automatically (nothing to assign — each
-gets its direction from the sun compass and, while shading is on, a
-sun-height band), and entity pickers filter to the domain that makes
-sense — the light list of a zone offers only lights, preferring this
-room's. Zones name the corners someone can be in (sofa, desk), and
+**Every room card** configures itself from Home Assistant: everything
+a controller owns lives under that controller's own collapsible group
+— zones and lamps under 💡 Lighting, covers under 🪟 Shading — and
+each group's comfort ranges sit directly beneath its settings, with
+badges counting what is set. The area's covers appear as shading rows
+automatically (nothing to assign — each gets its direction from the
+sun compass and, while shading is on, a sun-height band), and entity
+pickers filter to the domain that makes sense — the light list of a
+zone offers only lights, preferring this room's. Zones name the corners
+someone can be in (sofa, desk), and
 every lamp carries its light type — main, ambient, task or night — so
 circadian light follows you exactly where you are. A zone flagged
 *sleep zone* tells the house someone sleeps there. Every field explains
@@ -200,9 +204,9 @@ itself inline, every value shows its default. Saving validates through
 the same gate as the wizard, reloads the integration and keeps you on
 screen.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, the sofa corner zone with typed lamps, comfort ranges and the people sleeping here with wake times" width="720"/>
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, then one collapsible group per controller — Lighting with the sofa corner zone and its typed lamps, Shading, Heating and Tasks, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
-<img src="docs/images/editor-shading.png" alt="Kitchen card, Blinds and shading section: the area's cover listed automatically with its compass direction and sun-hours band" width="720"/>
+<img src="docs/images/editor-shading.png" alt="Kitchen card, Shading group: the area's cover listed automatically with its compass direction and sun-hours band, above the comfort ranges" width="720"/>
 
 Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade

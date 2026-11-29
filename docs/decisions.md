@@ -813,3 +813,56 @@ and persisted collapse, wrapping chips at 390 px without overflow,
 sleeper trash removing the global entry, global trash rows at the right
 edge, phone compass driven through `deviceorientationabsolute`
 events (Android path) and the no-north-reference watchdog message.
+
+## D-2026-29 · Room cards group everything under its controller
+
+**Context.** After D-2026-28 the user still reported seeing "no
+groupings for lighting, shading, heating, tasks and notifications" and
+entity chips pushing the picker input off screen. Reproducing live
+showed two causes. First, the element helper `el()` created any tag
+outside a small whitelist with `document.createElementNS(SVG_NS, …)` —
+including `<summary>`. An SVG `<summary>` is not a summary: `<details>`
+ignores it and Chrome renders its generic "Details" caption, so every
+collapsible group in the editor (comfort ranges included) was headed
+"Details" and carried no name or badge — the grouping was there but
+recognisably absent. Second, the room card itself still mixed concerns:
+zones and covers lived in their own sections and only the bounds were
+grouped, so nothing visually belonged "to" a controller. And browsers
+cache ES modules per URL, so even fixed JS only appeared after a hard
+reload.
+
+**Decision.**
+- *`el()` namespace.* The helper now inverts its logic: an explicit
+  `SVG_TAGS` set (`svg path circle line g text rect polyline ellipse`)
+  gets `createElementNS`, everything else is a plain HTML element. This
+  also fixes a silently invisible `<strong>` used in the dialogs.
+- *Room card = controller groups.* `_domainSections()` renders one
+  collapsible group per domain switched on for the room, in catalogue
+  order: the heading is icon + domain name + count badges ("1 zone",
+  "1 window", "n adjusted", "no shading switched on"). The 💡 Lighting
+  group holds the zone editor, 🪟 Shading holds the area's cover rows,
+  and each group ends with its own comfort-range rows behind a small
+  "Comfort ranges" label (the old standalone sections and the "Comfort
+  ranges" wrapper are gone). People and Advanced stay outside — they
+  are not controller property. Collapse state persists under
+  `domain:<area>:<domain>` in localStorage (old `bounds:…` keys simply
+  read as never-collapsed).
+- *Module cache-busting.* `editor.py` registers the panel with
+  `module_url=…panel.js?v=<token>`, the token generated once per HA
+  start (`time.time()`), so every restart ships a fresh module graph
+  while the file itself keeps ETag revalidation.
+
+**Consequences.** The editor's structure finally mirrors the mental
+model ("what does lighting own in this room?"); groups are recognisable
+again; users see editor updates after a plain reload once Home
+Assistant restarted. New strings `count_zone(s)`, `count_window(s)`,
+`shading_none_short`; `zones` and `shading_title` retired (absorbed
+into the group headings).
+
+**Verification.** Strings catalogue symmetric and fully referenced;
+full suite (117) green; live headless runs: seven groups with icons,
+names, badges and zones/covers nested inside the right group, group
+headers laid out (848×38 px) and persisted collapse, 7 long entity
+chips in a zone picker without horizontal overflow at 390 px, compass
+dialog (SVG) still intact, and the served `panel.js` carrying the new
+code.

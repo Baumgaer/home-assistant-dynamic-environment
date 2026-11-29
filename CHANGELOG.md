@@ -113,6 +113,29 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 - `rulesets_builtin/` and the editor's read-only "Built-in" group incl.
   the copy-built-in button; the ruleset REST API lists user files only.
 
+### Added
+- **Room cards are grouped per controller (D-2026-29).** Everything a
+  controller owns now lives under its own collapsible group inside the
+  room card: 💡 Lighting holds the zones and lamps, 🪟 Shading holds
+  the area's covers, and each group's comfort ranges sit directly
+  beneath its settings behind a small "Comfort ranges" label — instead
+  of zones, blinds and one "Comfort ranges" pile as separate sections.
+  Group headings carry badges counting what is configured ("1 zone",
+  "2 adjusted"), and the open/closed state persists per room+domain.
+
+### Fixed
+- **Editor groups are no longer headed "Details" (D-2026-29).** The
+  element helper built every tag outside a small whitelist with
+  `createElementNS` — so `<summary>` elements arrived as *SVG* elements,
+  which `<details>` ignores; Chrome then showed its generic "Details"
+  caption and no group was recognisable. The helper now creates HTML
+  elements for everything except an explicit SVG tag set (the same bug
+  had silently hit `<strong>`).
+- **Updated editor JS is picked up on reload (D-2026-29).** Browsers
+  cache ES modules per URL, so a changed `panel.js` only appeared after
+  a hard reload; the panel's module URL now carries a token that is new
+  on every Home Assistant start.
+
 ## 0.1.0 — 2026-11-28
 
 First development milestone: all functional phases P0–P6 of
