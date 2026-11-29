@@ -142,6 +142,7 @@ EN = {
     "shade_id_help": "Internal name of this window.",
     "shade_rest_note": "At night every cover of this room closes for the night rest — also the ones without sun shading.",
     "bounds_help": "Where the controllers may go — leave a value empty for its default.",
+    "bounds_custom": "{n} adjusted",
     "default_hint": "default: {value}",
     "promote_after": "Count as live after (min)",
     "promote_after_help": "How long a mixed room must be occupied before it counts like a living room.",
@@ -163,7 +164,7 @@ EN = {
     "add_sleeper": "Assign person",
     "sleeper_no_room": "no room yet",
     "sleeper_new": "not configured yet",
-    "remove_room": "Remove from room",
+    "delete_person": "Remove person",
     "wake": "Wake time",
     "wake_help": "When the night ends (weekday). Reheating and morning routines aim for this.",
     "wake_weekend": "Wake time (weekend)",
@@ -230,7 +231,8 @@ EN = {
         "phone_waiting": "Waiting for orientation data — hold the phone flat…",
         "phone_facing": "Facing {az}° · {dir}",
         "phone_denied": "Motion & orientation permission denied.",
-        "phone_nosignal": "No compass signal from this device.",
+        "phone_nosignal": "No compass signal from this device — allow sensor access for this site and hold the phone flat.",
+        "phone_nocompass": "This browser reports movement but no north direction — your device likely has no compass (or the browser blocks it). Pick the direction below instead.",
     },
     "bounds": {
         "lux_min": [
@@ -459,6 +461,7 @@ DE = {
     "shade_id_help": "Interner Name dieses Fensters.",
     "shade_rest_note": "Nachts schließen alle Antriebe dieses Raums zur Nachtruhe — auch die ohne Sonnenschutz.",
     "bounds_help": "Wohin die Regler dürfen — leer lassen bedeutet Standardwert.",
+    "bounds_custom": "{n} angepasst",
     "default_hint": "Standard: {value}",
     "promote_after": "Zählt als belebt nach (Min.)",
     "promote_after_help": "Wie lange ein gemischter Raum belegt sein muss, bevor er wie ein bewohnter zählt.",
@@ -480,7 +483,7 @@ DE = {
     "add_sleeper": "Person zuweisen",
     "sleeper_no_room": "noch kein Raum",
     "sleeper_new": "noch nicht eingerichtet",
-    "remove_room": "Aus Raum entfernen",
+    "delete_person": "Person entfernen",
     "wake": "Aufstehzeit",
     "wake_help": "Wann die Nacht endet (werktags). Vorheizen und Morgenroutine richten sich danach.",
     "wake_weekend": "Aufstehzeit (Wochenende)",
@@ -547,7 +550,8 @@ DE = {
         "phone_waiting": "Warte auf Ausrichtungsdaten — Handy flach halten …",
         "phone_facing": "Zeigt {az}° · {dir}",
         "phone_denied": "Bewegung & Ausrichtung nicht erlaubt.",
-        "phone_nosignal": "Dieses Gerät liefert kein Kompasssignal.",
+        "phone_nosignal": "Dieses Gerät liefert kein Kompasssignal — Sensor-Zugriff für diese Seite erlauben und das Handy waagerecht halten.",
+        "phone_nocompass": "Dieser Browser meldet Bewegung aber keine Nordrichtung — dein Gerät hat vermutlich keinen Kompass (oder der Browser blockiert ihn). Wähle die Richtung unten per Hand.",
     },
     "bounds": {
         "lux_min": [

@@ -78,12 +78,17 @@ input[type=radio] { accent-color:var(--primary-color); }
   color:var(--secondary-text-color); margin:10px 0 2px; }
 
 /* field rows: label | control | explanation */
-.de-fieldRow { display:grid; grid-template-columns:190px minmax(120px,320px) 1fr;
+.de-fieldRow { display:grid; grid-template-columns:190px minmax(0,320px) 1fr;
   gap:4px 12px; align-items:start; padding:6px 0; }
 .de-fieldRow > label { padding-top:7px; }
 .de-fieldRow .de-fieldHelp { font-size:.82em; color:var(--secondary-text-color);
   padding-top:7px; }
 .de-fieldRow.chipsRow { grid-template-columns:190px 1fr; }
+/* full-width block field (label, control, help stacked) */
+.de-blockField { padding:8px 0 2px; }
+.de-blockField > label { display:block; }
+.de-blockField .de-chips { margin:6px 0 2px; }
+.de-blockField > .de-fieldHelp { font-size:.82em; color:var(--secondary-text-color); }
 @media (max-width:760px) {
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
@@ -99,6 +104,18 @@ input[type=radio] { accent-color:var(--primary-color); }
   padding:8px 12px; margin:8px 0; }
 .de-subHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-subHead strong { font-weight:500; }
+.de-subHead .de-iconButton, .de-personHead .de-iconButton { margin-left:auto; }
+
+/* collapsible controller groups (comfort ranges) */
+.de-domainGroup { border:1px solid var(--divider-color); border-radius:10px;
+  padding:0 12px 6px; margin:8px 0; }
+.de-domainGroup summary { cursor:pointer; font-weight:500; padding:8px 0;
+  list-style:none; display:flex; gap:7px; align-items:center; }
+.de-domainGroup summary::-webkit-details-marker { display:none; }
+.de-domainGroup summary::before { content:"▸"; color:var(--secondary-text-color);
+  transition:transform .15s ease; }
+.de-domainGroup[open] summary::before { transform:rotate(90deg); }
+.de-domainCount { font-size:.78em; font-weight:400; color:var(--primary-color); }
 
 /* chips (domain toggles, entity lists) */
 .de-chips { display:flex; flex-wrap:wrap; gap:5px; }
@@ -113,16 +130,18 @@ input[type=radio] { accent-color:var(--primary-color); }
   background:var(--secondary-background-color); color:var(--secondary-text-color);
   white-space:nowrap; }
 .de-ent-chip { border:1px solid var(--divider-color); border-radius:999px; padding:3px 10px;
-  font-size:.82em; display:inline-flex; align-items:center; gap:5px;
-  background:var(--secondary-background-color); }
+  font-size:.82em; display:inline-flex; align-items:center; gap:5px; min-width:0;
+  max-width:100%; background:var(--secondary-background-color); }
+.de-ent-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-ent-x { border:none; background:transparent; color:inherit; cursor:pointer;
-  padding:0 2px; font-size:1.05em; line-height:1; }
+  padding:0 2px; font-size:1.05em; line-height:1; flex:none; }
 
-/* entity picker with domain-filtered suggestions */
-.de-pick { position:relative; display:inline-flex; flex:0 1 320px; min-width:180px; }
-.de-pick input { flex:1; }
+/* entity picker with domain-filtered suggestions — chips wrap, input shrinks */
+.de-pick { position:relative; display:flex; flex-wrap:wrap; gap:5px;
+  align-items:center; flex:0 1 340px; min-width:0; max-width:100%; }
+.de-pick input { flex:1 1 130px; min-width:110px; }
 .de-pick .de-pickClear { border:none; background:transparent; color:var(--secondary-text-color);
-  cursor:pointer; padding:0 8px; font-size:1.1em; }
+  cursor:pointer; padding:0 8px; font-size:1.1em; flex:none; }
 .de-drop { position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:60;
   background:var(--card-background-color); border:1px solid var(--divider-color);
   border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.28); overflow:hidden auto;
@@ -202,6 +221,7 @@ if (!document.getElementById("de-editor-styleEl")) {
 }
 
 const COLLAPSE_KEY = "dynamic_environ…psed";
+const GROUPS_KEY = "dynamic_environ…oups";
 
 // ---------------------------------------------------------------------------
 // The panel element
@@ -362,6 +382,31 @@ class DynamicEnvironmentEditor extends HTMLElement {
       /* private mode — collapse just won't persist */
     }
     this._render();
+  }
+
+  // collapsed state of the comfort-range groups (per room and controller)
+  _groupCollapsed(id) {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]")).has(id);
+    } catch {
+      return false;
+    }
+  }
+
+  _setGroupCollapsed(id, collapsed) {
+    let set;
+    try {
+      set = new Set(JSON.parse(localStorage.getItem(GROUPS_KEY) || "[]"));
+    } catch {
+      set = new Set();
+    }
+    if (collapsed) set.add(id);
+    else set.delete(id);
+    try {
+      localStorage.setItem(GROUPS_KEY, JSON.stringify([...set]));
+    } catch {
+      /* private mode — collapse just won't persist */
+    }
   }
 
   _render() {
@@ -726,8 +771,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       )
     );
-    const domRow = document.createElement("div");
-    domRow.className = "de-fieldRow chipsRow";
+    // controllers sit below their heading (not beside it) and wrap freely
+    const domBlock = document.createElement("div");
+    domBlock.className = "de-blockField";
     const domChips = document.createElement("div");
     domChips.className = "de-chips";
     for (const d of meta.domains) {
@@ -738,12 +784,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
         })
       );
     }
-    domRow.append(
+    domBlock.append(
       labelText(this._t("editor.domains", "Controllers")),
       domChips,
       el("div", { class: "de-fieldHelp", text: this._t("editor.domains_help") })
     );
-    box.appendChild(domRow);
+    box.appendChild(domBlock);
     if ((area.class || "") === "mixed") {
       box.appendChild(
         numberField(
@@ -1202,15 +1248,35 @@ class DynamicEnvironmentEditor extends HTMLElement {
     area.bounds = area.bounds || {};
     for (const d of meta.domains) {
       if (!area.domains?.[d]) continue;
-      let headerDone = false;
-      for (const [name, spec] of Object.entries(meta.bounds)) {
-        if (spec.domain !== d) continue;
-        if (!headerDone) {
-          box.appendChild(el("div", { class: "de-subLabel", text: this._t(`editor.domain_names.${d}`, d) }));
-          headerDone = true;
-        }
-        box.appendChild(this._boundRow(area, name, spec));
+      const specs = Object.entries(meta.bounds).filter(([, s]) => s.domain === d);
+      if (!specs.length) continue;
+      // one collapsible group per controller; the badge shows what is set
+      const custom = specs.filter(([name]) => area.bounds?.[name] != null).length;
+      const gid = `bounds:${areaId}:${d}`;
+      const group = document.createElement("details");
+      group.className = "de-domainGroup";
+      group.open = !this._groupCollapsed(gid);
+      group.addEventListener("toggle", () => this._setGroupCollapsed(gid, !group.open));
+      const summary = el(
+        "summary",
+        {},
+        document.createTextNode(this._t(`editor.domain_names.${d}`, d))
+      );
+      if (custom) {
+        summary.appendChild(
+          el("span", {
+            class: "de-domainCount",
+            text: this._tf(
+              "editor.bounds_custom",
+              { n: custom },
+              `${custom} adjusted`
+            ),
+          })
+        );
       }
+      group.appendChild(summary);
+      for (const [name, spec] of specs) group.appendChild(this._boundRow(area, name, spec));
+      box.appendChild(group);
     }
     return box;
   }
@@ -1328,15 +1394,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
     box.className = "de-subCard";
     const head = document.createElement("div");
     head.className = "de-personHead";
+    // the trash removes the whole person entry — no empty shell lingers in
+    // the global list (the person entity can be assigned again any time)
     head.append(
       el("strong", { text: labelOf(this._hass, p.person) || p.person }),
-      el("span", { style: "flex:1" }),
-      button(this._t("editor.remove_room", "Remove from room"), {
-        onclick: () => {
-          p.bedroom = "";
-          this._cfgDirty();
-        },
-      })
+      iconButton("🗑", () => {
+        const list = z.cfg.config.global.persons;
+        const i = list.indexOf(p);
+        if (i >= 0) list.splice(i, 1);
+        this._cfgDirty();
+      }, this._t("editor.delete_person", "Remove person"))
     );
     box.appendChild(head);
 
@@ -1620,7 +1687,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const chipEl = document.createElement("span");
         chipEl.className = "de-ent-chip";
         chipEl.title = eid;
-        chipEl.textContent = labelOf(hass, eid) || eid;
+        chipEl.appendChild(
+          el("span", { class: "de-ent-label", text: labelOf(hass, eid) || eid })
+        );
         const x = el("button", { class: "de-ent-x", text: "×", title: eid });
         x.addEventListener("click", () =>
           opts.onChange(values.filter((e) => e !== eid))
@@ -1637,6 +1706,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const registry = Object.keys(hass.entities?.entities || {});
       const ids = dedupe([...Object.keys(hass.states || {}), ...registry])
         .filter((id) => id.includes("."))
+        .filter((id) => !isOwnEntity(id))
         .filter((id) => !opts.domains?.length || opts.domains.includes(id.split(".", 1)[0]))
         .filter((id) => (roomOnly ? areaMatch(id) : true))
         .filter((id) => !multi || !values.includes(id));
@@ -1784,6 +1854,12 @@ function allEntityIds(hass, domains, current) {
 }
 
 // Registry view of one HA area — used to auto-fill the shading rows.
+// The integration's own fact entities (room devices since D-2026-27) are
+// outputs — never candidates for configuration.
+function isOwnEntity(entityId) {
+  return entityId.includes(".dynamic_environment_");
+}
+
 function areaEntities(hass, areaId, prefixes, deviceClasses) {
   const registry = hass.entities?.entities;
   if (!registry) return [];
@@ -1791,7 +1867,7 @@ function areaEntities(hass, areaId, prefixes, deviceClasses) {
     info.area_id ?? (info.device_id && hass.devices?.[info.device_id]?.area_id) ?? null;
   const out = [];
   for (const [entityId, info] of Object.entries(registry)) {
-    if (areaOf(info) !== areaId || info.disabled_by) continue;
+    if (areaOf(info) !== areaId || info.disabled_by || isOwnEntity(entityId)) continue;
     const prefixOk = !prefixes?.length || prefixes.includes(entityId.split(".", 1)[0]);
     if (!prefixOk) continue;
     if (deviceClasses?.length) {

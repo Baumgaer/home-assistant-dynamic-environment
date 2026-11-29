@@ -139,6 +139,9 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
   let smoothed = null;
   let running = false;
   let watchdog = null;
+  let firstSignal = null;
+  let sawEvent = false; // any orientation event at all (even a relative one)
+  let sensor = null; // Generic Sensor API fallback
 
   const wrap = el("div", { class: "de-phone" });
   const needle = el("span", { class: "de-phone-needle", text: "➤" });
@@ -163,6 +166,15 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
   function stop() {
     running = false;
     window.removeEventListener("deviceorientation", onOrient, true);
+    window.removeEventListener("deviceorientationabsolute", onOrient, true);
+    if (sensor) {
+      try {
+        sensor.stop();
+      } catch {
+        /* already stopped */
+      }
+      sensor = null;
+    }
     if (watchdog) clearInterval(watchdog);
     if (firstSignal) clearTimeout(firstSignal);
     watchdog = null;
@@ -170,16 +182,27 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     toggle.textContent = tt("editor.compass.phone_start", "📱 Start compass");
   }
 
-  let firstSignal = null;
+  // The bearing north-referenzweise on three different APIs (D-2026-28):
+  //  · iOS/Safari:  deviceorientation + webkitCompassHeading
+  //  · Android/Chrome & friends: deviceorientationabsolute (plain
+  //    deviceorientation is RELATIVE to an arbitrary start heading and
+  //    must never be taken as a bearing — that was the "no signal" bug)
+  //  · Generic Sensor API: DeviceOrientationSensor with absolute=true
+  function headingFrom(ev) {
+    if (typeof ev.webkitCompassHeading === "number" && !Number.isNaN(ev.webkitCompassHeading))
+      return ev.webkitCompassHeading;
+    if (typeof ev.alpha === "number" && !Number.isNaN(ev.alpha) && ev.absolute)
+      return (360 - ev.alpha) % 360;
+    return null;
+  }
 
   function onOrient(ev) {
     if (!running) return;
-    let heading = null;
-    if (typeof ev.webkitCompassHeading === "number") heading = ev.webkitCompassHeading;
-    else if (ev.absolute && typeof ev.alpha === "number") heading = (360 - ev.alpha) % 360;
-    if (heading == null || Number.isNaN(heading)) {
-      // some devices deliver empty events before the real ones — the
-      // firstSignal timeout covers a device that stays silent
+    sawEvent = true;
+    const heading = headingFrom(ev);
+    if (heading == null) {
+      // some devices deliver empty or relative events before the real
+      // ones — the firstSignal timeout covers one that stays behind
       readout.textContent = tt(
         "editor.compass.phone_waiting",
         "Waiting for orientation data — hold the phone flat…"
@@ -213,6 +236,7 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
   async function start() {
     if (typeof DOE.requestPermission === "function") {
       // iOS 13+: permission must ride a user gesture — this click
+      // (it also gates the Generic Sensor API on iOS)
       let res = "granted";
       try {
         res = await DOE.requestPermission();
@@ -229,23 +253,42 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     }
     running = true;
     samples.length = 0;
+    sawEvent = false;
     readout.textContent = tt(
       "editor.compass.phone_hint",
       "Point the top of the phone at the glass."
     );
     useBtn.disabled = true;
     window.addEventListener("deviceorientation", onOrient, true);
-    toggle.textContent = tt("editor.compass.phone_stop", "■ Stop");
-    // devices without a magnetometer never deliver a usable event
-    firstSignal = setTimeout(() => {
-      if (running && smoothed == null) {
-        readout.textContent = tt(
-          "editor.compass.phone_nosignal",
-          "No compass signal from this device."
-        );
-        stop();
+    window.addEventListener("deviceorientationabsolute", onOrient, true);
+    if (typeof DeviceOrientationSensor !== "undefined") {
+      try {
+        sensor = new DeviceOrientationSensor({ frequency: 10 });
+        sensor.addEventListener("reading", () => {
+          if (sensor?.absolute) onOrient(sensor);
+        });
+        await sensor.start();
+      } catch {
+        sensor = null; // no Generic Sensor API — events carry us
       }
-    }, 3000);
+    }
+    toggle.textContent = tt("editor.compass.phone_stop", "■ Stop");
+    // distinguish the two dead ends: a browser that stays silent vs. one
+    // that reports orientation but has no north reference (no magnetometer
+    // or the browser withholds it)
+    firstSignal = setTimeout(() => {
+      if (!running || smoothed != null) return;
+      readout.textContent = sawEvent
+        ? tt(
+            "editor.compass.phone_nocompass",
+            "This browser reports movement but no north direction — your device likely has no compass (or the browser blocks it). Pick the direction below instead."
+          )
+        : tt(
+            "editor.compass.phone_nosignal",
+            "No compass signal from this device — allow sensor access for this site and hold the phone flat."
+          );
+      stop();
+    }, 6000);
     // the dialog can close any time — then the listener has to leave too
     watchdog = setInterval(() => {
       if (!document.contains(wrap)) stop();

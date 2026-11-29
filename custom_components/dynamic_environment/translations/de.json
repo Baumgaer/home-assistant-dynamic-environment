@@ -447,6 +447,7 @@
     "shade_id_help": "Interner Name dieses Fensters.",
     "shade_rest_note": "Nachts schließen alle Antriebe dieses Raums zur Nachtruhe — auch die ohne Sonnenschutz.",
     "bounds_help": "Wohin die Regler dürfen — leer lassen bedeutet Standardwert.",
+    "bounds_custom": "{n} angepasst",
     "default_hint": "Standard: {value}",
     "promote_after": "Zählt als belebt nach (Min.)",
     "promote_after_help": "Wie lange ein gemischter Raum belegt sein muss, bevor er wie ein bewohnter zählt.",
@@ -468,7 +469,7 @@
     "add_sleeper": "Person zuweisen",
     "sleeper_no_room": "noch kein Raum",
     "sleeper_new": "noch nicht eingerichtet",
-    "remove_room": "Aus Raum entfernen",
+    "delete_person": "Person entfernen",
     "wake": "Aufstehzeit",
     "wake_help": "Wann die Nacht endet (werktags). Vorheizen und Morgenroutine richten sich danach.",
     "wake_weekend": "Aufstehzeit (Wochenende)",
@@ -540,7 +541,8 @@
       "phone_waiting": "Warte auf Ausrichtungsdaten — Handy flach halten …",
       "phone_facing": "Zeigt {az}° · {dir}",
       "phone_denied": "Bewegung & Ausrichtung nicht erlaubt.",
-      "phone_nosignal": "Dieses Gerät liefert kein Kompasssignal."
+      "phone_nosignal": "Dieses Gerät liefert kein Kompasssignal — Sensor-Zugriff für diese Seite erlauben und das Handy waagerecht halten.",
+      "phone_nocompass": "Dieser Browser meldet Bewegung aber keine Nordrichtung — dein Gerät hat vermutlich keinen Kompass (oder der Browser blockiert ihn). Wähle die Richtung unten per Hand."
     },
     "bounds": {
       "lux_min": {
