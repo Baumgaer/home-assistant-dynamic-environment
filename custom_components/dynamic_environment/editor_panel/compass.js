@@ -85,13 +85,15 @@ const ELEVATION_PRESETS = [
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+// el() builds real HTML for every tag except the SVG set below — a plain
+// createElement("summary") inside <details> would otherwise become an SVG
+// element that <details> ignores (Chrome then shows its default "Details")
+const SVG_TAGS = new Set(["svg", "path", "circle", "line", "g", "text", "rect", "polyline", "ellipse"]);
+
 export function el(name, attrs = {}, ...kids) {
-  const node =
-    name === "div" || name === "span" || name === "button" || name === "p" ||
-    name === "label" || name === "small" || name === "h3" || name === "input" ||
-    name === "select" || name === "option"
-      ? document.createElement(name)
-      : document.createElementNS(SVG_NS, name);
+  const node = SVG_TAGS.has(name)
+    ? document.createElementNS(SVG_NS, name)
+    : document.createElement(name);
   for (const [k, v] of Object.entries(attrs)) {
     if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
     else if (k === "class") node.setAttribute("class", v);
