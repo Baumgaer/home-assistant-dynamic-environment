@@ -248,6 +248,15 @@ if (!document.getElementById("de-editor-styleEl")) {
 const COLLAPSE_KEY = "dynamic_environ…psed";
 const GROUPS_KEY = "dynamic_environ…oups";
 
+// heading icons for the per-controller groups
+const DOMAIN_ICONS = {
+  lighting: "💡",
+  shading: "🪟",
+  heating: "🔥",
+  tasks: "🤖",
+  notifications: "🔔",
+};
+
 // ---------------------------------------------------------------------------
 // The panel element
 // ---------------------------------------------------------------------------
@@ -768,9 +777,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (card._collapsed) return card;
     const body = card._body;
     body.appendChild(this._basicsSection(areaId, area));
-    if (cls !== "transit") body.appendChild(this._zonesSection(areaId, area));
-    if (area.domains?.shading) body.appendChild(this._shadingSection(areaId, area));
-    body.appendChild(this._boundsSection(areaId, area));
+    // everything the controllers own is grouped per controller
+    body.appendChild(this._domainSections(areaId, area, cls));
     if (cls !== "transit") body.appendChild(this._peopleSection(areaId));
     body.appendChild(this._advancedSection(areaId, area));
     return card;
@@ -848,14 +856,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // ---------------------------------------------------------------- zones --
-  _zonesSection(areaId, area) {
-    const box = this._section(
-      "💡",
-      this._t("editor.zones", "Zones"),
-      this._t(
-        "editor.zones_help",
-        "Zones are corners of the room someone can be in (sofa corner, desk). Only the lamps of occupied zones follow you — and each lamp keeps its light type."
-      )
+  _zonesBody(areaId, area) {
+    // content of the 💡 lighting group — zones are what lighting owns
+    const box = document.createDocumentFragment();
+    box.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.zones_help",
+          "Zones are corners of the room someone can be in (sofa corner, desk). Only the lamps of occupied zones follow you — and each lamp keeps its light type."
+        ),
+      })
     );
     area.zones = area.zones || {};
     for (const [zoneName, zone] of Object.entries(area.zones)) {
@@ -1011,23 +1022,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // -------------------------------------------------------------- shading --
-  _shadingSection(areaId, area) {
+  // the room's covers: proposed blinds, live covers of the HA area, plus
+  // anything configured earlier (a moved-away cover stays editable)
+  _areaCovers(areaId, area) {
     const z = this._state;
-    const box = this._section(
-      "🪟",
-      this._t("editor.shading_title", "Blinds & shading"),
-      this._t(
-        "editor.shading_help",
-        "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun, then set its direction (and, if you like, its sun-height band) with the compass."
-      )
-    );
     area.windows = area.windows || [];
-    const byCover = new Map(area.windows.map((w) => [w.cover, w]));
-    const covers = dedupe([
+    return dedupe([
       ...(z.cfg.proposals?.[areaId]?.blinds || []),
       ...areaEntities(this._hass, areaId, ["cover"], []),
       ...area.windows.map((w) => w.cover),
     ]);
+  }
+
+  _shadingBody(areaId, area) {
+    // content of the 🪟 shading group — the room's covers and their sun setup
+    const box = document.createDocumentFragment();
+    box.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.shading_help",
+          "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun, then set its direction (and, if you like, its sun-height band) with the compass."
+        ),
+      })
+    );
+    const byCover = new Map(area.windows.map((w) => [w.cover, w]));
+    const covers = this._areaCovers(areaId, area);
     if (!covers.length) {
       box.appendChild(
         el("p", {
@@ -1262,51 +1282,68 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // --------------------------------------------------------------- bounds --
-  _boundsSection(areaId, area) {
+  // One collapsible group per controller that this room switched on: what the
+  // controller owns (zones, covers) plus the ranges it may move within.
+  _domainSections(areaId, area, cls) {
     const z = this._state;
     const meta = z.cfg.meta;
-    const box = this._section(
-      "🌡️",
-      this._t("editor.bounds_section", "Comfort ranges"),
-      this._t(
-        "editor.bounds_help",
-        "Where the controllers may go — leave a value empty for its default."
-      )
-    );
+    const box = document.createDocumentFragment();
     area.bounds = area.bounds || {};
+    const covers = cls === "transit" ? [] : this._areaCovers(areaId, area);
     for (const d of meta.domains) {
       if (!area.domains?.[d]) continue;
       const specs = Object.entries(meta.bounds).filter(([, s]) => s.domain === d);
-      if (!specs.length) continue;
-      // one collapsible group per controller; the badge shows what is set
-      const custom = specs.filter(([name]) => area.bounds?.[name] != null).length;
-      const gid = `bounds:${areaId}:${d}`;
       const group = document.createElement("details");
       group.className = "de-domainGroup";
+      const gid = `domain:${areaId}:${d}`;
       group.open = !this._groupCollapsed(gid);
       group.addEventListener("toggle", () => this._setGroupCollapsed(gid, !group.open));
-      const summary = el(
-        "summary",
-        {},
-        document.createTextNode(this._t(`editor.domain_names.${d}`, d))
+      const summary = el("summary", {});
+      summary.appendChild(el("span", { class: "de-cardIcon", text: DOMAIN_ICONS[d] || "⚙️" }));
+      summary.appendChild(
+        el("span", { text: this._t(`editor.domain_names.${d}`, d) })
       );
-      if (custom) {
-        summary.appendChild(
-          el("span", {
-            class: "de-domainCount",
-            text: this._tf(
-              "editor.bounds_custom",
-              { n: custom },
-              `${custom} adjusted`
-            ),
-          })
-        );
+      for (const badge of this._domainBadges(d, area, covers, specs)) {
+        summary.appendChild(el("span", { class: "de-domainCount", text: badge }));
       }
       group.appendChild(summary);
-      for (const [name, spec] of specs) group.appendChild(this._boundRow(area, name, spec));
+      if (d === "lighting" && cls !== "transit") group.appendChild(this._zonesBody(areaId, area));
+      if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
+      if (specs.length) {
+        if (d === "lighting" || d === "shading")
+          group.appendChild(
+            el("div", {
+              class: "de-subLabel",
+              text: this._t("editor.bounds_section", "Comfort ranges"),
+            })
+          );
+        for (const [name, spec] of specs) group.appendChild(this._boundRow(area, name, spec));
+      }
       box.appendChild(group);
     }
     return box;
+  }
+
+  // counts shown on a group heading: what is configured, and how much of it
+  // deviates from the defaults
+  _domainBadges(domain, area, covers, specs) {
+    const out = [];
+    if (domain === "lighting") {
+      const n = Object.keys(area.zones || {}).length;
+      if (n === 1) out.push(this._t("editor.count_zone_one", "1 zone"));
+      else if (n) out.push(this._tf("editor.count_zones", { n }, `${n} zones`));
+    }
+    if (domain === "shading") {
+      const on = area.windows?.filter((w) => w.cover).length || 0;
+      if (on === 1) out.push(this._t("editor.count_window_one", "1 window"));
+      else if (on) out.push(this._tf("editor.count_windows", { n: on }, `${on} windows`));
+      else if (covers.length)
+        out.push(this._t("editor.shading_none_short", "no shading switched on"));
+    }
+    const custom = specs.filter(([name]) => area.bounds?.[name] != null).length;
+    if (custom)
+      out.push(this._tf("editor.bounds_custom", { n: custom }, `${custom} adjusted`));
+    return out;
   }
 
   _boundRow(area, name, spec) {
