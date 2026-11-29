@@ -190,7 +190,12 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-coverRead { font-size:.82em; color:var(--secondary-text-color); }
 .de-extras { width:100%; font-size:.88em; }
 .de-extras summary { cursor:pointer; color:var(--primary-color); font-size:.88em;
-  font-weight:500; padding:4px 0; }
+  font-weight:500; padding:4px 0; list-style:none; }
+.de-extras summary::-webkit-details-marker { display:none; }
+/* same disclosure caret as the controller groups */
+.de-extras summary::before { content:"▸"; color:var(--secondary-text-color);
+  display:inline-block; margin-right:6px; transition:transform .15s ease; }
+.de-extras[open] summary::before { transform:rotate(90deg); }
 .de-extrasBody { padding-top:8px; }
 
 /* people */
@@ -1581,13 +1586,34 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const meta = z.cfg.meta;
     const box = document.createElement("div");
     box.className = "de-section";
+    // same collapsible look and persistence as the controller groups
     const details = document.createElement("details");
-    details.appendChild(
-      el("summary", {
-        class: "de-sectionTitle",
-        text: "🛠️ " + this._t("editor.advanced", "Advanced · role overrides"),
-      })
+    details.className = "de-domainGroup";
+    const gid = `adv:${areaId}`;
+    details.open = !this._groupCollapsed(gid);
+    details.addEventListener("toggle", () => this._setGroupCollapsed(gid, !details.open));
+    area.roles = area.roles || {};
+    const enabledDomains = meta.domains.filter((d) => area.domains?.[d]);
+    const roles = Object.entries(meta.roles).filter(([role, spec]) => {
+      const chosen = area.roles[role] || [];
+      return chosen.length > 0 || spec.domains.some((d) => enabledDomains.includes(d));
+    });
+    const overridden = roles.filter(([role]) => (area.roles[role] || []).length).length;
+    const summary = el("summary", {});
+    summary.appendChild(el("span", { class: "de-cardIcon", text: "🛠️" }));
+    summary.appendChild(
+      el("span", { text: this._t("editor.advanced", "Advanced · role overrides") })
     );
+    if (overridden === 1)
+      summary.appendChild(el("span", { class: "de-domainCount", text: this._t("editor.count_roles_one", "1 overridden") }));
+    else if (overridden)
+      summary.appendChild(
+        el("span", {
+          class: "de-domainCount",
+          text: this._tf("editor.count_roles", { n: overridden }, `${overridden} overridden`),
+        })
+      );
+    details.appendChild(summary);
     details.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -1597,13 +1623,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       })
     );
-    area.roles = area.roles || {};
-    const enabledDomains = meta.domains.filter((d) => area.domains?.[d]);
-    for (const [role, spec] of Object.entries(meta.roles)) {
+    for (const [role, spec] of roles) {
       const chosen = area.roles[role] || [];
-      const relevant =
-        chosen.length > 0 || spec.domains.some((d) => enabledDomains.includes(d));
-      if (!relevant) continue;
       details.appendChild(
         this._fieldRow(
           this._t(`editor.role_names.${role}`, role),
