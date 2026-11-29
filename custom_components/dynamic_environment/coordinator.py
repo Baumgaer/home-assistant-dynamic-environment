@@ -269,6 +269,8 @@ class DynamicEnvironmentCoordinator:
         )
 
     async def async_shutdown(self) -> None:
+        for controller in self.controllers:
+            controller.shutdown()
         for remove in self._removals:
             remove()
         self._removals.clear()
@@ -278,6 +280,8 @@ class DynamicEnvironmentCoordinator:
 
     def async_shutdown_sync(self) -> None:
         """Sync variant for entry.async_on_unload."""
+        for controller in self.controllers:
+            controller.shutdown()
         for remove in self._removals:
             remove()
         self._removals.clear()

@@ -160,6 +160,7 @@ ROLE_BLINDS: Final = "blinds"
 ROLE_WINDOW_CONTACT: Final = "window_contact"
 ROLE_THERMOSTATS: Final = "thermostats"
 ROLE_CLEANER: Final = "cleaner"
+ROLE_CLEANING_CALENDAR: Final = "cleaning_calendar"
 ROLE_POWER_SENSOR: Final = "power_sensor"
 ROLE_CONTACT: Final = "contact"
 ROLE_SPEAKER: Final = "speaker"
@@ -218,6 +219,7 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
         ),
         RoleSpec(ROLE_THERMOSTATS, (DOMAIN_HEATING,), ("climate",)),
         RoleSpec(ROLE_CLEANER, (DOMAIN_TASKS,), ("vacuum",)),
+        RoleSpec(ROLE_CLEANING_CALENDAR, (DOMAIN_TASKS,), ("calendar",)),
         RoleSpec(
             ROLE_POWER_SENSOR,
             (DOMAIN_TASKS,),
@@ -299,6 +301,8 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("interval_hours", DOMAIN_TASKS, 24, 1, 168, unit="h"),
         # -- notifications --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_NOTIFICATIONS, 25, 0, 100, unit="%"),
+        BoundSpec("notify_volume_max_pct", DOMAIN_NOTIFICATIONS, 60, 0, 100, unit="%"),
+        BoundSpec("max_announce_per_hour", DOMAIN_NOTIFICATIONS, 6, 0, 60),
     )
 }
 

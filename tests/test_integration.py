@@ -963,6 +963,109 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
     assert start, "empty area must be cleaned again after re-queue"
 
 
+async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> None:
+    """D-2026-35: a cleaning_calendar entity replaces the hour window."""
+    from sample_config import raw_for_test_house
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    home = async_mock_service(hass, "vacuum", "return_to_base")
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["roles"]["cleaning_calendar"] = ["calendar.reinigung"]
+    raw["areas"]["living_room"]["membership"].append("calendar.reinigung")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.cleaner", "docked")
+    hass.states.async_set("calendar.reinigung", "off")
+    await coord.force_recompute()
+    assert not start, "no event → no run, whatever the hour"
+
+    # event active → the scheduler may run
+    hass.states.async_set("calendar.reinigung", "on")
+    await coord.force_recompute()
+    assert start, "active calendar event must open the window"
+
+    # event ends mid-run → the run is sent home
+    hass.states.async_set("vacuum.cleaner", "cleaning")
+    await coord.force_recompute()
+    home.clear()
+    hass.states.async_set("calendar.reinigung", "off")
+    await coord.force_recompute()
+    assert home, "the closing event must end the run"
+
+
+async def test_announcements_duck_speakers_and_are_rate_limited(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-34: volume duck/cap plus the per-hour announce budget."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    speaker = async_mock_service(hass, "notify", "alexa_media")
+    volumes = async_mock_service(hass, "media_player", "set_volume_level")
+    entry = await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set("media_player.living_room", "playing", {"volume_level": 0.8})
+    await coord.force_recompute()
+
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Essen fertig", "urgency": "info"}, blocking=True
+    )
+    assert len(speaker) == 1
+    ducked = [c for c in volumes if c.data.get("volume_level") == 0.25]
+    assert ducked, [c.data for c in volumes]  # ducking_level default 25 %
+
+    # the cap: 10 % ducking is limited by notify_volume_max_pct (60 %) —
+    # duck to 10 stays below the cap, so raise ducking above it instead
+    coord.store.mutate(
+        lambda cfg: cfg.areas["living_room"].bounds.__setitem__("ducking_level", 90.0)
+    )
+    await coord.force_recompute()
+    volumes.clear()
+    speaker.clear()
+    # volume currently 0.8 (mock does not apply ducking) → target = min(90,60)=60 %
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Nochwas", "urgency": "info"}, blocking=True
+    )
+    capped = [c for c in volumes if c.data.get("volume_level") == 0.6]
+    assert capped, [c.data for c in volumes]
+
+    # rate limit: max_announce_per_hour (default 6) — the 7th info is dropped
+    controller = coord._controller_for("notifications")
+    assert controller is not None
+    controller._announce_times.clear()
+    for i in range(6):
+        await hass.services.async_call(
+            DOMAIN,
+            "notify",
+            {"message": f"Meldung {i}", "urgency": "info"},
+            blocking=True,
+        )
+    speaker.clear()
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Zu viel", "urgency": "info"}, blocking=True
+    )
+    assert not speaker, "budget exhausted — info announcements are dropped"
+
+    # critical is exempt from the budget
+    await hass.services.async_call(
+        DOMAIN,
+        "notify",
+        {"message": "Wasser läuft!", "urgency": "critical"},
+        blocking=True,
+    )
+    assert speaker, "critical must always get through"
+
+    # pending volume-restore timers must die with the entry (D-2026-34)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     """A permanent re-queue intent must converge — not persist every tick.
 

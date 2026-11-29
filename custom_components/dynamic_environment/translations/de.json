@@ -54,7 +54,7 @@
           "dom_lighting": "Beleuchtung",
           "dom_shading": "Beschattung",
           "dom_heating": "Heizung",
-          "dom_tasks": "Aufgaben",
+          "dom_tasks": "Reinigung",
           "dom_notifications": "Benachrichtigungen"
         }
       },
@@ -192,10 +192,10 @@
         "name": "Max. Laufzeit"
       },
       "bound_start_hour": {
-        "name": "Aufgabenfenster Beginn"
+        "name": "Reinigungsfenster Beginn"
       },
       "bound_end_hour": {
-        "name": "Aufgabenfenster Ende"
+        "name": "Reinigungsfenster Ende"
       },
       "bound_interval_hours": {
         "name": "Mindestabstand"
@@ -214,6 +214,12 @@
       },
       "bound_comfort_temp": {
         "name": "Komforttemperatur"
+      },
+      "bound_notify_volume_max_pct": {
+        "name": "Max. Ansage-Lautstärke"
+      },
+      "bound_max_announce_per_hour": {
+        "name": "Ansagen pro Stunde"
       }
     },
     "switch": {
@@ -227,7 +233,7 @@
         "name": "Heizung"
       },
       "domain_tasks": {
-        "name": "Aufgaben"
+        "name": "Reinigung"
       },
       "domain_notifications": {
         "name": "Benachrichtigungen"
@@ -387,7 +393,7 @@
       "lighting": "Beleuchtung",
       "shading": "Sonnenschutz",
       "heating": "Heizung",
-      "tasks": "Aufgaben",
+      "tasks": "Reinigung",
       "notifications": "Benachrichtigungen"
     },
     "advanced": "Erweitert · Rollen-Zuweisung",
@@ -406,6 +412,7 @@
       "window_contact": "Fensterkontakt",
       "thermostats": "Thermostate",
       "cleaner": "Staubsauger",
+      "cleaning_calendar": "Reinigungskalender",
       "power_sensor": "Leistungssensor",
       "contact": "Kontakt",
       "speaker": "Lautsprecher",
@@ -421,7 +428,8 @@
       "blinds": "Rollläden oder Rollos, die bei Sonne und zur Nachtruhe schließen.",
       "window_contact": "Offene Fenster pausieren den Sonnenschutz automatisch.",
       "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
-      "cleaner": "Saugroboter — wird ins Aufgabenfenster eingeplant.",
+      "cleaner": "Saugroboter — wird ins Reinigungsfenster eingeplant.",
+      "cleaning_calendar": "Optionaler Kalender — die Reinigung läuft, solange einer seiner Termine läuft; das Stundenfenster gilt dann nicht.",
       "power_sensor": "Leistungsmessung, z. B. als indirektes Präsenzsignal.",
       "contact": "Türen und Fenster für Regeln und offene-Fenster-Hinweise.",
       "speaker": "Lautsprecher, die für Ansagen leiser werden.",
@@ -681,20 +689,28 @@
         "help": "Wie lange ein Task-Lauf (Saugroboter …) höchstens dauert, in Minuten."
       },
       "start_hour": {
-        "label": "Aufgabenfenster Beginn",
-        "help": "Früheste Stunde (0–23), in der Aufgaben starten."
+        "label": "Reinigungsfenster Beginn",
+        "help": "Früheste Stunde (0–23), in der die Reinigung starten kann."
       },
       "end_hour": {
-        "label": "Aufgabenfenster Ende",
-        "help": "Späteste Stunde (1–24), in der Aufgaben starten."
+        "label": "Reinigungsfenster Ende",
+        "help": "Späteste Stunde (1–24), in der die Reinigung starten kann."
       },
       "interval_hours": {
         "label": "Mindestabstand",
-        "help": "Stunden zwischen zwei Läufen derselben Aufgabe."
+        "help": "Stunden zwischen zwei Läufen desselben Raums."
       },
       "ducking_level": {
-        "label": "Benachrichtigungs-Ducking",
-        "help": "Lautstärke in Prozent, auf die Lautsprecher bei Ansagen gedrosselt werden."
+        "label": "Ansage-Lautstärke",
+        "help": "Lautstärke in Prozent, die Lautsprecher bei Ansagen bekommen; ihre vorherige wird danach wiederhergestellt."
+      },
+      "notify_volume_max_pct": {
+        "label": "Max. Ansage-Lautstärke",
+        "help": "Harte Obergrenze in Prozent — Ansagen werden nie lauter, auch wenn die Ansage-Lautstärke höher liegt."
+      },
+      "max_announce_per_hour": {
+        "label": "Ansagen pro Stunde",
+        "help": "Wie oft die Automation pro Stunde sprechen darf; kritische Meldungen sind ausgenommen."
       }
     },
     "loading": "Konfiguration wird geladen …"

@@ -7,14 +7,23 @@ message is ``critical``. Callers never query the mode themselves.
 
 Delivery targets (reference house style): speakers of *occupied* areas via
 the configured ``speaker_service`` (default ``notify.alexa_media`` with
-``type: announce``), pushes to the ``push_target`` role entities. Ducking is
-planned for v1.x (the ``ducking_level`` bound is reserved).
+``type: announce``), pushes to the ``push_target`` role entities.
+
+Speaker comfort (D-2026-34): before an announcement the speaker volume is
+ducked to ``ducking_level`` — never above ``notify_volume_max_pct`` — and
+the previous level is restored once the announcement window passed
+(``ANNOUNCE_HOLD``). ``max_announce_per_hour`` rate-limits non-critical
+announcements so a chatty rule cannot spam the house.
 """
 
 from __future__ import annotations
 
 import logging
+from collections import deque
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+
+from homeassistant.helpers.event import async_call_later
 
 from ..const import (
     CHANNEL_GRANTS_FALLBACK,
@@ -26,9 +35,16 @@ from ..const import (
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
+
     from ..rules_runtime import Intent
 
 _LOGGER = logging.getLogger(__name__)
+
+#: how long a speaker stays ducked before its old volume comes back
+ANNOUNCE_HOLD = timedelta(minutes=2)
+#: volume counts as "still ducked" (and may be restored) within this band
+RESTORE_EPS = 0.02
 
 
 class NotificationsController(DomainController):
@@ -39,6 +55,9 @@ class NotificationsController(DomainController):
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator)
         self._last_message: str | None = None
+        self._announce_times: deque[datetime] = deque()
+        #: speaker → (original volume, cancel handle from async_call_later)
+        self._ducked: dict[str, tuple[float, object]] = {}
 
     # ------------------------------------------------------------- rule path
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -79,19 +98,106 @@ class NotificationsController(DomainController):
 
         speaker_min = URGENCY_LEVELS.get(grant.get("speaker", "off"), 99)
         if speaker_min <= level and not (self._night_rest_active() and level < 2):
-            speakers = self._active_speakers()
-            if speakers:
-                service = cfg.speaker_service
-                domain, _, name = service.partition(".")
-                payload = dict(cfg.speaker_data)
-                payload["target"] = speakers
-                payload["message"] = message
-                await self.coord.async_issue(
-                    domain or "notify", name or "alexa_media", payload
-                )
-                used["speaker"] = speakers
+            if level < 2 and self._rate_limited():
+                _LOGGER.info("announce rate limit hit — dropping %r", message)
+            else:
+                speakers = self._active_speakers()
+                if speakers:
+                    self._announce_times.append(datetime.now())
+                    await self._duck(speakers)
+                    service = cfg.speaker_service
+                    domain, _, name = service.partition(".")
+                    payload = dict(cfg.speaker_data)
+                    payload["target"] = speakers
+                    payload["message"] = message
+                    await self.coord.async_issue(
+                        domain or "notify", name or "alexa_media", payload
+                    )
+                    used["speaker"] = speakers
         _LOGGER.info("notify → %s (mode %s): %s", used, house.mode, message)
         return used
+
+    # ---------------------------------------------------------------- volume
+    def _bound_for(self, area_id: str, name: str) -> float:
+        return self.coord.bound(area_id, name)
+
+    def _rate_limited(self) -> bool:
+        cutoff = datetime.now() - timedelta(hours=1)
+        times = self._announce_times
+        while times and times[0] < cutoff:
+            times.popleft()
+        limit = min(
+            (
+                self.coord.bound(area_id, "max_announce_per_hour")
+                for area_id, area in self.coord.config.areas.items()
+                if area.domain_enabled(self.domain)
+            ),
+            default=6.0,
+        )
+        return len(times) >= int(limit)
+
+    async def _duck(self, speakers: dict[str, str]) -> None:
+        """Duck each speaker to its area's level, capped, and schedule restore."""
+        hass = self.coord.hass
+        for speaker, area_id in speakers.items():
+            state = hass.states.get(speaker)
+            if state is None or not state.entity_id.startswith("media_player."):
+                continue
+            volume = state.attributes.get("volume_level")
+            target = min(
+                self._bound_for(area_id, "ducking_level") / 100.0,
+                self._bound_for(area_id, "notify_volume_max_pct") / 100.0,
+            )
+            if volume is None or abs(volume - target) <= RESTORE_EPS:
+                continue  # no handle, or already there
+            if await self.issue(
+                "media_player",
+                "set_volume_level",
+                entity_id=[speaker],
+                volume_level=round(target, 2),
+            ):
+                self._schedule_restore(hass, speaker, float(volume))
+
+    def _schedule_restore(self, hass: HomeAssistant, speaker: str, was: float) -> None:
+        old = self._ducked.pop(speaker, None)
+        if old is not None:
+            old[1]()  # the handle itself is the cancel callable
+
+        def restore(_now: datetime) -> None:
+            self._ducked.pop(speaker, None)
+            state = hass.states.get(speaker)
+            volume = state.attributes.get("volume_level") if state else None
+            ducked = self._duck_level(speaker)
+            if volume is None or ducked is None or abs(volume - ducked) > RESTORE_EPS:
+                return  # someone else owns the volume now — hands off
+            hass.async_create_task(
+                self.coord.async_issue(
+                    "media_player",
+                    "set_volume_level",
+                    {"entity_id": speaker, "volume_level": round(was, 2)},
+                )
+            )
+
+        handle = async_call_later(hass, ANNOUNCE_HOLD.total_seconds(), restore)
+        self._ducked[speaker] = (was, handle)
+
+    def _duck_level(self, speaker: str) -> float | None:
+        for area_id, area in self.coord.config.areas.items():
+            if speaker in area.role(ROLE_SPEAKER):
+                return (
+                    min(
+                        self._bound_for(area_id, "ducking_level"),
+                        self._bound_for(area_id, "notify_volume_max_pct"),
+                    )
+                    / 100.0
+                )
+        return None
+
+    def shutdown(self) -> None:
+        """Cancel pending volume restores — no timers past entry unload."""
+        for _was, cancel in self._ducked.values():
+            cancel()
+        self._ducked.clear()
 
     # --------------------------------------------------------------- helpers
     def _night_rest_active(self) -> bool:
@@ -111,10 +217,12 @@ class NotificationsController(DomainController):
                     goals.append(name)
         return goals
 
-    def _active_speakers(self) -> list[str]:
-        speakers: list[str] = []
+    def _active_speakers(self) -> dict[str, str]:
+        """Speakers of occupied areas mapped back to their owning area."""
+        speakers: dict[str, str] = {}
         for area_id, rt in self.coord.areas.items():
             if not rt.occupied:
                 continue
-            speakers.extend(self.role(area_id, ROLE_SPEAKER))
-        return sorted(set(speakers))
+            for ent in self.role(area_id, ROLE_SPEAKER):
+                speakers.setdefault(ent, area_id)
+        return speakers

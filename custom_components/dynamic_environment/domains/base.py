@@ -174,3 +174,8 @@ class DomainController(ABC):
         self, view: HouseView, token: str
     ) -> None:
         """House-scope release."""
+
+    def shutdown(  # noqa: B027  (intentional default no-op)
+        self,
+    ) -> None:
+        """Entry unload: cancel timers and drop memory (default: nothing)."""

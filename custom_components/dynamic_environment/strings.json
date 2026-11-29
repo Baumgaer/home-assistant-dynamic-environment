@@ -54,7 +54,7 @@
           "dom_lighting": "Lighting",
           "dom_shading": "Shading",
           "dom_heating": "Heating",
-          "dom_tasks": "Tasks",
+          "dom_tasks": "Cleaning",
           "dom_notifications": "Notifications"
         }
       },
@@ -192,10 +192,10 @@
         "name": "Max Runtime"
       },
       "bound_start_hour": {
-        "name": "Task Window Start"
+        "name": "Cleaning window start"
       },
       "bound_end_hour": {
-        "name": "Task Window End"
+        "name": "Cleaning window end"
       },
       "bound_interval_hours": {
         "name": "Min Interval"
@@ -214,6 +214,12 @@
       },
       "bound_comfort_temp": {
         "name": "Comfort temperature"
+      },
+      "bound_notify_volume_max_pct": {
+        "name": "Maximum announce volume"
+      },
+      "bound_max_announce_per_hour": {
+        "name": "Announcements per hour"
       }
     },
     "switch": {
@@ -227,7 +233,7 @@
         "name": "Heating"
       },
       "domain_tasks": {
-        "name": "Tasks"
+        "name": "Cleaning"
       },
       "domain_notifications": {
         "name": "Notifications"
@@ -387,7 +393,7 @@
       "lighting": "Lighting",
       "shading": "Shading",
       "heating": "Heating",
-      "tasks": "Tasks",
+      "tasks": "Cleaning",
       "notifications": "Notifications"
     },
     "advanced": "Advanced · role overrides",
@@ -406,6 +412,7 @@
       "window_contact": "Window contact",
       "thermostats": "Thermostats",
       "cleaner": "Cleaner",
+      "cleaning_calendar": "Cleaning calendar",
       "power_sensor": "Power sensor",
       "contact": "Contact",
       "speaker": "Speaker",
@@ -421,7 +428,8 @@
       "blinds": "Roller shutters or blinds that close against sun and for night rest.",
       "window_contact": "Open windows pause shading automatically.",
       "thermostats": "The climate entities the heating controller operates.",
-      "cleaner": "Vacuum robot — scheduled into the task window.",
+      "cleaner": "Vacuum robot — scheduled into the cleaning window.",
+      "cleaning_calendar": "Optional calendar — cleaning runs while one of its events is running; the hour window then does not apply.",
       "power_sensor": "Power metering, e.g. as an indirect presence signal.",
       "contact": "Doors and windows for rules and open-window notifications.",
       "speaker": "Speakers that duck volume or speak notifications.",
@@ -681,20 +689,28 @@
         "help": "Longest a task run (cleaner robot …) may take, in minutes."
       },
       "start_hour": {
-        "label": "Task window start",
-        "help": "Earliest hour (0–23) tasks may start."
+        "label": "Cleaning window start",
+        "help": "Earliest hour (0–23) cleaning may start."
       },
       "end_hour": {
-        "label": "Task window end",
-        "help": "Latest hour (1–24) tasks may start."
+        "label": "Cleaning window end",
+        "help": "Latest hour (1–24) cleaning may start."
       },
       "interval_hours": {
         "label": "Minimum interval",
-        "help": "Hours that must pass between two runs of the same task."
+        "help": "Hours that must pass between two runs in the same area."
       },
       "ducking_level": {
-        "label": "Notification ducking",
-        "help": "Percent volume speakers duck to while a notification is spoken."
+        "label": "Announce volume",
+        "help": "Volume in percent speakers are set to for announcements; their previous level is restored afterwards."
+      },
+      "notify_volume_max_pct": {
+        "label": "Maximum announce volume",
+        "help": "Hard ceiling in percent — announcements never get louder than this, even if the ducking volume is higher."
+      },
+      "max_announce_per_hour": {
+        "label": "Announcements per hour",
+        "help": "How often the automation may speak per hour; critical messages are exempt."
       }
     },
     "loading": "Loading configuration …"

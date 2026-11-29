@@ -1,9 +1,11 @@
-"""Tasks domain — v1 cleaning scheduler (plan §5, task-queue paragraph).
+"""Cleaning domain (shown as "Cleaning"; internal key ``tasks``) — v1 scheduler.
 
-One house-wide scheduler, single lane (only one task runs at a time):
+One house-wide scheduler, single lane (only one run at a time):
 
 - A cleaning run starts in an area when: the house mode is not ``Manual``,
-  it is inside ``start_hour`` to ``end_hour``, the area is
+  the area is inside its run window — a configured ``cleaning_calendar``
+  owns that window while it has events, otherwise ``start_hour`` to
+  ``end_hour`` (D-2026-35) — the area is
   unoccupied, no ``consideration`` is active, the cleaner role is configured
   and the last finished run is older than ``interval_hours``.
 - Candidates are ordered oldest-finished-first (simple priority queue).
@@ -27,7 +29,12 @@ import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from ..const import DOMAIN_TASKS, MODE_MANUAL, ROLE_CLEANER
+from ..const import (
+    DOMAIN_TASKS,
+    MODE_MANUAL,
+    ROLE_CLEANER,
+    ROLE_CLEANING_CALENDAR,
+)
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
@@ -70,10 +77,9 @@ class TasksController(DomainController):
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             status = state.state if state else "unavailable"
             now = view.now
-            started_cleaning = lauf["gereinigt"]
+            started_cleaning = lauf["gereinigt"] or status == "cleaning"
             if status == "cleaning":
                 lauf["gereinigt"] = True
-                continue
             elapsed = now - lauf["start"]
             max_min = self.coord.bound(area_id, "max_runtime")
             zu_ende = (
@@ -148,6 +154,18 @@ class TasksController(DomainController):
         return rt.consideration.active
 
     def _window_open(self, area_id: str, now: datetime) -> bool:
+        """Run window: a configured calendar owns it (D-2026-35).
+
+        While the calendar entity is ``on`` (an event is running) cleaning
+        may run — the hour bounds only apply to areas without a calendar.
+        """
+        calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
+        if calendars:
+            states = self.coord.hass.states
+            return any(
+                (cal := states.get(entity)) is not None and cal.state == "on"
+                for entity in calendars
+            )
         start = int(self.coord.bound(area_id, "start_hour"))
         ende = int(self.coord.bound(area_id, "end_hour"))
         return start <= now.hour < ende
