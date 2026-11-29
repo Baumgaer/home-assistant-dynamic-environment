@@ -136,6 +136,25 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   a hard reload; the panel's module URL now carries a token that is new
   on every Home Assistant start.
 
+### Fixed
+- **An explicit house mode now holds.** `Eco`, `Away` or `Sleep` chosen
+  in `select.dynamic_environment_house_mode` pin the house to that mode
+  — like `Manual` pins the freeze — instead of being silently
+  overridden by the alarm, time profiles or presence. `Auto` hands
+  control back to the sources below.
+- **Consistent disclosure in the editor.** Every collapsible now wears
+  the same caret: "Advanced · role overrides" became a real group
+  (icon, "n overridden" badge, persisted open/closed state) and the
+  cover rows' "Details" picked up the matching marker.
+
+### Changed
+- **House modes documented to be understood, not looked up.** The
+  README section explains each mode in prose and lays out `Auto`'s
+  decision chain step by step — override window, rules, emptiness,
+  consideration, the lux dead band, zone targeting, the circadian
+  curve, the heating ladder with the learned reheat ramp — so nothing
+  about `Auto` has to feel like magic.
+
 ## 0.1.0 — 2026-11-28
 
 First development milestone: all functional phases P0–P6 of

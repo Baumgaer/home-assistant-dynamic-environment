@@ -70,45 +70,178 @@ flowchart LR
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.
 
-## House modes — one mode at a time, strongest first
+## House modes — one mode at a time, and how `Auto` decides
 
-The house always runs exactly one mode. **Who may set it** follows a strict
-source priority — the first active source wins:
+The house always runs **exactly one mode**. A mode is not a scene — no
+fixed "evening lights on" script behind it. A mode changes *what the
+controllers read*: which sensor values matter, which limits apply, how
+far they may act. The same room at the same brightness looks different
+under `Auto` than under `Sleep` because the controllers ask different
+questions.
 
-| Priority | Source    | Sets                                                        |
-| -------- | --------- | ----------------------------------------------------------- |
-| 1        | `Manual`  | the `House mode` select — freezes resolution entirely        |
-| 2        | Alarm     | an armed panel maps directly to `Away` or `Sleep`            |
-| 3        | Time      | `time_profiles` (from → to → mode) on the house              |
-| 4        | Presence  | someone home → `Auto`, empty house → `Away`                  |
+### Who sets the mode
 
-Each mode carries a **rank** (shown below) used to derive transit-area modes:
-a hallway runs the strongest mode of the inhabited rooms it connects, ties
-fall back to the house mode. Rooms may also pin their own mode
-(`Follow` · explicit mode · `Manual`). What each mode actually does:
+Four sources may set the house mode, and only one of them is ever
+heard — the first active source wins, everything below it is not even
+consulted:
 
-| Mode       | Rank | Lighting                                | Heating                    | Notifications           |
-| ---------- | ---- | --------------------------------------- | -------------------------- | ----------------------- |
-| `Manual`   | —    | frozen; manual state stands             | frozen                     | push ≥ warning          |
-| `Party`    | 5    | ambient lights, 75 %, rotating hues     | as `Auto`                  | everything allowed      |
-| `Ambience` | 4    | ambient lights, warm circadian dim      | as `Auto`                  | everything allowed      |
-| `Focus`    | 3    | main + task lights, 100 % @ 4000 K      | as `Auto`                  | push ≥ warning          |
-| `Eco`      | 1    | circadian look under the eco cap        | empty → eco, present → comfort | speakers off        |
-| `Sleep`    | 0    | night lights only                       | sleep preset (eco if up)   | push critical only      |
-| `Away`     | 0    | all off                                 | deep eco setback¹          | speakers off            |
+1. **The house mode select** (`select.dynamic_environment_house_mode`).
+   As long as it reads `Auto`, control stays with the sources below.
+   Any other value *pins* the house: pick `Eco` and Eco runs until you
+   hand control back — even while the alarm is armed or it is the middle
+   of the night. The special value `Manual` pins the freeze mode itself
+   (see below).
+2. **The alarm panel.** If you connect one, arming sets the mode
+   directly: armed-away ⇒ `Away`, armed-home or armed-night ⇒ `Sleep`.
+   Disarming hands control back to the sources below.
+3. **Time profiles** (`time_profiles` on the house): entries of
+   *from → to → mode*, evaluated top to bottom, the first window that
+   contains "now" wins. This is how the evening hands the house to
+   `Ambience` or the night to `Sleep` without you touching anything —
+   e.g. `22:30 → 06:30 → Sleep`.
+4. **Presence**, the floor under everything: someone is home ⇒ `Auto`,
+   the house is empty ⇒ `Away`.
 
-¹ While someone *should* still be asleep (consideration), the sleeping side
-only drops to eco, and a *learned* return time preheats before you're back.
+So on a normal evening your mode walk is `Auto → (time) Ambience →
+(time) Sleep → (alarm, when you arm at night) Sleep` — and the
+`sensor.dynamic_environment_house_mode_source` tells you *which* of
+these four is currently driving, any time you wonder.
 
-**`Auto` comes last because it is the baseline everything else overrides** —
-and the one that walks through the others as your day unfolds: presence and
-illuminance drive circadian lighting, an empty room past `eco_delay_min`
-slips to eco behaviour, shading follows the sun, all notification channels
-are open. Presence puts you into `Auto` the moment you're home; time
-profiles can hand the evening to `Ambience` or the night to `Sleep` without
-you touching anything; the alarm takes over at the door. Note the separate
-*time-of-day* **night rest** window (default 22:30–06:30): speakers go
-silent and blinds close — independent of which mode is active.
+### Ranks — how rooms and hallways relate
+
+Every mode has a **rank**: `Away` and `Sleep` at 0, `Eco` at 1, `Auto`
+at 2, `Focus` at 3, `Ambience` at 4, `Party` at 5. Ranks exist for one
+reason: **transit areas** (hallway, stairs) have no life of their own —
+they run the *strongest* mode among the inhabited rooms they connect,
+so the hallway is bright (`Auto`) while the living room parties, and
+drops to `Sleep` when every inhabited room sleeps. Ties prefer the
+house mode (no flickering between `Sleep` and `Away` at bedtime), and
+rooms pinned to `Manual` are invisible to the derivation — their will
+is opaque. Rooms themselves pick between `Follow house` (the default),
+an explicit mode, and `Manual`.
+
+### `Auto` — the baseline, step by step
+
+`Auto` feels like magic because nobody programmed it. It is the mode
+where each controller simply looks at the room right now — presence,
+zones, brightness, the clock, who is asleep — and answers in order.
+Here is that order, exactly as the controllers run it, with the default
+bounds (every number is a per-room tunable in the editor):
+
+**Lighting under `Auto`** answers in this order:
+
+1. *Someone touched a light?* A hand on a switch opens an override
+   window (default 90 min) — the room respects what you set while it
+   stays occupied, and the look resumes when the window closes or the
+   room empties.
+2. *A user rule matches?* Rules are imperative and always win over the
+   baseline look.
+3. *Room empty* ⇒ everything off, immediately — and the next presence
+   starts fresh.
+4. *Consideration* — someone in a bed here has not had their wake time
+   yet ⇒ **night lights only**, at ≤ 12 % — and never the main lights,
+   whatever else is true.
+5. *Transit room* ⇒ light the way **regardless of lux**: passing
+   through always works, at 90 % of the circadian level.
+6. *The lux band decides how hard to act:* at or above 100 lx the room
+   is bright enough — stay off. Below 45 lx — go full circadian. In
+   between the two, **hold**: don't switch on, don't switch off. (That
+   dead band is why lights don't flicker around dusk.)
+7. *Zones aim the light.* Only the lamps of **occupied zones** get the
+   circadian look; lamps in empty corners stay dark. Inactive lamps
+   that are typed `ambient` (or aren't main lights) glow softly at the
+   ambient curve instead, night-typed ones at ≤ 20 %. A room without
+   zones is one big zone.
+
+The circadian curve itself: from 06:00 to 12:00 brightness ramps 60 →
+100 % and colour 1800 → 6000 K, then descends symmetrically until
+21:30; before and after, the night floor 60 % @ 1800 K. `Auto` is also
+the mode where shading acts — see below.
+
+**Heating under `Auto`:** occupied ⇒ comfort. Empty for less than
+`eco_delay_min` (30) ⇒ *hold* whatever preset was active — a quick trip
+to the shop costs nothing. Empty longer ⇒ `eco` preset (−2 K). And once
+a return is *expected* — the person model says someone is due back
+within the warm-up lead time — the room preheats back to comfort in
+time. The lead time is the house's own **learned heat-up rate** (K/h,
+measured from genuine eco→comfort ramps), floored at 45 min. An open
+window or a manual thermostat action blocks the setback while it lasts.
+In rooms where someone is sleeping, the setback runs 1 K gentler.
+
+**Shading under `Auto`:** a cover moves only when the sun actually
+hits its glass — its compass sector, a positive sun elevation, and sun
+in the weather forecast (`sunny`/`partlycloudy`). How far it closes
+then scales with the *room's* brightness: open below 2000 lx, the
+target position (40 %) above 20000 lx, proportional between. A window
+opened for air freezes its covers; night rest closes them anyway.
+
+**Notifications under `Auto`:** everything is allowed — pushes from
+`info` up, speakers from `info` up. Every other mode tightens this
+(see below), and during night rest speakers go silent unless the
+message is `critical`.
+
+**Tasks under `Auto`:** the single cleaning lane may run — inside your
+task windows and intervals, never triggered by transit-only rooms.
+Only `Manual` stops it.
+
+*A day in `Auto`:* 06:20, the bedroom zone wakes — soft 62 % warm light
+follows you to the bathroom (which lights its way at 90 % without being
+asked twice). 13:00, full-brightness neutral-white where you sit, the
+south blind 40 % closed while the room glares. 19:40, the living room
+zone follows you from desk to sofa, lamps dimming and reddening as the
+sun does, the kitchen fading out behind you. 23:50 you get water — the
+night lamp under the bed at 12 %, everything else dark because
+consideration has you covered. This is not a schedule; it is one mode,
+reading the house.
+
+### The other modes
+
+**`Manual`** is not a look — it is the integration stepping back: no
+controller touches lights or thermostats anywhere (house level) or in
+that room (room level); manual states stand, even across restarts.
+Notifications still flow (`warning` and up) so alarms don't go silent
+just because you took over. It has no rank and never leaks into
+transit derivation.
+
+**`Away`** (usually the alarm's doing): all lights off; heating drops
+to the deep setback (−5 K) — except: while someone *should* still be
+asleep, the sleeping side only drops to `eco`, and once your return
+becomes expected the learned ramp preheats the rooms before you're
+through the door. Speakers off, pushes allowed. A room that sensors
+find occupied despite the flag simply heats to comfort.
+
+**`Sleep`** (a time profile, or arming at night): night lights only —
+and only while the room is occupied *and* dark, at ≤ 20 %. Heating runs
+the sleep preset (−2.5 K); a room someone got up in switches to `eco`
+so they don't freeze at 3 a.m. Notifications must be `critical` to even
+ring a phone.
+
+**`Eco`** is `Auto` with the savings pedal down: heating goes to `eco`
+the moment a room empties (no 30-minute grace), occupied rooms stay
+comfort, speakers are off, and the lighting look drops the soft ambient
+fill — only the lamps of where you actually are, at the circadian
+level.
+
+**`Focus`** is work light: main and task lamps at 100 %, a steady
+4000 K, ambient mood lights stay out of it; heating behaves like
+`Auto`, and only `warning`-and-up notifications get through.
+
+**`Ambience`** is the evening host mode: only ambient-typed lamps are
+on, warm and low along the ambient curve (5–50 %, gently tinted),
+everything else off; heating like `Auto`, all notifications allowed.
+
+**`Party`** is `Ambience` at full tilt: the ambient lamps burn at 75 %
+and rotate through the hue wheel; heating still like `Auto`,
+everything may notify.
+
+### Night rest — the window that is not a mode
+
+Separate from all of the above, a *time window* (default 22:30–06:30)
+runs quietly in the background of **every** mode: speakers stay silent
+unless a message is `critical`, and the room's blinds close for the
+night (configurable position; 0 disables it per room). It is purely
+clock-driven — which is why "the blinds closed even though we were in
+`Auto`" is not the mode's doing.
 
 ## The five domains
 

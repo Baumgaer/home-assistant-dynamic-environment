@@ -866,3 +866,40 @@ headers laid out (848×38 px) and persisted collapse, 7 long entity
 chips in a zone picker without horizontal overflow at 390 px, compass
 dialog (SVG) still intact, and the served `panel.js` carrying the new
 code.
+
+## D-2026-30 · Modes explained so `Auto` stops feeling like magic
+
+**Context.** Feedback after D-2026-29: the mode tables were "too
+short — you have to be able to *understand* the modes, and `Auto`
+above all, otherwise it works like magic". Second point: collapsible
+affordances were inconsistent — "Advanced · role overrides" carried no
+fold marker while the controller groups did. Investigating the mode
+documentation also exposed a real engine gap: the house select offers
+`Eco`/`Away`/`Sleep`, but `resolve_house_mode` only honoured `Manual` —
+an explicit pick fell through to alarm/time/presence and did nothing.
+
+**Decision.**
+- *Engine.* Any select value other than `Auto` pins the house mode
+  (source `manual`) — the same "own will" rule the area selects already
+  implemented; `Manual` pins the freeze mode itself. Unit test added:
+  an explicit pin beats alarm, profiles and presence.
+- *Docs.* The README mode section is prose now (tables only where a
+  ladder helps): the four sources with a worked evening walk, what
+  ranks are *for*, every mode as "what changes against `Auto`", the
+  night rest as an orthogonal clock window — and `Auto` itself as the
+  literal decision chain the controllers run (override window → rules
+  → empty → consideration → transit → lux dead band → zone targeting
+  → circadian curve; heating ladder with the learned reheat ramp;
+  shading engagement test; notification grants), each default number
+  named so nothing stays unexplained.
+- *Editor consistency.* One disclosure idiom everywhere: the ▸ caret
+  from `.de-domainGroup` also drives "Advanced" (which became such a
+  group — icon, "n overridden" badge, persisted `adv:<area>` state) and
+  the cover rows' "Details". Unused `bounds_help` string retired.
+
+**Verification.** 118 tests green incl. the new pin test; live headless
+run: every `<details>` in the editor shows the caret and is laid out
+(11/11), Advanced toggles and its collapsed state survives a reload,
+cover-row Details carries the same caret; strings catalogue symmetric
+and fully referenced; README numbers re-checked against `const.py`
+bounds and the controller sources.
