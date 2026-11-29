@@ -114,7 +114,6 @@ def test_house_priority_manuell_over_alarm_over_time_over_presence():
 
     st = HouseSourceState(select_value=MODE_AUTO, alarm_mode=MODE_AWAY)
     assert resolve_house_mode(st, now) == (MODE_AWAY, "alarm")
-
     st = HouseSourceState(
         select_value=MODE_AUTO, alarm_mode=None, time_profiles=_profiles()
     )
@@ -124,6 +123,21 @@ def test_house_priority_manuell_over_alarm_over_time_over_presence():
         select_value=MODE_AUTO, alarm_mode=None, time_profiles=(), at_home=False
     )
     assert resolve_house_mode(st, now) == (MODE_AWAY, "presence")
+
+
+def test_house_select_pin_beats_every_other_source():
+    now = datetime(2026, 11, 27, 14, 0)
+    # an explicit mode in the house select is "own will" — like Manual,
+    # but running the mode instead of freezing
+    st = HouseSourceState(
+        select_value="Eco",
+        alarm_mode=MODE_AWAY,
+        time_profiles=_profiles(),
+        at_home=False,
+    )
+    assert resolve_house_mode(st, now) == ("Eco", "manual")
+    st = HouseSourceState(select_value=MODE_SLEEP, alarm_mode=MODE_AWAY)
+    assert resolve_house_mode(st, now) == (MODE_SLEEP, "manual")
 
 
 def test_area_resolution_follow_and_explicit():

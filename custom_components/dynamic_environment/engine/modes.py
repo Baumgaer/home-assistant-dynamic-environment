@@ -56,9 +56,12 @@ def resolve_house_mode(state: HouseSourceState, now: datetime) -> tuple[str, str
     """Return ``(mode, source)`` for the house.
 
     Source priority (plan §2): Manual (freezes) > alarm > time > presence.
+    Any explicit select value other than ``Auto`` pins the house to that
+    mode — same "own will" rule as the area selects; ``Manual`` simply
+    pins the freeze mode itself.
     """
-    if state.select_value == MODE_MANUAL:
-        return MODE_MANUAL, "manual"
+    if state.select_value != MODE_AUTO:
+        return state.select_value, "manual"
     if state.alarm_mode:
         return state.alarm_mode, "alarm"
     minutes = minutes_of(now)
