@@ -79,6 +79,9 @@ def _discovery(
         for e in registry.entities.values()
         if not e.disabled_by
         and e.entity_id not in excluded
+        # the integration's own fact entities (on the room devices since
+        # D-2026-27) are outputs, never candidates for roles
+        and ".dynamic_environment_" not in e.entity_id
         and _effective_area(e, devices) == area_id
     ]
     states = hass.states

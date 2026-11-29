@@ -289,6 +289,20 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     await hass.async_block_till_done()
     coord = test_integration.coord_of(hass)
     assert "study" in coord.config.areas and "kitchen" not in coord.config.areas
+    # the per-room controller devices follow the configuration (D-2026-27)
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_get(hass)
+    assert (
+        devices.async_get_device_by_identifier(
+            (DOMAIN, "area:kitchen"), de_entry.entry_id
+        )
+        is None
+    )
+    study_dev = devices.async_get_device_by_identifier(
+        (DOMAIN, "area:study"), de_entry.entry_id
+    )
+    assert study_dev is not None
     assert hass.states.get("switch.dynamic_environment_study_lighting")
     assert hass.states.get("switch.dynamic_environment_kitchen_lighting") is None
     # the editor panel survives the reload — the user stays on screen

@@ -37,6 +37,53 @@ from .store import ConfigStore
 
 _LOGGER = logging.getLogger(__name__)
 
+
+def _prune_area_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coord: DynamicEnvironmentCoordinator
+) -> None:
+    """Drop per-room controller devices whose area left the config (D-2026-27).
+
+    Runs on every setup, before the platforms recreate the current set —
+    covers removed areas whichever way the config changed.
+    """
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_get(hass)
+    keep = {(DOMAIN, f"area:{area_id}") for area_id in coord.config.areas}
+    for dev in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        own_area_ids = any(
+            kind == DOMAIN and key.startswith("area:") for kind, key in dev.identifiers
+        )
+        if not own_area_ids:
+            continue
+        if not dev.identifiers & keep:
+            devices.async_remove_device(dev.id)
+
+
+def _place_area_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coord: DynamicEnvironmentCoordinator
+) -> None:
+    """Put each room device inside its HA area (D-2026-27).
+
+    ``DeviceInfo`` cannot carry an ``area_id`` (it is a post-creation
+    field), so the entity platforms create the devices and this step
+    places them — making each room show as a device on its own dashboard.
+    """
+    from homeassistant.helpers import area_registry as area_registry
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_get(hass)
+    areas = area_registry.async_get(hass)
+    for area_id in coord.config.areas:
+        if areas.async_get_area(area_id) is None:
+            continue
+        dev = devices.async_get_device_by_identifier(
+            (DOMAIN, f"area:{area_id}"), entry.entry_id
+        )
+        if dev is not None and dev.area_id != area_id:
+            devices.async_update_device(dev.id, area_id=area_id)
+
+
 PLATFORMS = [
     Platform.SELECT,
     Platform.NUMBER,
@@ -71,7 +118,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.data.setdefault(DOMAIN, {_DATA: {}, _SERVICES: False})
     hass.data[DOMAIN][_DATA][entry.entry_id] = coord
+    _prune_area_devices(hass, entry, coord)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _place_area_devices(hass, entry, coord)
     _async_register_services(hass)
     entry.async_on_unload(partial(_drop_services, hass))
     await async_setup_editor(hass)

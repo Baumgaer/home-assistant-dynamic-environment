@@ -126,6 +126,31 @@ async def test_translated_display_names(
         assert "dynamic_environment" not in state.attributes["friendly_name"]
 
 
+async def test_rooms_appear_as_devices(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """Each configured room is one controller device carrying the area's
+    entities and placed in that HA area; house entities stay device-less
+    (D-2026-27)."""
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    area_registry.async_create("Living Room")
+    entry = await setup_de(hass)
+    devices = device_registry.async_get(hass)
+    dev = devices.async_get_device_by_identifier(
+        (DOMAIN, "area:living_room"), entry.entry_id
+    )
+    assert dev is not None
+    assert dev.name == "Living Room"
+    assert dev.area_id == "living_room"
+    registry = entity_registry.async_get(hass)
+    room_entity = registry.async_get("number.dynamic_environment_living_room_lux_max")
+    assert room_entity is not None and room_entity.device_id == dev.id
+    house_entity = registry.async_get("select.dynamic_environment_house_mode")
+    assert house_entity is not None and house_entity.device_id is None
+
+
 async def test_translated_display_names_german(
     hass: HomeAssistant, area_registry: ar.AreaRegistry
 ) -> None:

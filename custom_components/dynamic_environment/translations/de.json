@@ -106,7 +106,7 @@
         }
       },
       "area_mode": {
-        "name": "{area} Modus",
+        "name": "Modus",
         "state": {
           "Auto": "Auto",
           "Eco": "Energiespar",
@@ -123,105 +123,105 @@
     },
     "number": {
       "bound_lux_min": {
-        "name": "{area} Min. Helligkeit"
+        "name": "Min. Helligkeit"
       },
       "bound_lux_max": {
-        "name": "{area} Max. Helligkeit"
+        "name": "Max. Helligkeit"
       },
       "bound_night_dim_cap": {
-        "name": "{area} Nacht-Dimmgrenze"
+        "name": "Nacht-Dimmgrenze"
       },
       "bound_override_duration": {
-        "name": "{area} Override-Dauer"
+        "name": "Override-Dauer"
       },
       "bound_consideration_dim_pct": {
-        "name": "{area} Rücksicht-Dimmung"
+        "name": "Rücksicht-Dimmung"
       },
       "bound_transit_dim_frac": {
-        "name": "{area} Durchgangs-Dimmung"
+        "name": "Durchgangs-Dimmung"
       },
       "bound_shade_position": {
-        "name": "{area} Beschattungsposition"
+        "name": "Beschattungsposition"
       },
       "bound_shade_lux_min": {
-        "name": "{area} Beschattung min. Licht"
+        "name": "Beschattung min. Licht"
       },
       "bound_shade_lux_max": {
-        "name": "{area} Beschattung max. Licht"
+        "name": "Beschattung max. Licht"
       },
       "bound_night_blind_position": {
-        "name": "{area} Nacht-Rollladenposition"
+        "name": "Nacht-Rollladenposition"
       },
       "bound_eco_delta": {
-        "name": "{area} Eco-Absenkung"
+        "name": "Eco-Absenkung"
       },
       "bound_eco_deep_delta": {
-        "name": "{area} Eco-Tief-Absenkung"
+        "name": "Eco-Tief-Absenkung"
       },
       "bound_sleep_delta": {
-        "name": "{area} Nachtabsenkung"
+        "name": "Nachtabsenkung"
       },
       "bound_eco_deep_min": {
-        "name": "{area} Eco-Tief nach"
+        "name": "Eco-Tief nach"
       },
       "bound_quick_trip_min": {
-        "name": "{area} Kurz-Weg-Fenster"
+        "name": "Kurz-Weg-Fenster"
       },
       "bound_resume_buffer_min": {
-        "name": "{area} Wiederaufheiz-Puffer"
+        "name": "Wiederaufheiz-Puffer"
       },
       "bound_preset_hold_min": {
-        "name": "{area} Preset-Haltezeit"
+        "name": "Preset-Haltezeit"
       },
       "bound_setback_hysteresis_k": {
-        "name": "{area} Absenk-Hysterese"
+        "name": "Absenk-Hysterese"
       },
       "bound_max_changes_per_day": {
-        "name": "{area} Max. Änderungen pro Tag"
+        "name": "Max. Änderungen pro Tag"
       },
       "bound_frost_min": {
-        "name": "{area} Frostschutz-Minimum"
+        "name": "Frostschutz-Minimum"
       },
       "bound_consideration_delta": {
-        "name": "{area} Rücksicht-Absenkung"
+        "name": "Rücksicht-Absenkung"
       },
       "bound_eco_delay_min": {
-        "name": "{area} Eco-Verzögerung"
+        "name": "Eco-Verzögerung"
       },
       "bound_reheat_lead_min": {
-        "name": "{area} Vorheiz-Vorlauf"
+        "name": "Vorheiz-Vorlauf"
       },
       "bound_max_runtime": {
-        "name": "{area} Max. Laufzeit"
+        "name": "Max. Laufzeit"
       },
       "bound_start_hour": {
-        "name": "{area} Aufgabenfenster Beginn"
+        "name": "Aufgabenfenster Beginn"
       },
       "bound_end_hour": {
-        "name": "{area} Aufgabenfenster Ende"
+        "name": "Aufgabenfenster Ende"
       },
       "bound_interval_hours": {
-        "name": "{area} Mindestabstand"
+        "name": "Mindestabstand"
       },
       "bound_ducking_level": {
-        "name": "{area} Benachrichtigungs-Ducking"
+        "name": "Benachrichtigungs-Ducking"
       }
     },
     "switch": {
       "domain_lighting": {
-        "name": "{area} Beleuchtung"
+        "name": "Beleuchtung"
       },
       "domain_shading": {
-        "name": "{area} Sonnenschutz"
+        "name": "Sonnenschutz"
       },
       "domain_heating": {
-        "name": "{area} Heizung"
+        "name": "Heizung"
       },
       "domain_tasks": {
-        "name": "{area} Aufgaben"
+        "name": "Aufgaben"
       },
       "domain_notifications": {
-        "name": "{area} Benachrichtigungen"
+        "name": "Benachrichtigungen"
       }
     },
     "sensor": {
@@ -229,33 +229,33 @@
         "name": "Hausmodus-Quelle"
       },
       "derived_mode": {
-        "name": "{area} Abgeleiteter Modus"
+        "name": "Abgeleiteter Modus"
       },
       "lux": {
-        "name": "{area} Helligkeit"
+        "name": "Helligkeit"
       },
       "occupied_for": {
-        "name": "{area} Belegungsdauer"
+        "name": "Belegungsdauer"
       },
       "away_in": {
-        "name": "{area} Erwartete Abwesenheit in"
+        "name": "Erwartete Abwesenheit in"
       },
       "reheat_rate": {
-        "name": "{area} Aufheizrate"
+        "name": "Aufheizrate"
       }
     },
     "binary_sensor": {
       "occupied": {
-        "name": "{area} Belegt"
+        "name": "Belegt"
       },
       "consideration": {
-        "name": "{area} Rücksicht"
+        "name": "Rücksicht"
       },
       "override": {
-        "name": "{area} Manuelle Übersteuerung"
+        "name": "Manuelle Übersteuerung"
       },
       "sleeping": {
-        "name": "{area} Schlafend"
+        "name": "Schlafend"
       }
     }
   },
