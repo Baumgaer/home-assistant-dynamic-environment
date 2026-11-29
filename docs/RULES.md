@@ -3,10 +3,15 @@
 The rule interpreter (`engine/rules.py`, plan §9, decisions D-2026-09) reads
 declarative YAML rulesets written in the English-first DSL. This page is the
 normative reference for what is (and is not) valid. A copy-paste starting
-point ships as [`example-rules.yaml`](example-rules.yaml). You do not have
-to write any of it by hand — the **Environment editor** (Rules tab)
-builds rulesets
-from this exact schema (D-2026-18); this document describes what it emits.
+point ships as [`example-rules.yaml`](example-rules.yaml).
+
+Since D-2026-26 rulesets are edited as plain YAML files in
+`<config>/dynamic_environment/rulesets-user/` — the **Environment editor**
+is a pure configuration surface (rooms, zones, shading, people) and
+deliberately does not build rules. Every validation error this document
+describes is still reported precisely, by the `reload` service, the REST
+endpoint (`POST /api/dynamic_environment_editor/ruleset/<file>`) and the
+repairs card.
 
 ## Where rulesets live
 

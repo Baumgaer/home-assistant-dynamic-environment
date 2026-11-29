@@ -17,6 +17,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceNotFound
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import (
@@ -190,8 +191,20 @@ class DynamicEnvironmentCoordinator:
             new[area_id] = rt
         self.areas = new
         registry = er.async_get(self.hass)
+        devices = dr.async_get(self.hass)
+
+        def _area_of(entity_id: str) -> str | None:
+            entry = registry.async_get(entity_id)
+            if entry is None:
+                return None
+            if entry.area_id:
+                return entry.area_id
+            if entry.device_id and (dev := devices.async_get(entry.device_id)):
+                return dev.area_id
+            return None
+
         self._bed_areas = {
-            bed.entity: ((entry := registry.async_get(bed.entity)) and entry.area_id)
+            bed.entity: _area_of(bed.entity)
             for person in cfg.global_.persons
             for bed in person.bed_sides
             if bed.entity not in cfg.global_.excluded_entities

@@ -292,6 +292,15 @@ function buildElevationDialog(card, current, onApply, close, tt = (k, fb) => fb)
     tt("editor.elev_title", "Sun position · elevation"),
     tt("editor.elev_sub", "A shortcut for glare and shading rules"),
   );
+  card.appendChild(
+    el("p", {
+      class: "de-sectionHelp",
+      text: tt(
+        "editor.elev_help",
+        "Shading is active only while the sun stands between these two heights — pick a preset or set the band yourself.",
+      ),
+    }),
+  );
   const presets = el("div", { class: "de-presets" });
   let lo = (current && current[0]) ?? 10;
   let hi = (current && current[1]) ?? 45;
@@ -299,6 +308,12 @@ function buildElevationDialog(card, current, onApply, close, tt = (k, fb) => fb)
   const hiInput = el("input", { type: "number", min: "-20", max: "90", step: "1" });
   loInput.value = lo;
   hiInput.value = hi;
+  presets.appendChild(
+    el("div", {
+      class: "de-stepLabel",
+      text: tt("editor.elev_presets", "Presets:"),
+    }),
+  );
   for (const [slug, label, a, b] of ELEVATION_PRESETS) {
     presets.appendChild(
       el("button", {
@@ -337,7 +352,10 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
   const arc = sonnenStand(lat, now);
 
   let facadeAz = (current && ((current[0] + current[1]) / 2)) ?? 180; // default south
-  let halfWidth = 45; // main side; 90 = both wall sides
+  // a saved band decides the capture width too (±45° / ±90°)
+  let halfWidth = current
+    ? [45, 90][Math.abs((current[1] - current[0]) / 2 - 45) <= 23 ? 0 : 1]
+    : 45; // main side; 90 = both wall sides
 
   const R = 130;
   const CX = 150;
@@ -497,6 +515,15 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
   svg.addEventListener("pointerup", () => (dragging = false));
 
   const dirRow = el("div", { class: "de-presets" });
+  dirRow.appendChild(
+    el("div", {
+      class: "de-stepLabel",
+      text: tt(
+        "editor.compass.step_direction",
+        "1 · Which way does this wall face?",
+      ),
+    }),
+  );
   for (const [name, deg] of DIRECTIONS) {
     dirRow.appendChild(
       el("button", {
@@ -510,10 +537,10 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
     );
   }
   const halfWidthRow = el("div", { class: "de-row" });
-  const radioFn = (val, isDefault) =>
+  const radioFn = (val, isChecked) =>
     el("label", { class: "de-radio" },
       el("input", {
-        type: "radio", name: "de-halfWidth", checked: isDefault === true,
+        type: "radio", name: "de-halfWidth", checked: isChecked === true,
         onclick: () => { halfWidth = val; update(); },
       }),
       document.createTextNode(
@@ -523,10 +550,22 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
       ),
     );
   halfWidthRow.append(
-    el("small", { text: tt("editor.compass.capture", "Capture:") }),
-    radioFn(45, true),
-    radioFn(90),
+    el("small", {
+      text: tt(
+        "editor.compass.capture",
+        "2 · How much of the wall counts as sun on the glass:",
+      ),
+    }),
+    radioFn(45, halfWidth === 45),
+    radioFn(90, halfWidth === 90),
   );
+  const captureHelp = el("small", {
+    class: "de-legend",
+    text: tt(
+      "editor.compass.capture_help",
+      "Wide or angled glazing: choose “both wall sides”.",
+    ),
+  });
 
   // real phone compass: stand at the glass, point, the needle follows live
   const phone = phoneCompassControl({
@@ -542,8 +581,17 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
   });
 
   card.append(
-    el("div", { class: "de-compass-row" }, svg, el("div", { class: "de-side" }, phone, info, dirRow, halfWidthRow,
-      el("small", { text: tt("editor.compass.hint", SUN_TRAVEL_HINT) }))),
+    el("div", { class: "de-compass-row" },
+      svg,
+      el("div", { class: "de-side" }, phone, info, dirRow, halfWidthRow, captureHelp,
+        el("small", {
+          class: "de-legend",
+          text: tt(
+            "editor.compass.legend",
+            "Dashed arc: the sun's path today · dot: the sun right now · yellow wedge: the glass you chose (north is up).",
+          ),
+        }),
+        el("small", { text: tt("editor.compass.hint", SUN_TRAVEL_HINT) }))),
   );
 
   update();

@@ -14,6 +14,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -55,6 +56,15 @@ STEP_GLOBAL = "global"
 STEP_GRAPH = "graph"
 
 
+def _effective_area(entry, devices) -> str | None:
+    """Entity area — its own, or the one inherited from its device."""
+    if entry.area_id:
+        return entry.area_id
+    if entry.device_id and (dev := devices.async_get(entry.device_id)):
+        return dev.area_id
+    return None
+
+
 def _discovery(
     hass, area_id: str, excluded: frozenset[str] = frozenset()
 ) -> dict[str, list[str]]:
@@ -63,10 +73,13 @@ def _discovery(
     Globally excluded entities are never proposed (D-2026-26).
     """
     registry = er.async_get(hass)
+    devices = dr.async_get(hass)
     area_ent = [
         e.entity_id
         for e in registry.entities.values()
-        if e.area_id == area_id and not e.disabled_by and e.entity_id not in excluded
+        if not e.disabled_by
+        and e.entity_id not in excluded
+        and _effective_area(e, devices) == area_id
     ]
     states = hass.states
     proposals: dict[str, list[str]] = {}

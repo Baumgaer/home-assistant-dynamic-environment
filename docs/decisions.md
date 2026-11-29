@@ -716,4 +716,11 @@ Config-model additions that the new UI needs:
 
 **Verification.** Model round trips (typed lights, bands, exclusions),
 watch-set and house-fact drops for excluded entities, editor config API
-writing typed lights/exclusions, full suite green.
+writing typed lights/exclusions, discovery following **device-inherited**
+areas (the registry area alone hides entities of device-backed
+integrations — fixed in discovery, coordinator bed areas and the panel
+pickers), full suite green. Live UI check (headless browser, EN and DE):
+every feedback point — sidebar title, tab-less one-page configuration,
+collapsible rooms with add/remove, typed zone lights through a
+domain-filtered room-aware picker, global exception taking a cover out
+of the runtime view, compass labelling, persistence round trip.

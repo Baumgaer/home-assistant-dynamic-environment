@@ -114,3 +114,40 @@ async def test_single_entry_allowed(hass, enable_custom_integrations, house_area
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "single_entry_allowed"
+
+
+async def test_discovery_follows_device_area_and_honours_exclusions(
+    hass, enable_custom_integrations, house_areas
+):
+    """D-2026-26: entities that inherit their area from a device are found;
+    globally excluded entities never are."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.dynamic_environment.config_flow import _discovery
+
+    entry = MockConfigEntry(domain=DOMAIN, title="de", data={})
+    entry.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    device = devices.async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("demo", "hub")}
+    )
+    devices.async_update_device(device.id, area_id="kitchen")
+    registry = er_get.async_get(hass)
+    registry.async_get_or_create(
+        "light",
+        "demo",
+        "kt_strip",
+        suggested_object_id="kt_strip",
+        device_id=device.id,
+    )
+    hass.states.async_set("light.kt_strip", "off")
+
+    found = _discovery(hass, "kitchen")
+    assert "light.kt_strip" in found["main_light"]
+    assert "cover.kt_blind" in found["blinds"]
+
+    # excluded entities drop out of every role, device area or not
+    gone = _discovery(hass, "kitchen", frozenset({"light.kt_strip", "cover.kt_blind"}))
+    assert "light.kt_strip" not in gone["main_light"]
+    assert gone["blinds"] == []

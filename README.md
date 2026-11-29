@@ -97,8 +97,8 @@ Operators are English (`below`, `above`, `between`), lists are ranges or set
 membership, `!not` negates, later rules win. User rulesets in
 `<config>/dynamic_environment/rulesets-user/` survive updates; a broken
 file shows up in **Settings → Repairs** and never takes the engine down.
-You never have to type any of this: the built-in **Environment editor**
-builds it from dropdowns (see below). Full reference:
+Most houses never need a single rule: every shipped behaviour is a
+configuration knob (see the editor below). Full reference:
 [docs/RULES.md](docs/RULES.md) ·
 copy-paste start: [docs/example-rules.yaml](docs/example-rules.yaml).
 
@@ -129,60 +129,56 @@ files while a repairs card tells you exactly what failed to compile:
 ## Environment editor — the whole house, no YAML required
 
 Everything the setup wizard asks — and everything it doesn't — lives in
-one admin panel, in your Home Assistant language: **Areas**, **People
-& sleep** and **Rules**. Add or remove rooms (offered straight from the
-area registry), reassign every entity per role, define zones — a zone
-flagged as *sleep zone* tells the house someone sleeps there — and tune
-each controller per room, with every value showing its default and a
-one-line explanation. Saving validates through the same gate as the
-wizard, reloads the integration and keeps you on screen.
+one admin panel, in your Home Assistant language. The panel is pure
+configuration (D-2026-26): a **Global configuration** card for
+everything house-wide, plus one collapsible card per room — rooms are
+added and removed right here, offered straight from the area registry.
 
-<img src="docs/images/editor-areas.png" alt="Environment editor, Areas tab: the living room card with room type, controller chips, role entity pickers with explanations, zones and per-controller tuning" width="720"/>
+<img src="docs/images/editor-main.png" alt="Environment editor: the global configuration card with weather, alarm panel, night rest and global exceptions, above collapsible cards for Living room, Kitchen and Hallway" width="720"/>
 
-The People tab gives the house its sense of the household: weather and
-alarm panel, night rest, and per person the wake times, an alarm-clock
-entity that ends the night the moment it rings, the bedroom and the
-bed-side sensors behind the consideration logic.
+**Global configuration** picks the house's senses — weather entity,
+alarm panel with its armed-away state — sets the night rest window and
+the consideration cap, and holds the **global exceptions**: entities
+this integration may never touch, even though their Home Assistant area
+belongs to a room. Every person sleeps in exactly one room, so wake
+times, alarm-clock entity and bed sides live on that room's card.
 
-<img src="docs/images/editor-people.png" alt="Environment editor, People tab: night rest, consideration cap and a person card with wake times, alarm clock, bedroom and bed sides" width="720"/>
+**Every room card** configures itself from Home Assistant: the area's
+covers appear as shading rows automatically (nothing to assign — each
+gets its direction from the sun compass and, while shading is on, a
+sun-height band), and entity pickers filter to the domain that makes
+sense — the light list of a zone offers only lights, preferring this
+room's. Zones name the corners someone can be in (sofa, desk), and
+every lamp carries its light type — main, ambient, task or night — so
+circadian light follows you exactly where you are. A zone flagged
+*sleep zone* tells the house someone sleeps there. Every field explains
+itself inline, every value shows its default. Saving validates through
+the same gate as the wizard, reloads the integration and keeps you on
+screen.
 
-Rules are built from dropdowns: fact pickers per scope, typed
-operators, per-domain actions, negation, or-groups and optional
-`release`. Every save runs through the real interpreter first — the
-editor physically cannot write a broken ruleset, and an expert mode
-exposes the plain YAML whenever you want it.
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, the sofa corner zone with typed lamps, comfort ranges and the people sleeping here with wake times" width="720"/>
 
-<img src="docs/images/editor-rule.png" alt="Environment editor, Rules tab: a shading rule built from dropdowns, Sun compass button next to the azimuth condition" width="720"/>
+<img src="docs/images/editor-shading.png" alt="Kitchen card, Blinds and shading section: the area's cover listed automatically with its compass direction and sun-hours band" width="720"/>
 
-Sun conditions are the one thing nobody fills in blind, so the azimuth
+Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade
 faces (or pick one of eight directions), and the dialog draws today's
 sun path for your latitude, shows the live sun, answers "direct sun
-roughly 12:10–15:30" — and writes the matcher (`between: [135, 315]`,
-or the wrapping `or` pair over north) into the rule. Standing at the
-window with your phone is better still: **📱 Start compass** reads the
-real magnetometer, the needle follows the wall you point at, one tap
-adopts the bearing. The same helper exists for elevation presets
-(dusk, golden hour, high summer sun).
+roughly 12:10–15:30" — and writes the bearing and capture sector for
+you. Standing at the window with your phone is better still: **📱 Start
+compass** reads the real magnetometer, the needle follows the wall you
+point at, one tap adopts the bearing. The sun-height band works the
+same way — pick a preset (morning/evening sun, overhead sun) or set the
+band yourself: the blind shades only while the sun stands between those
+two heights.
 
-<img src="docs/images/editor-compass.png" alt="Sun compass dialog: draggable facade needle on a compass rose with today's sun path, the live sun position and the phone-compass row" width="720"/>
+<img src="docs/images/editor-compass.png" alt="Sun compass dialog: labelled steps, draggable facade needle on a compass rose with today's sun path, the live sun position and the phone-compass row" width="720"/>
 
-<img src="docs/images/editor-elevation.png" alt="Sun elevation presets dialog: named thresholds from astronomical dusk to tropical noon" width="720"/>
+<img src="docs/images/editor-elevation.png" alt="Sun height dialog: presets from low winter sun to overhead summer sun with a from/to band editor" width="720"/>
 
-Configured windows (the per-window shading model) get their own picker
-right in the editor — cover, facing direction and closing target per
-window, no YAML round-trip:
-
-<img src="docs/images/editor-windows.png" alt="Windows dialog: per-area window list with cover, azimuth, sector and closing target per window" width="720"/>
-
-For experts, the same file as plain YAML — edited, validated and
-re-parsed on save through the exact interpreter the engine runs:
-
-<img src="docs/images/editor-yaml.png" alt="YAML expert mode: the showcase ruleset as plain YAML with a Save and validate button" width="720"/>
-
-Nothing forces you to start from a blank file: every shipped behaviour
-(presence light, night rest, reheat, consideration) is a config knob or a
-controller baseline, so the editor only ever holds *your* rules.
+Rules still sit underneath everything — but as plain validated YAML
+files, not as editor screens: the panel stays on the configuration the
+controllers act on, and your rulesets remain yours (see above).
 
 ## Install
 

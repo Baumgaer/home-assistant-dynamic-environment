@@ -274,10 +274,14 @@ Config flow steps:
 8. Per area: bounds (number, min/max/step, active domains only)
 9. Later: export/import buttons (services)
 
-Runtime editing lives in the **Environment editor** panel (D-2026-23):
-areas incl. add/remove, roles, zones (with the sleep flag), bounds,
-persons (wake times, alarm, bedroom, bed sides), windows and rules —
-all validated through the same `models.parse` gate as this wizard.
+Runtime editing lives in the **Environment editor** panel (D-2026-23,
+redesigned as a pure configuration surface in D-2026-26): global config
+(sources, night rest, global exceptions, house people) plus one
+collapsible card per area — add/remove, roles, zones with typed lights,
+shading rows auto-filled from the area's covers (compass + sun-height
+band), bounds and the persons sleeping there — all validated through the
+same `models.parse` gate as this wizard. Rules are no longer edited in
+the panel; rulesets are YAML files with the same REST validation.
 
 **Export/import** (service `dynamic_environment.export` → one YAML dump of the entry
 plus rulesets) = moving-house insurance.

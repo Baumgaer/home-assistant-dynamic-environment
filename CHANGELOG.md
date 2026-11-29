@@ -24,6 +24,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 - Night rest now also closes a room's configured **window** covers, not
   only blinds-role covers — rooms shaded purely through windows go
   dark at night too.
+- Entity pickers, auto-discovery and the bed-area logic now follow
+  entities whose area is inherited from their **device** (the registry
+  area alone used to hide them); with a room context, same-room
+  entities sort first in every picker. The façade compass numbers its
+  two steps and explains the drawn arc; the sun-height dialog explains
+  the band and labels its presets.
 
 ### Added
 - **Fully localised editor UI.** The Environment editor now follows the
