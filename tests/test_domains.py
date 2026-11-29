@@ -169,6 +169,43 @@ class RecordingLighting(Recorder, LightingController):
     pass
 
 
+async def test_dim_band_bounds_the_automatic_look() -> None:
+    """D-2026-31: floor and cap wrap the circadian level."""
+    # NOW=22:00 → circadian brightness 60
+    capped = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await capped._auto_look(
+        view(occupied=True, bounds={**DEFAULTS, "dim_max_pct": 50.0}), full=True
+    )
+    on = capped.commands_out("turn_on")
+    assert on[0]["brightness_pct"] == 50.0
+
+    floored = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await floored._auto_look(
+        view(occupied=True, bounds={**DEFAULTS, "dim_min_pct": 80.0}), full=True
+    )
+    assert floored.commands_out("turn_on")[0]["brightness_pct"] == 80.0
+
+
+async def test_ambient_sits_relative_to_the_room_level() -> None:
+    """D-2026-31: ambient = room level minus ``ambient_drop_pct``."""
+    # circadian 60 at NOW; default drop 45 → 15 (Ambience drives the ambient
+    # branch without needing zone plumbing)
+    plain = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    await plain._auto_look(view(occupied=True, mode="Ambience"), full=True)
+    assert plain.commands_out("turn_on")[0]["brightness_pct"] == 15.0
+
+    close = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    await close._auto_look(
+        view(
+            occupied=True,
+            mode="Ambience",
+            bounds={**DEFAULTS, "ambient_drop_pct": 20.0},
+        ),
+        full=True,
+    )
+    assert close.commands_out("turn_on")[0]["brightness_pct"] == 40.0
+
+
 async def test_consideration_night_light_only() -> None:
     controller = RecordingLighting(
         FakeCoord(

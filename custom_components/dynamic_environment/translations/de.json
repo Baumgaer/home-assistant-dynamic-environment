@@ -131,9 +131,6 @@
       "bound_night_dim_cap": {
         "name": "Nacht-Dimmgrenze"
       },
-      "bound_override_duration": {
-        "name": "Override-Dauer"
-      },
       "bound_consideration_dim_pct": {
         "name": "Rücksicht-Dimmung"
       },
@@ -205,6 +202,15 @@
       },
       "bound_ducking_level": {
         "name": "Benachrichtigungs-Ducking"
+      },
+      "bound_dim_min_pct": {
+        "name": "Helligkeits-Untergrenze"
+      },
+      "bound_dim_max_pct": {
+        "name": "Helligkeits-Obergrenze"
+      },
+      "bound_ambient_drop_pct": {
+        "name": "Ambientlicht-Abstand"
       }
     },
     "switch": {
@@ -311,6 +317,20 @@
         "minutes": {
           "name": "Minuten",
           "description": "Dauer des manuellen Fensters in Minuten (Standard 90)."
+        }
+      }
+    },
+    "release_override": {
+      "name": "Steuerung freigeben",
+      "description": "Geräte wieder an die Automation übergeben.",
+      "fields": {
+        "entity_id": {
+          "name": "Entitäten",
+          "description": "Lampen, Rollos oder Thermostate, die freigegeben werden."
+        },
+        "area": {
+          "name": "Bereich",
+          "description": "Alle Halte dieses Bereichs freigeben."
         }
       }
     }
@@ -561,9 +581,17 @@
         "label": "Nächtliche Dimmgrenze",
         "help": "Harte Obergrenze für jede Beleuchtung nachts, in Prozent."
       },
-      "override_duration": {
-        "label": "Übersteuerungs-Dauer",
-        "help": "Minuten, die eine Hand am Licht die Automatik einfriert."
+      "dim_min_pct": {
+        "label": "Helligkeits-Untergrenze",
+        "help": "Niedrigste Helligkeit, die die Automatik hält, solange der Raum beleuchtet ist — in Prozent."
+      },
+      "dim_max_pct": {
+        "label": "Helligkeits-Obergrenze",
+        "help": "Höchste Helligkeit, die die Automatik nutzen darf — in Prozent."
+      },
+      "ambient_drop_pct": {
+        "label": "Ambientlicht-Abstand",
+        "help": "Wie viele Prozentpunkte dunkler Ambientlicht unter der aktuellen Raumhelligkeit liegt."
       },
       "consideration_dim_pct": {
         "label": "Rücksicht-Helligkeit",

@@ -71,7 +71,10 @@ class HeatingController(DomainController):
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
-        thermostats = self.role(view.area_id, ROLE_THERMOSTATS)
+        # a thermostat the human touched is theirs until released (D-2026-32)
+        thermostats = [
+            t for t in self.role(view.area_id, ROLE_THERMOSTATS) if t not in view.held
+        ]
         if not thermostats or view.temperature is None:
             return
         self._lerne(view)
@@ -106,6 +109,11 @@ class HeatingController(DomainController):
         self._zuletzt.pop(area_id, None)
         self._zuletzt_gesetzt.pop(area_id, None)
         self.purge_entity_cache(thermostats)
+
+    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
+        super().release_entities(entity_ids, area_id)
+        # the anti-thrash memory must not swallow the post-release write
+        self._zuletzt_gesetzt.pop(area_id, None)
 
     # ----------------------------------------------------------- stufenleiter
     def _stufenleiter(self, view: AreaView) -> str:

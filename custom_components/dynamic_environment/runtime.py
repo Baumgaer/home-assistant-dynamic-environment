@@ -39,6 +39,9 @@ class AreaRuntime:
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_bis: datetime | None = None
+    #: entities a human operates — held until the room empties or they are
+    #: released explicitly (D-2026-32)
+    held: set[str] = field(default_factory=set)
     last_command: dict[str, Any] = field(default_factory=dict)  # dedup per controller
 
     def override_active(self, now: datetime) -> bool:

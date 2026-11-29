@@ -114,4 +114,4 @@ class Override(DEEntityBase, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         rt = self.coord.areas[self._area_id]
-        return rt.override_active(datetime.now())
+        return rt.override_active(datetime.now()) or bool(rt.held)

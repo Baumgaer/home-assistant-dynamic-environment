@@ -340,25 +340,29 @@ async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     lit = [c.data.get("entity_id") for c in on_calls]
     assert ["light.lr_ceiling"] in lit and ["light.lr_floor_lamp"] in lit
 
-    # a human switches a light (own context, no parent) → override window
+    # a human switches a light (own context, no parent) → per-entity hold
     hass.states.async_set("light.lr_ceiling", "off")
     await hass.async_block_till_done()
-    assert coord.areas["living_room"].override_active(datetime.now())
+    assert coord.areas["living_room"].held == {"light.lr_ceiling"}
     await coord.force_recompute()  # refresh entity states
     state = hass.states.get(
         "binary_sensor.dynamic_environment_living_room_manual_override"
     )
     assert state is not None and state.state == "on"
 
-    # while the window is open the auto path stays its hands off
+    # the held lamp is untouched; the rest of the room keeps being driven
+    # (the floor lamp already sits at its look value — dedup stays quiet)
     on_calls.clear()
     await coord.force_recompute()
-    assert not on_calls
+    touched = [c.data.get("entity_id") for c in on_calls]
+    assert ["light.lr_ceiling"] not in touched
 
-    # clearing the window resumes the automation
-    coord.clear_override("living_room")
+    # releasing the hold gives the lamp back to the automation
+    on_calls.clear()
+    coord.release_holds(["light.lr_ceiling"], None)
     await coord.force_recompute()
-    assert on_calls, "auto path must resume after the override is cleared"
+    lit_now = [c.data.get("entity_id") for c in on_calls]
+    assert ["light.lr_ceiling"] in lit_now, "released lamp must follow the look"
 
 
 async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
@@ -374,6 +378,7 @@ async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     await coord.force_recompute()
 
     coord.open_override("living_room", 90.0)
+    coord.areas["living_room"].held.add("light.lr_ceiling")
     await coord.force_recompute()
 
     # the room empties while the window is open: lights off, window ends
@@ -382,6 +387,83 @@ async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     assert not coord.areas["living_room"].override_active(datetime.now())
     assert off_calls, "empty room must switch off the lights even during an override"
+
+
+async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> None:
+    """D-2026-32: a hand on a device holds it until release or an empty room."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await coord.force_recompute()
+
+    # --- cover: the human pulls the west blind down → only it is held
+    hass.states.async_set("binary_sensor.kitchen_motion", "on")
+    await coord.force_recompute()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held == {"cover.kitchen_west"}
+
+    # sun moves to the east: automation would open the west window again —
+    # but the held cover stays where the human left it
+    moves.clear()
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 90.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+    moved = {e for c in moves for e in _cover_targets(c)}
+    assert "cover.kitchen_west" not in moved
+
+    # the release service gives it back → the next tick opens it
+    await hass.services.async_call(
+        DOMAIN, "release_override", {"entity_id": "cover.kitchen_west"}, blocking=True
+    )
+    assert coord.areas["kitchen"].held == set()
+    moves.clear()
+    await coord.force_recompute()
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
+
+    # --- climate: a hand turns the thermostat up → held, eco must wait
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 24.0, "current_temperature": 23.5},
+    )
+    await hass.async_block_till_done()
+    assert coord.areas["living_room"].held == {"climate.lr_thermostat"}
+
+    # the room empties → the hold is released with the last person gone…
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].held == set()
+
+    # …and the setback ladder runs again (empty since 45 min ≥ eco_delay 30;
+    # the release tick just wrote comfort, so jump past the preset hold time)
+    coord._umschaltzeiten["living_room"] = datetime.now() - timedelta(minutes=45)
+    heating = coord._controller_for("heating")
+    heating._zuletzt_gesetzt["living_room"] -= 31.0
+    temps.clear()
+    await coord.force_recompute()
+    assert any(
+        c.data.get("temperature") == 22.0  # learned comfort 24 - eco delta 2
+        and "climate.lr_thermostat" in c.data.get("entity_id", [])
+        for c in temps
+    ), [c.data for c in temps]
 
 
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:

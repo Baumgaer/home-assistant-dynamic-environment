@@ -304,9 +304,17 @@ class DynamicEnvironmentCoordinator:
 
     @callback
     def _track_override(self, event: Event) -> None:
-        """Open an override window when a human operates a configured light."""
+        """A hand on a controlled device holds *that device* (D-2026-32).
+
+        The hold does not expire — it lasts until the room empties or the
+        device is released through the ``release_override`` service.
+        """
         entity_id = event.data["entity_id"]
-        if not entity_id.startswith("light."):
+        kind = entity_id.split(".", 1)[0]
+        domain = {"light": "lighting", "cover": "shading", "climate": "heating"}.get(
+            kind
+        )
+        if domain is None:
             return
         if event.context.id in self._our_contexts:
             return
@@ -316,13 +324,13 @@ class DynamicEnvironmentCoordinator:
             if (
                 entity_id in area.membership
                 and area.participates(entity_id)
-                and area.domain_enabled("lighting")
+                and area.domain_enabled(domain)
             ):
-                now = datetime.now()
-                duration = self.config.bound(area_id, "override_duration")
-                self.areas[area_id].override_bis = now + timedelta(minutes=duration)
-                _LOGGER.debug("override opened for %s until %s", area_id, now)
-                self._schedule_tick()
+                rt = self.areas[area_id]
+                if entity_id not in rt.held:
+                    rt.held.add(entity_id)
+                    _LOGGER.debug("manual hold on %s (%s)", entity_id, area_id)
+                    self._schedule_tick()
                 return
 
     def _schedule_tick(self) -> None:
@@ -436,6 +444,12 @@ class DynamicEnvironmentCoordinator:
             self._umschaltzeiten[rt.area_id] = now
             last_flip = now
         rt.occupied = occupied
+        if not occupied and rt.held:
+            # leaving the room releases every manual hold (D-2026-32)
+            released = sorted(rt.held)
+            rt.held.clear()
+            self._release_memory(rt.area_id, released)
+            _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
         rt.away_min = None if occupied else duration
@@ -593,7 +607,9 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_PEOPLE}": rt.people_in_room,
             f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
             f"{FACT_AREA_PREFIX}{FACT_AREA_SLEEPING}": rt.sleeping,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": rt.override_bis is not None,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": (
+                rt.override_bis is not None or bool(rt.held)
+            ),
             f"{FACT_AREA_PREFIX}{FACT_AREA_AWAY_IN}": rt.away_in_min,
         }
 
@@ -643,6 +659,7 @@ class DynamicEnvironmentCoordinator:
             consideration=rt.consideration.active,
             sleeping=rt.sleeping,
             override=rt.override_active(now),
+            held=frozenset(rt.held),
             away_in_min=rt.away_in_min,
             reheat_rate=rt.reheat_rate,
             zone_occupied=dict(rt.zone_occupied),
@@ -772,7 +789,42 @@ class DynamicEnvironmentCoordinator:
         self._schedule_tick()
 
     def clear_override(self, area_id: str) -> None:
-        self.areas[area_id].override_bis = None
+        rt = self.areas.get(area_id)
+        if rt is not None:
+            rt.override_bis = None
+            rt.held.clear()
+
+    def release_holds(self, entity_ids: list[str] | None, area_id: str | None) -> int:
+        """``release_override`` service: the human gives the device back.
+
+        Without ``entity_ids`` every hold in the area (default: all areas)
+        is released; an area release also closes an explicit override
+        window (D-2026-32).
+        """
+        released_by_area: dict[str, list[str]] = {}
+        for aid, rt in self.areas.items():
+            if area_id is not None and aid != area_id:
+                continue
+            if entity_ids is None:
+                released_by_area[aid] = sorted(rt.held)
+                rt.held.clear()
+                if area_id is not None:
+                    rt.override_bis = None
+            else:
+                for ent in entity_ids:
+                    if ent in rt.held:
+                        rt.held.discard(ent)
+                        released_by_area.setdefault(aid, []).append(ent)
+        if released_by_area:
+            for aid, ents in released_by_area.items():
+                self._release_memory(aid, ents)
+            self._schedule_tick()
+        return sum(len(v) for v in released_by_area.values())
+
+    def _release_memory(self, area_id: str, entity_ids: list[str]) -> None:
+        """Controllers must forget dedup/anti-thrash for given devices."""
+        for controller in self.controllers:
+            controller.release_entities(entity_ids, area_id)
 
     async def async_issue(
         self, domain: str, service: str, payload: dict[str, Any]

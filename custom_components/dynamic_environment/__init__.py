@@ -27,6 +27,7 @@ from .const import (
     SERVICE_EXPORT,
     SERVICE_IMPORT,
     SERVICE_RECOMPUTE,
+    SERVICE_RELEASE_OVERRIDE,
     SERVICE_RELOAD,
     SERVICE_SETZE_OVERRIDE,
 )
@@ -173,6 +174,7 @@ _ALL_SERVICES = (
     SERVICE_IMPORT,
     SERVICE_BENACHRICHTIGE,
     SERVICE_SETZE_OVERRIDE,
+    SERVICE_RELEASE_OVERRIDE,
 )
 
 
@@ -269,6 +271,13 @@ def _async_register_services(hass: HomeAssistant) -> None:
         coord = _coordinator(hass)
         coord.open_override(call.data["area"], float(call.data["minutes"]))
 
+    async def handle_release_override(call: ServiceCall) -> None:
+        coord = _coordinator(hass)
+        ents = call.data.get("entity_id")
+        if isinstance(ents, str):
+            ents = [ents]
+        coord.release_holds(ents, call.data.get("area"))
+
     hass.services.async_register(DOMAIN, SERVICE_RELOAD, handle_reload)
     hass.services.async_register(DOMAIN, SERVICE_RECOMPUTE, handle_recompute)
     hass.services.async_register(DOMAIN, SERVICE_EXPORT, handle_export)
@@ -300,6 +309,17 @@ def _async_register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required("area"): str,
                 vol.Optional("minutes", default=90): vol.Coerce(float),
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RELEASE_OVERRIDE,
+        handle_release_override,
+        vol.Schema(
+            {
+                vol.Optional("entity_id"): vol.Any(str, [str]),
+                vol.Optional("area"): str,
             }
         ),
     )

@@ -44,3 +44,14 @@ set_override:
         number:
           min: 0
           max: 720
+release_override:
+  fields:
+    entity_id:
+      required: false
+      selector:
+        entity:
+          multiple: true
+    area:
+      required: false
+      selector:
+        text:

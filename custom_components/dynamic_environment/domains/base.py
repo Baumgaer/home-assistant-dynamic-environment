@@ -59,6 +59,8 @@ class AreaView:
     reheat_rate: float | None
     #: someone sleeps here (D-2026-24); consideration stays the dimming cue
     sleeping: bool = False
+    #: entities under manual hold — the controllers leave them alone (D-2026-32)
+    held: frozenset[str] = frozenset()
     zone_occupied: Mapping[str, bool] = field(default_factory=dict)
     bounds: Mapping[str, float] = field(default_factory=dict)
     now: datetime | None = None
@@ -144,6 +146,14 @@ class DomainController(ABC):
             if len(k) == 3 and k[2] and wanted & set(k[2])
         ]:
             del self._last_commands[key]
+
+    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
+        """Devices came back from a manual hold (D-2026-32).
+
+        The base job is forgetting the dedup; controllers with extra
+        anti-thrash memory override to clear that as well.
+        """
+        self.purge_entity_cache(entity_ids)
 
     # -- lifecycle ------------------------------------------------------------
     @abstractmethod

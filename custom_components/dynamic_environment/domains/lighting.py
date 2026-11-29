@@ -55,8 +55,11 @@ class LightingController(DomainController):
     """Zone-aware dynamic lighting."""
 
     domain = DOMAIN_LIGHTING
+    #: entities under manual hold for the current tick (D-2026-32)
+    _held: frozenset[str] = frozenset()
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
+        self._held = view.held
         _LOGGER.debug(
             "tick %s: mode=%s override=%s occupied=%s lux=%s intent=%s lights=%s",
             view.area_id,
@@ -172,7 +175,8 @@ class LightingController(DomainController):
         for light in self._zone_lights(area_id):
             if light.entity not in seen:
                 seen.append(light.entity)
-        return seen
+        # a lamp the human touched is theirs until released (D-2026-32)
+        return [e for e in seen if e not in self._held]
 
     def _zones_lights(self, view: AreaView) -> tuple[list[str], list[str]]:
         """(lights of occupied zones, remaining room lights)."""
@@ -203,6 +207,20 @@ class LightingController(DomainController):
         if view.consideration:
             return min(brightness, view.bound("consideration_dim_pct"))
         return brightness
+
+    def _band(self, view: AreaView, brightness: float) -> float:
+        """User's floor/cap band for the automatic look (D-2026-31)."""
+        return min(
+            view.bound("dim_max_pct"), max(view.bound("dim_min_pct"), brightness)
+        )
+
+    def _ambient_pct(self, view: AreaView, circ_level: float) -> float:
+        """Ambient sits ``ambient_drop_pct`` points below the room's current
+        circadian level — always at least faintly on, never over the cap."""
+        level = min(circ_level, view.bound("dim_max_pct")) - view.bound(
+            "ambient_drop_pct"
+        )
+        return max(5.0, level)
 
     # -------------------------------------------------------------- looks
     async def _aus(self, view: AreaView) -> None:
@@ -277,7 +295,9 @@ class LightingController(DomainController):
             for i, lamp in enumerate(sorted(ambient) or sorted(inactive)):
                 an[lamp] = {
                     "brightness_pct": (
-                        75.0 if mode == MODE_PARTY else circ.ambient_brightness_pct
+                        75.0
+                        if mode == MODE_PARTY
+                        else self._ambient_pct(view, circ.brightness_pct)
                     ),
                     "hs_color": [
                         AMBIENT_FARBEN[i % len(AMBIENT_FARBEN)],
@@ -295,7 +315,9 @@ class LightingController(DomainController):
                 if lamp in ambient:
                     continue
                 an[lamp] = {
-                    "brightness_pct": self._cap(view, circ.brightness_pct),
+                    "brightness_pct": self._cap(
+                        view, self._band(view, circ.brightness_pct)
+                    ),
                     "color_temp_kelvin": round(circ.color_temp_k),
                 }
             for lamp in nacht:
@@ -306,7 +328,9 @@ class LightingController(DomainController):
                 return
             for lamp in active_lamps:
                 entry = {
-                    "brightness_pct": self._cap(view, circ.brightness_pct * dim),
+                    "brightness_pct": self._cap(
+                        view, self._band(view, circ.brightness_pct * dim)
+                    ),
                     "color_temp_kelvin": round(circ.color_temp_k),
                 }
                 if view.consideration and lamp in haupt:
@@ -319,7 +343,9 @@ class LightingController(DomainController):
                 if lamp in ambient or lamp not in haupt:
                     i = sorted(inactive).index(lamp)
                     an[lamp] = {
-                        "brightness_pct": self._cap(view, circ.ambient_brightness_pct),
+                        "brightness_pct": self._cap(
+                            view, self._ambient_pct(view, circ.brightness_pct * dim)
+                        ),
                         "hs_color": [
                             AMBIENT_FARBEN[i % len(AMBIENT_FARBEN)],
                             circ.ambient_saturation,

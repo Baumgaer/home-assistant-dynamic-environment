@@ -131,9 +131,6 @@
       "bound_night_dim_cap": {
         "name": "Night Dim Ceiling"
       },
-      "bound_override_duration": {
-        "name": "Override Duration"
-      },
       "bound_consideration_dim_pct": {
         "name": "Consideration Dimming"
       },
@@ -205,6 +202,15 @@
       },
       "bound_ducking_level": {
         "name": "Notification Ducking"
+      },
+      "bound_dim_min_pct": {
+        "name": "Brightness floor"
+      },
+      "bound_dim_max_pct": {
+        "name": "Brightness ceiling"
+      },
+      "bound_ambient_drop_pct": {
+        "name": "Ambient light distance"
       }
     },
     "switch": {
@@ -311,6 +317,20 @@
         "minutes": {
           "name": "Minutes",
           "description": "Length of the manual window in minutes (default 90)."
+        }
+      }
+    },
+    "release_override": {
+      "name": "Release override",
+      "description": "Give devices back to the automation (D-2026-32).",
+      "fields": {
+        "entity_id": {
+          "name": "Entities",
+          "description": "Lamps, covers or thermostats to release."
+        },
+        "area": {
+          "name": "Area",
+          "description": "Release everything held in this area id."
         }
       }
     }
@@ -561,9 +581,17 @@
         "label": "Night dim ceiling",
         "help": "Hard ceiling for any light level at night, in percent."
       },
-      "override_duration": {
-        "label": "Override duration",
-        "help": "Minutes a hand on a light freezes automatic control (0 = overrides do not time out via this path)."
+      "dim_min_pct": {
+        "label": "Brightness floor",
+        "help": "Lowest brightness the automatic look dims to while the room stays lit, in percent."
+      },
+      "dim_max_pct": {
+        "label": "Brightness ceiling",
+        "help": "Highest brightness the automatic look may use, in percent."
+      },
+      "ambient_drop_pct": {
+        "label": "Ambient light distance",
+        "help": "How many percentage points dimmer ambient light sits below the room's current brightness."
       },
       "consideration_dim_pct": {
         "label": "Consideration light level",

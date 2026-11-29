@@ -251,9 +251,17 @@ EN = {
             "Night dim ceiling",
             "Hard ceiling for any light level at night, in percent.",
         ],
-        "override_duration": [
-            "Override duration",
-            "Minutes a hand on a light freezes automatic control (0 = overrides do not time out via this path).",
+        "dim_min_pct": [
+            "Brightness floor",
+            "Lowest brightness the automatic look dims to while the room stays lit, in percent.",
+        ],
+        "dim_max_pct": [
+            "Brightness ceiling",
+            "Highest brightness the automatic look may use, in percent.",
+        ],
+        "ambient_drop_pct": [
+            "Ambient light distance",
+            "How many percentage points dimmer ambient light sits below the room's current brightness.",
         ],
         "consideration_dim_pct": [
             "Consideration light level",
@@ -574,9 +582,17 @@ DE = {
             "Nächtliche Dimmgrenze",
             "Harte Obergrenze für jede Beleuchtung nachts, in Prozent.",
         ],
-        "override_duration": [
-            "Übersteuerungs-Dauer",
-            "Minuten, die eine Hand am Licht die Automatik einfriert.",
+        "dim_min_pct": [
+            "Helligkeits-Untergrenze",
+            "Niedrigste Helligkeit, die die Automatik hält, solange der Raum beleuchtet ist — in Prozent.",
+        ],
+        "dim_max_pct": [
+            "Helligkeits-Obergrenze",
+            "Höchste Helligkeit, die die Automatik nutzen darf — in Prozent.",
+        ],
+        "ambient_drop_pct": [
+            "Ambientlicht-Abstand",
+            "Wie viele Prozentpunkte dunkler Ambientlicht unter der aktuellen Raumhelligkeit liegt.",
         ],
         "consideration_dim_pct": [
             "Rücksicht-Helligkeit",

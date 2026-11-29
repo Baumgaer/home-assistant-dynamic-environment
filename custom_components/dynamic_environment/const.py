@@ -259,7 +259,9 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("lux_min", DOMAIN_LIGHTING, 45, 0, 100000),
         BoundSpec("lux_max", DOMAIN_LIGHTING, 100, 0, 100000),
         BoundSpec("night_dim_cap", DOMAIN_LIGHTING, 20, 0, 100, unit="%"),
-        BoundSpec("override_duration", DOMAIN_LIGHTING, 90, 0, 720, unit="min"),
+        BoundSpec("dim_min_pct", DOMAIN_LIGHTING, 30, 0, 100, unit="%"),
+        BoundSpec("dim_max_pct", DOMAIN_LIGHTING, 100, 10, 100, unit="%"),
+        BoundSpec("ambient_drop_pct", DOMAIN_LIGHTING, 45, 0, 95, unit="%"),
         BoundSpec("consideration_dim_pct", DOMAIN_LIGHTING, 12, 0, 100, unit="%"),
         BoundSpec(
             "transit_dim_frac", DOMAIN_LIGHTING, 0.9, 0.1, 1.0, step=0.05
@@ -397,6 +399,7 @@ SERVICE_EXPORT: Final = "export"
 SERVICE_IMPORT: Final = "import"
 SERVICE_BENACHRICHTIGE: Final = "notify"
 SERVICE_SETZE_OVERRIDE: Final = "set_override"
+SERVICE_RELEASE_OVERRIDE: Final = "release_override"
 
 # ---------------------------------------------------------------------------
 # House facts (global fact keys used by the rule engine)

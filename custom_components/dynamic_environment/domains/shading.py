@@ -94,6 +94,8 @@ class ShadingController(DomainController):
         for window in area.windows:
             if not area.participates(window.cover):
                 continue  # global exception (D-2026-26)
+            if window.cover in view.held:
+                continue  # a human moved this cover — until release (D-2026-32)
             if self._sun_hits(window, house):
                 target = (
                     window.position
@@ -145,12 +147,14 @@ class ShadingController(DomainController):
         a room shaded purely through windows still blacks out at night
         (D-2026-26: the editor no longer assigns blinds roles at all).
         """
-        covers = list(self.role(view.area_id, ROLE_BLINDS))
+        covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         area = self.coord.config.areas[view.area_id]
         covers += [
             w.cover
             for w in area.windows
-            if area.participates(w.cover) and w.cover not in covers
+            if area.participates(w.cover)
+            and w.cover not in covers
+            and w.cover not in view.held
         ]
         house = self._house
         if not covers or house is None or house.elevation is None:
