@@ -202,11 +202,14 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     const heading = headingFrom(ev);
     if (heading == null) {
       // some devices deliver empty or relative events before the real
-      // ones — the firstSignal timeout covers one that stays behind
-      readout.textContent = tt(
-        "editor.compass.phone_waiting",
-        "Waiting for orientation data — hold the phone flat…"
-      );
+      // ones — a bearing we already have must never be overwritten by
+      // such a straggler (the firstSignal timeout covers silent devices)
+      if (smoothed == null) {
+        readout.textContent = tt(
+          "editor.compass.phone_waiting",
+          "Waiting for orientation data — hold the phone flat…"
+        );
+      }
       return;
     }
     // circular mean over the recent samples: steady against jitter, and
@@ -265,7 +268,9 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
       try {
         sensor = new DeviceOrientationSensor({ frequency: 10 });
         sensor.addEventListener("reading", () => {
-          if (sensor?.absolute) onOrient(sensor);
+          // headless and sensor-less builds deliver *empty* readings
+          // (absolute true, alpha null) — only a numeric alpha is a bearing
+          if (sensor?.absolute && typeof sensor.alpha === "number") onOrient(sensor);
         });
         await sensor.start();
       } catch {
