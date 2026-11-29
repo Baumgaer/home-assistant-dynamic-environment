@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +59,8 @@ _FILE_RE = re.compile(r"^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß._-]*\
 
 _PANEL_FLAG = "editor_registered"
 _STATIC_FLAG = "editor_static_registered"
+#: changes on every HA start — see module_url (cache-busting for panel.js)
+_MODULE_TOKEN = int(time.time())
 
 
 # ---------------------------------------------------------------------------
@@ -936,7 +939,10 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
         webcomponent_name=PANEL_PATH,
         sidebar_title="Environment editor",
         sidebar_icon="mdi:axis-arrow",
-        module_url=f"{STATIC_URL}/panel.js",
+        # browsers cache ES modules per URL — the startup token makes every
+        # HA start a fresh module graph, so an updated panel.js is picked up
+        # without a hard reload (its own imports revalidate via ETag)
+        module_url=f"{STATIC_URL}/panel.js?v={_MODULE_TOKEN}",
         require_admin=True,
         trust_external=False,
         embed_iframe=False,
