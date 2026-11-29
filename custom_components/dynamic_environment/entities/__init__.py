@@ -107,10 +107,15 @@ def async_precreate(
     ``dynamic_environment_*`` object ids before the platform adds the
     entities, so fresh installs get language-independent ids while the
     display names stay translated. Existing installs keep their ids
-    untouched either way.
+    untouched either way. The unique ids are also booked on the
+    coordinator so the setup can prune registry entries the platforms
+    stopped providing — a disabled controller or removed area used to
+    leave orphan ``unavailable`` entries behind (D-2026-27).
     """
     registry = er.async_get(hass)
+    coord = hass.data[DOMAIN]["entries"][entry.entry_id]
     for ent in entities:
+        coord.provided_unique_ids.add(ent.unique_id)
         registry.async_get_or_create(
             platform_domain,
             DOMAIN,

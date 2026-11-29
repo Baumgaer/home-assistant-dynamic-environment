@@ -151,6 +151,35 @@ async def test_rooms_appear_as_devices(
     assert house_entity is not None and house_entity.device_id is None
 
 
+async def test_stale_entries_are_pruned_on_setup(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """Registry entries of ours that no platform provides (removed area,
+    disabled controller) are gone after the next setup (D-2026-27)."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    area_registry.async_create("Living Room")
+    entry = await setup_de(hass)
+    registry = entity_registry.async_get(hass)
+    stale = registry.async_get_or_create(
+        "number",
+        DOMAIN,
+        f"{DOMAIN}:{entry.entry_id}:living_room:bound:legacy_thing",
+        suggested_object_id="dynamic_environment_living_room_legacy_thing",
+        config_entry=entry,
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entity_registry.async_get(hass).async_get(stale.entity_id) is None
+    # live entities survive the prune
+    assert (
+        entity_registry.async_get(hass).async_get(
+            "number.dynamic_environment_living_room_lux_max"
+        )
+        is not None
+    )
+
+
 async def test_translated_display_names_german(
     hass: HomeAssistant, area_registry: ar.AreaRegistry
 ) -> None:

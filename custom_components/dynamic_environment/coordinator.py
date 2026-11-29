@@ -134,6 +134,9 @@ class DynamicEnvironmentCoordinator:
         self._bed_areas: dict[str, str | None] = {}
         self._umschaltzeiten: dict[str, datetime] = {}  # area → last presence flip
         self._learned_flush: dict[str, float] = {}
+        #: unique_ids the entity platforms actually provide this setup —
+        #: anything of ours left in the registry afterwards is stale (D-2026-27)
+        self.provided_unique_ids: set[str] = set()
 
     # ------------------------------------------------------------------ setup
     @property

@@ -60,6 +60,28 @@ def _prune_area_devices(
             devices.async_remove_device(dev.id)
 
 
+def _prune_stale_entries(
+    hass: HomeAssistant, entry: ConfigEntry, coord: DynamicEnvironmentCoordinator
+) -> None:
+    """Remove registry entries of ours that no platform provided (D-2026-27).
+
+    A controller switched off in the editor (or an area removed through
+    YAML/services) must not leave orphan ``unavailable`` entities behind —
+    the platforms book every unique id they create in this setup; anything
+    of ours in the registry that is not on that list is stale.
+    """
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    needle = f"{DOMAIN}:{entry.entry_id}:"
+    for entity_id, reg_entry in list(registry.entities.items()):
+        if reg_entry.config_entry_id != entry.entry_id:
+            continue
+        uid = reg_entry.unique_id or ""
+        if uid.startswith(needle) and uid not in coord.provided_unique_ids:
+            registry.async_remove(entity_id)
+
+
 def _place_area_devices(
     hass: HomeAssistant, entry: ConfigEntry, coord: DynamicEnvironmentCoordinator
 ) -> None:
@@ -120,6 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][_DATA][entry.entry_id] = coord
     _prune_area_devices(hass, entry, coord)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _prune_stale_entries(hass, entry, coord)
     _place_area_devices(hass, entry, coord)
     _async_register_services(hass)
     entry.async_on_unload(partial(_drop_services, hass))
