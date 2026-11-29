@@ -6,6 +6,26 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Configuration-first Environment editor (D-2026-26).** The editor is
+  now one page of pure configuration: a global card (weather, alarm
+  panel, night rest, consideration cap and **global exceptions** —
+  entities that opt out of the framework despite their room
+  assignment) plus one collapsible card per room with every room
+  visible at once; rooms are added and removed right in the editor.
+  Zone lights got a **type** (main/ambient/task/night), shading rows
+  are auto-filled from the covers assigned to the room's Home Assistant
+  area (orientation and sun-elevation band are set per row through the
+  compass — nothing is re-assigned), people sleeping in a room are
+  configured on that room's card, and domain-filtered entity pickers
+  replace raw entity-id fields. The rules tab is gone from the editor
+  (the engine and its YAML files are unchanged).
+
+### Changed
+- Night rest now also closes a room's configured **window** covers, not
+  only blinds-role covers — rooms shaded purely through windows go
+  dark at night too.
+
+### Added
 - **Fully localised editor UI.** The Environment editor now follows the
   Home Assistant language end to end — footer buttons, window dialog,
   sun compass (direction chips, needle readout, phone-compass row),

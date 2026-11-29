@@ -1129,6 +1129,27 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     assert blind_moves() == []
 
 
+async def test_global_exceptions_take_entities_out_of_play(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-26: globally excluded entities take part in nothing."""
+    raw = raw_for_test_house()
+    raw["global"]["excluded_entities"] = ["light.lr_floor_lamp", "person.rene"]
+    seed_entity_states(hass, raw)
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    # runtime view drops them, raw entry keeps them (un-excluding is lossless)
+    area = coord.config.areas["living_room"]
+    assert area.role("main_light") == ["light.lr_ceiling"]
+    assert "light.lr_floor_lamp" in area.membership
+    # no subscription interest, no house facts
+    assert "light.lr_floor_lamp" not in coord._watched
+    assert "person.rene" not in coord._watched
+    assert coord.house.people_home == 0
+
+
 async def test_transit_presence_light_baseline(hass: HomeAssistant) -> None:
     """D-2026-21 baseline: a passing-through presence lights transit rooms
     regardless of lux — slightly below the circadian profile."""
@@ -1175,6 +1196,8 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "position": None,
         "pos_min": 0.0,
         "pos_max": 100.0,
+        "elev_min": None,
+        "elev_max": None,
     }
     assert (
         parse(dump(config)).areas["kitchen"].windows == config.areas["kitchen"].windows

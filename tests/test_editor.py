@@ -271,6 +271,7 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert "main_light" in meta["roles"] and "presence" in meta["roles"]
     assert meta["bounds"]["lux_min"]["domain"] == "lighting"
     assert "lighting" in meta["domains"]
+    assert meta["light_types"] == ["main", "ambient", "task", "night"]
     assert "living_room" in body["proposals"]
 
     # add one area, drop another — the write reloads the entry
@@ -317,6 +318,23 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     coord = test_integration.coord_of(hass)
     assert coord.config.global_.persons[0].wake_time == "05:45"
     assert "sofa_corner" in coord.config.areas["living_room"].zones
+
+    # D-2026-26: typed zone lights and global exceptions edit through here too
+    again = (await (await client.get(f"{base}/config")).json())["config"]
+    again["global"]["excluded_entities"] = ["vacuum.cleaner"]
+    again["areas"]["living_room"]["zones"]["sofa_corner"]["lights"] = [
+        {"entity": "light.lr_floor_lamp", "type": "ambient"}
+    ]
+    resp = await client.post(f"{base}/config", json=again)
+    assert resp.status == 200
+    await hass.async_block_till_done()
+    coord = test_integration.coord_of(hass)
+    zone = coord.config.areas["living_room"].zones["sofa_corner"]
+    assert [(light.entity, light.type) for light in zone.lights] == [
+        ("light.lr_floor_lamp", "ambient")
+    ]
+    assert coord.config.is_excluded("vacuum.cleaner")
+    assert coord.config.areas["living_room"].role("cleaner") == []
 
 
 async def test_editor_strings_api(hass: HomeAssistant, hass_client, de_entry) -> None:

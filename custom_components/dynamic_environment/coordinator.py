@@ -194,6 +194,7 @@ class DynamicEnvironmentCoordinator:
             bed.entity: ((entry := registry.async_get(bed.entity)) and entry.area_id)
             for person in cfg.global_.persons
             for bed in person.bed_sides
+            if bed.entity not in cfg.global_.excluded_entities
         }
 
     # ------------------------------------------------------------ subscriptions
@@ -201,20 +202,30 @@ class DynamicEnvironmentCoordinator:
         cfg = self.config
         watched = {"sun.sun"}
         g = cfg.global_
-        watched.update(p.person for p in g.persons)
-        watched.update(p.alarm for p in g.persons if p.alarm)
-        watched.update(b.entity for p in g.persons for b in p.bed_sides)
+        excluded = set(g.excluded_entities)
+        watched.update(p.person for p in g.persons if p.person not in excluded)
+        watched.update(
+            p.alarm for p in g.persons if p.alarm and p.alarm not in excluded
+        )
+        watched.update(
+            b.entity for p in g.persons for b in p.bed_sides if b.entity not in excluded
+        )
         if g.weather_entity:
             watched.add(g.weather_entity)
         if g.security_entity:
             watched.add(g.security_entity)
         for area in cfg.areas.values():
-            watched.update(area.membership)
-            for ents in area.roles.values():
-                watched.update(ents)
+            # global exceptions never register interest (D-2026-26)
+            watched.update(e for e in area.membership if e not in excluded)
+            for name in area.roles:
+                watched.update(area.role(name))
             for zone in area.zones.values():
-                watched.update(zone.presence)
-                watched.update(zone.lights)
+                watched.update(e for e in zone.presence if e not in excluded)
+                watched.update(
+                    light.entity
+                    for light in zone.lights
+                    if light.entity not in excluded
+                )
         watched.update(e.sensor for e in cfg.edges)
         return frozenset(e for e in watched if "." in e)
 
@@ -286,7 +297,11 @@ class DynamicEnvironmentCoordinator:
         if event.context.parent_id is not None:
             return  # automation-driven, not a human
         for area_id, area in self.config.areas.items():
-            if entity_id in area.membership and area.domain_enabled("lighting"):
+            if (
+                entity_id in area.membership
+                and area.participates(entity_id)
+                and area.domain_enabled("lighting")
+            ):
                 now = datetime.now()
                 duration = self.config.bound(area_id, "override_duration")
                 self.areas[area_id].override_bis = now + timedelta(minutes=duration)
@@ -341,6 +356,8 @@ class DynamicEnvironmentCoordinator:
         house = self.house
         at_home = 0
         for person in self.config.global_.persons:
+            if person.person in self.config.global_.excluded_entities:
+                continue  # global exception (D-2026-26)
             if st.get(person.person) and st.get(person.person).state == "home":
                 at_home += 1
         house.people_home = at_home
@@ -393,6 +410,7 @@ class DynamicEnvironmentCoordinator:
             z = [
                 _state_auf(st.get(e).state if st.get(e) else None)
                 for e in zone.presence
+                if area.participates(e)
             ]
             zone_values[name] = any(v for v in z if v is not None)
         rt.zone_occupied = zone_values
@@ -440,8 +458,14 @@ class DynamicEnvironmentCoordinator:
                 sleeping = True
         away_candidates: list[float] = []
         for person in cfg.global_.persons:
+            if not area.participates(person.person):
+                continue  # global exception (D-2026-26)
             alarm_on = False
-            if person.alarm and (alarm_state := st.get(person.alarm)):
+            if (
+                person.alarm
+                and area.participates(person.alarm)
+                and (alarm_state := st.get(person.alarm))
+            ):
                 alarm_on = bool(_state_auf(alarm_state.state))
             belongs_here = person.bedroom == rt.area_id
             for bed in person.bed_sides:

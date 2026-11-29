@@ -28,6 +28,7 @@ from .const import (
     CONF_DEMOTE_AFTER_MIN,
     CONF_DOMAINS,
     CONF_EDGES,
+    CONF_EXCLUDED_ENTITIES,
     CONF_GLOBAL,
     CONF_GRAPH,
     CONF_LEARNED,
@@ -51,6 +52,7 @@ from .const import (
     DEFAULT_PROMOTE_AFTER_MIN,
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
+    LIGHT_TYPES,
     MODE_REGISTRY,
     PERSON_CONF_ALARM,
     PERSON_CONF_BED_SIDES,
@@ -98,11 +100,28 @@ class PersonConfig:
 
 
 @dataclass(slots=True)
+class ZoneLight:
+    """A light assigned to a zone with its type (D-2026-26).
+
+    The type decides which lighting look behaviour the lamp joins —
+    the same behaviour the identically named light *role* has — so a
+    zone can be configured completely without touching roles.
+    """
+
+    entity: str
+    type: str = "main"  # one of const.LIGHT_TYPES
+
+    def __post_init__(self) -> None:
+        if self.type not in LIGHT_TYPES:
+            raise ConfigError(f"zone light '{self.entity}': unknown type '{self.type}'")
+
+
+@dataclass(slots=True)
 class ZoneConfig:
     """A sub-area zone (lighting zones) inside an area."""
 
     presence: list[str] = field(default_factory=list)
-    lights: list[str] = field(default_factory=list)
+    lights: list[ZoneLight] = field(default_factory=list)
     #: occupied means "someone sleeps here" — feeds consideration and the
     #: ``area.sleeping`` fact even without person bed sides (D-2026-24)
     sleep: bool = False
@@ -116,7 +135,9 @@ class WindowConfig:
     ``sector`` is how wide an azimuth band counts as "sun on this window"
     (90 = both sides of the wall). ``position`` overrides the area's
     ``shade_position`` bound for this window; the resulting closing is
-    always clamped to ``pos_min``..``pos_max``.
+    always clamped to ``pos_min``..``pos_max``. ``elev_min``/``elev_max``
+    optionally narrow *when* the window shades to a sun-elevation band
+    (D-2026-26, both set through the compass dialog).
     """
 
     id: str
@@ -126,6 +147,8 @@ class WindowConfig:
     position: float | None = None
     pos_min: float = 0.0
     pos_max: float = 100.0
+    elev_min: float | None = None
+    elev_max: float | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.azimuth < 360.0:
@@ -134,6 +157,15 @@ class WindowConfig:
             raise ConfigError(f"window '{self.id}': sector must be 45..180")
         if self.pos_min > self.pos_max:
             raise ConfigError(f"window '{self.id}': pos_min above pos_max")
+        for name, value in (("elev_min", self.elev_min), ("elev_max", self.elev_max)):
+            if value is not None and not -20.0 <= value <= 90.0:
+                raise ConfigError(f"window '{self.id}': {name} must be -20..90")
+        if (
+            self.elev_min is not None
+            and self.elev_max is not None
+            and self.elev_min > self.elev_max
+        ):
+            raise ConfigError(f"window '{self.id}': elev_min above elev_max")
 
 
 @dataclass(slots=True)
@@ -153,6 +185,12 @@ class AreaConfig:
     #: ``mixed`` hysteresis (minutes)
     promote_after_min: int = DEFAULT_PROMOTE_AFTER_MIN
     demote_after_min: int = DEFAULT_DEMOTE_AFTER_MIN
+    #: global exception set injected by :func:`parse` (D-2026-26); never
+    #: dumped back — the raw config keeps excluded entities where they are,
+    #: only the runtime view skips them (reversible by un-excluding)
+    excluded: frozenset[str] = field(
+        default_factory=frozenset, repr=False, compare=False
+    )
 
     def domain_enabled(self, domain: str) -> bool:
         return bool(self.domains.get(domain, False))
@@ -164,7 +202,10 @@ class AreaConfig:
         return BOUNDS[name].default
 
     def role(self, role: str) -> list[str]:
-        return self.roles.get(role, [])
+        return [e for e in self.roles.get(role, []) if e not in self.excluded]
+
+    def participates(self, entity_id: str) -> bool:
+        return entity_id not in self.excluded
 
 
 @dataclass(slots=True)
@@ -206,6 +247,9 @@ class GlobalConfig:
     speaker_data: dict[str, Any] = field(
         default_factory=lambda: dict(DEFAULT_SPEAKER_DATA)
     )
+    #: entities the user opted out of the framework (D-2026-26) — the
+    #: runtime skips them even though their HA area is configured
+    excluded_entities: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -218,6 +262,10 @@ class HouseConfig:
     edges: list[Edge] = field(default_factory=list)
 
     # -- helpers ------------------------------------------------------------
+    def is_excluded(self, entity_id: str) -> bool:
+        """Global exception (D-2026-26): entity takes part in nothing."""
+        return entity_id in self.global_.excluded_entities
+
     def bound(self, area_id: str, name: str) -> float:
         """Bound for *area_id*; unknown areas still see registry defaults."""
         area = self.areas.get(area_id)
@@ -257,10 +305,20 @@ _PERSON_SCHEMA = vol.Schema(
     }
 )
 
+_ZONE_LIGHT_SCHEMA = vol.Any(
+    _ENTITY_ID,  # legacy plain string → type "main"
+    vol.Schema(
+        {
+            vol.Required("entity"): _ENTITY_ID,
+            vol.Optional("type", default="main"): vol.In(LIGHT_TYPES),
+        }
+    ),
+)
+
 _ZONE_SCHEMA = vol.Schema(
     {
         vol.Optional("presence", default=list): [_ENTITY_ID],
-        vol.Optional("lights", default=list): [_ENTITY_ID],
+        vol.Optional("lights", default=list): [_ZONE_LIGHT_SCHEMA],
         vol.Optional("sleep", default=False): bool,
     }
 )
@@ -282,6 +340,8 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Optional("pos_max", default=100.0): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=100)
         ),
+        vol.Optional("elev_min"): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("elev_max"): vol.Any(None, vol.Coerce(float)),
     }
 )
 
@@ -337,6 +397,7 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_SPEAKER_DATA, default=dict): {
             str: vol.Any(str, int, float, bool)
         },
+        vol.Optional(CONF_EXCLUDED_ENTITIES, default=list): [_ENTITY_ID],
     }
 )
 
@@ -355,6 +416,10 @@ HOUSE_CONFIG_SCHEMA = vol.Schema(
 # ---------------------------------------------------------------------------
 # parse / dump
 # ---------------------------------------------------------------------------
+def _opt_float(value: Any) -> float | None:
+    return None if value is None else float(value)
+
+
 def parse(raw: dict[str, Any]) -> HouseConfig:
     """Validate *raw* (entry.data) and build the typed tree.
 
@@ -400,9 +465,11 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         ),
         speaker_service=g[CONF_SPEAKER_SERVICE],
         speaker_data=dict(g[CONF_SPEAKER_DATA]),
+        excluded_entities=list(g[CONF_EXCLUDED_ENTITIES]),
     )
 
     areas: dict[str, AreaConfig] = {}
+    excluded = frozenset(global_.excluded_entities)
     for area_id, a in data[CONF_AREAS].items():
         areas[area_id] = AreaConfig(
             area_id=area_id,
@@ -421,13 +488,20 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     ),
                     pos_min=float(w["pos_min"]),
                     pos_max=float(w["pos_max"]),
+                    elev_min=_opt_float(w.get("elev_min")),
+                    elev_max=_opt_float(w.get("elev_max")),
                 )
                 for w in a[CONF_WINDOWS]
             ],
             zones={
                 name: ZoneConfig(
                     presence=list(z["presence"]),
-                    lights=list(z["lights"]),
+                    lights=[
+                        ZoneLight(entity=e, type="main")
+                        if isinstance(e, str)
+                        else ZoneLight(entity=e["entity"], type=e["type"])
+                        for e in z["lights"]
+                    ],
                     sleep=z["sleep"],
                 )
                 for name, z in a[CONF_ZONES].items()
@@ -436,6 +510,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             learned=dict(a[CONF_LEARNED]),
             promote_after_min=a[CONF_PROMOTE_AFTER_MIN],
             demote_after_min=a[CONF_DEMOTE_AFTER_MIN],
+            excluded=excluded,
         )
 
     edges = [
@@ -481,6 +556,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             },
             CONF_SPEAKER_SERVICE: config.global_.speaker_service,
             CONF_SPEAKER_DATA: dict(config.global_.speaker_data),
+            CONF_EXCLUDED_ENTITIES: list(config.global_.excluded_entities),
         },
         CONF_AREAS: {
             area_id: {
@@ -497,13 +573,18 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "position": w.position,
                         "pos_min": w.pos_min,
                         "pos_max": w.pos_max,
+                        "elev_min": w.elev_min,
+                        "elev_max": w.elev_max,
                     }
                     for w in a.windows
                 ],
                 CONF_ZONES: {
                     name: {
                         "presence": list(z.presence),
-                        "lights": list(z.lights),
+                        "lights": [
+                            {"entity": light.entity, "type": light.type}
+                            for light in z.lights
+                        ],
                         "sleep": z.sleep,
                     }
                     for name, z in a.zones.items()

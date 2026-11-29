@@ -39,6 +39,7 @@ from .const import (
     DATA_DIR,
     DOMAIN,
     DOMAIN_SHADING,
+    LIGHT_TYPES,
     MODE_REGISTRY,
     ROLE_REGISTRY,
     RULESETS_USER_DIR,
@@ -720,6 +721,7 @@ class ConfigView(_EditorView):
         )
 
         configured = set(coord.config.areas)
+        excluded = frozenset(coord.config.global_.excluded_entities)
         registry = area_registry.async_get(hass)
         ha_areas = [
             {"id": area.id, "name": area.name, "configured": area.id in configured}
@@ -739,10 +741,11 @@ class ConfigView(_EditorView):
             }
             for area_id in sorted(configured - known)
         )
-        proposals = {a["id"]: _discovery(hass, a["id"]) for a in ha_areas}
+        proposals = {a["id"]: _discovery(hass, a["id"], excluded) for a in ha_areas}
         meta = {
             "classes": sorted(AREA_CLASSES),
             "domains": list(V1_DOMAINS),
+            "light_types": list(LIGHT_TYPES),
             "promote_after_min": DEFAULT_PROMOTE_AFTER_MIN,
             "demote_after_min": DEFAULT_DEMOTE_AFTER_MIN,
             "roles": {

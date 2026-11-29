@@ -56,9 +56,14 @@ def view(**kwargs) -> AreaView:
 class FakeArea:
     def __init__(self, roles: dict[str, list[str]]) -> None:
         self._roles = roles
+        self.zones = {}
+        self.windows = []
 
     def role(self, name: str) -> list[str]:
         return list(self._roles.get(name, []))
+
+    def participates(self, entity_id: str) -> bool:
+        return True
 
 
 class FakeCoord:

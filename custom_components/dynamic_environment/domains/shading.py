@@ -92,6 +92,8 @@ class ShadingController(DomainController):
         factor = self._brightness_factor(view)
         targets: dict[str, int] = {}
         for window in area.windows:
+            if not area.participates(window.cover):
+                continue  # global exception (D-2026-26)
             if self._sun_hits(window, house):
                 target = (
                     window.position
@@ -121,8 +123,12 @@ class ShadingController(DomainController):
 
     @staticmethod
     def _sun_hits(window: WindowConfig, house: HouseView) -> bool:
-        if house.elevation is None or house.elevation < SUN_MIN_ELEVATION:
+        if house.elevation is None:
             return False
+        lo = SUN_MIN_ELEVATION if window.elev_min is None else window.elev_min
+        hi = 90.0 if window.elev_max is None else window.elev_max
+        if not lo <= house.elevation <= hi:
+            return False  # outside the window's sun band (D-2026-26)
         if house.weather_state is not None and house.weather_state not in SUNNY_STATES:
             return False
         delta = abs(((house.azimuth - window.azimuth + 540) % 360) - 180)
@@ -134,11 +140,18 @@ class ShadingController(DomainController):
 
         Close at deep dusk (``NIGHT_CLOSE_ELEVATION``), hold through the
         twilight band, open again at civil dawn. ``night_blind_position``
-        sets the closing position; 0 disables the baseline. Blinds-role and
-        window covers are disjoint (the config flow dedups, D-2026-20), so
-        this never fights the sun-driven window pass.
+        sets the closing position; 0 disables the baseline. Covers are the
+        blinds role plus the area's configured window covers (deduped) —
+        a room shaded purely through windows still blacks out at night
+        (D-2026-26: the editor no longer assigns blinds roles at all).
         """
-        covers = self.role(view.area_id, ROLE_BLINDS)
+        covers = list(self.role(view.area_id, ROLE_BLINDS))
+        area = self.coord.config.areas[view.area_id]
+        covers += [
+            w.cover
+            for w in area.windows
+            if area.participates(w.cover) and w.cover not in covers
+        ]
         house = self._house
         if not covers or house is None or house.elevation is None:
             return

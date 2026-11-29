@@ -165,6 +165,17 @@ ROLE_CONTACT: Final = "contact"
 ROLE_SPEAKER: Final = "speaker"
 ROLE_PUSH_TARGET: Final = "push_target"
 
+#: light types a zone light can take (D-2026-26); each behaves like the
+#: same-named lighting role inside the room's looks
+LIGHT_TYPES: Final = ("main", "ambient", "task", "night")
+#: zone light type → the lighting role whose look behaviour it joins
+LIGHT_TYPE_ROLE: Final = {
+    "main": ROLE_MAIN_LIGHT,
+    "ambient": ROLE_AMBIENT_LIGHT,
+    "task": ROLE_TASK_LIGHT,
+    "night": ROLE_NIGHT_LIGHT,
+}
+
 
 @dataclass(frozen=True, slots=True)
 class RoleSpec:
@@ -323,6 +334,10 @@ DEFAULT_SPEAKER_DATA: Final = {"type": "announce"}
 #: Night window used by tasks night_rest and notification stillzeit.
 DEFAULT_NIGHT_REST: Final = ("22:30", "06:30")
 CONF_NIGHT_REST: Final = "night_rest"
+
+#: entities the user opted out of the framework although their HA area
+#: assigns them to a configured room (D-2026-26, global exceptions)
+CONF_EXCLUDED_ENTITIES: Final = "excluded_entities"
 
 # ---------------------------------------------------------------------------
 # Persons

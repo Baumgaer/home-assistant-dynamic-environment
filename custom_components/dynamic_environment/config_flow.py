@@ -55,13 +55,18 @@ STEP_GLOBAL = "global"
 STEP_GRAPH = "graph"
 
 
-def _discovery(hass, area_id: str) -> dict[str, list[str]]:
-    """Role → candidate entity ids for one HA area (device_class hints)."""
+def _discovery(
+    hass, area_id: str, excluded: frozenset[str] = frozenset()
+) -> dict[str, list[str]]:
+    """Role → candidate entity ids for one HA area (device_class hints).
+
+    Globally excluded entities are never proposed (D-2026-26).
+    """
     registry = er.async_get(hass)
     area_ent = [
         e.entity_id
         for e in registry.entities.values()
-        if e.area_id == area_id and not e.disabled_by
+        if e.area_id == area_id and not e.disabled_by and e.entity_id not in excluded
     ]
     states = hass.states
     proposals: dict[str, list[str]] = {}
@@ -189,7 +194,9 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         area_id = self._current
         assert area_id is not None
         area_cfg = self._config.areas[area_id]
-        proposals = _discovery(self.hass, area_id)
+        proposals = _discovery(
+            self.hass, area_id, frozenset(self._config.global_.excluded_entities)
+        )
         if user_input is not None:
             roles = {}
             membership: list[str] = []

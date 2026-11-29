@@ -664,3 +664,56 @@ orientation events: start → fake east (absolute alpha 270) → "Facing 90°
 · East" → adopt moves the needle to 90° → stop detaches (later events
 change nothing). Desktop gating verified in headless Chromium (control
 renders in secure context; no-signal path covered by the timeout).
+
+## D-2026-26 · The editor becomes a pure configuration surface
+
+**Context.** User feedback after the localisation round: the editor still
+*felt* like a rule editor — rules dominated it, blinds had to be
+re-assigned even though their HA area already says where they live,
+zone lights had no type, persons lived on their own tab, rooms could not
+be added later, and nowhere did the UI explain itself ("Ich will nicht
+immer erst die DOCS öffnen müssen").
+
+**Decision.** The *panel* drops the Rules and People tabs entirely and
+becomes one page of configuration: a global card (weather, alarm panel,
+night rest, consideration cap, global exceptions) plus one collapsible
+card per room — every room visible at once, rooms added and removed
+right there. Inside a room: type and controllers, zones whose lights
+carry a **type** (`main`/`ambient`/`task`/`night`, so a zone lamp behaves
+exactly like that light role without touching roles), shading rows that
+are **auto-filled from the covers in the HA area** (never re-assigned —
+each row only sets orientation via the compass and, when shading is on,
+a sun-elevation band — also compass), comfort ranges, and the people
+sleeping *in this room* with their wake times, alarm and bed sides.
+Domain-filtered entity pickers everywhere (item: "wenn möglich direkt
+die entsprechende Domain filtern").
+
+The rules **engine, files and REST endpoints stay** — the baselines are
+implemented as rules and removing the DSL from the product would be a
+near-irreversible change the feedback did not clearly ask for; only the
+editor UI stops showing rules. Assumption recorded: the user asked for
+"nurnoch Konfigurationen" *in the editor*; raw YAML remains for power
+users.
+
+Config-model additions that the new UI needs:
+
+- `global.excluded_entities` — global exceptions: entities that opt out
+  of the framework *although* their HA area is configured. The parsed
+  runtime view (`AreaConfig.role()`, `participates()`, the
+  coordinator's watch-set, person/bed/alarm handling, discovery
+  proposals) skips them; the **raw entry keeps them where they are**, so
+  un-excluding is lossless and the exclusion never silently rewrites
+  user config.
+- Zone lights are typed (`ZoneLight{entity,type}`); a plain string still
+  parses (legacy → type `main`). A zone light's type joins the same look
+  behaviour as the identically named light role; `night`-typed zone
+  lamps act as night lights under consideration/Sleep mode.
+- Windows gained `elev_min`/`elev_max` — an optional sun-elevation band
+  that narrows *when* a window shades (set via the elevation compass);
+  night rest now also drives an area's window covers, so a room shaded
+  purely through windows still blacks out at night (blinds roles stay
+  supported for legacy configs).
+
+**Verification.** Model round trips (typed lights, bands, exclusions),
+watch-set and house-fact drops for excluded entities, editor config API
+writing typed lights/exclusions, full suite green.

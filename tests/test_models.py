@@ -141,6 +141,83 @@ def test_edge_requires_two_areas():
         )
 
 
+def test_typed_zone_lights_round_trip():
+    raw = sample_raw()
+    raw["areas"]["living_room"]["zones"]["sofa"]["lights"] = [
+        "light.legacy_plain",  # legacy string → type "main"
+        {"entity": "light.sofa_lamp", "type": "ambient"},
+        {"entity": "light.sofa_nightlight", "type": "night"},
+    ]
+    config = parse(raw)
+    lights = config.areas["living_room"].zones["sofa"].lights
+    assert [(light.entity, light.type) for light in lights] == [
+        ("light.legacy_plain", "main"),
+        ("light.sofa_lamp", "ambient"),
+        ("light.sofa_nightlight", "night"),
+    ]
+    again = dump(config)
+    assert dump(parse(again)) == again  # typed form is stable
+
+    raw["areas"]["living_room"]["zones"]["sofa"]["lights"] = [
+        {"entity": "light.x", "type": "strobe"}
+    ]
+    with pytest.raises(ConfigError):
+        parse(raw)
+
+
+def test_global_exceptions_filter_the_runtime_view():
+    raw = sample_raw()
+    raw["global"]["excluded_entities"] = ["light.living_room_1"]
+    config = parse(raw)
+    area = config.areas["living_room"]
+    assert config.is_excluded("light.living_room_1")
+    assert area.role("main_light") == []  # excluded from the runtime view
+    assert "light.living_room_1" in area.membership  # raw config untouched
+    assert not area.participates("light.living_room_1")
+    assert area.participates("light.living_room_2")
+    # the raw entry keeps the entity where it was — un-excluding is lossless
+    assert (
+        "light.living_room_1"
+        in dump(config)["areas"]["living_room"]["roles"]["main_light"]
+    )
+    assert dump(config)["global"]["excluded_entities"] == ["light.living_room_1"]
+
+
+def test_window_sun_elevation_band():
+    raw = sample_raw()
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["windows"] = [
+        {"id": "west", "cover": "cover.kitchen_west", "azimuth": 270.0},
+        {
+            "id": "roof",
+            "cover": "cover.kitchen_roof",
+            "azimuth": 180.0,
+            "elev_min": 10.0,
+            "elev_max": 45.0,
+        },
+    ]
+    config = parse(raw)
+    west, roof = config.areas["kitchen"].windows
+    assert west.elev_min is None and west.elev_max is None
+    assert (roof.elev_min, roof.elev_max) == (10.0, 45.0)
+    assert dump(parse(dump(config))) == dump(config)
+
+    for band in ({"elev_min": 50.0, "elev_max": 45.0}, {"elev_min": 120.0}):
+        raw_bad = sample_raw()
+        raw_bad["areas"]["kitchen"] = {
+            "windows": [
+                {
+                    "id": "roof",
+                    "cover": "cover.kitchen_roof",
+                    "azimuth": 180.0,
+                    **band,
+                }
+            ]
+        }
+        with pytest.raises(ConfigError):
+            parse(raw_bad)
+
+
 def test_mode_registry_covers_plan():
     assert set(MODE_REGISTRY) == {
         "Auto",

@@ -140,6 +140,24 @@ class LightingController(DomainController):
         await self._auto_look(view, full=below_min)
 
     # ------------------------------------------------------------- lookups
+    def _zone_lights(self, area_id: str):
+        """All zone lights of the area, exceptions removed (D-2026-26)."""
+        area = self.coord.config.areas[area_id]
+        return [
+            light
+            for zone in area.zones.values()
+            for light in zone.lights
+            if area.participates(light.entity)
+        ]
+
+    def _zone_typed(self, area_id: str, light_type: str) -> set[str]:
+        """Entities assigned to any zone with the given light type."""
+        return {
+            light.entity
+            for light in self._zone_lights(area_id)
+            if light.type == light_type
+        }
+
     def _all_lights(self, area_id: str) -> list[str]:
         seen: list[str] = []
         for role in (
@@ -151,6 +169,9 @@ class LightingController(DomainController):
             for ent in self.role(area_id, role):
                 if ent not in seen:
                     seen.append(ent)
+        for light in self._zone_lights(area_id):
+            if light.entity not in seen:
+                seen.append(light.entity)
         return seen
 
     def _zones_lights(self, view: AreaView) -> tuple[list[str], list[str]]:
@@ -159,7 +180,11 @@ class LightingController(DomainController):
         for zone, occupied in view.zone_occupied.items():
             zone_cfg = self.coord.config.areas[view.area_id].zones.get(zone)
             if zone_cfg and occupied:
-                active_lamps.extend(e for e in zone_cfg.lights if e not in active_lamps)
+                for light in zone_cfg.lights:
+                    ent = light.entity
+                    if self.coord.config.is_excluded(ent) or ent in active_lamps:
+                        continue
+                    active_lamps.append(ent)
         alle = self._all_lights(view.area_id)
         if active_lamps:
             inactive = [e for e in alle if e not in active_lamps]
@@ -167,6 +192,12 @@ class LightingController(DomainController):
             # no zones configured (or none occupied): whole room is "active"
             active_lamps, inactive = alle, []
         return active_lamps, inactive
+
+    def _night_lamps(self, view: AreaView) -> list[str]:
+        """Night-role lights plus zone lights typed ``night`` (D-2026-26)."""
+        nacht = self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        zone_night = sorted(self._zone_typed(view.area_id, "night"))
+        return list(dict.fromkeys([*nacht, *zone_night]))
 
     def _cap(self, view: AreaView, brightness: float) -> float:
         if view.consideration:
@@ -182,7 +213,7 @@ class LightingController(DomainController):
 
     async def _nacht(self, view: AreaView) -> None:
         """Sleep: night lights only, only while occupied and dark."""
-        nacht = self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        nacht = self._night_lamps(view)
         if not nacht:
             await self._aus(view)
             return
@@ -204,7 +235,7 @@ class LightingController(DomainController):
 
     async def _consideration_look(self, view: AreaView) -> None:
         """Consideration: night lights only at the dim bound, everything else off."""
-        nacht = self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        nacht = self._night_lamps(view)
         if not nacht:
             # nothing gentle to offer: fall back to the capped look,
             # which already forbids the main lights (§5)
@@ -225,10 +256,19 @@ class LightingController(DomainController):
 
     async def _auto_look(self, view: AreaView, *, full: bool, dim: float = 1.0) -> None:
         circ = circadian_for(view.now)  # type: ignore[arg-type]
-        haupt = set(self.role(view.area_id, ROLE_MAIN_LIGHT))
-        task = set(self.role(view.area_id, ROLE_TASK_LIGHT))
-        ambient = set(self.role(view.area_id, ROLE_AMBIENT_LIGHT))
-        nacht = set(self.role(view.area_id, ROLE_NIGHT_LIGHT))
+        # light types: role assignment plus zone light types (D-2026-26)
+        haupt = set(self.role(view.area_id, ROLE_MAIN_LIGHT)) | self._zone_typed(
+            view.area_id, "main"
+        )
+        task = set(self.role(view.area_id, ROLE_TASK_LIGHT)) | self._zone_typed(
+            view.area_id, "task"
+        )
+        ambient = set(self.role(view.area_id, ROLE_AMBIENT_LIGHT)) | self._zone_typed(
+            view.area_id, "ambient"
+        )
+        nacht = set(self.role(view.area_id, ROLE_NIGHT_LIGHT)) | self._zone_typed(
+            view.area_id, "night"
+        )
         active_lamps, inactive = self._zones_lights(view)
 
         mode = view.mode
