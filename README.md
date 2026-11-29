@@ -2,7 +2,7 @@
 
 # 🏠 Dynamic Environment
 
-**The rules engine for your whole house.** Lighting, shading, heating, tasks
+**The rules engine for your whole house.** Lighting, shading, heating, cleaning
 and notifications for Home Assistant — driven by a world model of
 *facts → modes → rules → controllers* instead of a tree of template scripts.
 
@@ -34,7 +34,7 @@ moves the *knowledge* into one inspectable model of your house:
 | Instead of…                                   | you get…                                        |
 | --------------------------------------------- | ----------------------------------------------- |
 | hard-wired entity ids scattered over YAML     | typed **roles** per room (`main_light`, `blinds`, `thermostats`, …) |
-| `input_boolean` note pads as state memory     | a **world model**: `occupied`, `lux`, modes, override windows |
+| `input_boolean` note pads as state memory     | a **world model**: `occupied`, `lux`, modes, manual holds |
 | timers that *are* your business logic         | **modes** (`Auto`, `Eco`, `Away`, `Sleep`, …) resolved house → room → transit |
 | trigger spaghetti                             | **declarative rules** in validated YAML files    |
 | "which rule fired?" black boxes               | diagnostics, repairs entries and per-area fact sensors |
@@ -47,7 +47,7 @@ flowchart LR
     F --> M["Modes<br/>house → room → transit"]
     F --> R["Rules<br/>when / then / release"]
     M --> R
-    R --> C["Domain controllers<br/>lighting · shading · heating<br/>tasks · notifications"]
+    R --> C["Domain controllers<br/>lighting · shading · heating<br/>cleaning · notifications"]
     M --> C
     C --> S["Service calls<br/>with override awareness"]
 
@@ -64,8 +64,11 @@ flowchart LR
 - **Facts** — normalized room/global sensors are the only language rules read.
 - **Modes** are policy sets resolved on three levels; transit areas
   (`hallway`) derive their mode automatically from the rooms they connect.
-- **Manual operation** opens a time-boxed *override window* — the automation
-  freezes, then takes over again when the window lapses.
+- **Manual operation** holds *the device you touched* — that lamp, that
+  blind, that thermostat stays exactly as you left it, while the
+  automation keeps driving everything else. The hold ends when the room
+  empties or when you give the device back with the `release_override`
+  service (the natural long-press action on a dashboard button).
 - **Domain controllers** know their mode, typed roles and the winning rule
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.
@@ -130,10 +133,10 @@ bounds (every number is a per-room tunable in the editor):
 
 **Lighting under `Auto`** answers in this order:
 
-1. *Someone touched a light?* A hand on a switch opens an override
-   window (default 90 min) — the room respects what you set while it
-   stays occupied, and the look resumes when the window closes or the
-   room empties.
+1. *Someone touched a light?* A hand on a switch **holds that lamp** —
+   it keeps exactly what you set, while the automation keeps driving
+   every other lamp in the room. The hold ends when the room empties or
+   when you release the lamp (`dynamic_environment.release_override`).
 2. *A user rule matches?* Rules are imperative and always win over the
    baseline look.
 3. *Room empty* ⇒ everything off, immediately — and the next presence
@@ -147,42 +150,57 @@ bounds (every number is a per-room tunable in the editor):
    is bright enough — stay off. Below 45 lx — go full circadian. In
    between the two, **hold**: don't switch on, don't switch off. (That
    dead band is why lights don't flicker around dusk.)
-7. *Zones aim the light.* Only the lamps of **occupied zones** get the
+7. *Your band wraps the result:* whatever the curve and the band
+   decide, the brightness lands between the **brightness floor** (30 %)
+   and the **brightness ceiling** (100 %) — the room never glows dimmer
+   or burns brighter than you allow.
+8. *Zones aim the light.* Only the lamps of **occupied zones** get the
    circadian look; lamps in empty corners stay dark. Inactive lamps
-   that are typed `ambient` (or aren't main lights) glow softly at the
-   ambient curve instead, night-typed ones at ≤ 20 %. A room without
-   zones is one big zone.
+   that are typed `ambient` (or aren't main lights) glow
+   `ambient light distance` points **below the room's current level**,
+   night-typed ones at ≤ 20 %. A room without zones is one big zone.
 
 The circadian curve itself: from 06:00 to 12:00 brightness ramps 60 →
 100 % and colour 1800 → 6000 K, then descends symmetrically until
 21:30; before and after, the night floor 60 % @ 1800 K. `Auto` is also
 the mode where shading acts — see below.
 
-**Heating under `Auto`:** occupied ⇒ comfort. Empty for less than
+**Heating under `Auto`:** occupied ⇒ comfort — the **comfort
+temperature** you set (default 21.0 °C, also the ceiling the automation
+heats to; unset, it learns from your habits). Empty for less than
 `eco_delay_min` (30) ⇒ *hold* whatever preset was active — a quick trip
 to the shop costs nothing. Empty longer ⇒ `eco` preset (−2 K). And once
 a return is *expected* — the person model says someone is due back
 within the warm-up lead time — the room preheats back to comfort in
 time. The lead time is the house's own **learned heat-up rate** (K/h,
 measured from genuine eco→comfort ramps), floored at 45 min. An open
-window or a manual thermostat action blocks the setback while it lasts.
-In rooms where someone is sleeping, the setback runs 1 K gentler.
+window or a manual thermostat action blocks the setback while it lasts —
+and a thermostat you touched stays yours until the room empties or you
+release it. In rooms where someone is sleeping, the setback runs 1 K
+gentler.
 
 **Shading under `Auto`:** a cover moves only when the sun actually
 hits its glass — its compass sector, a positive sun elevation, and sun
 in the weather forecast (`sunny`/`partlycloudy`). How far it closes
 then scales with the *room's* brightness: open below 2000 lx, the
 target position (40 %) above 20000 lx, proportional between. A window
-opened for air freezes its covers; night rest closes them anyway.
+opened for air freezes its covers; night rest closes them anyway. A
+blind you moved by hand waits until the room empties — or your
+`release_override`.
 
 **Notifications under `Auto`:** everything is allowed — pushes from
-`info` up, speakers from `info` up. Every other mode tightens this
-(see below), and during night rest speakers go silent unless the
+`info` up, speakers from `info` up. Speakers duck to the **announce
+volume** for an announcement (capped by the **maximum announce
+volume**) and get their old volume back afterwards;
+**announcements per hour** keeps a chatty rule from spamming the house,
+though critical messages always pass. Every other mode tightens the
+grants (see below), and during night rest speakers go silent unless the
 message is `critical`.
 
-**Tasks under `Auto`:** the single cleaning lane may run — inside your
-task windows and intervals, never triggered by transit-only rooms.
-Only `Manual` stops it.
+**Cleaning under `Auto`:** the single cleaning lane may run — inside the
+windows a **cleaning calendar** gives it (an active event opens the
+window; without a calendar the hour bounds apply) and intervals, never
+triggered by transit-only rooms. Only `Manual` stops it.
 
 *A day in `Auto`:* 06:20, the bedroom zone wakes — soft 62 % warm light
 follows you to the bathroom (which lights its way at 90 % without being
@@ -247,11 +265,11 @@ clock-driven — which is why "the blinds closed even though we were in
 
 | Domain             | What it does out of the box                                                        |
 | ------------------ | ---------------------------------------------------------------------------------- |
-| 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps |
+| 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps and floor/ceiling band |
 | 🪟 `shading`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
-| 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h)       |
-| 🤖 `tasks`      | single-lane task scheduler (cleaning windows, intervals — survives restarts)        |
-| 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence                  |
+| 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h), a settable comfort temperature |
+| 🧹 `cleaning`      | single-lane robot scheduler — run windows owned by a **calendar** or the hour bounds  |
+| 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence, announce volume and budget |
 
 ## The rule DSL in six lines
 
@@ -337,7 +355,7 @@ itself inline, every value shows its default. Saving validates through
 the same gate as the wizard, reloads the integration and keeps you on
 screen.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, then one collapsible group per controller — Lighting with the sofa corner zone and its typed lamps, Shading, Heating and Tasks, each followed by its comfort ranges, and the people sleeping here" width="720"/>
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, then one collapsible group per controller — Lighting with the brightness band and the sofa corner zone, Shading, Heating with the comfort temperature, Cleaning and Notifications, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
 <img src="docs/images/editor-shading.png" alt="Kitchen card, Shading group: the area's cover listed automatically with its compass direction and sun-hours band, above the comfort ranges" width="720"/>
 
@@ -411,7 +429,7 @@ whatever does not belong, that is the whole job:
 
 Switch on the domains the room should automate:
 
-<img src="docs/images/config-area_domains.png" alt="Setup step: domain switches per room — lighting, shading, heating, tasks, notifications" width="620"/>
+<img src="docs/images/config-area_domains.png" alt="Setup step: domain switches per room — lighting, shading, heating, cleaning, notifications" width="620"/>
 
 Where shading is on, describe each window: which blind cover, which way
 the facade faces, how far to close:
@@ -445,7 +463,7 @@ uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-compon
 
 scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
 .venv/bin/python scripts/smoke_test.py # end-to-end: onboarding, config flow,
-                                       # services, lighting + override window,
+                                       # services, lighting + manual holds,
                                        # user rulesets, demo cover/climate/
                                        # vacuum intents, diagnostics
 scripts/run_test_instance.sh clean     # remove the scratch instance

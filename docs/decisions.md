@@ -903,3 +903,120 @@ run: every `<details>` in the editor shows the caret and is laid out
 cover-row Details carries the same caret; strings catalogue symmetric
 and fully referenced; README numbers re-checked against `const.py`
 bounds and the controller sources.
+
+## D-2026-31 · A brightness band the circadian curve never leaves
+
+**Context.** Feedback: "the lamps sometimes go to 100 % and sometimes
+to barely 20 % — I want to decide the range myself, and the ambient
+lights should simply be a bit dimmer than the main ones (e.g. 20 %
+less), not a fixed value." The circadian curve produced absolute
+percentages and the ambient drop was a fixed percentage point, so a
+room tuned for evenings stayed blinding at night.
+
+**Decision.** Three lighting bounds per room: `dim_min_pct` (default
+30) and `dim_max_pct` (default 100) wrap the room level — the curve's
+output is remapped into that band — and `ambient_drop_pct` (default
+45) is now *relative*: an ambient lamp gets `room level × (1 −
+drop/100)`, floored at 5 %. The editor shows the band right above the
+lighting comfort ranges, so the effect is visible where it is tuned.
+
+**Verification.** Unit test pins a level to the band ends and checks
+the relative ambient math (60 % room, 45 % drop → 33 %); live run in
+the editor shows the two bound rows in the Lighting group.
+
+## D-2026-32 · A hand on a device outranks the automation
+
+**Context.** Feedback, three times over (lights, blinds, heating):
+"if I set the lamp to 30 % myself, the automation must not reset it
+the next day — it should hold until the room empties or I *give the
+device back*". The existing override was room-wide and windowed
+(`override_duration`), which fit "don't touch this room for an hour"
+but not "this blind stays where I left it".
+
+**Decision.** Any human-attributable state change on a configured
+light, cover or thermostat entity adds that *device* to
+`AreaRuntime.held` — no expiry. All three controllers skip held
+entities in their auto pass, and a rule intent does not punch through
+a hold either: the written rule is automation too, and the user's
+explicit touch is newer than any YAML. The hold ends when the room
+empties (the last person leaving tidies the room's will away) or via
+the new `dynamic_environment.release_override` service (`entity_id`
+as string or list and/or `area`) — the natural pairing for a
+dashboard long-press button. While any device is held, the room's
+Override binary sensor and the `area.override` rule fact are on, so
+rules can see it too. `set_override` keeps its room-wide window as
+the temporary variant; the `override_duration` bound retired with the
+old semantics. Releasing a controller's anti-thrash memory matters:
+heating forgets its preset stamp *and* the applied rule signature on
+release, otherwise the next tick's dedup would swallow the write the
+release just enabled — and the intent branch only remembers after the
+override gate, so a skipped-while-held intent re-applies on release.
+
+**Verification.** Hold lifecycle tests (cover and climate: hold → auto
+skips → empty room releases; release service → auto resumes), a rule
+intent test (eco applied → hand at 24 °C → changed intent ignored →
+release → intent lands again); live smoke: manual 22 °C survives
+several ticks of a running eco_deep rule and only moves after
+`release_override`.
+
+## D-2026-33 · Comfort temperature is yours to set
+
+**Context.** Feedback: "the temperature it heats up to should be
+adjustable". So far comfort was *learned* only (highest setpoint seen
+≥ 15 °C), which felt uncontrollable — a guest cranking the dial moved
+the automation's baseline permanently.
+
+**Decision.** New heating bound `comfort_temp` (default 21 °C, 5–30
+in 0.5 steps). When set explicitly it wins over the learned value and
+doubles as the ceiling of the heating ladder — the automation never
+heats past it. Learning is skipped entirely for rooms with the bound
+pinned, so the two mechanisms can never fight.
+
+**Verification.** Bound test (explicit 23.5 wins over a learned 21 and
+caps the comfort target); the bound row sits in the editor's
+Heating comfort ranges; smoke's learning path (unpinned room learns
+the manual 22 °C and eco_deep lands at 17 °C) stays green.
+
+## D-2026-34 · Announcements: loudness you can bound, budget you can see
+
+**Context.** Feedback: "more sensible notification options — maximum
+volume and so far on". The `ducking_level` bound existed but nothing
+consumed it; announcements also spoke unbounded through the hour.
+
+**Decision.** An announcement ducks every target speaker to
+`ducking_level` % (capped by `notify_volume_max_pct`, default 60),
+remembers the previous level and restores it two minutes after the
+last announcement — but only if the volume still equals the ducked
+value (±0.02), so a human who grabbed the volume in between keeps
+theirs. `max_announce_per_hour` (default 6) rate-limits non-critical
+speech; critical urgency is always exempt, as from the night rest
+already was. Restore timers hang off the controller and are cancelled
+on unload via the new `DomainController.shutdown()` hook, so no timer
+survives the entry.
+
+**Verification.** Duck/cap/restore and rate-limit tests (including
+"unload cancels pending timers" — which pytest-homeassistant enforces
+hard); the two new bounds are editor rows with help text in the
+Notifications group.
+
+## D-2026-35 · Cleaning runs when the calendar says so
+
+**Context.** Feedback: "'Aufgaben' is misleading — it's the cleaning
+robot; and when it may run belongs in a calendar, not in two hour
+spinners."
+
+**Decision.** The domain is labelled **Cleaning**/**Reinigung**
+everywhere (the internal key `tasks` stays). A new
+`cleaning_calendar` role (a `calendar` entity) owns the run window:
+while the calendar event is on, the lane may run; without a calendar
+the hour bounds still decide. A closing event ends the run and sends
+the robot home. The hour bounds stay as the calendar-less mode and
+are labelled "cleaning window". While implementing, a latent bug
+surfaced: the run watchdog's `continue` skipped *all* run-end checks
+while cleaning, so window closes and manual stops only took effect
+between runs — fixed.
+
+**Verification.** Calendar window test (event on → lane open, off →
+run ends + return-to-base), the renamed labels are covered by the
+strings catalogue; live smoke drives the robot through re-queue and
+an `an: false` intent to "returning" with the fixed watchdog.

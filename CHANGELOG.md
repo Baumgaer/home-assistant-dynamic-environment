@@ -28,8 +28,38 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   configured on that room's card, and domain-filtered entity pickers
   replace raw entity-id fields. The rules tab is gone from the editor
   (the engine and its YAML files are unchanged).
+- **A hand on a device outranks the automation (D-2026-32).** Manually
+  moving a configured light, blind or thermostat *holds that device* —
+  the automation, rule intents included, leaves it alone until the room
+  empties or you give it back with the new `release_override` service
+  (the perfect companion for a dashboard button). The room's Override
+  sensor reports a hold, and the temporary room-wide `set_override`
+  window stays as before.
+- **Brightness band for the circadian look (D-2026-31).** Set the
+  room's dimming range (`dim_min_pct`/`dim_max_pct`), and ambient
+  lights now follow the room level *relatively* (`ambient_drop_pct`
+  percent below the mains — the "20 % dimmer, always" behaviour)
+  instead of an absolute value.
+- **Comfort temperature is settable (D-2026-33).** The `comfort_temp`
+  bound pins the temperature the automation heats up to — it beats
+  the learned comfort and is the ceiling the ladder never passes.
+- **Cleaning runs when the calendar says so (D-2026-35).** A
+  `cleaning_calendar` entity owns the robot's run window: the lane
+  opens with the event and closes with it, sending the robot home;
+  the hour bounds remain the calendar-less mode.
+- **Sensible announcement volume and budget (D-2026-34).** Speakers
+  duck to `ducking_level` % for an announcement (capped by
+  `notify_volume_max_pct`) and get their previous volume back
+  afterwards — unless you changed it in the meantime;
+  `max_announce_per_hour` limits non-critical speech per hour.
 
 ### Changed
+- **"Tasks" is now "Cleaning" / "Reinigung" (D-2026-35)** everywhere
+  the word appeared; the old `override_duration` bound retired with
+  the room-wide hold semantics (D-2026-32). A latent cleaning bug
+  surfaced on the way: while a run was active, the watchdog skipped
+  every run-end check, so a closing window or manual stop only took
+  effect between runs.
 - **The phone compass works on Android (D-2026-28).** `deviceorientation`
   is *relative* on Chrome/Android — the north reference arrives on
   `deviceorientationabsolute` (and via the Generic Sensor API), which the
