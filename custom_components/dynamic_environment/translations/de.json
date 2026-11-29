@@ -211,6 +211,9 @@
       },
       "bound_ambient_drop_pct": {
         "name": "Ambientlicht-Abstand"
+      },
+      "bound_comfort_temp": {
+        "name": "Komforttemperatur"
       }
     },
     "switch": {
@@ -569,6 +572,10 @@
       "phone_nocompass": "Dieser Browser meldet Bewegung aber keine Nordrichtung — dein Gerät hat vermutlich keinen Kompass (oder der Browser blockiert ihn). Wähle die Richtung unten per Hand."
     },
     "bounds": {
+      "comfort_temp": {
+        "label": "Komforttemperatur",
+        "help": "Sollwert, auf den die Automatik bei belegtem Raum heizt — zugleich ihre Obergrenze."
+      },
       "lux_min": {
         "label": "Mindesthelligkeit",
         "help": "Wie weit der automatische Look dimmen darf, wenn es dunkel bleiben könnte."

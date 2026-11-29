@@ -43,7 +43,6 @@ REIHENFOLGIE = (
     PRESET_COMFORT,
 )
 
-COMFORT_TEMP = 21.0  # fallback when no comfort reference is known
 DEFAULT_AUFHEIZRATE = 3.0  # K/h until the room has taught us better
 
 
@@ -169,10 +168,21 @@ class HeatingController(DomainController):
             PRESET_FROST: 0.0,  # absolute floor instead of a delta
         }[preset]
 
+    def _comfort(self, view: AreaView) -> float:
+        """Comfort setpoint: explicit bound wins, else the learned one.
+
+        ``comfort_temp`` doubles as the top of the heating ladder — the
+        temperature the automation will not heat past (D-2026-33).
+        """
+        area = self.coord.config.areas[view.area_id]
+        if area.has_bound("comfort_temp"):
+            return area.bound("comfort_temp")
+        return self.coord.comfort_temp(view.area_id) or view.bound("comfort_temp")
+
     def _target(self, view: AreaView, preset: str) -> float:
         if preset == PRESET_FROST:
             return view.bound("frost_min")
-        comfort = self.coord.comfort_temp(view.area_id) or COMFORT_TEMP
+        comfort = self._comfort(view)
         delta = self._delta(view, preset)
         if preset == PRESET_ECO and view.consideration:
             delta -= view.bound("consideration_delta")  # eco + consideration_delta
@@ -180,7 +190,7 @@ class HeatingController(DomainController):
 
     def _vorlauf(self, view: AreaView, preset: str) -> float:
         """Reheat lead time in minutes (plan §6 formula)."""
-        comfort = self.coord.comfort_temp(view.area_id) or COMFORT_TEMP
+        comfort = self._comfort(view)
         ist = view.temperature if view.temperature is not None else comfort
         rate = view.reheat_rate or DEFAULT_AUFHEIZRATE
         delta_k = max(comfort - ist - self._delta(view, PRESET_COMFORT), 0.0)

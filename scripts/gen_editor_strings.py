@@ -239,6 +239,10 @@ EN = {
         "phone_nocompass": "This browser reports movement but no north direction — your device likely has no compass (or the browser blocks it). Pick the direction below instead.",
     },
     "bounds": {
+        "comfort_temp": [
+            "Comfort temperature",
+            "Setpoint the automation heats up to when the room is occupied — its ceiling as well.",
+        ],
         "lux_min": [
             "Minimum brightness",
             "How far the automatic look may dim the room when it could stay dark.",
@@ -570,6 +574,10 @@ DE = {
         "phone_nocompass": "Dieser Browser meldet Bewegung aber keine Nordrichtung — dein Gerät hat vermutlich keinen Kompass (oder der Browser blockiert ihn). Wähle die Richtung unten per Hand.",
     },
     "bounds": {
+        "comfort_temp": [
+            "Komforttemperatur",
+            "Sollwert, auf den die Automatik bei belegtem Raum heizt — zugleich ihre Obergrenze.",
+        ],
         "lux_min": [
             "Mindesthelligkeit",
             "Wie weit der automatische Look dimmen darf, wenn es dunkel bleiben könnte.",

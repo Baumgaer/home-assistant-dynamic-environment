@@ -56,11 +56,18 @@ def view(**kwargs) -> AreaView:
 class FakeArea:
     def __init__(self, roles: dict[str, list[str]]) -> None:
         self._roles = roles
+        self.bounds: dict[str, float] = {}
         self.zones = {}
         self.windows = []
 
     def role(self, name: str) -> list[str]:
         return list(self._roles.get(name, []))
+
+    def has_bound(self, name: str) -> bool:
+        return name in self.bounds
+
+    def bound(self, name: str) -> float:
+        return self.bounds.get(name, DEFAULTS[name])
 
     def participates(self, entity_id: str) -> bool:
         return True
@@ -154,6 +161,16 @@ def test_reheat_lead_is_learned_rate_floored_by_the_bound() -> None:
         bounds={**DEFAULTS, "reheat_lead_min": 0},
     )
     assert controller._stufenleiter(earlier) == PRESET_COMFORT
+
+
+def test_configured_comfort_temp_pins_the_ladder_top() -> None:
+    """D-2026-33: the comfort_temp bound beats the learned reference."""
+    controller = HeatingController(FakeCoord())  # learned comfort is 21.0
+    assert controller._target(view(), PRESET_COMFORT) == 21.0
+    controller.coord.config.areas["bedroom"].bounds["comfort_temp"] = 23.0
+    assert controller._target(view(), PRESET_COMFORT) == 23.0
+    assert controller._target(view(), PRESET_ECO) == 21.0  # 23 - eco_delta 2
+    assert controller._target(view(), PRESET_FROST) == DEFAULTS["frost_min"]
 
 
 def test_plain_ladder_still_holds_setback() -> None:

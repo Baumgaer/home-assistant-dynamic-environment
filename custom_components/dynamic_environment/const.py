@@ -274,6 +274,7 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             "night_blind_position", DOMAIN_SHADING, 100, 0, 100, unit="%"
         ),  # 0 disables night rest (D-2026-21)
         # -- heating ---------------------------------------------------------
+        BoundSpec("comfort_temp", DOMAIN_HEATING, 21.0, 5, 30, step=0.5, unit="°C"),
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),
         BoundSpec("eco_deep_delta", DOMAIN_HEATING, 5.0, 0, 10, step=0.5, unit="K"),
         BoundSpec("sleep_delta", DOMAIN_HEATING, 2.5, 0, 10, step=0.5, unit="K"),

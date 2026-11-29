@@ -211,6 +211,9 @@
       },
       "bound_ambient_drop_pct": {
         "name": "Ambient light distance"
+      },
+      "bound_comfort_temp": {
+        "name": "Comfort temperature"
       }
     },
     "switch": {
@@ -569,6 +572,10 @@
       "phone_nocompass": "This browser reports movement but no north direction — your device likely has no compass (or the browser blocks it). Pick the direction below instead."
     },
     "bounds": {
+      "comfort_temp": {
+        "label": "Comfort temperature",
+        "help": "Setpoint the automation heats up to when the room is occupied — its ceiling as well."
+      },
       "lux_min": {
         "label": "Minimum brightness",
         "help": "How far the automatic look may dim the room when it could stay dark."

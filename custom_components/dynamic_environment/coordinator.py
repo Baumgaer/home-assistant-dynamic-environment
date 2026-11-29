@@ -470,6 +470,7 @@ class DynamicEnvironmentCoordinator:
             if (
                 target is not None
                 and target >= 15
+                and not area.has_bound("comfort_temp")
                 and (rt.comfort_temp is None or target > rt.comfort_temp)
             ):
                 rt.comfort_temp = target

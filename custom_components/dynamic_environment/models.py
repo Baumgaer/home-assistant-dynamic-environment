@@ -201,6 +201,10 @@ class AreaConfig:
             return self.bounds[name]
         return BOUNDS[name].default
 
+    def has_bound(self, name: str) -> bool:
+        """Whether the user configured this bound explicitly for the area."""
+        return name in self.bounds
+
     def role(self, role: str) -> list[str]:
         return [e for e in self.roles.get(role, []) if e not in self.excluded]
 
