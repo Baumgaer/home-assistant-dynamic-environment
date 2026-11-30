@@ -6,6 +6,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **One blackout rule for every room (D-2026-47).** Bedroom blinds no
+  longer wait for deep dusk — every room closes at civil twilight.
+  The exception moved to the morning: while someone is still asleep,
+  the dawn opening waits and the blinds stay down.
 - **Windows are openings now (D-2026-45).** Every blind row declares
   *window* or *door* and gets its own contact sensor — the integration
   knows which sensor belongs to which blind, doors keep blinds fully

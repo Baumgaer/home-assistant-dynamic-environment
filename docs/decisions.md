@@ -1312,3 +1312,27 @@ Main-light row (hidden), the disclosure reveals the configured ones;
 the Blinds group has no flat contact block; the Cleaning card ends at
 Minimum interval — no window bounds. Full suite green on the changed
 role/bound metadata; screenshots regenerated (editor-blinds.png).
+
+## D-2026-47 · One blackout rule for every room; sleepers open nothing
+
+**Context.** Feedback: "No exceptions in blind control — rooms should
+all behave the same. Exempting bedroom blinds from automatic control
+makes no sense. What does make sense: if someone is still asleep and
+the bedroom blinds are down, they stay down."
+
+**Decision.** The D-2026-38 room-type split is gone. With
+`night_blinds_at_dusk` on (default), *every* room — bedrooms included —
+starts its night rest at civil twilight (−1°); the bound simply tunes
+civil-vs-deep dusk for the whole house, and `_is_bedroom` disappears.
+The exception moves to the morning instead: the civil-dawn *open* is
+deferred while the area reports `sleeping` (person asleep in a bed or
+a sleep zone occupied — the D-2026-24 fact). A sleeping room's blinds
+stay down until the occupant wakes, then the normal paths re-assert;
+the evening close never waits, so privacy is never the sleeper's
+problem. The bound's user-facing name drops "(non-bedroom)": *Close at
+first dusk / Schon in der Dämmerung schließen*.
+
+**Verification.** Unit tests: a bedroom with a sleep zone now closes
+at civil twilight like any room; dawn with `sleeping=True` sends
+nothing and the same tick without it opens — while the toggle-off
+deep-dusk test still holds. Full suite green; naming pins updated.

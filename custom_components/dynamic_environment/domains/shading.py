@@ -8,11 +8,13 @@ glass (its azimuth sector, positive elevation, sun-friendly weather), and
 the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target), clamped to the
 window's ``pos_min``..``pos_max``. Blinds-role covers get the config-driven
-*night rest* (D-2026-21): closed from deep dusk to civil dusk unless
-``night_blind_position`` is 0. Rooms nobody sleeps in already close at
-civil twilight — dark outside, blinds down (D-2026-38, tunable via
-``night_blinds_at_dusk``). While a window contact is open every shade cover
-pins to ``vent_position`` instead of fighting the ventilation, and an open
+*night rest* (D-2026-21): closed from dusk to dawn unless
+``night_blind_position`` is 0. Every room — bedrooms included, no
+exceptions (D-2026-47) — starts closing at civil twilight (tunable via
+``night_blinds_at_dusk``), and the morning opening waits while someone
+in the room is still asleep: blinds that are down stay down. While a
+window contact is open every shade cover pins to ``vent_position``
+instead of fighting the ventilation, and an open
 door contact pins them fully open — the automation never traps anyone
 (D-2026-37). Other guards: never in a manual override or Manual house mode,
 never re-send an unchanged position.
@@ -162,10 +164,11 @@ class ShadingController(DomainController):
         blinds role plus the area's configured window covers (deduped) —
         a room shaded purely through windows still blacks out at night
         (D-2026-26: the editor no longer assigns blinds roles at all).
-        Rooms nobody sleeps in start closing at civil twilight instead
-        (D-2026-38): in winter it is simply dark early, and the privacy
-        reason for closing applies the moment the sun is down. Tunable via
-        ``night_blinds_at_dusk``.
+        Every room closes at civil twilight — no room-type exceptions
+        (D-2026-47): the privacy reason applies the moment the sun is
+        down, tunable via ``night_blinds_at_dusk``. The morning open is
+        deferred while ``view.sleeping`` holds: nobody is woken by a
+        blind that decides dawn has arrived (D-2026-47).
         """
         covers = self._shade_covers(view)
         house = self._house
@@ -177,13 +180,13 @@ class ShadingController(DomainController):
         if view.override or view.house_mode == MODE_MANUAL:
             return
         close_at = NIGHT_CLOSE_ELEVATION
-        if view.bound("night_blinds_at_dusk") >= 1 and not self._is_bedroom(
-            view.area_id
-        ):
+        if view.bound("night_blinds_at_dusk") >= 1:
             close_at = NIGHT_DUSK_ELEVATION
         if house.elevation <= close_at:
             want = True
         elif house.elevation >= NIGHT_OPEN_ELEVATION:
+            if view.sleeping:
+                return  # still asleep — the blinds stay down (D-2026-47)
             want = False
         else:
             return  # twilight band: hold whatever the last decision was
@@ -251,16 +254,6 @@ class ShadingController(DomainController):
             if state is not None and state.state == "on":
                 return True
         return False
-
-    def _is_bedroom(self, area_id: str) -> bool:
-        """A room someone sleeps in — by person bedroom or a sleep zone."""
-        config = self.coord.config
-        persons = getattr(getattr(config, "global_", None), "persons", ())
-        if any(getattr(p, "bedroom", "") == area_id for p in persons):
-            return True
-        area = getattr(config, "areas", {}).get(area_id)
-        zones = getattr(area, "zones", {}) if area is not None else {}
-        return any(getattr(zone, "sleep", False) for zone in zones.values())
 
     async def _positions(self, covers: list[str], position: int) -> bool:
         return await self.issue(

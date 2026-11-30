@@ -204,9 +204,10 @@ target position (40 %) above 20000 lx, proportional between. While a
 window is open every cover pins at the **ventilation position**
 instead of grinding against it — and while a door is open they all go
 fully open, because nobody gets shut in. Night rest closes the blinds
-at dusk in rooms nobody sleeps in and at deep dusk in bedrooms, and
-opens them again at civil dawn. A blind you moved by hand waits until
-the room empties — or your `release_override`.
+of every room — bedrooms included, no exceptions — already at civil
+twilight, and opens them at civil dawn; while someone in the room is
+still asleep they stay down until they wake. A blind you moved by hand
+waits until the room empties — or your `release_override`.
 
 **Notifications under `Auto`:** everything is allowed — pushes from
 `info` up, speakers from `info` up. Speakers duck to the **announce

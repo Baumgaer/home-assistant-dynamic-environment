@@ -327,8 +327,8 @@ EN = {
             "Position blinds keep through the night-rest window (0 = no night rest here).",
         ],
         "night_blinds_at_dusk": [
-            "Dusk blackout (non-bedroom)",
-            "Rooms nobody sleeps in already close at civil twilight — in winter it is dark early. 0 = same deep dusk as bedrooms.",
+            "Close at first dusk",
+            "1 = every room\u2019s blinds already close at civil twilight — in winter it is dark early. 0 = wait until fully dark. While someone sleeps, the morning opening waits for them to wake.",
         ],
         "vent_position": [
             "Ventilation position",
@@ -724,8 +724,8 @@ DE = {
             "Position während der Nachtruhe (0 = keine Nachtruhe hier).",
         ],
         "night_blinds_at_dusk": [
-            "Dämmerungs-Rollos (ohne Schlafzimmer)",
-            "Räume ohne Schlafplatz fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = gleiche tiefe Dämmerung wie im Schlafzimmer.",
+            "Schon in der Dämmerung schließen",
+            "1 = Rollläden aller Räume fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = bis zur vollständigen Dunkelheit warten. Solange jemand schläft, wartet das Öffnen am Morgen bis zum Aufwachen.",
         ],
         "vent_position": [
             "Lüftungsposition",

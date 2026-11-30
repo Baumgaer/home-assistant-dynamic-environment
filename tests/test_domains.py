@@ -326,16 +326,25 @@ async def test_night_rest_dusk_toggle_off() -> None:
     assert positions(controller) == []
 
 
-async def test_night_rest_bedroom_waits_for_deep_dusk() -> None:
-    """D-2026-38: sleeping rooms keep the deep-dusk trigger."""
-    controller = night_controller(-2.0)
+async def test_night_rest_no_room_type_exceptions() -> None:
+    """D-2026-47: bedrooms behave exactly like every other room."""
+    controller = night_controller(-2.0)  # civil twilight, not deep dusk
     area = controller.coord.config.areas["bedroom"]
     area.zones = {"b": type("Z", (), {"sleep": True})()}
     await controller._night_rest(view())
-    assert positions(controller) == []
-    controller._house = night_controller(-10.0)._house  # deep dusk
-    await controller._night_rest(view())
     assert positions(controller) == [100]
+
+
+async def test_night_rest_morning_waits_for_sleepers() -> None:
+    """D-2026-47: civil dawn must not wake sleepers — down stays down."""
+    controller = night_controller(-10.0)
+    await controller._night_rest(view())  # evening close
+    controller.coord.commands.clear()
+    controller._house = night_controller(5.0)._house  # civil dawn
+    await controller._night_rest(view(sleeping=True))
+    assert positions(controller) == []  # someone sleeps here — hold
+    await controller._night_rest(view())  # woken up — open now
+    assert positions(controller) == [0]
 
 
 async def test_vent_guard_window_then_door_then_release() -> None:

@@ -195,7 +195,7 @@
         "name": "Ventilation Position"
       },
       "bound_night_blinds_at_dusk": {
-        "name": "Dusk Blackout"
+        "name": "Close at First Dusk"
       },
       "bound_reheat_lead_min": {
         "name": "Reheat Lead Time"
@@ -678,8 +678,8 @@
         "help": "Position blinds keep through the night-rest window (0 = no night rest here)."
       },
       "night_blinds_at_dusk": {
-        "label": "Dusk blackout (non-bedroom)",
-        "help": "Rooms nobody sleeps in already close at civil twilight — in winter it is dark early. 0 = same deep dusk as bedrooms."
+        "label": "Close at first dusk",
+        "help": "1 = every room’s blinds already close at civil twilight — in winter it is dark early. 0 = wait until fully dark. While someone sleeps, the morning opening waits for them to wake."
       },
       "vent_position": {
         "label": "Ventilation position",

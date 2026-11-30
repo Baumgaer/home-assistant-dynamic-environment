@@ -195,7 +195,7 @@
         "name": "Lüftungsposition"
       },
       "bound_night_blinds_at_dusk": {
-        "name": "Dämmerungs-Rollos"
+        "name": "Schon in der Dämmerung schließen"
       },
       "bound_reheat_lead_min": {
         "name": "Vorheiz-Vorlauf"
@@ -678,8 +678,8 @@
         "help": "Position während der Nachtruhe (0 = keine Nachtruhe hier)."
       },
       "night_blinds_at_dusk": {
-        "label": "Dämmerungs-Rollos (ohne Schlafzimmer)",
-        "help": "Räume ohne Schlafplatz fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = gleiche tiefe Dämmerung wie im Schlafzimmer."
+        "label": "Schon in der Dämmerung schließen",
+        "help": "1 = Rollläden aller Räume fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = bis zur vollständigen Dunkelheit warten. Solange jemand schläft, wartet das Öffnen am Morgen bis zum Aufwachen."
       },
       "vent_position": {
         "label": "Lüftungsposition",
