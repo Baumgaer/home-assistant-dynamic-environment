@@ -340,7 +340,11 @@ async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     lit = [c.data.get("entity_id") for c in on_calls]
     assert ["light.lr_ceiling"] in lit and ["light.lr_floor_lamp"] in lit
 
-    # a human switches a light (own context, no parent) → per-entity hold
+    # a human switches a light (own context, no parent) → per-entity hold.
+    # The lamp reported a real state first — a device merely announcing
+    # itself is not a hand (D-2026-53)
+    hass.states.async_set("light.lr_ceiling", "on", {"brightness": 200})
+    await hass.async_block_till_done()
     hass.states.async_set("light.lr_ceiling", "off")
     await hass.async_block_till_done()
     assert coord.areas["living_room"].held == {"light.lr_ceiling"}
@@ -412,9 +416,13 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     )
     await coord.force_recompute()
 
-    # --- cover: the human pulls the west blind down → only it is held
+    # --- cover: the human pulls the west blind down → only it is held.
+    # The blind sits at a real (reported) position first — announcing a
+    # state is not a hand, moving it is (D-2026-53)
     hass.states.async_set("binary_sensor.kitchen_motion", "on")
     await coord.force_recompute()
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
     hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
     await hass.async_block_till_done()
     assert coord.areas["kitchen"].held == {"cover.kitchen_west"}
@@ -1706,13 +1714,15 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
 
 
-async def test_manual_holds_survive_sensorless_room(hass: HomeAssistant) -> None:
-    """D-2026-53: a room that never measures presence keeps its holds.
+async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None:
+    """D-2026-53: holds stand until presence is *seen* or a hand releases.
 
     The user's living room has no sensorry at all. A hand on the lamp,
-    the thermostat or a window blind must register, stand through every
-    tick and survive restarts — only ``release_override`` hands the
-    device back. Manually selected modes persist the same way.
+    the thermostat or a window blind must register and survive ticks
+    and restarts — while sensors are unknown (restart warm-up) as well
+    as when absent; only a room *seen* empty releases automatically,
+    and ``release_override`` always gives devices back. Manually
+    selected modes persist the same way.
     """
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
@@ -1720,7 +1730,6 @@ async def test_manual_holds_survive_sensorless_room(hass: HomeAssistant) -> None
     async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     lr = raw["areas"]["living_room"]
-    lr["roles"].pop("presence")  # the room has no presence sensorry at all
     lr["domains"][DOMAIN_SHADING] = True
     # a shading cover configured purely through the window — never in
     # membership, which used to hide it from the hold bookkeeping
@@ -1728,6 +1737,16 @@ async def test_manual_holds_survive_sensorless_room(hass: HomeAssistant) -> None
     await setup_de(hass, raw)
     coord = coord_of(hass)
     hass.states.async_set("binary_sensor.kitchen_window", "off")
+    # presence_lr deliberately has no state yet — the warm-up case
+    # the devices exist before any hand touches them
+    hass.states.async_set("light.lr_floor_lamp", "off")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.5},
+    )
+    hass.states.async_set("cover.lr_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
 
     # a hand switches on the floor lamp and turns the thermostat up
     hass.states.async_set("light.lr_floor_lamp", "on", {"brightness": 200})
@@ -1792,6 +1811,17 @@ async def test_manual_holds_survive_sensorless_room(hass: HomeAssistant) -> None
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     assert coord_of(hass).areas["living_room"].held == set()
+
+    # and once the room is *seen* empty, holds release automatically —
+    # presence off is a reading, absence of readings is not
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    await hass.async_block_till_done()
+    coord3 = coord_of(hass)
+    hass.states.async_set("light.lr_floor_lamp", "on", {"brightness": 180})
+    await hass.async_block_till_done()
+    assert "light.lr_floor_lamp" in coord3.areas["living_room"].held
+    await coord3.force_recompute()
+    assert coord3.areas["living_room"].held == set()
 
 
 async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> None:

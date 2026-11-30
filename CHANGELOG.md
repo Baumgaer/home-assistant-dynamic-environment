@@ -23,8 +23,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   watched for manual moves, the empty-room release cleared holds on the
   next tick, and lighting cleared them wholesale when leaving. Holds
   now register for every controlled device and, where presence is never
-  measured, stand until you hand the device back with
-  `release_override`.
+  *seen* empty, stand until you hand the device back with
+  `release_override`; a device's first report after pairing or a
+  restart is no longer mistaken for a hand at it.
 - **Sun shading never closes fully in unmeasured rooms (D-2026-54).**
   Without an illuminance sensor even a `sunny` sky now only closes to
   *half* the shading target — moderate shading instead of a full

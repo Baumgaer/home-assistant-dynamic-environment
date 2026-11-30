@@ -1498,23 +1498,30 @@ empty", each undoing manual operation in exactly such rooms:
 integration controls*, not by membership: `AreaConfig.controlled_by`
 covers role membership, opening covers and zone lights, is used for the
 hold gate and for event watching alike (domain-agnostic — lights,
-covers, thermostats). Auto-release on an empty room now requires the
-room to actually *measure* presence (a presence role or zone presence
-sensors); without measurement, holds stand until `release_override` —
-"given back by hand". Lighting gets `clear_mode_override` (closes only
-the timed mode window) and no longer touches holds. And because "until
-I hand it back" must outlive an HA restart, holds **and manually
-selected modes** persist to `.storage` on change and restore on setup,
-validated against the current config (entities that left the control
-set, areas that are gone and unknown mode options fall away). Mode
-semantics otherwise unchanged — selects already stood until changed;
-they now also *survive* until changed.
+covers, thermostats). Auto-release on an empty room now requires
+presence to have actually *been seen* empty — real readings from a
+presence role or zone sensors; an area whose sensors have never
+reported (sensor-less room, or restart warm-up) is never *seen* empty,
+so holds stand until `release_override` — "given back by hand". The
+mirror rule applies at the hold gate itself: a device's *first* report
+(no previous state, or `unknown`/`unavailable`) is the device
+announcing itself, not a hand operating it — otherwise every restart
+would phantom-hold every device as it comes back online. Lighting gets
+`clear_mode_override` (closes only the timed mode window) and no longer
+touches holds. And because "until I hand it back" must outlive an HA
+restart, holds **and manually selected modes** persist to `.storage` on
+change and restore on setup, validated against the current config
+(entities that left the control set, areas that are gone and unknown
+mode options fall away). Mode semantics otherwise unchanged — selects
+already stood until changed; they now also *survive* until changed.
 
-**Verification.** Integration test: in a living room with its presence
-role removed, a lamp, a thermostat and a never-in-any-role window blind
-are taken by hand; the holds stand through repeated ticks, survive a
-config-entry reload, appear in `held_entities`, and only
-`release_override` (which also persists) empties the list.
+**Verification.** Integration test: in a living room whose presence
+sensor has not reported yet, a lamp, a thermostat and a never-in-any-
+role window blind are taken by hand; the holds stand through repeated
+ticks and survive a config-entry reload, appear in `held_entities`, and
+only `release_override` (which also persists) empties the list — while
+a presence sensor read *off* does release automatically, because
+absence of a person is a reading and absence of readings is not.
 
 ## D-2026-54 · An unmeasured room is shaded, not blacked out
 

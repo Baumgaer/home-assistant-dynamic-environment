@@ -332,6 +332,12 @@ class DynamicEnvironmentCoordinator:
         given back through the ``release_override`` service (D-2026-53).
         """
         entity_id = event.data["entity_id"]
+        old = event.data.get("old_state")
+        if old is None or old.state in ("unknown", "unavailable"):
+            # entity just paired/restored, or the first report of a device
+            # that had not announced itself — a device reporting is not a
+            # hand operating it (D-2026-53)
+            return
         kind = entity_id.split(".", 1)[0]
         domain = _MANUAL_DOMAINS.get(kind)
         if domain is None:
@@ -451,12 +457,14 @@ class DynamicEnvironmentCoordinator:
             if state is not None:
                 auf_values.append(state)
         zone_values = {}
+        zone_seen = False
         for name, zone in area.zones.items():
             z = [
                 _state_auf(st.get(e).state if st.get(e) else None)
                 for e in zone.presence
                 if area.participates(e)
             ]
+            zone_seen = zone_seen or any(v is not None for v in z)
             zone_values[name] = any(v for v in z if v is not None)
         rt.zone_occupied = zone_values
         occupied = any(auf_values) or any(zone_values.values())
@@ -466,13 +474,11 @@ class DynamicEnvironmentCoordinator:
             last_flip = now
         rt.occupied = occupied
         # leaving the room releases every manual hold (D-2026-32) — but
-        # only where presence is actually measured. A room without any
-        # presence sensorry is never *seen* empty: a hand on a device
-        # there stands until release_override gives it back (D-2026-53)
-        measured = bool(area.role(ROLE_PRESENCE)) or any(
-            zone.presence for zone in area.zones.values()
-        )
-        if not occupied and measured and rt.held:
+        # only where presence has actually *been seen* empty. A room
+        # without presence sensorry is never seen empty at all, and one
+        # whose sensors have not reported yet (restart warm-up) must not
+        # discard a freshly restored hold either (D-2026-53)
+        if not occupied and (auf_values or zone_seen) and rt.held:
             released = sorted(rt.held)
             rt.held.clear()
             self._release_memory(rt.area_id, released)
