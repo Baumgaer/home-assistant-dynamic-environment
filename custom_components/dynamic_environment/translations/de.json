@@ -450,8 +450,8 @@
       "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
       "cleaner": "Saugroboter — wird ins Reinigungsfenster eingeplant.",
       "cleaning_calendar": "Optionaler Kalender — die Reinigung läuft, solange einer seiner Termine läuft; das Stundenfenster gilt dann nicht.",
-      "power_sensor": "Leistungsmessung, z. B. als indirektes Präsenzsignal.",
-      "contact": "Türen und Fenster für Regeln und offene-Fenster-Hinweise.",
+      "power_sensor": "Altrolle: liest nichts mehr — kannst du entfernen, wenn du magst.",
+      "contact": "Altrolle: liest nichts mehr — kannst du entfernen, wenn du magst.",
       "speaker": "Lautsprecher, die für Ansagen leiser werden.",
       "push_target": "Benachrichtigungsziele (Handy, Uhr …) für Pushes."
     },

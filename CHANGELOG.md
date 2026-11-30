@@ -30,7 +30,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   openings or auto-discovery already own are hidden; configured
   overrides survive in a collapsed “N overrides” disclosure per group.
   The cleaning window start/end leave the card — the calendar sets the
-  days (the bounds stay as number entities).
+  days (the bounds stay as number entities). The never-consumed
+  `power_sensor` and `contact` roles became pure legacy: no wizard or
+  group offers them; configured ones sit in Advanced to be removed.
 
 ### Fixed
 - **Editor: "Add script" blanked the whole panel (D-2026-44).** The mode

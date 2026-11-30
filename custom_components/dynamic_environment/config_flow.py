@@ -38,8 +38,8 @@ from .const import (
     DOMAIN_SHADING,
     ENTITY_NAME_PREFIX,  # noqa: F401  (documentation anchor)
     ROLE_BLINDS,
-    ROLE_REGISTRY,
     V1_DOMAINS,
+    active_roles,
 )
 from .models import (
     AreaConfig,
@@ -86,7 +86,7 @@ def _discovery(
     ]
     states = hass.states
     proposals: dict[str, list[str]] = {}
-    for role, spec in ROLE_REGISTRY.items():
+    for role, spec in active_roles().items():
         found: list[str] = []
         for entity_id in area_ent:
             state = states.get(entity_id)
@@ -216,7 +216,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             roles = {}
             membership: list[str] = []
-            for role, _spec in ROLE_REGISTRY.items():
+            for role, _spec in active_roles().items():
                 chosen = user_input.get(f"role_{role}") or []
                 if chosen:
                     roles[role] = list(chosen)
@@ -225,7 +225,7 @@ class DynamicEnvironmentConfigFlow(ConfigFlow, domain=DOMAIN):
             area_cfg.membership = sorted(set(membership))
             return await self.async_step_area_domains()
         fields: dict = {}
-        for role, _spec in ROLE_REGISTRY.items():
+        for role, _spec in active_roles().items():
             options = proposals.get(role, [])
             fields[vol.Optional(f"role_{role}", default=options)] = SelectSelector(
                 SelectSelectorConfig(

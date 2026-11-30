@@ -450,8 +450,8 @@
       "thermostats": "The climate entities the heating controller operates.",
       "cleaner": "Vacuum robot — scheduled into the cleaning window.",
       "cleaning_calendar": "Optional calendar — cleaning runs while one of its events is running; the hour window then does not apply.",
-      "power_sensor": "Hidden override: power metering as an indirect presence signal.",
-      "contact": "Hidden override: generic contacts for rules.",
+      "power_sensor": "Legacy role: nothing reads this any more — remove it when convenient.",
+      "contact": "Legacy role: nothing reads this any more — remove it when convenient.",
       "speaker": "Speakers that duck volume or speak notifications.",
       "push_target": "Notification targets (phone, watch …) for pushes."
     },

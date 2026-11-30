@@ -245,14 +245,14 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
         RoleSpec(ROLE_CLEANING_CALENDAR, (DOMAIN_TASKS,), ("calendar",)),
         RoleSpec(
             ROLE_POWER_SENSOR,
-            (DOMAIN_LIGHTING, DOMAIN_HEATING),
+            (),  # dead weight kept only so old configs still load (D-2026-46)
             ("sensor",),
             ("power", "energy"),
             ui=False,
         ),
         RoleSpec(
             ROLE_CONTACT,
-            (DOMAIN_HEATING, DOMAIN_TASKS),
+            (),  # dead weight kept only so old configs still load (D-2026-46)
             ("switch", "binary_sensor", "sensor"),
             ui=False,
         ),
@@ -265,6 +265,11 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
 def roles_for_domain(domain: str) -> tuple[str, ...]:
     """All role names consumed by *domain*, in registry order."""
     return tuple(name for name, spec in ROLE_REGISTRY.items() if domain in spec.domains)
+
+
+def active_roles() -> dict[str, RoleSpec]:
+    """Roles some controller consumes — domainless ones are legacy (D-2026-46)."""
+    return {name: spec for name, spec in ROLE_REGISTRY.items() if spec.domains}
 
 
 # ---------------------------------------------------------------------------
