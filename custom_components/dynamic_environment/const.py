@@ -291,6 +291,12 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec("frost_min", DOMAIN_HEATING, 5.0, 0, 15, step=0.5, unit="°C"),
         BoundSpec("consideration_delta", DOMAIN_HEATING, 1.0, 0, 5, step=0.5, unit="K"),
         BoundSpec("eco_delay_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
+        # venting buffers (D-2026-36): how long a window must stay open
+        # before the heating steps back — and how long it waits after
+        # closing before it heats up again; quick cross-ventilations then
+        # never touch the setpoint at all
+        BoundSpec("window_open_wait_min", DOMAIN_HEATING, 5, 0, 120, unit="min"),
+        BoundSpec("window_resume_wait_min", DOMAIN_HEATING, 5, 0, 120, unit="min"),
         BoundSpec(
             "reheat_lead_min", DOMAIN_HEATING, 45, 0, 240, unit="min"
         ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only

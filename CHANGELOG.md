@@ -6,6 +6,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Venting buffers (D-2026-36).** Window contacts no longer punch
+  through the heating instantly: the setpoint holds for
+  `window_open_wait_min` after a window opens (quick cross-ventilation
+  never touches it), only then steps back to eco, and it holds the
+  setback for `window_resume_wait_min` after closing before the ladder
+  reheats. Both are editor rows in the heating group.
 - **One device per room (D-2026-27).** Every configured room is now a
   Home Assistant *device* — named after its area, placed inside it (so
   it appears on the room's dashboard too) and carrying that room's

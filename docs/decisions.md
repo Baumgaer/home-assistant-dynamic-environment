@@ -1020,3 +1020,28 @@ between runs — fixed.
 run ends + return-to-base), the renamed labels are covered by the
 strings catalogue; live smoke drives the robot through re-queue and
 an `an: false` intent to "returning" with the fixed watchdog.
+
+## D-2026-36 · Venting buffers around window contacts
+
+**Context.** Feedback: "Heating reacts to window contacts instantly —
+it steps down the moment the window opens and heats up again the
+second it closes. A quick cross-ventilation should not be visible in
+the heating at all; wait about 5 minutes in each direction."
+
+**Decision.** The heating lane wraps its ladder in a small per-area
+state machine fed by the `window_contact` role. While a contact is
+open nothing happens during the **open buffer** (`window_open_wait_min`,
+default 5); once it elapses the room steps back to eco — but no
+deeper, because nobody is watching the window and the room must not
+freeze. After the contact closes, the **resume buffer**
+(`window_resume_wait_min`, default 5) holds the setback, then the
+anti-thrash memory is cleared so the ladder re-asserts immediately.
+A ventilation shorter than the open buffer never touches the
+setpoint. Both bounds live in the heating group (0–120 min, 0 keeps
+the old instant reaction); the state machine runs after the manual
+override and hold gates — a room a human operates stays untouched.
+
+**Verification.** An integration test drives all four phases (wait,
+open → eco, closing → hold, resume → comfort) against the real
+coordinator with rewound buffer clocks; the smoke heating phase still
+passes with closed contacts.

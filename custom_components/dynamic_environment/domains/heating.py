@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from ..const import (
@@ -70,6 +71,8 @@ class HeatingController(DomainController):
         self._zuletzt: dict[str, tuple[str, float]] = {}  # area → (preset, target)
         self._zuletzt_gesetzt: dict[str, float] = {}  # area → minutes of last write
         self._regel: dict[str, tuple] = {}  # area → current intent signature
+        # venting state machine (D-2026-36): area → {offen: bool, seit: datetime}
+        self._fenster: dict[str, dict] = {}
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
@@ -114,12 +117,29 @@ class HeatingController(DomainController):
             # a rule intent just lapsed: the anti-thrash memory may describe
             # a state the real world left behind → re-assert (D-2026-13)
             self._entsperren(view.area_id, thermostats)
+        if view.override:
+            return  # manual operation wins during the override window
+        phase = self._fensterphase(view, thermostats)
+        if phase == "open":
+            # vented for a while now — step back to eco regardless of the
+            # ladder, but no deeper: the room must not freeze while nobody
+            # is watching the window
+            if self._zuletzt.get(view.area_id, (None,))[0] != PRESET_ECO:
+                self._entsperren(view.area_id, thermostats)
+                await self._set_preset(
+                    view.area_id,
+                    thermostats,
+                    PRESET_ECO,
+                    self._target(view, PRESET_ECO),
+                    view,
+                )
+            return
+        if phase:
+            return  # buffer running: hold whatever the room is at
         preset = self._stufenleiter(view)
         target = self._target(view, preset)
         if self._blockiert(view, preset, target):
             return
-        if view.override:
-            return  # manual operation wins during the override window
         await self._set_preset(view.area_id, thermostats, preset, target, view)
 
     def _entsperren(self, area_id: str, thermostats: list[str]) -> None:
@@ -294,6 +314,48 @@ class HeatingController(DomainController):
                 self._raeume.pop(area_id, None)
         elif ramp is not None and view.temperature < ramp.start_temperature:
             self._raeume.pop(area_id, None)  # ramp abandoned
+
+    def _fensterphase(self, view: AreaView, thermostats: list[str]) -> str | None:
+        """Venting state machine (D-2026-36).
+
+        ``None`` — normal operation (no contacts, or the window has been
+        closed and the resume buffer elapsed: anti-thrash is cleared so the
+        ladder re-asserts immediately); ``"wait"`` — open but inside the
+        open buffer; ``"open"`` — vented long enough for the eco step-back;
+        ``"closing"`` — just closed, the setback holds during the resume
+        buffer. Areas without window contacts always get ``None``.
+        """
+        contacts = self.role(view.area_id, ROLE_WINDOW_CONTACT)
+        area_id = view.area_id
+        if not contacts or view.now is None:
+            self._fenster.pop(area_id, None)
+            return None
+        states = self.coord.hass.states
+        offen = any(
+            (st := states.get(entity)) is not None and st.state == "on"
+            for entity in contacts
+        )
+        st = self._fenster.get(area_id)
+        if offen:
+            if st is None or not st["offen"]:
+                st = self._fenster[area_id] = {"offen": True, "seit": view.now}
+            if (view.now - st["seit"]) >= timedelta(
+                minutes=view.bound("window_open_wait_min")
+            ):
+                return "open"
+            return "wait"
+        if st is None:
+            return None  # never vented since boot — nothing to resume
+        if st["offen"]:
+            st.update(offen=False, seit=view.now)
+        if (view.now - st["seit"]) >= timedelta(
+            minutes=view.bound("window_resume_wait_min")
+        ):
+            self._fenster.pop(area_id, None)
+            # the setback may be minutes old — let the ladder re-assert now
+            self._entsperren(area_id, thermostats)
+            return None
+        return "closing"
 
     def _soiled(self, view: AreaView) -> bool:
         """True while a window is vented or a human holds the room."""

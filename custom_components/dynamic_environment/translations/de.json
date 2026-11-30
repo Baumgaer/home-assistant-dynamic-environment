@@ -185,6 +185,12 @@
       "bound_eco_delay_min": {
         "name": "Eco-Verzögerung"
       },
+      "bound_window_open_wait_min": {
+        "name": "Fenster-auf-Verzögerung"
+      },
+      "bound_window_resume_wait_min": {
+        "name": "Fenster-zu-Verzögerung"
+      },
       "bound_reheat_lead_min": {
         "name": "Vorheiz-Vorlauf"
       },

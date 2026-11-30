@@ -508,6 +508,60 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     assert coord.entry.data["areas"]["living_room"]["bounds"]["eco_delta"] == 3.0
 
 
+async def test_heating_window_buffers(hass: HomeAssistant) -> None:
+    """Venting buffers (D-2026-36).
+
+    A window that is only briefly open never touches the setpoint; a long
+    venting steps back to eco and the heat resumes a buffer after closing.
+    """
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["roles"]["window_contact"] = ["binary_sensor.lr_window"]
+    raw["areas"]["living_room"]["bounds"].update(
+        {
+            "window_open_wait_min": 5,
+            "window_resume_wait_min": 5,
+            "preset_hold_min": 0,  # test the buffers, not the ladder hold
+        }
+    )
+    # states exist *before* setup — touching the thermostat afterwards
+    # would raise a D-2026-32 manual hold and mask the buffers
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    hass.states.async_set("binary_sensor.lr_window", "off")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    await coord.force_recompute()  # let the baseline comfort write land
+    calls.clear()
+
+    # window opens — inside the open buffer nothing happens at all
+    hass.states.async_set("binary_sensor.lr_window", "on")
+    await coord.force_recompute()
+    assert calls == []
+
+    # …and after the buffer the heating steps back to eco (21.0 - 2.0)
+    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    await coord.force_recompute()
+    assert [c.data.get("temperature") for c in calls] == [19.0]
+    calls.clear()
+
+    # closed — the setback holds through the resume buffer…
+    hass.states.async_set("binary_sensor.lr_window", "off")
+    await coord.force_recompute()
+    assert calls == []
+
+    # …then the ladder re-asserts comfort
+    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    await coord.force_recompute()
+    assert [c.data.get("temperature") for c in calls] == [21.0]
+
+
 async def test_missing_target_is_not_marked_delivered(hass: HomeAssistant) -> None:
     """Unpaired entities: the call is skipped and nothing is remembered."""
     off = async_mock_service(hass, "light", "turn_off")

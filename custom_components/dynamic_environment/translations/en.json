@@ -185,6 +185,12 @@
       "bound_eco_delay_min": {
         "name": "Eco Delay"
       },
+      "bound_window_open_wait_min": {
+        "name": "Window-Open Delay"
+      },
+      "bound_window_resume_wait_min": {
+        "name": "Window-Close Delay"
+      },
       "bound_reheat_lead_min": {
         "name": "Reheat Lead Time"
       },
