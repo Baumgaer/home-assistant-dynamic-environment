@@ -408,8 +408,8 @@
       "tasks": "Reinigung",
       "notifications": "Benachrichtigungen"
     },
-    "advanced": "Erweitert · Rollen-Zuweisung",
-    "advanced_help": "Selten nötig. Zonen, Rollos und Personen konfigurieren sich über die Einstellungen oben; Rollen überschreiben nur, was die Integration automatisch erkennt.",
+    "advanced": "Geräte deaktivierter Controller",
+    "advanced_help": "Diese Geräte gehören zu einem Controller, der in diesem Raum ausgeschaltet ist — sie bleiben konfiguriert, bis du sie entfernst.",
     "pick_generic_ph": "Entitäten suchen…",
     "picker_this_room": "Nur dieser Raum",
     "picker_none": "Nichts gefunden — eine Entität-ID kannst du trotzdem eintippen.",
@@ -539,6 +539,7 @@
     "save_failed": "Speichern fehlgeschlagen.",
     "err_config_load": "Konfiguration konnte nicht geladen werden.",
     "bounds_section": "Komfortwerte",
+    "roles_section": "Geräte & Rollen",
     "elev_title": "Sonnenstand · Höhe",
     "elev_sub": "Ein Kurzweg für Blend- und Beschattungsregeln",
     "elev_help": "Beschattet wird nur, wenn die Sonne zwischen diesen beiden Höhen steht — nimm eine Vorlage oder stelle das Band selbst ein.",

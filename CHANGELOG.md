@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Roles inside their controller group (D-2026-40).** The room card no
+  longer hides every role picker in one "Advanced" pile: each controller
+  now shows a **Devices & roles** section with exactly its own roles —
+  the cleaner and cleaning calendar under Cleaning, the speaker and push
+  target under Notifications, thermostats under Heating, and so on.
+- **Duck-what's-in-the-room (D-2026-39).** A room with no explicit
+  `speaker` role now ducks whatever `media_player` it contains, so
+  announcements always lower the music like the legacy system did.
 - **Ventilation position & open-door safety (D-2026-37).** Blinds no
   longer freeze mid-air when you ventilate: an open window pins every
   shade cover at `vent_position`, and a new `door_contact` role pins

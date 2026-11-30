@@ -1308,12 +1308,43 @@ class DynamicEnvironmentEditor extends HTMLElement {
       summary.appendChild(
         el("span", { text: this._t(`editor.domain_names.${d}`, d) })
       );
+      const groupRoles = this._domainRoles(d, area, meta);
+      const roleOverridden = groupRoles.filter(
+        ([role]) => (area.roles?.[role] || []).length
+      ).length;
       for (const badge of this._domainBadges(d, area, covers, specs)) {
         summary.appendChild(el("span", { class: "de-domainCount", text: badge }));
       }
+      if (roleOverridden === 1)
+        summary.appendChild(
+          el("span", {
+            class: "de-domainCount",
+            text: this._t("editor.count_roles_one", "1 overridden"),
+          })
+        );
+      else if (roleOverridden)
+        summary.appendChild(
+          el("span", {
+            class: "de-domainCount",
+            text: this._tf("editor.count_roles", { n: roleOverridden }, `${roleOverridden} overridden`),
+          })
+        );
       group.appendChild(summary);
       if (d === "lighting" && cls !== "transit") group.appendChild(this._zonesBody(areaId, area));
       if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
+      // what this controller owns — the room's devices for this domain
+      // (D-2026-40: roles live with their domain, not in one advanced pile)
+      const roleEntries = this._domainRoles(d, area, meta);
+      if (roleEntries.length) {
+        group.appendChild(
+          el("div", {
+            class: "de-subLabel",
+            text: this._t("editor.roles_section", "Devices & roles"),
+          })
+        );
+        for (const [role, spec] of roleEntries)
+          group.appendChild(this._roleRow(areaId, area, role, spec));
+      }
       if (specs.length) {
         if (d === "lighting" || d === "shading")
           group.appendChild(
@@ -1580,71 +1611,80 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
+  // ------------------------------------------------------- roles per domain
+  // A role belongs to the first *enabled* domain of its spec, so every
+  // device picker sits inside the controller that uses it (D-2026-40) —
+  // the cleaner and the cleaning calendar live under Cleaning, the
+  // speaker under Notifications.
+  _domainRoles(domain, area, meta) {
+    const enabled = meta.domains.filter((d) => area.domains?.[d]);
+    const out = [];
+    for (const [role, spec] of Object.entries(meta.roles)) {
+      if (spec.domains.find((d) => enabled.includes(d)) !== domain) continue;
+      out.push([role, spec]);
+    }
+    return out;
+  }
+
+  _roleRow(areaId, area, role, spec) {
+    area.roles = area.roles || {};
+    const chosen = area.roles[role] || [];
+    return this._fieldRow(
+      this._t(`editor.role_names.${role}`, role),
+      this._t(`editor.role_helps.${role}`),
+      this._entityPicker({
+        value: chosen,
+        multi: true,
+        domains: spec.prefixes || [],
+        areaId,
+        ph: this._t("editor.pick_generic_ph", "search entities…"),
+        onChange: (next) => {
+          if (next.length) area.roles[role] = next;
+          else delete area.roles[role];
+          area.membership = dedupe(Object.values(area.roles).flat()).sort();
+          this._cfgDirty();
+        },
+      })
+    );
+  }
+
   // ------------------------------------------------------------- advanced --
+  // Only roles that no enabled controller owns any more — configured
+  // entities must stay visible even when their domain got switched off.
   _advancedSection(areaId, area) {
     const z = this._state;
     const meta = z.cfg.meta;
+    const enabled = meta.domains.filter((d) => area.domains?.[d]);
+    const orphans = Object.entries(meta.roles).filter(
+      ([role, spec]) =>
+        (area.roles?.[role] || []).length > 0 &&
+        !spec.domains.some((d) => enabled.includes(d))
+    );
+    if (!orphans.length) return document.createDocumentFragment();
     const box = document.createElement("div");
     box.className = "de-section";
-    // same collapsible look and persistence as the controller groups
     const details = document.createElement("details");
     details.className = "de-domainGroup";
     const gid = `adv:${areaId}`;
     details.open = !this._groupCollapsed(gid);
     details.addEventListener("toggle", () => this._setGroupCollapsed(gid, !details.open));
-    area.roles = area.roles || {};
-    const enabledDomains = meta.domains.filter((d) => area.domains?.[d]);
-    const roles = Object.entries(meta.roles).filter(([role, spec]) => {
-      const chosen = area.roles[role] || [];
-      return chosen.length > 0 || spec.domains.some((d) => enabledDomains.includes(d));
-    });
-    const overridden = roles.filter(([role]) => (area.roles[role] || []).length).length;
     const summary = el("summary", {});
     summary.appendChild(el("span", { class: "de-cardIcon", text: "🛠️" }));
     summary.appendChild(
       el("span", { text: this._t("editor.advanced", "Advanced · role overrides") })
     );
-    if (overridden === 1)
-      summary.appendChild(el("span", { class: "de-domainCount", text: this._t("editor.count_roles_one", "1 overridden") }));
-    else if (overridden)
-      summary.appendChild(
-        el("span", {
-          class: "de-domainCount",
-          text: this._tf("editor.count_roles", { n: overridden }, `${overridden} overridden`),
-        })
-      );
     details.appendChild(summary);
     details.appendChild(
       el("p", {
         class: "de-sectionHelp",
         text: this._t(
           "editor.advanced_help",
-          "Rarely needed. Zones, blinds and people configure themselves through the settings above; roles only override what the integration discovers automatically."
+          "These devices belong to a controller that is switched off in this room — they stay configured until you remove them."
         ),
       })
     );
-    for (const [role, spec] of roles) {
-      const chosen = area.roles[role] || [];
-      details.appendChild(
-        this._fieldRow(
-          this._t(`editor.role_names.${role}`, role),
-          this._t(`editor.role_helps.${role}`),
-          this._entityPicker({
-            value: chosen,
-            multi: true,
-            domains: spec.prefixes || [],
-            areaId,
-            ph: this._t("editor.pick_generic_ph", "search entities…"),
-            onChange: (next) => {
-              if (next.length) area.roles[role] = next;
-              else delete area.roles[role];
-              area.membership = dedupe(Object.values(area.roles).flat()).sort();
-              this._cfgDirty();
-            },
-          })
-        )
-      );
-    }
+    for (const [role, spec] of orphans)
+      details.appendChild(this._roleRow(areaId, area, role, spec));
     box.appendChild(details);
     return box;
   }

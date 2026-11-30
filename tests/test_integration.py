@@ -1237,6 +1237,48 @@ async def test_announcements_duck_speakers_and_are_rate_limited(
     await hass.async_block_till_done()
 
 
+async def test_announcement_ducks_membership_media_players(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-39: a room without an explicit speaker role still ducks.
+
+    Legacy ducked whatever media player the room contained — an empty
+    role may not silently remove ducking from the notifications.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "notify", "alexa_media")
+    volumes = async_mock_service(hass, "media_player", "set_volume_level")
+    raw = raw_for_test_house()
+    del raw["areas"]["living_room"]["roles"]["speaker"]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set("media_player.living_room", "playing", {"volume_level": 0.8})
+    entry = await setup_de(hass, raw)
+    coord = coord_of(hass)
+    # pin the night-rest window so it never contains the wall clock
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    quiet = (now_min + 720) % 1440
+    q_end = (quiet + 1) % 1440
+    coord.store.mutate(
+        lambda cfg: setattr(
+            cfg.global_,
+            "night_rest",
+            (
+                f"{quiet // 60:02d}:{quiet % 60:02d}",
+                f"{q_end // 60:02d}:{q_end % 60:02d}",
+            ),
+        )
+    )
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Essen fertig", "urgency": "info"}, blocking=True
+    )
+    ducked = [c for c in volumes if c.data.get("volume_level") == 0.25]
+    assert ducked, [c.data for c in volumes]  # membership media player, no role
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     """A permanent re-queue intent must converge — not persist every tick.
 

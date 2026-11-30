@@ -181,9 +181,26 @@ class NotificationsController(DomainController):
         handle = async_call_later(hass, ANNOUNCE_HOLD.total_seconds(), restore)
         self._ducked[speaker] = (was, handle)
 
+    def _speakers(self, area_id: str) -> list[str]:
+        """The room's speakers — configured role, else its media players.
+
+        Legacy ducked *any* media player in the room; an explicit
+        ``speaker`` role narrows that, but an empty role must not make
+        ducking silently disappear (D-2026-39).
+        """
+        area = self.coord.config.areas[area_id]
+        found = area.role(ROLE_SPEAKER)
+        if found:
+            return found
+        return [
+            ent
+            for ent in area.membership
+            if ent.startswith("media_player.") and area.participates(ent)
+        ]
+
     def _duck_level(self, speaker: str) -> float | None:
-        for area_id, area in self.coord.config.areas.items():
-            if speaker in area.role(ROLE_SPEAKER):
+        for area_id in self.coord.config.areas:
+            if speaker in self._speakers(area_id):
                 return (
                     min(
                         self._bound_for(area_id, "ducking_level"),
@@ -223,6 +240,6 @@ class NotificationsController(DomainController):
         for area_id, rt in self.coord.areas.items():
             if not rt.occupied:
                 continue
-            for ent in self.role(area_id, ROLE_SPEAKER):
+            for ent in self._speakers(area_id):
                 speakers.setdefault(ent, area_id)
         return speakers

@@ -408,8 +408,8 @@
       "tasks": "Cleaning",
       "notifications": "Notifications"
     },
-    "advanced": "Advanced · role overrides",
-    "advanced_help": "Rarely needed. Zones, blinds and people configure themselves through the settings above; roles only override what the integration discovers automatically.",
+    "advanced": "Devices of disabled controllers",
+    "advanced_help": "These devices belong to a controller that is switched off in this room — they stay configured until you remove them.",
     "pick_generic_ph": "search entities…",
     "picker_this_room": "This room only",
     "picker_none": "Nothing found — you can still type an entity id.",
@@ -539,6 +539,7 @@
     "save_failed": "Save failed.",
     "err_config_load": "Failed to load the configuration.",
     "bounds_section": "Comfort ranges",
+    "roles_section": "Devices & roles",
     "elev_title": "Sun position · elevation",
     "elev_sub": "A shortcut for glare and shading rules",
     "elev_help": "Shading is active only while the sun stands between these two heights — pick a preset or set the band yourself.",

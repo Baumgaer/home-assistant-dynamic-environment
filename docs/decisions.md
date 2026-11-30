@@ -1091,3 +1091,51 @@ deep-dusk behaviour.
 **Verification.** Unit tests for dusk close, bedroom exemption and the
 toggle-off; the integration night-rest test keeps its deep-dusk
 sequence and gained the vent-pin round trip.
+
+## D-2026-39 · Ducking survives a missing speaker role
+
+**Context.** Feedback: "The notifications lost their ducking — I liked
+that." Announcements duck the room's media player to `ducking_level`;
+that only fired for entities in the `speaker` role. Rebuilding config
+through the new editor (which auto-wires most things) left several
+rooms with a media player in the room but no `speaker` role, so
+`_active_speakers` came back empty and ducking silently disappeared —
+the music kept blasting through the announcement.
+
+**Decision.** A room's speakers are now its `speaker` role when one is
+configured, otherwise every `media_player.*` in the room's membership
+that has not been globally excluded — matching legacy, which ducked
+whatever player the room held. An explicit role still narrows the set
+(two players, announce on one); the fallback only kicks in when the
+role is empty.
+
+**Verification.** A new integration test deletes the `speaker` role and
+still sees the membership player duck to 25 %; the original duck/cap/
+rate-limit test is unchanged and green.
+
+## D-2026-40 · Roles live inside their controller group
+
+**Context.** Feedback: "Those advanced role assignments belong in their
+categories — the robot and the calendar should show up under Cleaning.
+It is very confusing how they are pulled apart." Every role picker sat
+in one "Advanced · role overrides" pile at the bottom of the room card,
+far from the controller that consumes it.
+
+**Decision.** The room card now shows a **Devices & roles** section
+inside each enabled controller group with exactly the roles that
+controller consumes — cleaner and cleaning calendar under Cleaning,
+speaker and push target under Notifications, lights and presence under
+Lighting, thermostats under Heating, blinds and contacts under
+Shading. A role belongs to the first *enabled* domain of its spec, so
+shared roles (presence, illuminance, contacts) appear exactly once. An
+"N overridden" badge on the group heading counts configured overrides,
+matching the comfort-range badge. The Advanced section survives only as
+a fallback for roles whose controller was switched off — configured
+entities must never silently vanish from the UI. (D-2026-39's ducking
+complaint shares a root: with roles hidden away, rooms lost their
+`speaker` assignment and ducking disappeared with it.)
+
+**Verification.** Pure UI change — no data shape moved; the coverage
+pin guarantees every new string (`roles_section`, rewritten
+`advanced_help`) exists in EN and DE and is referenced; screenshots
+regenerated.
