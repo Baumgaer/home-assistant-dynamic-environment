@@ -203,6 +203,19 @@ input[type=radio] { accent-color:var(--primary-color); }
 
 /* footer */
 .de-addRow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0 20px; }
+.de-agendaHead { display:flex; gap:8px; align-items:center; margin:8px 0 4px; }
+.de-agendaRange { font-weight:600; flex:1; font-size:.92em; }
+.de-agendaDay { display:flex; gap:10px; align-items:flex-start; border-top:1px solid var(--divider-color); padding:7px 0; }
+.de-agendaDate { flex:0 0 84px; font-size:.86em; color:var(--secondary-text-color); padding-top:5px; }
+.de-agendaDate.isToday { color:var(--primary-color); font-weight:700; }
+.de-agendaEvents { display:flex; flex-wrap:wrap; gap:6px; flex:1; align-items:center; }
+.de-agendaChip { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--divider-color);
+  border-radius:999px; padding:3px 6px 3px 12px; font-size:.84em; background:var(--card-background-color); }
+.de-agendaChip b { font-weight:600; }
+.de-agendaChip button.de-text { padding:0 6px; color:var(--secondary-text-color); }
+.de-agendaBody input[type=time] { border:1px solid var(--divider-color); border-radius:8px;
+  background:var(--card-background-color); color:var(--primary-text-color); padding:7px 9px; font:inherit; }
+.de-agendaBody .de-addRow { margin:2px 0 8px 94px; }
 .de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
@@ -1489,7 +1502,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
         for (const [role, spec] of roleEntries)
-          group.appendChild(this._roleRow(areaId, area, role, spec));
+          group.appendChild(
+            this._roleRow(
+              areaId,
+              area,
+              role,
+              spec,
+              role === "cleaning_calendar" ? () => this._render() : undefined
+            )
+          );
+      }
+      if (d === "tasks") {
+        const agenda = this._cleaningAgenda(areaId, area);
+        if (agenda) group.appendChild(agenda);
       }
       if (specs.length) {
         if (d === "lighting" || d === "shading")
@@ -1772,7 +1797,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return out;
   }
 
-  _roleRow(areaId, area, role, spec) {
+  _roleRow(areaId, area, role, spec, after) {
     area.roles = area.roles || {};
     const chosen = area.roles[role] || [];
     return this._fieldRow(
@@ -1789,9 +1814,232 @@ class DynamicEnvironmentEditor extends HTMLElement {
           else delete area.roles[role];
           area.membership = dedupe(Object.values(area.roles).flat()).sort();
           this._cfgDirty();
+          if (after) after();
         },
       })
     );
+  }
+
+  // ------------------------------------------------------- cleaning agenda --
+  // The cleaning calendar owns the run window (D-2026-35), so the editor
+  // edits it directly: a week agenda of the events that open it (D-2026-43).
+  // Events are read via GET /api/calendars/<entity>, written through the
+  // calendar WebSocket commands — the panel talks to HA like its own card.
+  _cleaningAgenda(areaId, area) {
+    const entity = (area.roles?.cleaning_calendar || [])[0];
+    if (!entity) return null;
+    const box = document.createElement("div");
+    box.appendChild(
+      el("div", {
+        class: "de-subLabel",
+        text: this._t("editor.cal_agenda", "Cleaning days"),
+      })
+    );
+    box.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.cal_agenda_help",
+          "Events open the cleaning window — no event today, no cleaning. Presence still pauses a run."
+        ),
+      })
+    );
+    const head = el("div", { class: "de-agendaHead" });
+    const body = el("div", { class: "de-agendaBody" });
+    box.appendChild(head);
+    box.appendChild(body);
+    const draw = () => this._drawAgenda(head, body, entity, draw);
+    draw();
+    return box;
+  }
+
+  _agendaWeekStart(entity) {
+    const off = (this._state.agendaWeek || {})[entity] || 0;
+    const now = new Date();
+    const monday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + off * 7
+    );
+    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    monday.setHours(0, 0, 0, 0);
+    return monday;
+  }
+
+  _drawAgenda(head, body, entity, redraw) {
+    const lang = (this._hass?.language || "en").slice(0, 2);
+    const monday = this._agendaWeekStart(entity);
+    const sunday = new Date(monday);
+    sunday.setDate(sunday.getDate() + 6);
+    const fmtDay = (d) => d.toLocaleDateString(lang, { weekday: "short", day: "numeric" });
+    head.replaceChildren(
+      button("‹", {
+        class: "de-text",
+        onclick: () => {
+          this._state.agendaWeek = { ...(this._state.agendaWeek || {}), [entity]: ((this._state.agendaWeek || {})[entity] || 0) - 1 };
+          redraw();
+        },
+      }),
+      el("span", {
+        class: "de-agendaRange",
+        text: `${monday.toLocaleDateString(lang, { day: "numeric", month: "short" })} – ${sunday.toLocaleDateString(lang, { day: "numeric", month: "short" })}`,
+      }),
+      button("›", {
+        class: "de-text",
+        onclick: () => {
+          this._state.agendaWeek = { ...(this._state.agendaWeek || {}), [entity]: ((this._state.agendaWeek || {})[entity] || 0) + 1 };
+          redraw();
+        },
+      })
+    );
+    body.replaceChildren(
+      el("div", { class: "de-fieldHelp", text: this._t("editor.cal_loading", "loading…") })
+    );
+    const iso = (d, end) => {
+      const p = (n) => String(n).padStart(2, "0");
+      const day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+      return `${day}T${end ? "23:59:59" : "00:00:00"}`;
+    };
+    const qs = `calendars/${entity}?start=${iso(monday, false)}&end=${iso(sunday, true)}`;
+    this._hass
+      .callApi("get", qs)
+      .then((events) => this._renderAgendaDays(body, entity, monday, events || [], fmtDay, redraw))
+      .catch(() =>
+        body.replaceChildren(
+          el("div", {
+            class: "de-fieldHelp",
+            text: this._t("editor.cal_load_error", "Could not read the calendar."),
+          })
+        )
+      );
+  }
+
+  _renderAgendaDays(body, entity, monday, events, fmtDay, redraw) {
+    const lang = (this._hass?.language || "en").slice(0, 2);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + i);
+      days.push(d);
+    }
+    // bucket events by local start day
+    const bucket = days.map(() => []);
+    for (const ev of events) {
+      const s = ev.start?.dateTime
+        ? new Date(ev.start.dateTime)
+        : ev.start?.date
+          ? new Date(`${ev.start.date}T00:00:00`)
+          : null;
+      if (!s) continue;
+      const idx = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - monday) / 86400000);
+      if (idx >= 0 && idx < 7) bucket[idx].push({ ev, allDay: !ev.start?.dateTime, from: s });
+    }
+    const timeFmt = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
+    body.replaceChildren();
+    days.forEach((day, i) => {
+      const row = el("div", { class: "de-agendaDay" });
+      row.appendChild(
+        el("div", {
+          class: day.getTime() === today.getTime() ? "de-agendaDate isToday" : "de-agendaDate",
+          text: fmtDay(day),
+        })
+      );
+      const line = el("div", { class: "de-agendaEvents" });
+      for (const { ev, allDay, from } of bucket[i]) {
+        const to = ev.end?.dateTime ? new Date(ev.end.dateTime) : null;
+        const when = allDay
+          ? this._t("editor.cal_all_day", "all day")
+          : `${timeFmt.format(from)} – ${to ? timeFmt.format(to) : ""}`;
+        line.appendChild(
+          el(
+            "span",
+            { class: "de-agendaChip" },
+            el("b", { text: when }),
+            el("span", { text: ev.summary || "" }),
+            ev.uid
+              ? button("✕", {
+                  class: "de-text",
+                  onclick: () =>
+                    this._hass
+                      .callWS({ type: "calendar/event/delete", entity_id: entity, uid: ev.uid })
+                      .then(() => redraw())
+                      .catch((err) =>
+                        this._showStatus({
+                          kind: "error",
+                          text: `${this._t("editor.cal_delete_error", "Could not remove the event.")} ${err?.message || err}`,
+                        })
+                      ),
+                })
+              : null
+          )
+        );
+      }
+      const form = el("div", {});
+      line.appendChild(
+        button("＋", {
+          class: "de-text",
+          onclick: () => this._agendaAddRow(form, entity, day, redraw),
+        })
+      );
+      row.appendChild(line);
+      body.appendChild(row);
+      body.appendChild(form);
+    });
+  }
+
+  _agendaAddRow(form, entity, day, redraw) {
+    form.replaceChildren();
+    let summary = this._t("editor.cal_default_summary", "Cleaning");
+    let from = "10:00";
+    let to = "11:00";
+    const timeInput = (value, cb) => {
+      const input = document.createElement("input");
+      input.type = "time";
+      input.value = value;
+      input.className = "de-input";
+      input.addEventListener("change", () => cb(input.value));
+      return input;
+    };
+    const p = (n) => String(n).padStart(2, "0");
+    const dayIso = `${day.getFullYear()}-${p(day.getMonth() + 1)}-${p(day.getDate())}`;
+    const line = el(
+      "div",
+      { class: "de-addRow" },
+      textInput(summary, (v) => (summary = v), this._t("editor.cal_default_summary", "Cleaning")),
+      timeInput(from, (v) => (from = v)),
+      timeInput(to, (v) => (to = v)),
+      button(this._t("editor.cal_save", "Add"), {
+        onclick: () => {
+          this._hass
+            .callWS({
+              type: "calendar/event/create",
+              entity_id: entity,
+              event: {
+                summary: summary || this._t("editor.cal_default_summary", "Cleaning"),
+                dtstart: `${dayIso}T${from}:00`,
+                dtend: `${dayIso}T${to}:00`,
+              },
+            })
+            .then(() => {
+              form.replaceChildren();
+              redraw();
+            })
+            .catch((err) =>
+              this._showStatus({
+                kind: "error",
+                text: `${this._t("editor.cal_create_error", "Could not add the event.")} ${err?.message || err}`,
+              })
+            );
+        },
+      }),
+      button(this._t("editor.cal_cancel", "Cancel"), {
+        class: "de-text",
+        onclick: () => form.replaceChildren(),
+      })
+    );
+    form.appendChild(line);
   }
 
   // ------------------------------------------------------------- advanced --

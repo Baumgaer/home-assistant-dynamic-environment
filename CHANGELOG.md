@@ -6,6 +6,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Cleaning week agenda in the editor (D-2026-43).** Assign a
+  `cleaning_calendar` and the Cleaning group shows the calendar's week:
+  events that open the cleaning window, day by day — add them inline,
+  delete them with a click, no need to leave the editor.
 - **Mode scripts (D-2026-41).** Bind a script or scene to a house mode
   and it runs the moment the house *enters* that mode — including the
   modes Auto walks into on its own (Sleep at night, Away when empty).

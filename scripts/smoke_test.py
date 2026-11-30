@@ -869,6 +869,9 @@ def check_tasks_live() -> None:
         lr.setdefault("domains", {})
         lr["domains"]["tasks"] = True
         lr.setdefault("roles", {})["cleaner"] = [vacuum]
+        # the smoke tests the hour-window lane — a live cleaning calendar
+        # (owned window per D-2026-35) would freeze the scheduler
+        lr["roles"].pop("cleaning_calendar", None)
         lr.setdefault("membership", []).append(vacuum)
         lr.setdefault("bounds", {})["start_hour"] = 0
         lr["bounds"]["end_hour"] = 24

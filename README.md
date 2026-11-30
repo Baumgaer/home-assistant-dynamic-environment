@@ -352,15 +352,18 @@ added and removed right here, offered straight from the area registry.
 <img src="docs/images/editor-main.png" alt="Environment editor: the global configuration card with weather, alarm panel, night rest and global exceptions, above collapsible cards for Living room, Kitchen and Hallway" width="720"/>
 
 **Global configuration** picks the house's senses — weather entity,
-alarm panel with its armed-away state — sets the night rest window and
-the consideration cap, and holds the **global exceptions**: entities
+alarm panel with its armed-away state — sets the night rest window, the
+**sleep entry conditions** that must clear before the night begins and
+the consideration cap, runs **mode scripts** whenever the house enters
+a mode, and holds the **global exceptions**: entities
 this integration may never touch, even though their Home Assistant area
 belongs to a room. Every person sleeps in exactly one room, so wake
 times, alarm-clock entity and bed sides live on that room's card.
 
 **Every room card** configures itself from Home Assistant: everything
 a controller owns lives under that controller's own collapsible group
-— zones and lamps under 💡 Lighting, covers under 🪟 Shading — and
+— zones and lamps under 💡 Lighting, covers under 🪟 Shading, the
+robot and the cleaning calendar under 🧹 Cleaning — and
 each group's comfort ranges sit directly beneath its settings, with
 badges counting what is set. The area's covers appear as shading rows
 automatically (nothing to assign — each gets its direction from the
@@ -378,6 +381,13 @@ screen.
 <img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, then one collapsible group per controller — Lighting with the brightness band and the sofa corner zone, Shading, Heating with the comfort temperature, Cleaning and Notifications, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
 <img src="docs/images/editor-shading.png" alt="Kitchen card, Shading group: the area's cover listed automatically with its compass direction and sun-hours band, above the comfort ranges" width="720"/>
+
+The 🧹 Cleaning group even owns its calendar: assign a `cleaning_calendar`
+and the **Cleaning days** week agenda appears — the events that open the
+cleaning window, day by day, added and removed right in the editor.
+No event today, no cleaning; presence still pauses a running robot.
+
+<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: cleaner and cleaning calendar pickers above the Cleaning days week agenda — Nov 30 to Dec 6 with events on Monday and Wednesday, each removable, every day addable" width="720"/>
 
 Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade

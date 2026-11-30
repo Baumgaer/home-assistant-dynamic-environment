@@ -1189,3 +1189,36 @@ Sleep with a playing media player: mode stays Auto with source `gate`,
 manual Sleep still lands immediately, and after the player idles the
 house enters Sleep through time — firing the bound goodnight script
 exactly once per real entry.
+
+## D-2026-43 · The cleaning calendar is edited in the editor — as a week agenda
+
+**Context.** Feedback: "Cleanings controlled by calendar day by day,
+presence respected like in the legacy instance — and the calendar should
+be editable in the editor, as a week agenda." The backend already had
+the first half since D-2026-35 (an assigned `cleaning_calendar` owns the
+run window: cleaning only while one of its events is running, so the
+calendar decides day by day; `occupied` blocks a start and consideration
+pauses a run — the legacy semantics, unchanged) — but scheduling still
+meant leaving the editor for the HA calendar view.
+
+**Decision.** The Cleaning group grows a **Cleaning days** section below
+its role pickers: a week agenda (‹ prev / next ›) of the assigned
+calendar's events. Every day row lists its events as `10:00 – 11:00
+Cleaning ✕` chips and a ＋ that opens an inline form (summary, start,
+end) creating an event on that day. Reads go through
+`GET /api/calendars/<entity>?start=&end=` (the same REST view HA's own
+calendar card uses — note its `start`/`end` nested `{dateTime|date}`
+shape on HA 2026.11); writes use the calendar WebSocket commands
+`calendar/event/create` (plain ISO `dtstart`/`dtend`) and
+`calendar/event/delete` by `uid`. No integration backend endpoint: the
+panel is an HA panel and talks to HA with the user's own session, so
+permissions are HA's (control on the entity, admin-gated panel).
+All-day events render without times; events without a `uid` render
+without the delete button. The integration itself keeps reading only
+the calendar's `on` state — this decision adds authoring, not logic.
+
+**Verification.** A scripted browser run against the live scratch
+instance: the seeded week shows its events, ＋/form/Save creates a real
+calendar entry that appears in the agenda, ✕ removes it again; the flow
+is exercised against HA 2026.11's Local Calendar (features create +
+delete). README gained the section and a screenshot.
