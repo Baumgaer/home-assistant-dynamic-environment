@@ -788,6 +788,8 @@ def check_auto_shading() -> None:
     window_cover = "cover.kitchen_west_blind"
 
     def apply(cfg: dict) -> None:
+        # D-2026-50: shading only acts on a positively reported sunny sky
+        cfg.setdefault("global", {})["weather_entity"] = "weather.smoke_sky"
         kitchen = cfg["areas"]["kitchen"]
         kitchen.setdefault("domains", {})["shading"] = True
         kitchen["windows"] = [
@@ -803,6 +805,11 @@ def check_auto_shading() -> None:
 
     mutate_live_config(apply)
 
+    req(
+        "POST",
+        "/api/states/weather.smoke_sky",
+        {"state": "sunny"},
+    )
     # fake a late-afternoon sun right in the west window's sector
     req(
         "POST",

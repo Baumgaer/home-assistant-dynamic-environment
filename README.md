@@ -196,11 +196,15 @@ it lasts — and a thermostat you touched stays yours until the room
 empties or you release it. In rooms where someone is sleeping, the
 setback runs 1 K gentler.
 
-**Shading under `Auto`:** a cover moves only when the sun actually
-hits its glass — its compass sector, a positive sun elevation, and sun
-in the weather forecast (`sunny`/`partlycloudy`). How far it closes
+**Shading under `Auto`:** a cover moves only when the sun actually hits
+its glass — its compass sector, a positive sun elevation — **and** the
+weather positively reports sun (`sunny`/`partlycloudy`); an unknown or
+missing weather entity never shades (D-2026-50). How far it closes
 then scales with the *room's* brightness: open below 2000 lx, the
-target position (40 %) above 20000 lx, proportional between. While a
+target position (40 %) above 20000 lx, proportional between. Without
+an illuminance sensor only a plain `sunny` sky moves anything — a
+hedged `partlycloudy` is no evidence of need when nothing measures the
+room. While a
 window is open every cover pins at the **ventilation position**
 instead of grinding against it — and while a door is open they all go
 fully open, because nobody gets shut in. Night rest closes the blinds

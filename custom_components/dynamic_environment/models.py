@@ -150,6 +150,11 @@ class WindowConfig:
     #: the opening's shading cover; None = contact-only (heating without
     #: shading still knows its windows and doors, D-2026-45)
     cover: str | None = None
+    #: this cover is driven against the sun (D-2026-51); both flags off
+    #: leaves the opening purely informational (contact-only)
+    shading: bool = True
+    #: this cover joins the night rest blackout (D-2026-51)
+    night: bool = True
     azimuth: float = 180.0  # 0..359
     #: "window" pins the cover to the ventilation position while open,
     #: "door" keeps it fully open — nobody hangs blinds over a doorway
@@ -373,6 +378,8 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Required("id"): _zone_key,
         vol.Optional("cover"): vol.Any(None, vol.Match(r"^cover\.[a-z0-9_]+$")),
         vol.Optional("kind", default="window"): vol.In(("window", "door")),
+        vol.Optional("shading", default=True): bool,
+        vol.Optional("night", default=True): bool,
         vol.Optional("contact"): vol.Any(
             None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
         ),
@@ -557,6 +564,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     id=w["id"],
                     cover=w.get("cover"),
                     kind=w.get("kind", "window"),
+                    shading=bool(w.get("shading", True)),
+                    night=bool(w.get("night", True)),
                     contact=w.get("contact"),
                     azimuth=float(w.get("azimuth", 180.0)),
                     sector=float(w["sector"]),
@@ -654,6 +663,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "id": w.id,
                         "cover": w.cover,
                         "kind": w.kind,
+                        "shading": w.shading,
+                        "night": w.night,
                         "contact": w.contact,
                         "azimuth": w.azimuth,
                         "sector": w.sector,

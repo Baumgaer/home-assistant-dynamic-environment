@@ -1386,3 +1386,65 @@ calendar days, interval, presence pause, passages, external runs.
 **Verification.** Integration test: robot already `cleaning` before
 setup → no `vacuum.start`, no `return_to_base`, no run recorded;
 docked → the scheduler starts its own run normally. Full suite green.
+
+## D-2026-50 · Shading needs positive sun evidence — never assume it
+
+**Context.** Live incident: "The living-room blinds just closed for no
+reason. It is cloudy outside, the room has no sensors at all, and it
+wasn't even that time of day." The auto-shading path read *missing*
+evidence as consent twice over: an unknown/absent weather state passed
+the sun-friendly gate, and a room without any illuminance sensor shaded
+at the full factor (`NO_LUX_FACTOR`). Cloudy afternoon + sensor-less
+room = blinds down. That is the automation lying about the sky.
+
+**Decision.** Both holes close fail-CLOSED. `_sun_hits` requires
+`weather_state in {sunny, partlycloudy}` — None (no entity, unknown,
+unavailable) never shades. The brightness factor without a lux sensor
+is `NO_LUX_FACTOR` **only while the sky outright says `sunny`**;
+`partlycloudy` is a hedge, and a hedged sky plus an unmeasured room is
+no evidence of need — nothing moves (a room *with* lux is unaffected:
+the sensor sees the grey and scales the closing to zero by itself).
+The not-hit path still actively opens covers, so a room never stays
+closed under an overcast sky. The smoke test gained a weather stub
+(`weather.smoke_sky` = `sunny`) because the shading lane now genuinely
+depends on the sky report.
+
+**Verification.** Integration test walks the whole evidence matrix:
+unknown sky → nothing, cloudy → nothing, partlycloudy + 30000 lx →
+closes to target, partlycloudy without lux → opens again, sunny without
+lux → shades on the sun alone. Full suite green (the sector-coupling
+test now sets a sunny weather entity — proof it used to rely on the
+fail-open).
+
+## D-2026-51 · Opening rows: the entity is the switch; sun and night decide separately
+
+**Context.** Feedback on D-2026-45's rows: "The compass and the sun
+position are gone from the windows. Check the alignment of the
+'Contact sensor' label and its picker. And I would not call the
+checkbox 'Sun protection' any more — tick the ENTITY NAME instead:
+checked means the integration controls this blind. Whether it shades
+from the sun or closes for the night, that is what the two checkboxes
+are for."
+
+**Decision.** `WindowConfig` gains two per-opening opt-ins, both
+default-on so existing configs behave identically: `shading` (follow
+the sun) and `night` (join the night rest). The controller honours
+them: `_auto_shade` skips `shading: false` openings entirely; the night
+rest blacks out the blinds role plus `night: true` windows
+(`_night_covers`); the vent guard pins every cover the integration may
+move at all (`shading or night`) — an opening opted out of both is
+untouched, contact still informs the heating's window phase. The row
+itself is rebuilt: the entity label *is* the checkbox (checked = the
+integration controls this cover; unchecked = not configured at all),
+underneath the two named checkboxes *Sun shading* and *Night rest*;
+the type select sits on the same line; the compass comes back INLINE —
+a live mini dial in the row showing today's sun arc, the glass wedge
+and the current sun dot, click opens the full compass dialog — beside
+it the direction reading and a *Sun now* line ("15° up, az 193° —
+shining on this glass / not shining"); the contact picker becomes a
+proper aligned field row (label column, control column — the floating
+label is gone).
+
+**Verification.** Integration test: `shading: false` never follows the
+sun; `night: false` sits out the dusk blackout while the neighbour
+window still closes; browser run drives the new row end to end.

@@ -1612,8 +1612,10 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     raw["areas"]["kitchen"]["roles"]["door_contact"] = ["binary_sensor.kitchen_door"]
+    raw["global"]["weather_entity"] = "weather.test_sky"
     await setup_de(hass, raw)
     coord = coord_of(hass)
+    hass.states.async_set("weather.test_sky", "sunny")
 
     def moved_map() -> dict[str, int]:
         out: dict[str, int] = {}
@@ -1692,6 +1694,100 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     coord.async_set_select(None, "Manual")
     await coord.force_recompute()
     assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
+
+
+async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> None:
+    """D-2026-50: unknown or grey sky never shades; hedged sky needs lux.
+
+    A user's living room closed its blinds on a cloudy afternoon with no
+    illuminance sensor in the room — shading used to read missing evidence
+    as consent. Since D-2026-50 it needs the sun positively reported, and
+    a hedged ``partlycloudy`` only counts while a sensor can see the room.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+
+    def west_position() -> int | None:
+        out = None
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                if eid == "cover.kitchen_west":
+                    out = c.data["position"]
+        return out
+
+    # the weather entity never reported → unknown → nothing ever closes;
+    # the not-hit path only opens (which is right on a grey day)
+    await coord.force_recompute()
+    assert west_position() in (None, 0), "an unknown sky must never shade"
+
+    # cloudy → still nothing
+    hass.states.async_set("weather.test_sky", "cloudy")
+    await coord.force_recompute()
+    assert west_position() in (None, 0), "a grey sky must not shade"
+
+    # partlycloudy is sun-friendly while a lux sensor can see the room
+    hass.states.async_set("weather.test_sky", "partlycloudy")
+    await coord.force_recompute()
+    assert west_position() == 40, "measured brightness + partlycloudy may shade"
+
+    # same sky, but no room brightness to prove the need → open again
+    moves.clear()
+    hass.states.async_set("sensor.lux_kitchen", "unavailable")
+    coord.areas["kitchen"].lux = None
+    await coord.force_recompute()
+    assert west_position() == 0, "partlycloudy without any lux must not shade"
+
+    # a plain sunny sky may still shade on the sun alone
+    moves.clear()
+    hass.states.async_set("weather.test_sky", "sunny")
+    await coord.force_recompute()
+    assert west_position() == 40, "sunny without lux shades on the sun alone"
+
+
+async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:
+    """D-2026-51: per-cover opt-in — sun shading and night rest decided."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    west = raw["areas"]["kitchen"]["windows"][0]
+    west["shading"] = False
+    west["night"] = False
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("weather.test_sky", "sunny")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+    west_moves = [c for c in moves if "cover.kitchen_west" in str(c.data["entity_id"])]
+    assert not west_moves, "a shading=False cover must not follow the sun"
+
+    # night rest: the opted-out cover stays untouched at deep dusk, while
+    # the south window (flags default on) still blacks out
+    moves.clear()
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 275.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    positions: dict[str, int] = {}
+    for c in moves:
+        eids = c.data["entity_id"]
+        for eid in eids if isinstance(eids, list) else [eids]:
+            if eid.startswith("cover."):
+                positions[eid] = c.data["position"]
+    assert positions.get("cover.kitchen_west") is None, positions
+    assert positions.get("cover.kitchen_south") == 100, positions
 
 
 def _cover_targets(call) -> list[str]:
@@ -1828,6 +1924,8 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "id": "west",
         "cover": "cover.kitchen_west",
         "kind": "window",
+        "shading": True,
+        "night": True,
         "contact": None,
         "azimuth": 270.0,
         "sector": 90.0,

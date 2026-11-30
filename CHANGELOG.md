@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Shading never assumes sun again (D-2026-50).** An unknown or
+  missing weather entity, and `partlycloudy` without an illuminance
+  sensor in the room, no longer close any blind. Cloudy afternoons stay
+  open even in sensor-less rooms.
+- **Opening rows rebuilt (D-2026-51).** Tick the *entity* to hand the
+  blind to the integration; separate *Sun shading* and *Night rest*
+  checkboxes decide what it does with it. The compass is back inline —
+  a live mini dial with today's sun arc and the current sun position —
+  with a *Sun now* reading, and the contact picker sits in a properly
+  aligned row.
 - **Room transitions are configurable again (D-2026-48).** The global
   card gained a *Room transitions* editor (passage sensor + rooms), and
   the cleaning robot now respects the graph: it only starts where a

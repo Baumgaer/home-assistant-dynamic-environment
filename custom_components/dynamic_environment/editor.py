@@ -660,6 +660,8 @@ def _window_dict(w: WindowConfig) -> dict:
         "id": w.id,
         "cover": w.cover,
         "kind": w.kind,
+        "shading": w.shading,
+        "night": w.night,
         "contact": w.contact,
         "azimuth": w.azimuth,
         "sector": w.sector,
@@ -864,6 +866,8 @@ class WindowsAreaView(_EditorView):
                     id=str(w["id"]),
                     cover=(None if w.get("cover") in (None, "") else str(w["cover"])),
                     kind="door" if w.get("kind") == "door" else "window",
+                    shading=bool(w.get("shading", True)),
+                    night=bool(w.get("night", True)),
                     contact=(
                         None if w.get("contact") in (None, "") else str(w["contact"])
                     ),

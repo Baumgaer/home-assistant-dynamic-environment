@@ -4,11 +4,14 @@ Positions use Home Assistant semantics: 0 = fully open, 100 = fully closed.
 Rule intents win while they are active and move the ``blinds`` role covers.
 When no intent owns the area, the *windows* configured for it shade
 themselves from the sun: a window engages when the sun actually hits its
-glass (its azimuth sector, positive elevation, sun-friendly weather), and
+glass (its azimuth sector, positive elevation) AND the weather positively
+reports sun (D-2026-50 — unknown or missing weather never shades), and
 the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target), clamped to the
-window's ``pos_min``..``pos_max``. Blinds-role covers get the config-driven
-*night rest* (D-2026-21): closed from dusk to dawn unless
+window's ``pos_min``..``pos_max``. Without an illuminance sensor only a
+plain ``sunny`` sky may shade on the sun alone — "partlycloudy" is not
+evidence of need when nothing measures the room. Blinds-role covers get
+the config-driven *night rest* (D-2026-21): closed from dusk to dawn unless
 ``night_blind_position`` is 0. Every room — bedrooms included, no
 exceptions (D-2026-47) — starts closing at civil twilight (tunable via
 ``night_blinds_at_dusk``), and the morning opening waits while someone
@@ -49,7 +52,9 @@ NIGHT_DUSK_ELEVATION = -1.0
 NIGHT_OPEN_ELEVATION = 2.0
 #: weather states that put real sun on a facade
 SUNNY_STATES = frozenset({"sunny", "partlycloudy"})
-#: no illuminance sensor in the room → shade on the sun alone
+#: no illuminance sensor in the room → only this exact sky may shade on
+#: the sun alone (D-2026-50: never shade on missing or hedged evidence)
+NO_LUX_SKY = "sunny"
 NO_LUX_FACTOR = 1.0
 
 
@@ -105,7 +110,7 @@ class ShadingController(DomainController):
             return
         if view.override or view.house_mode == MODE_MANUAL:
             return
-        factor = self._brightness_factor(view)
+        factor = self._brightness_factor(view, house)
         targets: dict[str, int] = {}
         for window in area.windows:
             if window.cover is None:
@@ -114,6 +119,8 @@ class ShadingController(DomainController):
                 continue  # global exception (D-2026-26)
             if window.cover in view.held:
                 continue  # a human moved this cover — until release (D-2026-32)
+            if not window.shading:
+                continue  # this opening opted out of sun shading (D-2026-51)
             if self._sun_hits(window, house):
                 target = (
                     window.position
@@ -131,10 +138,15 @@ class ShadingController(DomainController):
         for cover, position in sorted(targets.items()):
             await self._positions([cover], position)
 
-    def _brightness_factor(self, view: AreaView) -> float:
-        """0…1 closing demand from room brightness (D-2026-20 coupling)."""
+    def _brightness_factor(self, view: AreaView, house: HouseView) -> float:
+        """0…1 closing demand from room brightness (D-2026-20 coupling).
+
+        No illuminance sensor: the sky report is the only witness left, so
+        it must say ``sunny`` outright — a hedged ``partlycloudy`` without
+        a measured room never shades (D-2026-50).
+        """
         if view.lux is None:
-            return NO_LUX_FACTOR
+            return NO_LUX_FACTOR if house.weather_state == NO_LUX_SKY else 0.0
         low = view.bound("shade_lux_min")
         high = view.bound("shade_lux_max")
         if view.lux <= low or high <= low:
@@ -149,8 +161,8 @@ class ShadingController(DomainController):
         hi = 90.0 if window.elev_max is None else window.elev_max
         if not lo <= house.elevation <= hi:
             return False  # outside the window's sun band (D-2026-26)
-        if house.weather_state is not None and house.weather_state not in SUNNY_STATES:
-            return False
+        if house.weather_state not in SUNNY_STATES:
+            return False  # sun must be positively reported (D-2026-50)
         delta = abs(((house.azimuth - window.azimuth + 540) % 360) - 180)
         return delta <= window.sector / 2
 
@@ -161,7 +173,8 @@ class ShadingController(DomainController):
         Close at deep dusk (``NIGHT_CLOSE_ELEVATION``), hold through the
         twilight band, open again at civil dawn. ``night_blind_position``
         sets the closing position; 0 disables the baseline. Covers are the
-        blinds role plus the area's configured window covers (deduped) —
+        blinds role plus the area's windows whose night rest is switched
+        on (D-2026-51) —
         a room shaded purely through windows still blacks out at night
         (D-2026-26: the editor no longer assigns blinds roles at all).
         Every room closes at civil twilight — no room-type exceptions
@@ -170,7 +183,7 @@ class ShadingController(DomainController):
         deferred while ``view.sleeping`` holds: nobody is woken by a
         blind that decides dawn has arrived (D-2026-47).
         """
-        covers = self._shade_covers(view)
+        covers = self._night_covers(view)
         house = self._house
         if not covers or house is None or house.elevation is None:
             return
@@ -198,7 +211,12 @@ class ShadingController(DomainController):
 
     # ---------------------------------------------------------- vent guard
     def _shade_covers(self, view: AreaView) -> list[str]:
-        """Every cover shading may move in this area (manual holds aside)."""
+        """Every cover shading may move in this area (manual holds aside).
+
+        A window's cover counts when it takes part in sun shading *or*
+        the night rest (D-2026-51) — an opening that opted out of both is
+        left completely alone.
+        """
         area = self.coord.config.areas[view.area_id]
         covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         covers += [
@@ -206,6 +224,22 @@ class ShadingController(DomainController):
             for w in area.windows
             if w.cover is not None
             and area.participates(w.cover)
+            and (w.shading or w.night)
+            and w.cover not in covers
+            and w.cover not in view.held
+        ]
+        return covers
+
+    def _night_covers(self, view: AreaView) -> list[str]:
+        """Covers the night rest blacks out — blinds role + night windows."""
+        area = self.coord.config.areas[view.area_id]
+        covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
+        covers += [
+            w.cover
+            for w in area.windows
+            if w.cover is not None
+            and area.participates(w.cover)
+            and w.night
             and w.cover not in covers
             and w.cover not in view.held
         ]
