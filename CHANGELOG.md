@@ -5,7 +5,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **Editor: "Add script" blanked the whole panel (D-2026-44).** The mode
+  scripts section used a variable it never had — clicking the button
+  crashed the render.
+
 ### Added
+- **Sleep conditions with duration (D-2026-44).** "Media player is
+  playing **for 5 minutes**" — a sleep-gate condition only defers the
+  night once its state has held that long, trigger-style in the editor.
 - **Cleaning week agenda in the editor (D-2026-43).** Assign a
   `cleaning_calendar` and the Cleaning group shows the calendar's week:
   events that open the cleaning window, day by day — add them inline,

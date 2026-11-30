@@ -255,6 +255,9 @@ class SleepGate:
 
     entity: str
     state: str
+    #: the state must hold this long before the gate bites (D-2026-44) —
+    #: "media still playing for five minutes" is a decision, not an ad
+    for_min: int = 0
 
 
 @dataclass(slots=True)
@@ -418,6 +421,7 @@ _SLEEP_GATE_SCHEMA = vol.Schema(
     {
         vol.Required("entity"): _ENTITY_ID,
         vol.Required("state"): str,
+        vol.Optional("for_min", default=0): vol.All(vol.Coerce(int), vol.Range(0, 720)),
     }
 )
 
@@ -507,7 +511,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             ModeScript(mode=s["mode"], entity=s["entity"]) for s in g[CONF_MODE_SCRIPTS]
         ],
         sleep_gate=[
-            SleepGate(entity=s["entity"], state=s["state"]) for s in g[CONF_SLEEP_GATE]
+            SleepGate(entity=s["entity"], state=s["state"], for_min=s["for_min"])
+            for s in g[CONF_SLEEP_GATE]
         ],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
@@ -606,7 +611,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 for s in config.global_.mode_scripts
             ],
             CONF_SLEEP_GATE: [
-                {"entity": s.entity, "state": s.state}
+                {"entity": s.entity, "state": s.state, "for_min": s.for_min}
                 for s in config.global_.sleep_gate
             ],
             CONF_NIGHT_REST: list(config.global_.night_rest),

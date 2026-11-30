@@ -216,6 +216,12 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-agendaBody input[type=time] { border:1px solid var(--divider-color); border-radius:8px;
   background:var(--card-background-color); color:var(--primary-text-color); padding:7px 9px; font:inherit; }
 .de-agendaBody .de-addRow { margin:2px 0 8px 94px; }
+.de-gateRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0;
+  border:1px solid var(--divider-color); border-radius:10px; padding:8px 10px;
+  background:var(--card-background-color); }
+.de-gateWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
+.de-gateRow input[type=number] { width:64px; border:1px solid var(--divider-color); border-radius:8px;
+  background:var(--card-background-color); color:var(--primary-text-color); padding:7px 8px; font:inherit; }
 .de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
@@ -574,6 +580,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // --------------------------------------------------------- global card --
   _globalCard() {
     const z = this._state;
+    const meta = z.cfg.meta;
     const g = z.cfg.config.global;
     const card = this._card(
       "global",
@@ -700,7 +707,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const drawGate = () => {
       gateRows.replaceChildren();
       g.sleep_gate.forEach((row, i) => {
-        const line = el("div", { class: "de-addRow" });
+        // trigger-style row: when <entity> <states> for <n> min ✕
+        const line = el("div", { class: "de-gateRow" });
+        line.appendChild(
+          el("span", { class: "de-gateWord", text: this._t("editor.sleep_gate_when", "when") })
+        );
         line.appendChild(
           this._entityPicker({
             value: row.entity || "",
@@ -722,6 +733,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
           )
         );
         line.appendChild(
+          el("span", { class: "de-gateWord", text: this._t("editor.sleep_gate_since", "for") })
+        );
+        const forMin = document.createElement("input");
+        forMin.type = "number";
+        forMin.min = "0";
+        forMin.max = "720";
+        forMin.step = "5";
+        forMin.className = "de-gateFor";
+        forMin.value = String(row.for_min ?? 0);
+        forMin.title = this._t(
+          "editor.sleep_gate_for_help",
+          "the state must hold this long before Sleep is deferred — 0 defers immediately"
+        );
+        forMin.addEventListener("change", () => {
+          row.for_min = Number(forMin.value) || 0;
+          this._cfgDirty();
+        });
+        line.appendChild(forMin);
+        line.appendChild(el("span", { class: "de-gateWord", text: this._t("editor.sleep_gate_min", "min") }));
+        line.appendChild(
           button("✕", {
             class: "de-text",
             onclick: () => {
@@ -740,7 +771,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       button("＋ " + this._t("editor.sleep_gate_add", "Add condition"), {
         class: "de-text",
         onclick: () => {
-          g.sleep_gate.push({ entity: "", state: "playing" });
+          g.sleep_gate.push({ entity: "", state: "playing", for_min: 0 });
           this._cfgDirty();
           drawGate();
         },

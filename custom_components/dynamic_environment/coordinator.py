@@ -122,6 +122,7 @@ class DynamicEnvironmentCoordinator:
         self.store = store
         self.house = HouseRuntime()
         self._mode_davor: str | None = None  # last house mode, for mode scripts
+        self._gate_seit: dict[int, datetime] = {}  # sleep gate → since (D-2026-44)
         self.areas: dict[str, AreaRuntime] = {}
         self.rules = RulesRuntime()
         self.controllers: list[DomainController] = build_controllers(self)
@@ -566,7 +567,7 @@ class DynamicEnvironmentCoordinator:
         if (
             self.house.mode == "Sleep"
             and self.house.source in ("time", "alarm")
-            and self._sleep_gate_active()
+            and self._sleep_gate_active(now)
         ):
             self.house.mode = "Auto" if self.house.at_home else "Away"
             self.house.source = "gate"
@@ -589,17 +590,30 @@ class DynamicEnvironmentCoordinator:
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
 
-    def _sleep_gate_active(self) -> bool:
-        """True while any configured sleep-gate condition holds (D-2026-42)."""
+    def _sleep_gate_active(self, now: datetime) -> bool:
+        """True while any configured sleep-gate condition holds (D-2026-42).
+
+        A condition with ``for_min`` only bites once the state has been
+        reported for that stretch (D-2026-44) — media that plays for five
+        minutes is "still going", a skipped ad is not.
+        """
         states = self.hass.states
-        for gate in self.config.global_.sleep_gate:
+        matched: set[int] = set()
+        blocking = False
+        for idx, gate in enumerate(self.config.global_.sleep_gate):
             state = states.get(gate.entity)
             if state is None or state.state in ("unknown", "unavailable"):
                 continue  # an unreadable blocker must not hold the house awake
             wanted = {s.strip() for s in gate.state.split(",") if s.strip()}
-            if state.state in wanted:
-                return True
-        return False
+            if state.state not in wanted:
+                continue
+            matched.add(idx)
+            seit = self._gate_seit.setdefault(idx, now)
+            if not gate.for_min or now - seit >= timedelta(minutes=gate.for_min):
+                blocking = True
+        # only continuously matching conditions keep their clock
+        self._gate_seit = {i: t for i, t in self._gate_seit.items() if i in matched}
+        return blocking
 
     def _fire_mode_scripts(self, mode: str) -> None:
         """Run every script bound to the mode the house just entered (D-2026-41)."""

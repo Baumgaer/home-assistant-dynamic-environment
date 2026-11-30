@@ -1775,3 +1775,48 @@ async def test_window_model_roundtrip_and_validation() -> None:
     raw4["areas"]["kitchen"]["windows"][0]["cover"] = "cover.kitchen_blind"
     with pytest.raises(ConfigError, match="manual shading role"):
         parse(raw4)
+
+
+async def test_sleep_gate_for_min_needs_the_state_to_settle(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-44: "playing for five minutes" — the gate only bites once the
+    state has actually held; a brief interruption resets the clock."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
+    raw = raw_for_test_house()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": f"{lo // 60:02d}:{lo % 60:02d}",
+            "end": f"{hi // 60:02d}:{hi % 60:02d}",
+            "mode": "Sleep",
+        }
+    ]
+    raw["global"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "state": "playing", "for_min": 5}
+    ]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("media_player.living_room", "playing")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    # the player just started — the five minutes have not settled yet
+    assert coord.house.mode == "Sleep"
+    assert coord.house.source == "time"
+
+    # the stretch passes — now the gate holds the house awake
+    coord._gate_seit[0] -= timedelta(minutes=10)
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"
+    assert coord.house.source == "gate"
+
+    # a brief interruption resets the clock
+    hass.states.async_set("media_player.living_room", "idle")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"
+    assert 0 not in coord._gate_seit
+    hass.states.async_set("media_player.living_room", "playing")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"  # fresh clock, not five minutes again

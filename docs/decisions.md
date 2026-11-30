@@ -1222,3 +1222,29 @@ instance: the seeded week shows its events, ＋/form/Save creates a real
 calendar entry that appears in the agenda, ✕ removes it again; the flow
 is exercised against HA 2026.11's Local Calendar (features create +
 delete). README gained the section and a screenshot.
+
+## D-2026-44 · Mode-script crash fix; sleep gate gains "held for"
+
+**Context.** Two reports. First: "When I click Add script the whole
+editor disappears." The mode-script rows (D-2026-41) were rendered from
+`meta.modes`, but `_globalCard` never had `meta` in scope — clicking the
+button threw a `ReferenceError` inside the render and the panel went
+blank. Second: "Sleep entry conditions should also allow time —
+*media player playing for 5 minutes* — and look like automation
+triggers."
+
+**Decision.** (a) One-line scope fix; a scripted browser run now clicks
+"Add script" against the live panel and asserts the editor survives
+and the row round-trips through save/reload. (b) `SleepGate` grows
+`for_min` (0–720, default 0): a gate only bites once its state has been
+reported *continuously* for that stretch — media playing five minutes
+is "still going", a skipped track ad is not. The coordinator tracks the
+matching stretch per gate (`_gate_seit`), and any non-matching tick
+resets that gate's clock. The editor row became a trigger-style card:
+**when** · entity picker · states · **for** · number · **min** · ✕.
+
+**Verification.** New integration test: fresh `playing` does not defer
+Sleep, the same state held five minutes does, and a brief `idle`
+interruption resets the clock. Browser run: both lists round-trip
+through the real HA 2026.11 instance; no JS errors on any editor
+interaction.
