@@ -659,6 +659,8 @@ def _window_dict(w: WindowConfig) -> dict:
     return {
         "id": w.id,
         "cover": w.cover,
+        "kind": w.kind,
+        "contact": w.contact,
         "azimuth": w.azimuth,
         "sector": w.sector,
         "position": w.position,
@@ -757,6 +759,7 @@ class ConfigView(_EditorView):
                     "prefixes": list(spec.entity_prefixes),
                     "device_classes": list(spec.device_classes),
                     "domains": list(spec.domains),
+                    "ui": spec.ui,
                 }
                 for name, spec in ROLE_REGISTRY.items()
             },
@@ -768,6 +771,7 @@ class ConfigView(_EditorView):
                     "max": spec.max,
                     "step": spec.step,
                     "unit": spec.unit,
+                    "ui": spec.ui,
                 }
                 for name, spec in BOUNDS.items()
             },
@@ -858,8 +862,14 @@ class WindowsAreaView(_EditorView):
             windows = [
                 WindowConfig(
                     id=str(w["id"]),
-                    cover=str(w["cover"]),
-                    azimuth=float(w["azimuth"]),
+                    cover=(None if w.get("cover") in (None, "") else str(w["cover"])),
+                    kind="door" if w.get("kind") == "door" else "window",
+                    contact=(
+                        None if w.get("contact") in (None, "") else str(w["contact"])
+                    ),
+                    azimuth=float(
+                        180 if w.get("azimuth") in (None, "") else w["azimuth"]
+                    ),
                     sector=float(w.get("sector", 90)),
                     position=(
                         None

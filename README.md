@@ -362,13 +362,20 @@ times, alarm-clock entity and bed sides live on that room's card.
 
 **Every room card** configures itself from Home Assistant: everything
 a controller owns lives under that controller's own collapsible group
-— zones and lamps under 💡 Lighting, covers under 🪟 Shading, the
-robot and the cleaning calendar under 🧹 Cleaning — and
+— zones and lamps under 💡 Lighting, the room's openings under 🪟
+Blinds, the robot and the cleaning calendar under 🧹 Cleaning — and
 each group's comfort ranges sit directly beneath its settings, with
-badges counting what is set. The area's covers appear as shading rows
-automatically (nothing to assign — each gets its direction from the
-sun compass and, while shading is on, a sun-height band), and entity
-pickers filter to the domain that makes sense — the light list of a
+badges counting what is set. The area's covers appear automatically
+(nothing to assign): each is an **opening** you declare a *window* or a
+*door* and hand its own contact sensor — so the integration always
+knows which sensor belongs to which blind, and a door keeps its blind
+fully open while a window pins it to the ventilation position. Windows
+get their direction from the sun compass and, while shading is on, a
+sun-height band. Only what a controller genuinely needs a decision on
+shows a picker; where zones or openings already own the decision the
+old role pickers hide, and anything you did configure there stays
+visible and removable under a collapsed “N overrides”. Entity pickers
+filter to the domain that makes sense — the light list of a
 zone offers only lights, preferring this room's. Zones name the corners
 someone can be in (sofa, desk), and
 every lamp carries its light type — main, ambient, task or night — so
@@ -378,9 +385,9 @@ itself inline, every value shows its default. Saving validates through
 the same gate as the wizard, reloads the integration and keeps you on
 screen.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, then one collapsible group per controller — Lighting with the brightness band and the sofa corner zone, Shading, Heating with the comfort temperature, Cleaning and Notifications, each followed by its comfort ranges, and the people sleeping here" width="720"/>
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner, the cleaning calendar and its week agenda, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
-<img src="docs/images/editor-shading.png" alt="Kitchen card, Shading group: the area's cover listed automatically with its compass direction and sun-hours band, above the comfort ranges" width="720"/>
+<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover listed automatically, declared a Window with a contact-sensor picker, its compass direction and sun-hours band, above the comfort ranges" width="720"/>
 
 The 🧹 Cleaning group even owns its calendar: assign a `cleaning_calendar`
 and the **Cleaning days** week agenda appears — the events that open the

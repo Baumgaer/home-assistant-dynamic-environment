@@ -198,50 +198,64 @@ class RoleSpec:
     entity_prefixes: tuple[str, ...] = ()
     #: Device classes that make an entity a discovery candidate.
     device_classes: tuple[str, ...] = ()
+    #: Show a picker for this role in its controller group. False = the
+    #: group's first-class UI (zones, openings) already owns the decision;
+    #: the role survives only as a hidden override (D-2026-46).
+    ui: bool = True
 
 
 ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
     spec.name: spec
     for spec in (
-        RoleSpec(ROLE_MAIN_LIGHT, (DOMAIN_LIGHTING,), ("light",)),
-        RoleSpec(ROLE_AMBIENT_LIGHT, (DOMAIN_LIGHTING,), ("light",)),
-        RoleSpec(ROLE_TASK_LIGHT, (DOMAIN_LIGHTING,), ("light",)),
-        RoleSpec(ROLE_NIGHT_LIGHT, (DOMAIN_LIGHTING,), ("light",)),
+        RoleSpec(ROLE_MAIN_LIGHT, (DOMAIN_LIGHTING,), ("light",), ui=False),
+        RoleSpec(ROLE_AMBIENT_LIGHT, (DOMAIN_LIGHTING,), ("light",), ui=False),
+        RoleSpec(ROLE_TASK_LIGHT, (DOMAIN_LIGHTING,), ("light",), ui=False),
+        RoleSpec(ROLE_NIGHT_LIGHT, (DOMAIN_LIGHTING,), ("light",), ui=False),
         RoleSpec(
             ROLE_PRESENCE,
             (DOMAIN_LIGHTING, DOMAIN_HEATING, DOMAIN_TASKS, DOMAIN_NOTIFICATIONS),
             ("binary_sensor", "sensor"),
             ("motion", "occupancy", "presence"),
+            ui=False,
         ),
         RoleSpec(
             ROLE_ILLUMINANCE,
             (DOMAIN_LIGHTING, DOMAIN_SHADING),
             ("sensor",),
             ("illuminance",),
+            ui=False,
         ),
-        RoleSpec(ROLE_BLINDS, (DOMAIN_SHADING,), ("cover",)),
+        RoleSpec(ROLE_BLINDS, (DOMAIN_SHADING,), ("cover",), ui=False),
         RoleSpec(
             ROLE_WINDOW_CONTACT,
             (DOMAIN_SHADING, DOMAIN_HEATING),
             ("binary_sensor",),
             ("window",),
+            ui=False,
         ),
         RoleSpec(
             ROLE_DOOR_CONTACT,
             (DOMAIN_SHADING, DOMAIN_HEATING),
             ("binary_sensor",),
             ("door", "garage_door", "opening"),
+            ui=False,
         ),
         RoleSpec(ROLE_THERMOSTATS, (DOMAIN_HEATING,), ("climate",)),
         RoleSpec(ROLE_CLEANER, (DOMAIN_TASKS,), ("vacuum",)),
         RoleSpec(ROLE_CLEANING_CALENDAR, (DOMAIN_TASKS,), ("calendar",)),
         RoleSpec(
             ROLE_POWER_SENSOR,
-            (DOMAIN_TASKS,),
+            (DOMAIN_LIGHTING, DOMAIN_HEATING),
             ("sensor",),
             ("power", "energy"),
+            ui=False,
         ),
-        RoleSpec(ROLE_CONTACT, (DOMAIN_TASKS,), ("switch", "binary_sensor", "sensor")),
+        RoleSpec(
+            ROLE_CONTACT,
+            (DOMAIN_HEATING, DOMAIN_TASKS),
+            ("switch", "binary_sensor", "sensor"),
+            ui=False,
+        ),
         RoleSpec(ROLE_SPEAKER, (DOMAIN_NOTIFICATIONS,), ("media_player",)),
         RoleSpec(ROLE_PUSH_TARGET, (DOMAIN_NOTIFICATIONS,), ("notify",)),
     )
@@ -267,6 +281,10 @@ class BoundSpec:
     max: float
     step: float = 1.0
     unit: str | None = None
+    #: Offer this bound in the editor. False = the calendar or another
+    #: first-class setting owns the decision (D-2026-46: the cleaning
+    #: window is calendar days now); the bound still works as an entity.
+    ui: bool = True
 
 
 BOUNDS: Final[dict[str, BoundSpec]] = {
@@ -324,8 +342,8 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
-        BoundSpec("start_hour", DOMAIN_TASKS, 10, 0, 23, unit="h"),
-        BoundSpec("end_hour", DOMAIN_TASKS, 20, 1, 24, unit="h"),
+        BoundSpec("start_hour", DOMAIN_TASKS, 10, 0, 23, unit="h", ui=False),
+        BoundSpec("end_hour", DOMAIN_TASKS, 20, 1, 24, unit="h", ui=False),
         BoundSpec("interval_hours", DOMAIN_TASKS, 24, 1, 168, unit="h"),
         # -- notifications --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_NOTIFICATIONS, 25, 0, 100, unit="%"),

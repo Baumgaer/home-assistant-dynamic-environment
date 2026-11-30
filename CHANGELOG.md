@@ -5,6 +5,19 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Changed
+- **Windows are openings now (D-2026-45).** Every blind row declares
+  *window* or *door* and gets its own contact sensor — the integration
+  knows which sensor belongs to which blind, doors keep blinds fully
+  open, windows go to the ventilation position. Without a shading
+  controller the Heating group edits the openings itself. The Blinds
+  group is named **Rollläden/Blinds** — it moves the blinds, sun or no sun.
+- **No more doubled pickers (D-2026-46).** Role rows that zones,
+  openings or auto-discovery already own are hidden; configured
+  overrides survive in a collapsed “N overrides” disclosure per group.
+  The cleaning window start/end leave the card — the calendar sets the
+  days (the bounds stay as number entities).
+
 ### Fixed
 - **Editor: "Add script" blanked the whole panel (D-2026-44).** The mode
   scripts section used a variable it never had — clicking the button

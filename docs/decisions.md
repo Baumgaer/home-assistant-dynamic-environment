@@ -1248,3 +1248,67 @@ Sleep, the same state held five minutes does, and a brief `idle`
 interruption resets the clock. Browser run: both lists round-trip
 through the real HA 2026.11 instance; no JS errors on any editor
 interaction.
+
+## D-2026-45 · Windows become openings: kind, own contact, optional cover
+
+**Context.** Feedback: "Under Blinds I pick the covers anyway — and how
+should the automation know which window contact belongs to which
+window? The contacts must be assigned to the openings. And the windows
+are not windows yet — they are openings: say whether it is a door or a
+window so the integration knows how the blind should act. Also: with
+shading off but heating on, the heating still needs its contacts;
+otherwise take them from the blinds."
+
+**Decision.** `WindowConfig` becomes an **opening**: `kind` (`window`
+or `door`), `contact` (the opening's own sensor) and an *optional*
+`cover` (None = contact-only, for rooms without a blind controller).
+The Blinds group renders each auto-listed cover as an opening row with
+a **Type** select and a **Contact sensor** picker; a door drops the
+direction and sun-hours rows — nobody shades a doorway — and pins its
+blinds fully open while a window pins them at `vent_position`
+(D-2026-37's guard now reads `_contacts(area, kind)`: per-opening
+assignments lead, the flat `window_contact`/`door_contact` roles stay
+as the legacy fallback, so no config migrates). The Heating group
+shows the full opening list (kind + contact, plus a blind picker)
+whenever the room has no shading controller; with shading on, the
+heating simply shares the Blinds assignments — same list, one editor
+surface. The integration's `windows` REST view grew `kind`/`contact`
+and accepts entries without a cover.
+
+**Verification.** New tests: a coverless door parses/dumps unchanged;
+an assigned kitchen window contact pins the covers at the ventilation
+position with no flat role set; a living-room balcony door — a room
+*without* shading — still vents the heating through its assigned
+contact (buffer intact). A scripted browser run drives the whole flow
+in the panel: door opening created under Heating, persisted through
+the real schema, no JS errors.
+
+## D-2026-46 · Role pickers only where they decide; hidden otherwise
+
+**Context.** Feedback: "Under Lighting I build zones with their lamps
+and types — and then the old role pickers let me do the same thing
+again without a zone. That is doubled. Same for presence, same for
+Shading. And the Cleaning group shows power/contact roles that have
+nothing to do with cleaning — badly described."
+
+**Decision.** `RoleSpec` and `BoundSpec` grow a `ui` flag. First-class
+pickers stay exactly where the controller has no other way to learn
+the decision: thermostats (Heating), cleaner + cleaning calendar
+(Cleaning), speaker + push target (Notifications). Everything a zone,
+an opening or auto-discovery already owns — the four light-type roles,
+presence, illuminance, blinds, both contact roles, power sensor,
+generic contact — has `ui: false`: no row by default. Configured
+overrides never vanish: each group shows a collapsed **"N overrides"**
+disclosure containing exactly its own hidden roles with entries, and
+the Advanced area keeps catching roles whose controller is switched
+off. `start_hour`/`end_hour` (the cleaning window) went `ui: false`
+too — the calendar is the window now (D-2026-35/43); the bounds still
+exist as number entities and defaults for calendar-free rooms, they
+just no longer clutter the card. Hidden roles' help strings say so in
+plain words.
+
+**Verification.** Browser run: the kitchen's Lighting group shows no
+Main-light row (hidden), the disclosure reveals the configured ones;
+the Blinds group has no flat contact block; the Cleaning card ends at
+Minimum interval — no window bounds. Full suite green on the changed
+role/bound metadata; screenshots regenerated (editor-blinds.png).

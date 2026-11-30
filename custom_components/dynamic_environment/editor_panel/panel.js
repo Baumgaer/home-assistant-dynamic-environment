@@ -222,6 +222,13 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-gateWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
 .de-gateRow input[type=number] { width:64px; border:1px solid var(--divider-color); border-radius:8px;
   background:var(--card-background-color); color:var(--primary-text-color); padding:7px 8px; font:inherit; }
+.de-openingRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+.de-overrideGroup { margin:10px 0 4px; }
+.de-overrideGroup summary { cursor:pointer; font-size:.78em; text-transform:uppercase;
+  letter-spacing:.06em; color:var(--secondary-text-color); padding:4px 0; }
+.de-overrideGroup summary::-webkit-details-marker { display:none; }
+.de-overrideGroup summary::before { content:"▸"; margin-right:6px; display:inline-block; }
+.de-overrideGroup[open] summary::before { transform:rotate(90deg); }
 .de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
@@ -505,14 +512,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // half-filled mode script / sleep gate rows never leave the browser
     // (D-2026-41, D-2026-42) — filtered on a copy so the editor keeps what
     // the user just typed
-    const payload = { ...raw };
-    if (raw.global) {
-      payload.global = {
-        ...raw.global,
-        mode_scripts: (raw.global.mode_scripts || []).filter((s) => s.entity),
-        sleep_gate: (raw.global.sleep_gate || []).filter((s) => s.entity && s.state),
-      };
+    const payload = structuredClone(raw);
+    if (payload.global) {
+      payload.global.mode_scripts = (payload.global.mode_scripts || []).filter(
+        (s) => s.entity
+      );
+      payload.global.sleep_gate = (payload.global.sleep_gate || []).filter(
+        (s) => s.entity && s.state
+      );
     }
+    for (const area of Object.values(payload.areas || {}))
+      if (Array.isArray(area.windows))
+        area.windows = area.windows.filter((w) => w.cover || w.contact);
     const resp = await this._api("config", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -1255,8 +1266,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     }
     for (const cover of covers) {
-      box.appendChild(this._coverRow(area, byCover, cover));
+      box.appendChild(this._coverRow(areaId, area, byCover, cover));
     }
+    const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
+    if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -1269,7 +1282,106 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
-  _coverRow(area, byCover, cover) {
+  // Contact-only openings: rows without a shading cover. Under Blinds
+  // they complete the auto-listed covers; under Heating (no shading in
+  // the room) they are the whole opening editor (D-2026-45).
+  _openingsBody(areaId, area, { onlyCoverless = false, heading = null }) {
+    const box = document.createElement("div");
+    const draw = () => {
+      box.replaceChildren();
+      if (heading) box.appendChild(el("div", { class: "de-subLabel", text: heading }));
+      const list = area.windows.filter((w) => (onlyCoverless ? !w.cover : true));
+      for (const w of list)
+        box.appendChild(this._openingRow(areaId, area, w, { withCover: onlyCoverless }));
+      box.appendChild(
+        button("＋ " + this._t("editor.opening_add", "Add opening"), {
+          class: "de-text",
+          onclick: () => {
+            area.windows.push({
+              id: autoOpeningId(area.windows),
+              cover: null,
+              kind: "window",
+              contact: null,
+              azimuth: 180,
+              sector: 90,
+              position: null,
+              pos_min: 0,
+              pos_max: 100,
+              elev_min: null,
+              elev_max: null,
+            });
+            this._cfgDirty();
+            draw();
+          },
+        })
+      );
+    };
+    draw();
+    return box;
+  }
+
+  _openingRow(areaId, area, w, { withCover }) {
+    const line = el("div", { class: "de-openingRow" });
+    line.appendChild(
+      textInput(w.id, (v) => {
+        w.id = v;
+        this._cfgEdited();  // no redraw while typing — keeps focus (D-2026-45)
+      }, "west")
+    );
+    line.appendChild(
+      selectBox(
+        [
+          { id: "window", label: this._t("editor.kind_window", "Window") },
+          { id: "door", label: this._t("editor.kind_door", "Door") },
+        ],
+        w.kind || "window",
+        (v) => {
+          w.kind = v;
+          this._cfgDirty();
+        }
+      )
+    );
+    if (withCover)
+      line.appendChild(
+        this._entityPicker({
+          value: w.cover || "",
+          domains: ["cover"],
+          areaId,
+          ph: this._t("editor.opening_cover_ph", "its blind…"),
+          onChange: (v) => {
+            w.cover = v || null;
+            this._cfgDirty();
+            this._render();
+          },
+        })
+      );
+    line.appendChild(
+      this._entityPicker({
+        value: w.contact || "",
+        domains: ["binary_sensor"],
+        areaId,
+        ph: this._t("editor.opening_contact_ph", "this opening's sensor…"),
+        onChange: (v) => {
+          w.contact = v || null;
+          this._cfgDirty();
+        },
+      })
+    );
+    line.appendChild(
+      button("✕", {
+        class: "de-text",
+        onclick: () => {
+          const i = area.windows.findIndex((x) => x.id === w.id);
+          if (i >= 0) area.windows.splice(i, 1);
+          this._cfgDirty();
+          this._render();
+        },
+      })
+    );
+    return line;
+  }
+
+  _coverRow(areaId, area, byCover, cover) {
     const existing = byCover.get(cover);
     const row = document.createElement("div");
     row.className = "de-coverRow";
@@ -1299,6 +1411,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         area.windows.push({
           id: autoWindowId(cover, area.windows),
           cover,
+          kind: "window",
+          contact: null,
           azimuth: 180,
           sector: 90,
           position: null,
@@ -1328,6 +1442,43 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (!existing) return row;
 
     const w = existing;
+    w.kind = w.kind || "window";
+
+    // what this opening is — a door keeps its blind fully open (D-2026-45)
+    row.append(
+      labelText(this._t("editor.opening_kind", "This is a")),
+      selectBox(
+        [
+          { id: "window", label: this._t("editor.kind_window", "Window") },
+          { id: "door", label: this._t("editor.kind_door", "Door") },
+        ],
+        w.kind,
+        (v) => {
+          w.kind = v;
+          this._cfgDirty();
+          this._render();
+        }
+      )
+    );
+
+    // the opening's own contact — the integration knows which sensor
+    // belongs to which blind (D-2026-45)
+    row.append(
+      labelText(this._t("editor.opening_contact", "Contact sensor")),
+      this._entityPicker({
+        value: w.contact || "",
+        domains: ["binary_sensor"],
+        areaId,
+        ph: this._t("editor.opening_contact_ph", "this opening's sensor…"),
+        onChange: (v) => {
+          w.contact = v || null;
+          this._cfgDirty();
+        },
+      })
+    );
+
+    if (w.kind === "door") return row;
+
     // direction — the compass writes azimuth + sector
     const dirRead = el("span", {
       class: "de-coverRead",
@@ -1487,7 +1638,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const covers = cls === "transit" ? [] : this._areaCovers(areaId, area);
     for (const d of meta.domains) {
       if (!area.domains?.[d]) continue;
-      const specs = Object.entries(meta.bounds).filter(([, s]) => s.domain === d);
+      const specs = Object.entries(meta.bounds).filter(
+        ([, s]) => s.domain === d && s.ui !== false
+      );
       const group = document.createElement("details");
       group.className = "de-domainGroup";
       const gid = `domain:${areaId}:${d}`;
@@ -1523,8 +1676,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (d === "lighting" && cls !== "transit") group.appendChild(this._zonesBody(areaId, area));
       if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
       // what this controller owns — the room's devices for this domain
-      // (D-2026-40: roles live with their domain, not in one advanced pile)
-      const roleEntries = this._domainRoles(d, area, meta);
+      // (D-2026-40: roles live with their domain, not in one advanced
+      // pile; D-2026-46: only first-class ones — pickers that duplicate
+      // the zones or the openings are hidden unless something overrides)
+      const groupAll = this._domainRoles(d, area, meta);
+      const roleEntries = groupAll.filter(([, spec]) => spec.ui);
       if (roleEntries.length) {
         group.appendChild(
           el("div", {
@@ -1543,9 +1699,47 @@ class DynamicEnvironmentEditor extends HTMLElement {
             )
           );
       }
+      const overrideEntries = groupAll.filter(
+        ([role, spec]) => !spec.ui && (area.roles?.[role] || []).length
+      );
+      if (overrideEntries.length) {
+        const det = document.createElement("details");
+        det.className = "de-overrideGroup";
+        det.appendChild(
+          el("summary", {
+            text: this._tf(
+              "editor.overrides_section",
+              { n: overrideEntries.length },
+              `${overrideEntries.length} overrides`
+            ),
+          })
+        );
+        det.appendChild(
+          el("p", {
+            class: "de-sectionHelp",
+            text: this._t(
+              "editor.overrides_help",
+              "These pickers are hidden because the settings above own the decision — the assignments stay in effect and can be removed here."
+            ),
+          })
+        );
+        for (const [role, spec] of overrideEntries)
+          det.appendChild(this._roleRow(areaId, area, role, spec));
+        group.appendChild(det);
+      }
       if (d === "tasks") {
         const agenda = this._cleaningAgenda(areaId, area);
         if (agenda) group.appendChild(agenda);
+      }
+      if (d === "heating" && !area.domains?.shading) {
+        // no blind controller here — the heating still needs to know its
+        // windows and doors (D-2026-45)
+        area.windows = area.windows || [];
+        group.appendChild(
+          this._openingsBody(areaId, area, {
+            heading: this._t("editor.openings_heading", "Windows & doors"),
+          })
+        );
       }
       if (specs.length) {
         if (d === "lighting" || d === "shading")
@@ -2433,6 +2627,13 @@ function areaEntities(hass, areaId, prefixes, deviceClasses) {
 function normaliseZoneLight(light) {
   if (typeof light === "string") return { entity: light, type: "main" };
   return light;
+}
+
+function autoOpeningId(windows) {
+  const used = new Set(windows.map((w) => w.id));
+  let n = 1;
+  while (used.has(`opening_${n}`)) n += 1;
+  return `opening_${n}`;
 }
 
 function autoWindowId(cover, windows) {

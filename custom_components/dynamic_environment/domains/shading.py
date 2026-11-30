@@ -106,6 +106,8 @@ class ShadingController(DomainController):
         factor = self._brightness_factor(view)
         targets: dict[str, int] = {}
         for window in area.windows:
+            if window.cover is None:
+                continue  # contact-only opening, nothing to move (D-2026-45)
             if not area.participates(window.cover):
                 continue  # global exception (D-2026-26)
             if window.cover in view.held:
@@ -199,7 +201,8 @@ class ShadingController(DomainController):
         covers += [
             w.cover
             for w in area.windows
-            if area.participates(w.cover)
+            if w.cover is not None
+            and area.participates(w.cover)
             and w.cover not in covers
             and w.cover not in view.held
         ]
@@ -216,8 +219,8 @@ class ShadingController(DomainController):
         re-assert from scratch. Manual holds (D-2026-32) are never pinned.
         """
         covers = self._shade_covers(view)
-        door = self._contact_on(view.area_id, ROLE_DOOR_CONTACT)
-        window = self._contact_on(view.area_id, ROLE_WINDOW_CONTACT)
+        door = self._contact_on(view.area_id, "door")
+        window = self._contact_on(view.area_id, "window")
         if not (door or window) or not covers:
             if self._vent.pop(view.area_id, None):
                 self.purge_entity_cache(covers)
@@ -228,9 +231,22 @@ class ShadingController(DomainController):
         self.forget(view.area_id, "nacht")  # blackout re-asserts after venting
         return True
 
-    def _contact_on(self, area_id: str, role: str) -> bool:
+    def _contacts(self, area_id: str, kind: str) -> list[str]:
+        """The area's opening contacts of one kind (D-2026-45).
+
+        The per-opening assignment leads; the flat ``window_contact`` /
+        ``door_contact`` roles stay as the legacy fallback so older
+        configs keep working untouched.
+        """
+        area = self.coord.config.areas[area_id]
+        out = [w.contact for w in area.windows if w.contact and w.kind == kind]
+        role = ROLE_DOOR_CONTACT if kind == "door" else ROLE_WINDOW_CONTACT
+        out += [e for e in self.role(area_id, role) if e not in out]
+        return out
+
+    def _contact_on(self, area_id: str, kind: str) -> bool:
         states = self.coord.hass.states
-        for entity_id in self.role(area_id, role):
+        for entity_id in self._contacts(area_id, kind):
             state = states.get(entity_id)
             if state is not None and state.state == "on":
                 return True

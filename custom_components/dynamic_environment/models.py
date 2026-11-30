@@ -131,7 +131,11 @@ class ZoneConfig:
 
 @dataclass(slots=True)
 class WindowConfig:
-    """One window with its own blind and orientation (D-2026-20).
+    """One opening — a window or a door — with blind and contact.
+
+    D-2026-20 introduced the per-window shading model; D-2026-45 turned
+    it into openings: a kind (window or door) and its own contact sensor,
+    with the cover optional so heating-only rooms can list them too.
 
     ``azimuth`` is the direction the glass faces (0 = north, clockwise);
     ``sector`` is how wide an azimuth band counts as "sun on this window"
@@ -143,8 +147,16 @@ class WindowConfig:
     """
 
     id: str
-    cover: str  # cover.* entity id
-    azimuth: float  # 0..359
+    #: the opening's shading cover; None = contact-only (heating without
+    #: shading still knows its windows and doors, D-2026-45)
+    cover: str | None = None
+    azimuth: float = 180.0  # 0..359
+    #: "window" pins the cover to the ventilation position while open,
+    #: "door" keeps it fully open — nobody hangs blinds over a doorway
+    kind: str = "window"
+    #: the opening's own contact sensor; assigned per opening so the
+    #: integration knows which contact belongs to which cover
+    contact: str | None = None
     sector: float = 90.0
     position: float | None = None
     pos_min: float = 0.0
@@ -359,8 +371,14 @@ _ZONE_SCHEMA = vol.Schema(
 _WINDOW_SCHEMA = vol.Schema(
     {
         vol.Required("id"): _zone_key,
-        vol.Required("cover"): vol.Match(r"^cover\.[a-z0-9_]+$"),
-        vol.Required("azimuth"): vol.All(vol.Coerce(float), vol.Range(min=0, max=359)),
+        vol.Optional("cover"): vol.Any(None, vol.Match(r"^cover\.[a-z0-9_]+$")),
+        vol.Optional("kind", default="window"): vol.In(("window", "door")),
+        vol.Optional("contact"): vol.Any(
+            None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
+        ),
+        vol.Optional("azimuth", default=180.0): vol.All(
+            vol.Coerce(float), vol.Range(min=0, max=359)
+        ),
         vol.Optional("sector", default=90.0): vol.All(
             vol.Coerce(float), vol.Range(min=45, max=180)
         ),
@@ -537,8 +555,10 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             windows=[
                 WindowConfig(
                     id=w["id"],
-                    cover=w["cover"],
-                    azimuth=float(w["azimuth"]),
+                    cover=w.get("cover"),
+                    kind=w.get("kind", "window"),
+                    contact=w.get("contact"),
+                    azimuth=float(w.get("azimuth", 180.0)),
                     sector=float(w["sector"]),
                     position=(
                         None if w.get("position") is None else float(w["position"])
@@ -633,6 +653,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     {
                         "id": w.id,
                         "cover": w.cover,
+                        "kind": w.kind,
+                        "contact": w.contact,
                         "azimuth": w.azimuth,
                         "sector": w.sector,
                         "position": w.position,
@@ -708,6 +730,8 @@ def _validate_semantics(config: HouseConfig) -> None:
             if w.id in seen_window_ids:
                 errors.append(f"area '{area_id}': duplicate window id '{w.id}'")
             seen_window_ids.add(w.id)
+            if w.cover is None:
+                continue
             if w.cover in covers_used:
                 errors.append(
                     f"area '{area_id}': window '{w.id}' cover '{w.cover}' is "

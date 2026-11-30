@@ -1747,6 +1747,8 @@ async def test_window_model_roundtrip_and_validation() -> None:
     assert dumped[0] == {
         "id": "west",
         "cover": "cover.kitchen_west",
+        "kind": "window",
+        "contact": None,
         "azimuth": 270.0,
         "sector": 90.0,
         "position": None,
@@ -1820,3 +1822,76 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     hass.states.async_set("media_player.living_room", "playing")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"  # fresh clock, not five minutes again
+
+
+def test_opening_without_cover_parses_and_dumps() -> None:
+    """D-2026-45: openings are windows *or* doors — a contact without a
+    shading cover is a first-class entry now (heating-only rooms)."""
+    from custom_components.dynamic_environment.models import dump, parse
+
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["windows"].append(
+        {"id": "balcony", "kind": "door", "contact": "binary_sensor.kitchen_balcony"}
+    )
+    config = parse(raw)
+    door = config.areas["kitchen"].windows[-1]
+    assert door.cover is None and door.kind == "door"
+    assert door.azimuth == 180.0  # direction is a shading concern, defaulted
+    dumped = dump(config)["areas"]["kitchen"]["windows"][-1]
+    assert dumped["kind"] == "door"
+    assert dumped["contact"] == "binary_sensor.kitchen_balcony"
+    assert parse(dump(config)) == config
+
+
+async def test_per_opening_contacts_drive_shading_and_heating(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-45: a contact assigned to its opening replaces the flat role:
+    shading pins on its window contact, heating vents on a door contact
+    even though the room has no shading domain at all."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["roles"].pop("window_contact", None)
+    kitchen["windows"][0]["contact"] = "binary_sensor.kitchen_window"
+    raw["areas"]["living_room"].setdefault("windows", []).append(
+        {"id": "balcony", "kind": "door", "contact": "binary_sensor.lr_balcony"}
+    )
+    raw["areas"]["living_room"]["bounds"].update(
+        {"window_open_wait_min": 5, "window_resume_wait_min": 5, "preset_hold_min": 0}
+    )
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("binary_sensor.lr_balcony", "off")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    eco = async_mock_service(hass, "climate", "set_temperature")
+    await coord.force_recompute()
+    moves.clear()
+    eco.clear()
+
+    # the kitchen's assigned window contact pins its covers vented
+    hass.states.async_set("binary_sensor.kitchen_window", "on")
+    await coord.force_recompute()
+    vented = [c for c in moves if "cover.kitchen" in str(c.data["entity_id"])]
+    assert vented and all(c.data["position"] == 20 for c in vented), moves
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    await coord.force_recompute()
+    moves.clear()
+    eco.clear()
+
+    # the balcony door is assigned although the room has no shading: the
+    # heating vents on its contact anyway — buffer still applies
+    hass.states.async_set("binary_sensor.lr_balcony", "on")
+    await coord.force_recompute()
+    assert eco == []
+    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    await coord.force_recompute()
+    assert [c.data.get("temperature") for c in eco] == [19.0]

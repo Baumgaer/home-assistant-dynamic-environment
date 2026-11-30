@@ -326,7 +326,14 @@ class HeatingController(DomainController):
         ``"closing"`` — just closed, the setback holds during the resume
         buffer. Areas without window contacts always get ``None``.
         """
+        # per-opening assignments first — when shading is off the heating
+        # is the only editor surface for them (D-2026-45)
         contacts = [
+            *(
+                w.contact
+                for w in self.coord.config.areas[view.area_id].windows
+                if w.contact
+            ),
             *self.role(view.area_id, ROLE_WINDOW_CONTACT),
             *self.role(view.area_id, ROLE_DOOR_CONTACT),
         ]
