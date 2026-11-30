@@ -385,6 +385,8 @@ this integration may never touch, even though their Home Assistant area
 belongs to a room. Every person sleeps in exactly one room, so wake
 times, alarm-clock entity and bed sides live on that room's card.
 
+<img src="docs/images/editor-passages.png" alt="Room transitions section of the global card: two passage rows, each a sensor picker with Hallway, Kitchen and Living room chips marking the rooms it connects, and an Add transition button" width="720"/>
+
 **Every room card** configures itself from Home Assistant: everything
 a controller owns lives under that controller's own collapsible group
 — zones and lamps under 💡 Lighting, the room's openings under 🪟
