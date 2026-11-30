@@ -1622,14 +1622,33 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
 
-    if (w.kind !== "door" && w.shading) {
-      // the compass is back where it belongs (D-2026-51): a live inline
-      // dial — glass wedge, today's sun path, the sun right now — plus a
-      // plain-language verdict for exactly this glass
-      const dirRead = el("span", {
-        class: "de-coverRead",
-        text: this._dirReading(w.azimuth, w.sector),
-      });
+    // the compass belongs to the opening itself (round 15): every
+    // opening — window or door, shading or not — shows which way its
+    // face points, and it is editable right from the row. The sun
+    // reading and the sun-height band follow the shading checkbox,
+    // exactly like the backend, which shades any opening that opted
+    // in regardless of its kind (D-2026-51)
+    const shades = w.shading;
+    const dirRead = el("span", {
+      class: "de-coverRead",
+      text: this._dirReading(w.azimuth, w.sector),
+    });
+    const compassCol = el(
+      "div",
+      { class: "de-openCompassCol" },
+      el(
+        "div",
+        { class: "de-row" },
+        dirRead,
+        button(this._t("editor.shade_change", "Change"), {
+          class: "de-text",
+          onclick: () => this._azimuthDialog(w, dirRead),
+        })
+      )
+    );
+    if (shades) {
+      // the live verdict for exactly this glass (D-2026-51): today's
+      // sun path on the dial plus a plain-language reading, refreshed
       const sunNow = el("div", { class: "de-sunNow" });
       const paint = () => {
         sunNow.textContent = this._sunNowText(w);
@@ -1639,33 +1658,23 @@ class DynamicEnvironmentEditor extends HTMLElement {
         if (!sunNow.isConnected) clearInterval(timer);
         else paint();
       }, 60000);
-      row.append(
-        el(
-          "div",
-          { class: "de-openCompass" },
-          miniCompass(this._hass, {
-            azimuth: w.azimuth,
-            sector: w.sector ?? 90,
-            t: (key, fb) => this._t(key, fb),
-            onclick: () => this._azimuthDialog(w, dirRead),
-          }),
-          el(
-            "div",
-            { class: "de-openCompassCol" },
-            el(
-              "div",
-              { class: "de-row" },
-              dirRead,
-              button(this._t("editor.shade_change", "Change"), {
-                class: "de-text",
-                onclick: () => this._azimuthDialog(w, dirRead),
-              })
-            ),
-            sunNow
-          )
-        )
-      );
+      compassCol.append(sunNow);
+    }
+    row.append(
+      el(
+        "div",
+        { class: "de-openCompass" },
+        miniCompass(this._hass, {
+          azimuth: w.azimuth,
+          sector: w.sector ?? 90,
+          t: (key, fb) => this._t(key, fb),
+          onclick: () => this._azimuthDialog(w, dirRead),
+        }),
+        compassCol
+      )
+    );
 
+    if (shades) {
       // sun-height band — only while shading is on (item 9)
       const bandRead = el("span", {
         class: "de-coverRead",

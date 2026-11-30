@@ -411,9 +411,10 @@ integration and decide what it may do — *Sun shading*, *Night rest* or
 both. Each is an **opening** you declare a *window* or a *door* and hand
 its own contact sensor — so the integration always knows which sensor
 belongs to which blind, and a door keeps its blind fully open while a
-window pins it to the ventilation position. Windows get their direction
-from the compass — a live inline dial showing today's sun arc, the
-glass wedge and whether the sun is on it right now — and, while shading
+window pins it to the ventilation position. Every opening gets its
+direction from the compass — a live inline dial showing today's sun arc,
+the glass wedge and, while shading is on, whether the sun is on it right
+now — and, while shading
 is on, a sun-height band. Only what a controller genuinely needs a decision on
 shows a picker; where zones or openings already own the decision the
 old role pickers hide, and anything you did configure there stays

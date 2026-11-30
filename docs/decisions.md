@@ -1541,3 +1541,28 @@ closing; real numbers → the real curve.
 
 **Verification.** The evidence-matrix test now demands 20 (= 0.5 × 40)
 for `sunny`-without-lux, and still 0 for anything weaker.
+
+## D-2026-55 · The compass is a property of the opening, not of shading
+
+**Context.** Round-15 follow-up: "I found the compass — it only shows
+for windows. It should show for all openings, doors too." The D-2026-51
+row rebuild had gated the inline compass behind `kind !== "door" &&
+shading`, coupling it to sun shading. But which way an opening faces is
+a property of the opening itself, and the coupling was wrong twice
+over: the backend shades *any* opening whose `shading` flag is on — it
+never checks the kind — so a door blind with shading enabled was
+actively steered by the sun while its row hid the compass that sets
+the direction; and simply unchecking shading hid the compass although
+the reading stays the opening's own.
+
+**Decision.** The inline compass (dial, direction reading, Change
+button, dialog) renders on every opening row unconditionally. The
+shading *interpretation* — the sun-now verdict line and the sun-height
+band — follows the `shading` checkbox alone, mirroring the backend
+gate in `_auto_shade`. `kind` now decides only what its name says:
+window vs door contact semantics (D-2026-45) — nothing about the
+compass.
+
+**Verification.** Live browser check: a kitchen balcony *door* opening
+and the west *window* opening both render a visible inline compass and
+their (differing) sun-now readings; no editor strings changed.

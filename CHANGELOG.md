@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The compass belongs to every opening (D-2026-55).** The inline
+  compass — dial, sun path, direction reading, edit dialog — now shows
+  on *every* opening row, doors included, regardless of the shading
+  checkbox: which way an opening faces is a property of the opening.
+  The sun-now verdict and the sun-height band follow the *Sun shading*
+  checkbox, which is exactly how the backend decides (it shades any
+  opening that opted in, whatever its kind).
 - **Manual control is queryable (D-2026-52).** The room's *Manual
   Override* binary sensor now carries a `held_entities` attribute —
   the exact devices a hand is on right now (until the room empties or
