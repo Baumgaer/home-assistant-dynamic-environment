@@ -68,7 +68,7 @@ flowchart LR
   blind, that thermostat stays exactly as you left it, while the
   automation keeps driving everything else. The hold ends when the room
   empties or when you give the device back with the `release_override`
-  service (the natural long-press action on a dashboard button).
+  service (the natural long-press action on a dashboard button)..
 - **Domain controllers** know their mode, typed roles and the winning rule
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.
@@ -397,12 +397,15 @@ a controller owns lives under that controller's own collapsible group
 Blinds, the robot and the cleaning calendar under 🧹 Cleaning — and
 each group's comfort ranges sit directly beneath its settings, with
 badges counting what is set. The area's covers appear automatically
-(nothing to assign): each is an **opening** you declare a *window* or a
-*door* and hand its own contact sensor — so the integration always
-knows which sensor belongs to which blind, and a door keeps its blind
-fully open while a window pins it to the ventilation position. Windows
-get their direction from the sun compass and, while shading is on, a
-sun-height band. Only what a controller genuinely needs a decision on
+(nothing to assign): **tick the entity** to hand the cover to the
+integration and decide what it may do — *Sun shading*, *Night rest* or
+both. Each is an **opening** you declare a *window* or a *door* and hand
+its own contact sensor — so the integration always knows which sensor
+belongs to which blind, and a door keeps its blind fully open while a
+window pins it to the ventilation position. Windows get their direction
+from the compass — a live inline dial showing today's sun arc, the
+glass wedge and whether the sun is on it right now — and, while shading
+is on, a sun-height band. Only what a controller genuinely needs a decision on
 shows a picker; where zones or openings already own the decision the
 old role pickers hide, and anything you did configure there stays
 visible and removable under a collapsed “N overrides”. Entity pickers
@@ -418,7 +421,7 @@ screen.
 
 <img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner, the cleaning calendar and its week agenda, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
-<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover listed automatically, declared a Window with a contact-sensor picker, its compass direction and sun-hours band, above the comfort ranges" width="720"/>
+<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges" width="720"/>
 
 The 🧹 Cleaning group even owns its calendar: assign a `cleaning_calendar`
 and the **Cleaning days** week agenda appears — the events that open the

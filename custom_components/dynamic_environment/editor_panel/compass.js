@@ -128,6 +128,111 @@ export function sunDialog(hass, { kind, current, onApply, t }) {
 }
 
 // ---------------------------------------------------------------------------
+// Inline mini compass (D-2026-51 feedback: "the compass and the sun
+// position are gone from the windows"): a small always-visible dial in the
+// opening row — today's sun arc, the glass wedge, and the sun right now.
+// Clicking it opens the full dialog. Purely drawn from sun geometry plus
+// the live sun.sun state; refreshes once a minute while on screen.
+// ---------------------------------------------------------------------------
+export function miniCompass(hass, { azimuth, sector, size = 84, t, onclick }) {
+  const tt = (key, fallback) => (t ? t(key, fallback) : fallback);
+  const R = 46;
+  const CX = 50;
+  const CY = 50;
+  const polar = (az, elv) => {
+    const r = R * (1 - Math.max(0, Math.min(90, elv)) / 90);
+    return [CX + r * Math.sin(az * RAD), CY - r * Math.cos(az * RAD)];
+  };
+
+  const svg = el("svg", {
+    viewBox: "0 0 100 100",
+    width: String(size),
+    height: String(size),
+    class: "de-mini-compass",
+    role: "button",
+    tabindex: "0",
+    title: tt("editor.compass.title", "Which way does your façade face?"),
+  });
+  if (onclick) {
+    svg.addEventListener("click", onclick);
+    svg.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") onclick();
+    });
+  }
+
+  svg.appendChild(el("circle", { cx: CX, cy: CY, r: R + 3, class: "de-plate" }));
+  for (let deg = 0; deg < 360; deg += 45) {
+    const [x1, y1] = polar(deg, 0);
+    const [x2, y2] = [
+      CX + (R + 2.5) * Math.sin(deg * RAD),
+      CY - (R + 2.5) * Math.cos(deg * RAD),
+    ];
+    svg.appendChild(el("line", { x1, y1, x2, y2, class: deg % 90 === 0 ? "de-tick-major" : "de-tick" }));
+  }
+  for (const [name, deg] of [["N", 0], ["E", 90], ["S", 180], ["W", 270]]) {
+    const [x, y] = polar(deg, 30);
+    svg.appendChild(
+      el("text", {
+        x,
+        y,
+        class: "de-cardinal de-cardinal-mini",
+        "text-anchor": "middle",
+        "dominant-baseline": "middle",
+        text: tt("editor.cardinal." + name, name),
+      })
+    );
+  }
+
+  // glass wedge
+  const half = Math.min(90, sector / 2);
+  const [wx1, wy1] = polar(azimuth - half, 0);
+  const [wx2, wy2] = polar(azimuth + half, 0);
+  svg.appendChild(
+    el("path", {
+      d: `M${CX} ${CY} L${wx1.toFixed(1)} ${wy1.toFixed(1)} A${R} ${R} 0 ${
+        2 * half > 180 ? 1 : 0
+      } 1 ${wx2.toFixed(1)} ${wy2.toFixed(1)} Z`,
+      class: "de-wedge",
+    })
+  );
+
+  // today's arc
+  const arc = sonnenStand(hass.config?.latitude ?? 50, new Date());
+  let d = "";
+  let started = false;
+  for (const p of arc) {
+    if (p.el >= 0) {
+      const [x, y] = polar(p.az, Math.max(p.el, 0));
+      d += `${started ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+      started = true;
+    } else started = false;
+  }
+  svg.appendChild(el("path", { d, class: "de-sun-path" }));
+
+  const sun = el("circle", { r: 5, class: "de-sun", style: "opacity:0" });
+  svg.appendChild(sun);
+  let timer = null;
+  const refresh = () => {
+    if (timer && !svg.isConnected) {
+      clearInterval(timer);
+      return;
+    }
+    const s = hass.states && hass.states["sun.sun"];
+    if (!s || !s.attributes) return;
+    const elv = Number(s.attributes.elevation);
+    const az = Number(s.attributes.azimuth);
+    if (Number.isNaN(elv) || Number.isNaN(az) || elv <= 0) return;
+    const [x, y] = polar(az, elv);
+    sun.setAttribute("cx", x);
+    sun.setAttribute("cy", y);
+    sun.style.opacity = 1;
+  };
+  refresh();
+  timer = setInterval(refresh, 60000);
+  return svg;
+}
+
+// ---------------------------------------------------------------------------
 // Phone compass (D-2026-23 feedback): read the real magnetometer so "which
 // way does this wall face?" becomes "stand at the glass, point, adopt".
 // Returns a ready-to-insert control, or null when the device/browser has no

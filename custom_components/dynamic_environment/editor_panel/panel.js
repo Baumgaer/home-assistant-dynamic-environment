@@ -15,7 +15,7 @@
 // integration translations (GET .../strings?lang=) so the editor
 // follows the user's HA language; English is the source language.
 
-import { el, sunDialog } from "./compass.js";
+import { el, sunDialog, miniCompass } from "./compass.js";
 
 const STYLE = `
 :host { display:block; padding:24px 16px; box-sizing:border-box; min-height:100%;
@@ -188,6 +188,34 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-coverName { font-weight:500; min-width:140px; flex:1 1 160px; }
 .de-coverSub { font-size:.78em; color:var(--secondary-text-color); font-weight:400; }
 .de-coverRead { font-size:.82em; color:var(--secondary-text-color); }
+/* opening rows (D-2026-51): the entity is the switch, sun and night are
+   decided separately, the compass lives inline in the row */
+.de-coverRow { flex-direction:column; align-items:stretch; gap:10px; }
+.de-coverToggle { display:flex; gap:12px; align-items:center; cursor:pointer; }
+.de-coverToggle > input[type=checkbox] { width:20px; height:20px; flex:none;
+  accent-color:var(--primary-color); cursor:pointer; }
+.de-openMode { display:flex; gap:20px; align-items:center; flex-wrap:wrap;
+  font-size:.92em; }
+.de-openKind { display:flex; gap:8px; align-items:center; margin-left:auto; }
+.de-openCompass { display:flex; gap:16px; align-items:center; }
+.de-openCompassCol { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.de-sunNow { font-size:.82em; color:var(--secondary-text-color); }
+.de-mini-compass { flex:none; cursor:pointer; }
+.de-mini-compass .de-plate { fill:rgba(127,127,127,.14); stroke:currentColor;
+  stroke-opacity:.4; stroke-width:1.5; }
+.de-mini-compass .de-tick, .de-mini-compass .de-tick-major {
+  stroke:currentColor; stroke-opacity:.45; stroke-width:2; }
+.de-mini-compass .de-tick-major { stroke-opacity:.75; }
+.de-mini-compass .de-cardinal { font-size:17px; font-weight:600;
+  fill:currentColor; fill-opacity:.8; }
+.de-mini-compass .de-wedge { fill:var(--primary-color); fill-opacity:.25; }
+.de-mini-compass .de-sun-path { fill:none; stroke:#f5a623; stroke-width:2.4;
+  stroke-dasharray:4 4; opacity:.9; }
+.de-mini-compass .de-sun { fill:#ffd54f; stroke:#b28704; stroke-width:1; }
+@media (max-width:760px) {
+  .de-openCompass { flex-direction:column; align-items:flex-start; }
+  .de-openKind { margin-left:0; }
+}
 .de-extras { width:100%; font-size:.88em; }
 .de-extras summary { cursor:pointer; color:var(--primary-color); font-size:.88em;
   font-weight:500; padding:4px 0; list-style:none; }
@@ -1369,7 +1397,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-sectionHelp",
         text: this._t(
           "editor.shade_rest_note",
-          "At night every cover of this room closes for the night rest — also the ones without sun shading."
+          "At night every cover switched on for Night rest closes — sun shading not required."
         ),
       })
     );
@@ -1480,17 +1508,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const row = document.createElement("div");
     row.className = "de-coverRow";
 
-    const activeLabel = document.createElement("label");
-    activeLabel.className = "de-neg";
-    activeLabel.title = this._t(
-      "editor.shade_active_help",
-      "Off = the cover only follows the night rest."
+    // the entity name IS the switch (D-2026-51): ticking it hands this
+    // cover to Dynamic Environment — what it then does is decided below
+    const toggle = document.createElement("label");
+    toggle.className = "de-coverToggle";
+    toggle.title = this._t(
+      "editor.cover_toggle_help",
+      "Checked = Dynamic Environment controls this cover. Untick to leave it to you."
     );
-    const activeBox = document.createElement("input");
-    activeBox.type = "checkbox";
-    activeBox.checked = !!existing;
-    activeBox.addEventListener("change", () => {
-      if (activeBox.checked) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = !!existing;
+    box.addEventListener("change", () => {
+      if (box.checked) {
         // a role override holding this cover yields to the window config —
         // the model rejects a cover driven by both paths at once
         for (const role of ["blinds", "window_contact"]) {
@@ -1506,6 +1536,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
           id: autoWindowId(cover, area.windows),
           cover,
           kind: "window",
+          shading: true,
+          night: true,
           contact: null,
           azimuth: 180,
           sector: 90,
@@ -1516,137 +1548,206 @@ class DynamicEnvironmentEditor extends HTMLElement {
           elev_max: null,
         });
       } else {
-        const i = area.windows.findIndex((w) => w.cover === cover);
+        const i = area.windows.findIndex((x) => x.cover === cover);
         if (i >= 0) area.windows.splice(i, 1);
       }
       this._cfgDirty();
     });
-    activeLabel.append(
-      activeBox,
-      document.createTextNode(" " + this._t("editor.shade_active", "Shade from sun"))
+    toggle.append(
+      box,
+      el(
+        "span",
+        { class: "de-coverName" },
+        el("div", { text: labelOf(this._hass, cover) || cover }),
+        el("div", { class: "de-coverSub", text: cover })
+      )
     );
-
-    const name = el("div", { class: "de-coverName" });
-    name.append(
-      document.createTextNode(labelOf(this._hass, cover) || cover),
-      el("div", { class: "de-coverSub", text: cover })
-    );
-
-    row.append(activeLabel, name);
-    if (!existing) return row;
+    row.append(toggle);
+    if (!existing) {
+      row.appendChild(
+        el("div", {
+          class: "de-coverRead",
+          text: this._t(
+            "editor.cover_inactive",
+            "Not controlled by Dynamic Environment — tick the name to change that."
+          ),
+        })
+      );
+      return row;
+    }
 
     const w = existing;
     w.kind = w.kind || "window";
+    w.shading = w.shading ?? true;
+    w.night = w.night ?? true;
 
-    // what this opening is — a door keeps its blind fully open (D-2026-45)
+    // what the integration may do with it — two explicit decisions
+    const flag = (key, fb, value, on) => {
+      const l = el("label", { class: "de-neg" });
+      const b = document.createElement("input");
+      b.type = "checkbox";
+      b.checked = value;
+      b.addEventListener("change", () => {
+        on(b.checked);
+        this._cfgDirty();
+      });
+      l.append(b, document.createTextNode(" " + this._t(key, fb)));
+      return l;
+    };
     row.append(
-      labelText(this._t("editor.opening_kind", "This is a")),
-      selectBox(
-        [
-          { id: "window", label: this._t("editor.kind_window", "Window") },
-          { id: "door", label: this._t("editor.kind_door", "Door") },
-        ],
-        w.kind,
-        (v) => {
-          w.kind = v;
-          this._cfgDirty();
-          this._render();
-        }
+      el(
+        "div",
+        { class: "de-openMode" },
+        flag("editor.shade_flag", "Sun shading", w.shading, (v) => (w.shading = v)),
+        flag("editor.night_flag", "Night rest", w.night, (v) => (w.night = v)),
+        el(
+          "span",
+          { class: "de-openKind" },
+          el("span", {
+            class: "de-coverRead",
+            text: this._t("editor.opening_kind", "This is a"),
+          }),
+          selectBox(
+            [
+              { id: "window", label: this._t("editor.kind_window", "Window") },
+              { id: "door", label: this._t("editor.kind_door", "Door") },
+            ],
+            w.kind,
+            (v) => {
+              w.kind = v;
+              this._cfgDirty();
+            }
+          )
+        )
       )
     );
 
-    // the opening's own contact — the integration knows which sensor
-    // belongs to which blind (D-2026-45)
-    row.append(
-      labelText(this._t("editor.opening_contact", "Contact sensor")),
-      this._entityPicker({
-        value: w.contact || "",
-        domains: ["binary_sensor"],
-        areaId,
-        ph: this._t("editor.opening_contact_ph", "this opening's sensor…"),
-        onChange: (v) => {
-          w.contact = v || null;
-          this._cfgDirty();
-        },
-      })
-    );
-
-    if (w.kind === "door") return row;
-
-    // direction — the compass writes azimuth + sector
-    const dirRead = el("span", {
-      class: "de-coverRead",
-      text: this._dirReading(w.azimuth, w.sector),
-    });
-    row.append(
-      labelText(this._t("editor.shade_direction", "Direction")),
-      button(this._t("editor.shade_set", "Compass…"), {
-        class: "de-text",
-        onclick: () =>
-          sunDialog(this._hass, {
-            kind: "azimuth",
-            current: [w.azimuth - w.sector / 2, w.azimuth + w.sector / 2],
-            t: (key, fb) => this._t(key, fb),
-            onApply: (result) => {
-              const az = this._azimuthFromSector(result);
-              if (!az) return;
-              w.azimuth = az.azimuth;
-              w.sector = az.sector;
-              this._cfgDirty();
-            },
-          }),
-      }),
-      dirRead
-    );
-
-    // sun-height band — only while shading is on (item 9)
-    const bandRead = el("span", {
-      class: "de-coverRead",
-      text:
-        w.elev_min == null && w.elev_max == null
-          ? this._t("editor.shade_anytime", "any sun height")
-          : `${fmtDeg(w.elev_min)}–${fmtDeg(w.elev_max)}°`,
-    });
-    row.append(
-      labelText(this._t("editor.shade_band", "Sun hours")),
-      button(
-        w.elev_min == null && w.elev_max == null
-          ? this._t("editor.shade_set", "Compass…")
-          : this._t("editor.shade_change", "Change"),
-        {
-          class: "de-text",
-          onclick: () =>
-            sunDialog(this._hass, {
-              kind: "sun_elevation",
-              current:
-                w.elev_min == null && w.elev_max == null
-                  ? undefined
-                  : [w.elev_min ?? -20, w.elev_max ?? 90],
-              t: (key, fb) => this._t(key, fb),
-              onApply: (values) => {
-                const [lo, hi] = Array.isArray(values) ? values : values.values;
-                w.elev_min = Number(lo);
-                w.elev_max = Number(hi);
-                this._cfgDirty();
-              },
-            }),
-        }
-      ),
-      bandRead
-    );
-    if (w.elev_min != null || w.elev_max != null) {
+    if (w.kind !== "door" && w.shading) {
+      // the compass is back where it belongs (D-2026-51): a live inline
+      // dial — glass wedge, today's sun path, the sun right now — plus a
+      // plain-language verdict for exactly this glass
+      const dirRead = el("span", {
+        class: "de-coverRead",
+        text: this._dirReading(w.azimuth, w.sector),
+      });
+      const sunNow = el("div", { class: "de-sunNow" });
+      const paint = () => {
+        sunNow.textContent = this._sunNowText(w);
+      };
+      paint();
+      const timer = setInterval(() => {
+        if (!sunNow.isConnected) clearInterval(timer);
+        else paint();
+      }, 60000);
       row.append(
-        button("✕", {
-          class: "de-iconButton",
-          title: this._t("editor.shade_anytime", "any sun height"),
-          onclick: () => {
-            w.elev_min = null;
-            w.elev_max = null;
+        el(
+          "div",
+          { class: "de-openCompass" },
+          miniCompass(this._hass, {
+            azimuth: w.azimuth,
+            sector: w.sector ?? 90,
+            t: (key, fb) => this._t(key, fb),
+            onclick: () => this._azimuthDialog(w, dirRead),
+          }),
+          el(
+            "div",
+            { class: "de-openCompassCol" },
+            el(
+              "div",
+              { class: "de-row" },
+              dirRead,
+              button(this._t("editor.shade_change", "Change"), {
+                class: "de-text",
+                onclick: () => this._azimuthDialog(w, dirRead),
+              })
+            ),
+            sunNow
+          )
+        )
+      );
+
+      // sun-height band — only while shading is on (item 9)
+      const bandRead = el("span", {
+        class: "de-coverRead",
+        text:
+          w.elev_min == null && w.elev_max == null
+            ? this._t("editor.shade_anytime", "any sun height")
+            : `${fmtDeg(w.elev_min)}–${fmtDeg(w.elev_max)}°`,
+      });
+      const bandCtl = el("div", { class: "de-row" });
+      bandCtl.append(
+        button(
+          w.elev_min == null && w.elev_max == null
+            ? this._t("editor.shade_set", "Compass…")
+            : this._t("editor.shade_change", "Change"),
+          {
+            class: "de-text",
+            onclick: () =>
+              sunDialog(this._hass, {
+                kind: "sun_elevation",
+                current:
+                  w.elev_min == null && w.elev_max == null
+                    ? undefined
+                    : [w.elev_min ?? -20, w.elev_max ?? 90],
+                t: (key, fb) => this._t(key, fb),
+                onApply: (values) => {
+                  const [lo, hi] = Array.isArray(values) ? values : values.values;
+                  w.elev_min = Number(lo);
+                  w.elev_max = Number(hi);
+                  bandRead.textContent = `${fmtDeg(w.elev_min)}–${fmtDeg(w.elev_max)}°`;
+                  this._cfgDirty();
+                },
+              }),
+          }
+        ),
+        bandRead
+      );
+      if (w.elev_min != null || w.elev_max != null) {
+        bandCtl.append(
+          button("✕", {
+            class: "de-iconButton",
+            title: this._t("editor.shade_anytime", "any sun height"),
+            onclick: () => {
+              w.elev_min = null;
+              w.elev_max = null;
+              this._cfgDirty();
+              this._render();
+            },
+          })
+        );
+      }
+      row.append(
+        this._fieldRow(
+          this._t("editor.shade_band", "Sun hours"),
+          this._t(
+            "editor.shade_band_help",
+            "Only shade while the sun stands this high."
+          ),
+          bandCtl
+        )
+      );
+    }
+
+    // the opening's own contact — a properly aligned field row (D-2026-51)
+    row.append(
+      this._fieldRow(
+        this._t("editor.opening_contact", "Contact sensor"),
+        this._t(
+          "editor.opening_contact_help",
+          "Reports whether this opening is open — shades close early and heating pauses while it is."
+        ),
+        this._entityPicker({
+          value: w.contact || "",
+          domains: ["binary_sensor"],
+          areaId,
+          ph: this._t("editor.opening_contact_ph", "this opening's sensor…"),
+          onChange: (v) => {
+            w.contact = v || null;
             this._cfgDirty();
           },
         })
-      );
-    }
+      )
+    );
 
     // details — the fine numbers, collapsed away
     const extras = document.createElement("details");
@@ -1695,6 +1796,45 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return row;
   }
 
+  // compass dialog shared by the inline dial and the Change button
+  _azimuthDialog(w, dirRead) {
+    sunDialog(this._hass, {
+      kind: "azimuth",
+      current: [w.azimuth - w.sector / 2, w.azimuth + w.sector / 2],
+      t: (key, fb) => this._t(key, fb),
+      onApply: (result) => {
+        const az = this._azimuthFromSector(result);
+        if (!az) return;
+        w.azimuth = az.azimuth;
+        w.sector = az.sector;
+        if (dirRead) dirRead.textContent = this._dirReading(w.azimuth, w.sector);
+        this._cfgDirty();
+        this._render(); // redraw the inline wedge around the new reading
+      },
+    });
+  }
+
+  // plain-language verdict: where the sun stands and whether this glass
+  // is in it right now (D-2026-51)
+  _sunNowText(w) {
+    const s = this._hass?.states?.["sun.sun"];
+    const a = s && s.attributes;
+    const elv = a ? Number(a.elevation) : NaN;
+    const az = a ? Number(a.azimuth) : NaN;
+    if (Number.isNaN(elv) || Number.isNaN(az))
+      return this._t("editor.sun_none", "No sun position known");
+    if (elv <= 0) return this._t("editor.sun_down", "Sun below the horizon");
+    const off = Math.abs(((az - w.azimuth + 540) % 360) - 180);
+    const lo = w.elev_min ?? 0;
+    const hi = w.elev_max ?? 90;
+    const here = off <= (w.sector ?? 90) / 2 && elv >= lo && elv <= hi;
+    return (
+      `${Math.round(elv)}° · ${this._t("editor.sun_az", "az")} ${Math.round(az)}° · ` +
+      (here
+        ? this._t("editor.sun_here", "shines on this glass")
+        : this._t("editor.sun_away", "not shining on this glass"))
+    );
+  }
   _dirReading(azimuth, sector) {
     const name = directionOf(azimuth);
     return `${Math.round(azimuth)}° · ${this._t("editor.dir." + name, name)} · ±${Math.round(sector / 2)}°`;
