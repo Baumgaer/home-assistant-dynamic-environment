@@ -875,6 +875,43 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     body.appendChild(excl);
 
+    // passages (D-2026-48): graph edges between rooms. The cleaning
+    // scheduler respects them — a robot only starts where a passage is
+    // free, and it never drives through an occupied neighbour room.
+    z.cfg.config.graph = z.cfg.config.graph || { edges: [] };
+    const graph = z.cfg.config.graph;
+    graph.edges = graph.edges || [];
+    const passages = this._section(
+      "🚪",
+      this._t("editor.passages", "Room transitions"),
+      this._t(
+        "editor.passages_help",
+        "Doors and passages between rooms, each watched by one sensor. Cleaning respects them: a robot only starts where a passage is free of people — rooms you never list here stay freely reachable."
+      )
+    );
+    if (!graph.edges.length) {
+      passages.appendChild(
+        el("p", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.passages_none",
+            "No transitions yet — every room is treated as freely reachable."
+          ),
+        })
+      );
+    }
+    for (const e of graph.edges) passages.appendChild(this._passageRow(e));
+    passages.appendChild(
+      button("＋ " + this._t("editor.passages_add", "Add transition"), {
+        class: "de-text",
+        onclick: () => {
+          graph.edges.push({ sensor: "", between: [] });
+          this._cfgDirty();
+        },
+      })
+    );
+    body.appendChild(passages);
+
     const people = this._section(
       "🧍",
       this._t("editor.house_people", "People in this house"),
@@ -928,6 +965,63 @@ class DynamicEnvironmentEditor extends HTMLElement {
       roomSel,
       del
     );
+    return row;
+  }
+
+  _passageRow(edge) {
+    const z = this._state;
+    const graph = z.cfg.config.graph;
+    const areaIds = Object.keys(z.cfg.config.areas);
+    const row = document.createElement("div");
+    row.className = "de-row";
+    row.style.padding = "6px 0";
+    const picker = this._entityPicker({
+      value: edge.sensor || "",
+      domains: ["binary_sensor", "sensor", "input_boolean"],
+      ph: "binary_sensor.door_hallway_kitchen",
+      onChange: (v) => {
+        edge.sensor = v || "";
+        this._cfgEdited();
+      },
+    });
+    picker.style.minWidth = "240px";
+    const del = iconButton(
+      "🗑",
+      () => {
+        graph.edges.splice(graph.edges.indexOf(edge), 1);
+        this._cfgDirty();
+      },
+      this._t("editor.passages_remove", "Remove transition")
+    );
+    del.style.marginLeft = "auto";
+    const top = document.createElement("div");
+    top.className = "de-row";
+    top.append(picker, del);
+    const chips = document.createElement("div");
+    chips.className = "de-chips";
+    for (const a of areaIds) {
+      chips.appendChild(
+        toggleChip(this._areaName(a), (edge.between || []).includes(a), (on) => {
+          edge.between = edge.between || [];
+          const i = edge.between.indexOf(a);
+          if (on && i < 0) edge.between.push(a);
+          else if (!on && i >= 0) edge.between.splice(i, 1);
+          this._cfgDirty();
+        })
+      );
+    }
+    row.append(top, chips);
+    if (!edge.sensor || (edge.between || []).length < 2) {
+      row.appendChild(
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.passages_incomplete",
+            "Pick a sensor and at least two rooms."
+          ),
+        })
+      );
+    }
     return row;
   }
 

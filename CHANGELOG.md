@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Room transitions are configurable again (D-2026-48).** The global
+  card gained a *Room transitions* editor (passage sensor + rooms), and
+  the cleaning robot now respects the graph: it only starts where a
+  passage is free of people and heads home if its last free path fills
+  up.
+- **External cleaning is never fought (D-2026-49).** A run started by
+  the custom_map dashboard button or by hand is left completely alone —
+  the scheduler defers until the robot is docked again. The Cleaning
+  docs were rewritten around calendar, interval, presence, passages and
+  external runs.
 - **One blackout rule for every room (D-2026-47).** Bedroom blinds no
   longer wait for deep dusk — every room closes at civil twilight.
   The exception moved to the morning: while someone is still asleep,

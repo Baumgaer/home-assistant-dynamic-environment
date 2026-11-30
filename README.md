@@ -218,10 +218,32 @@ though critical messages always pass. Every other mode tightens the
 grants (see below), and during night rest speakers go silent unless the
 message is `critical`.
 
-**Cleaning under `Auto`:** the single cleaning lane may run — inside the
-windows a **cleaning calendar** gives it (an active event opens the
-window; without a calendar the hour bounds apply) and intervals, never
-triggered by transit-only rooms. Only `Manual` stops it.
+**Cleaning under `Auto`:** one house-wide lane — a single robot runs at
+a time, and the room waiting longest since its last finish goes first.
+A room is cleaned when all of this holds:
+
+- **A calendar day.** Assign a `cleaning_calendar` and its events *are*
+  the run window — an active event lets the robot out, nothing else
+  does; the editor's **Cleaning days** agenda maintains those events.
+  Without a calendar, the room's hour bounds apply instead.
+- **Its interval has passed.** `Minimum interval` hours since this
+  room's last finish (survives restarts).
+- **Nobody is there.** An occupied room is never cleaned, and
+  *consideration* (a sleeper) pauses a running robot — it returns to
+  its dock and resumes once the room is quiet again.
+- **A passage is free.** If you maintain **Room transitions** (the
+  graph edges on the global card — doors and passages with a sensor),
+  the robot only drives where it doesn't cross people: every adjacent
+  room occupied, or the passage sensor blocked, and the run waits — or,
+  if it is already out, heads home. Rooms you never list stay freely
+  reachable.
+
+Only `Manual` stops the lane outright, and rule intents can stop
+(`an: false`) or force (`an: true`) a room's run. A robot sent out
+**elsewhere** — the custom_map dashboard button, a hand on the robot —
+is never fought: the scheduler watches the dock, joins in never, sends
+it home never, and simply defers its own starts until the robot comes
+back on its own.
 
 *A day in `Auto`:* 06:20, the bedroom zone wakes — soft 62 % warm light
 follows you to the bathroom (which lights its way at 90 % without being
@@ -289,7 +311,7 @@ clock-driven — which is why "the blinds closed even though we were in
 | 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps and floor/ceiling band |
 | 🪟 `shading`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
 | 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h), a settable comfort temperature |
-| 🧹 `cleaning`      | single-lane robot scheduler — run windows owned by a **calendar** or the hour bounds  |
+| 🧹 `cleaning`      | single-lane robot scheduler — calendar days, passage-aware reachability, external runs left alone  |
 | 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence, announce volume and budget |
 
 ## The rule DSL in six lines
@@ -350,13 +372,15 @@ configuration (D-2026-26): a **Global configuration** card for
 everything house-wide, plus one collapsible card per room — rooms are
 added and removed right here, offered straight from the area registry.
 
-<img src="docs/images/editor-main.png" alt="Environment editor: the global configuration card with weather, alarm panel, night rest and global exceptions, above collapsible cards for Living room, Kitchen and Hallway" width="720"/>
+<img src="docs/images/editor-main.png" alt="Environment editor: the global configuration card with weather, alarm panel, night rest, room transitions and global exceptions, above collapsible cards for Living room, Kitchen and Hallway" width="720"/>
 
 **Global configuration** picks the house's senses — weather entity,
 alarm panel with its armed-away state — sets the night rest window, the
 **sleep entry conditions** that must clear before the night begins and
 the consideration cap, runs **mode scripts** whenever the house enters
-a mode, and holds the **global exceptions**: entities
+a mode, maps the **Room transitions** — doors and passages between
+rooms with a watching sensor, which the cleaning robot respects — and
+holds the **global exceptions**: entities
 this integration may never touch, even though their Home Assistant area
 belongs to a room. Every person sleeps in exactly one room, so wake
 times, alarm-clock entity and bed sides live on that room's card.

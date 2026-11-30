@@ -1336,3 +1336,53 @@ first dusk / Schon in der Dämmerung schließen*.
 at civil twilight like any room; dawn with `sleeping=True` sends
 nothing and the same tick without it opens — while the toggle-off
 deep-dusk test still holds. Full suite green; naming pins updated.
+
+## D-2026-48 · Room transitions move to the global card; cleaning respects them
+
+**Context.** Feedback: "The room transitions (edges — for example so
+the cleaning robot knows which rooms it can even reach) can no longer
+be configured anywhere. Put them in the global settings." They had only
+ever existed in the setup wizard's graph step; the editor silently kept
+them alive (and pruned them on room deletion) but never showed them.
+
+**Decision.** The global card gains a **Room transitions /
+Raumübergänge** section: one row per edge = one passage sensor plus
+area chips for its `between` set, add and remove, saved through the
+existing graph schema — nothing migrates. The cleaning scheduler now
+*reads* that graph (D-2026-03's barrier semantics, fail-open):
+`_reachable(area)` is true when the graph names no edge for the room
+(unchanged behaviour for the overwhelming majority of installs), else
+it needs one passable edge into an unoccupied neighbour. Starts skip
+unreachable rooms and retry next tick; a run whose last free path fills
+up mid-run is ended like a closing time window — `return_to_base`,
+interval restarts the clock. The robot never drives through people.
+
+**Verification.** Integration tests on the test house (living_room
+hangs on hallway alone): occupied hallway blocks the start, a `closed`
+passage sensor blocks it even with an empty hallway, freeing either
+lets it go, and re-occupying the hallway mid-run sends the robot home;
+a config with `edges: []` still cleans freely. A scripted browser run
+adds a third transition in the panel (sensor + two chips), persists it
+through the real schema and removes it again — no JS errors.
+
+## D-2026-49 · Externally started cleaning is never fought
+
+**Context.** Feedback: "Cleaning can also be started externally — with
+the custom_map integration I have a button on the dashboard for it. The
+integration must not get in each other's way."
+
+**Decision.** The scheduler's single lane gains one more gate:
+`_fremdlauf()` — any cleaner entity of an area with cleaning enabled
+reporting `cleaning` that is *not* part of the scheduler's own book-
+keeping defers new starts for as long as it lasts. The foreign run is
+deliberately untouchable: it is never tracked, never paused, never sent
+home (`_lauefe_pruefen` only knows its own runs; the `an: false` intent
+likewise stops only what the scheduler started). When the robot docks
+by itself the lane simply resumes. This makes the dashboard button, a
+hand on the robot and the scheduler three safe ways to the same dock.
+The README's Cleaning section was rewritten around these rules —
+calendar days, interval, presence pause, passages, external runs.
+
+**Verification.** Integration test: robot already `cleaning` before
+setup → no `vacuum.start`, no `return_to_base`, no run recorded;
+docked → the scheduler starts its own run normally. Full suite green.

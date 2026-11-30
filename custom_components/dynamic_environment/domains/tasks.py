@@ -6,16 +6,21 @@ One house-wide scheduler, single lane (only one run at a time):
   the area is inside its run window — a configured ``cleaning_calendar``
   owns that window while it has events, otherwise ``start_hour`` to
   ``end_hour`` (D-2026-35) — the area is
-  unoccupied, no ``consideration`` is active, the cleaner role is configured
+  unoccupied, no ``consideration`` is active, at least one graph passage
+  into it is free (D-2026-48), the cleaner role is configured
   and the last finished run is older than ``interval_hours``.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - A run ends when the vacuum reports ``idle``/``docked``/``paused`` after
   having started to clean, after ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, or when ``consideration``
-  or the time window closes. A blocked/ended run counts as "finished now"
+  or the time window closes, or when every passage out of the room fills
+  up with people (D-2026-48). A blocked/ended run counts as "finished now"
   so it retries on the next interval instead of hammering.
 - Rule intent ``an: false`` stops a running area; ``an: true`` re-queues
   it immediately.
+- A run started elsewhere — the custom_map dashboard button, a hand on the
+  robot — is never fought: while a cleaner reports ``cleaning`` without
+  being in our bookkeeping, new starts are deferred (D-2026-49).
 
 Run bookkeeping: the last *finished* run persists through the area's
 learned store (``vacuum_end``), so the interval lock survives restarts
@@ -66,6 +71,8 @@ class TasksController(DomainController):
             return  # single lane
         if view.mode == MODE_MANUAL:
             return
+        if self._fremdlauf():
+            return  # someone else is cleaning — do not fight it (D-2026-49)
         candidate = self._naechste_flaeche(view)
         if candidate is None:
             return
@@ -89,6 +96,7 @@ class TasksController(DomainController):
                 or (not started_cleaning and elapsed > ANLAUF_FRIST)
                 or self._consideration(area_id)
                 or not self._window_open(area_id, now)
+                or not self._reachable(area_id)
             )
             if not zu_ende:
                 continue
@@ -110,6 +118,8 @@ class TasksController(DomainController):
                 continue
             if not self._window_open(area_id, now):
                 continue
+            if not self._reachable(area_id):
+                continue  # every passage blocked or surrounded by people (D-2026-48)
             zuletzt = self._zuletzt_fuer(area_id)
             intervall = timedelta(hours=self.coord.bound(area_id, "interval_hours"))
             if zuletzt is not None and now - zuletzt < intervall:
@@ -149,6 +159,52 @@ class TasksController(DomainController):
         return mem
 
     # -------------------------------------------------------------- helpers
+    def _fremdlauf(self) -> bool:
+        """True while a cleaner cleans without being started by us (D-2026-49).
+
+        The robot can be sent out externally too — e.g. by the custom_map
+        dashboard button or by hand. The scheduler never fights it: a run
+        it did not launch is neither tracked nor stopped, it simply defers
+        its own starts until the robot is back on its own.
+        """
+        ours = {
+            cleaner
+            for area_id in self._lauf
+            if (cleaner := next(iter(self.role(area_id, ROLE_CLEANER)), None))
+        }
+        for area_id in self.coord.areas:
+            if not self.coord.config.areas[area_id].domain_enabled(self.domain):
+                continue
+            for cleaner in self.role(area_id, ROLE_CLEANER):
+                if cleaner in ours:
+                    continue
+                state = self.coord.hass.states.get(cleaner)
+                if state is not None and state.state == "cleaning":
+                    return True
+        return False
+
+    def _reachable(self, area_id: str) -> bool:
+        """Passage-aware reachability (D-2026-48).
+
+        The graph's edges are the doors and passages between rooms. A room
+        the graph knows nothing about is always reachable — most homes
+        never configure edges. A connected room needs one free path: an
+        edge whose barrier is not blocked that leads to an *unoccupied*
+        neighbour. The robot never drives through people; surrounded rooms
+        wait until a passage frees itself.
+        """
+        graph = self.coord.graph()
+        if not any(area_id in e.between for e in graph.edges):
+            return True
+        for edge in graph.edges:
+            if area_id not in edge.between or not graph.is_passable(edge):
+                continue
+            for other in edge.between:
+                rt = self.coord.areas.get(other)
+                if other != area_id and rt is not None and not rt.occupied:
+                    return True
+        return False
+
     def _consideration(self, area_id: str) -> bool:
         rt = self.coord.areas[area_id]
         return rt.consideration.active

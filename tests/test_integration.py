@@ -1152,6 +1152,86 @@ async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> Non
     assert home, "the closing event must end the run"
 
 
+async def test_cleaning_respects_room_transitions(hass: HomeAssistant) -> None:
+    """D-2026-48: the robot never drives through people or closed passages.
+
+    The test house hangs ``living_room`` on ``hallway`` alone — an
+    occupied hallway or a blocked passage sensor must keep the run away,
+    and must even send a running one home.
+    """
+    hass.states.async_set("binary_sensor.hallway_motion", "on")
+    start = async_mock_service(hass, "vacuum", "start")
+    home = async_mock_service(hass, "vacuum", "return_to_base")
+    await setup_de(hass)
+    coord = coord_of(hass)
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.cleaner", "docked")
+    await coord.force_recompute()
+    assert not start, "a surrounded room must wait"
+
+    # blocked passage → even an empty hallway does not help
+    hass.states.async_set("binary_sensor.hallway_motion", "off")
+    hass.states.async_set("binary_sensor.door_hallway_lr", "off")  # blocked
+    await coord.force_recompute()
+    assert not start, "a closed passage must keep the robot in its dock"
+
+    # free passage → the run starts
+    hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+    await coord.force_recompute()
+    assert start, "a free passage must let the run go"
+
+    # and a passage that fills up mid-run sends it home
+    hass.states.async_set("vacuum.cleaner", "cleaning")
+    await coord.force_recompute()
+    start.clear()
+    home.clear()
+    hass.states.async_set("binary_sensor.hallway_motion", "on")
+    await coord.force_recompute()
+    assert home, "the closing passage must end the run"
+
+
+async def test_cleaning_unconnected_rooms_ignore_the_graph(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-48: rooms with no edges at all stay freely reachable."""
+    from sample_config import raw_for_test_house
+
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    raw["graph"]["edges"] = []
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.cleaner", "docked")
+    await coord.force_recompute()
+    assert start, "no graph knowledge must not block cleaning"
+
+
+async def test_external_cleaning_run_is_never_fought(hass: HomeAssistant) -> None:
+    """D-2026-49: a dashboard-started run (custom_map) is left alone.
+
+    The scheduler must neither join in nor send the foreign robot home —
+    it only defers its own starts until the robot is docked again.
+    """
+    hass.states.async_set("vacuum.cleaner", "cleaning")  # started elsewhere
+    start = async_mock_service(hass, "vacuum", "start")
+    home = async_mock_service(hass, "vacuum", "return_to_base")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    await coord.force_recompute()
+    assert not start, "the scheduler must not start while another run is out"
+    assert not home, "a foreign run must not be sent home"
+    tasks = coord._controller_for("tasks")
+    assert tasks is not None and not tasks._lauf
+
+    # the robot returns on its own → the scheduler resumes
+    hass.states.async_set("vacuum.cleaner", "docked")
+    await coord.force_recompute()
+    assert start, "the scheduler resumes after the external run"
+
+
 async def test_announcements_duck_speakers_and_are_rate_limited(
     hass: HomeAssistant,
 ) -> None:
