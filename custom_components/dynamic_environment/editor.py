@@ -748,6 +748,7 @@ class ConfigView(_EditorView):
         meta = {
             "classes": sorted(AREA_CLASSES),
             "domains": list(V1_DOMAINS),
+            "modes": list(MODE_REGISTRY),
             "light_types": list(LIGHT_TYPES),
             "promote_after_min": DEFAULT_PROMOTE_AFTER_MIN,
             "demote_after_min": DEFAULT_DEMOTE_AFTER_MIN,

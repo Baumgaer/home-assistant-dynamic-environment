@@ -108,6 +108,14 @@ HOUSE_MODE_SOURCES: Final[tuple[str, ...]] = ("manual", "alarm", "time", "presen
 #: Time-profile entry: {from, to, mode} on the house level.
 CONF_TIME_PROFILES: Final = "time_profiles"
 
+#: scripts fired when the house *enters* a mode (D-2026-41):
+#: [{mode, entity}] — also for modes Auto walks into on its own.
+CONF_MODE_SCRIPTS: Final = "mode_scripts"
+
+#: conditions that keep the house out of Sleep while they hold (D-2026-42):
+#: [{entity, state}] — e.g. a bedroom speaker that is still playing.
+CONF_SLEEP_GATE: Final = "sleep_gate"
+
 # ---------------------------------------------------------------------------
 # Area classes
 # ---------------------------------------------------------------------------

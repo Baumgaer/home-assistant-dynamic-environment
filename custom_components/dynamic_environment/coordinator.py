@@ -121,6 +121,7 @@ class DynamicEnvironmentCoordinator:
         self.entry = entry
         self.store = store
         self.house = HouseRuntime()
+        self._mode_davor: str | None = None  # last house mode, for mode scripts
         self.areas: dict[str, AreaRuntime] = {}
         self.rules = RulesRuntime()
         self.controllers: list[DomainController] = build_controllers(self)
@@ -559,6 +560,22 @@ class DynamicEnvironmentCoordinator:
         self.house.mode, self.house.source = modes_engine.resolve_house_mode(
             source, now
         )
+        # sleep gate (D-2026-42): a still-running bedroom speaker, say,
+        # defers the time/alarm-driven switch into Sleep; entering Sleep by
+        # hand is never blocked. Once the gate clears the switch happens.
+        if (
+            self.house.mode == "Sleep"
+            and self.house.source in ("time", "alarm")
+            and self._sleep_gate_active()
+        ):
+            self.house.mode = "Auto" if self.house.at_home else "Away"
+            self.house.source = "gate"
+        # mode scripts (D-2026-41): fire on *entering* a mode — whatever
+        # walked us in, including Auto's own progression through the day.
+        # The first dispatch after setup/reload only records the baseline.
+        if self._mode_davor is not None and self.house.mode != self._mode_davor:
+            self._fire_mode_scripts(self.house.mode)
+        self._mode_davor = self.house.mode
         area_states = []
         for area_id, rt in self.areas.items():
             area = cfg.areas[area_id]
@@ -571,6 +588,33 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas[st.area_id]
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
+
+    def _sleep_gate_active(self) -> bool:
+        """True while any configured sleep-gate condition holds (D-2026-42)."""
+        states = self.hass.states
+        for gate in self.config.global_.sleep_gate:
+            state = states.get(gate.entity)
+            if state is None or state.state in ("unknown", "unavailable"):
+                continue  # an unreadable blocker must not hold the house awake
+            wanted = {s.strip() for s in gate.state.split(",") if s.strip()}
+            if state.state in wanted:
+                return True
+        return False
+
+    def _fire_mode_scripts(self, mode: str) -> None:
+        """Run every script bound to the mode the house just entered (D-2026-41)."""
+        services = self.hass.services
+        for ms in self.config.global_.mode_scripts:
+            if ms.mode != mode:
+                continue
+            svc_domain, _, service = ms.entity.partition(".")
+            if not svc_domain or not service:
+                continue
+            _LOGGER.info("house mode → %s: running %s", mode, ms.entity)
+            if not services.has_service(svc_domain, service):
+                _LOGGER.warning("mode script %s is not callable", ms.entity)
+                continue
+            self.hass.async_create_task(self.async_issue(svc_domain, service, {}))
 
     # ------------------------------------------------------------------ facts
     def bound(self, area_id: str, name: str) -> float:

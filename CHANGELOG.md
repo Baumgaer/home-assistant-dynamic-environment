@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Mode scripts (D-2026-41).** Bind a script or scene to a house mode
+  and it runs the moment the house *enters* that mode — including the
+  modes Auto walks into on its own (Sleep at night, Away when empty).
+- **Sleep entry conditions (D-2026-42).** Time- and alarm-driven Sleep
+  start is deferred while a configured condition holds, e.g. the
+  bedroom speaker is still playing. Choosing Sleep by hand is never
+  blocked.
 - **Roles inside their controller group (D-2026-40).** The room card no
   longer hides every role picker in one "Advanced" pile: each controller
   now shows a **Devices & roles** section with exactly its own roles —

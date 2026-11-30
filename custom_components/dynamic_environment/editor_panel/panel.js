@@ -483,7 +483,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
   async _saveConfig() {
     const raw = this._state.cfg?.config;
     if (!raw) return;
-    const resp = await this._api("config", { method: "POST", body: JSON.stringify(raw) });
+    // half-filled mode script / sleep gate rows never leave the browser
+    // (D-2026-41, D-2026-42) — filtered on a copy so the editor keeps what
+    // the user just typed
+    const payload = { ...raw };
+    if (raw.global) {
+      payload.global = {
+        ...raw.global,
+        mode_scripts: (raw.global.mode_scripts || []).filter((s) => s.entity),
+        sleep_gate: (raw.global.sleep_gate || []).filter((s) => s.entity && s.state),
+      };
+    }
+    const resp = await this._api("config", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
     if (!resp.ok) {
       this._showStatus({
         kind: "error",
@@ -651,7 +665,139 @@ class DynamicEnvironmentEditor extends HTMLElement {
         { min: 0, max: 600, step: 10 }
       )
     );
+    // sleep gate (D-2026-42): conditions that must clear before Sleep —
+    // the user's "Bedingungskonfigurator"
+    g.sleep_gate = g.sleep_gate || [];
+    night.appendChild(
+      el("div", {
+        class: "de-subLabel",
+        text: this._t("editor.sleep_gate", "Sleep entry conditions"),
+      })
+    );
+    night.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.sleep_gate_help",
+          "While one of these holds — e.g. the bedroom speaker is still playing — Sleep starts later. Choosing Sleep by hand always works."
+        ),
+      })
+    );
+    const gateRows = document.createElement("div");
+    const drawGate = () => {
+      gateRows.replaceChildren();
+      g.sleep_gate.forEach((row, i) => {
+        const line = el("div", { class: "de-addRow" });
+        line.appendChild(
+          this._entityPicker({
+            value: row.entity || "",
+            ph: "media_player.bedroom",
+            onChange: (v) => {
+              row.entity = v;
+              this._cfgDirty();
+            },
+          })
+        );
+        line.appendChild(
+          textInput(
+            row.state || "playing",
+            (v) => {
+              row.state = v;
+              this._cfgDirty();
+            },
+            "playing"
+          )
+        );
+        line.appendChild(
+          button("✕", {
+            class: "de-text",
+            onclick: () => {
+              g.sleep_gate.splice(i, 1);
+              this._cfgDirty();
+              drawGate();
+            },
+          })
+        );
+        gateRows.appendChild(line);
+      });
+    };
+    drawGate();
+    night.appendChild(gateRows);
+    night.appendChild(
+      button("＋ " + this._t("editor.sleep_gate_add", "Add condition"), {
+        class: "de-text",
+        onclick: () => {
+          g.sleep_gate.push({ entity: "", state: "playing" });
+          this._cfgDirty();
+          drawGate();
+        },
+      })
+    );
     body.appendChild(night);
+
+    // mode scripts (D-2026-41): run a script the moment the house enters
+    // a mode — including the modes Auto walks into on its own
+    const scripts = this._section(
+      "🎬",
+      this._t("editor.mode_scripts", "Mode scripts"),
+      this._t(
+        "editor.mode_scripts_help",
+        "Scripts or scenes that run whenever the house enters a mode — also when Auto walks into it on its own."
+      )
+    );
+    g.mode_scripts = g.mode_scripts || [];
+    const scriptRows = document.createElement("div");
+    const drawScripts = () => {
+      scriptRows.replaceChildren();
+      g.mode_scripts.forEach((row, i) => {
+        const line = el("div", { class: "de-addRow" });
+        line.appendChild(
+          selectBox(
+            meta.modes.map((m) => ({ id: m, label: m })),
+            row.mode || "Sleep",
+            (v) => {
+              row.mode = v;
+              this._cfgDirty();
+            }
+          )
+        );
+        line.appendChild(
+          this._entityPicker({
+            value: row.entity || "",
+            domains: ["script", "scene"],
+            ph: "script.goodnight",
+            onChange: (v) => {
+              row.entity = v;
+              this._cfgDirty();
+            },
+          })
+        );
+        line.appendChild(
+          button("✕", {
+            class: "de-text",
+            onclick: () => {
+              g.mode_scripts.splice(i, 1);
+              this._cfgDirty();
+              drawScripts();
+            },
+          })
+        );
+        scriptRows.appendChild(line);
+      });
+    };
+    drawScripts();
+    scripts.appendChild(scriptRows);
+    scripts.appendChild(
+      button("＋ " + this._t("editor.mode_scripts_add", "Add script"), {
+        class: "de-text",
+        onclick: () => {
+          g.mode_scripts.push({ mode: "Sleep", entity: "" });
+          this._cfgDirty();
+          drawScripts();
+        },
+      })
+    );
+    body.appendChild(scripts);
 
     const excl = this._section(
       "🚫",

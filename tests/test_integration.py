@@ -1279,6 +1279,91 @@ async def test_announcement_ducks_membership_media_players(
     await hass.async_block_till_done()
 
 
+async def test_mode_scripts_fire_on_entering_a_mode(hass: HomeAssistant) -> None:
+    """D-2026-41: a bound script runs when the house *enters* the mode —
+
+    including the modes Auto walks into on its own — and only on entering.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    goodnight = async_mock_service(hass, "script", "goodnight")
+    raw = raw_for_test_house()
+    raw["global"]["mode_scripts"] = [{"mode": "Away", "entity": "script.goodnight"}]
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    assert goodnight == []  # the boot baseline never fires scripts
+
+    # presence walks the house into Away — Auto counts as entering
+    hass.states.async_set("person.rene", "not_home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Away"
+    assert len(goodnight) == 1
+
+    await coord.force_recompute()
+    assert len(goodnight) == 1  # staying in Away does not re-run
+
+    hass.states.async_set("person.rene", "home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"
+    assert len(goodnight) == 1  # leaving Away fires nothing new
+
+
+async def test_sleep_gate_delays_sleep_until_media_stops(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-42: a gate condition (media still playing) defers Sleep —
+
+    time and alarm may not fall asleep into a blasting speaker; manual
+    Sleep ignores the gate.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    goodnight = async_mock_service(hass, "script", "goodnight")
+    now_min = datetime.now().hour * 60 + datetime.now().minute
+    lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
+    raw = raw_for_test_house()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": f"{lo // 60:02d}:{lo % 60:02d}",
+            "end": f"{hi // 60:02d}:{hi % 60:02d}",
+            "mode": "Sleep",
+        }
+    ]
+    raw["global"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "state": "playing"}
+    ]
+    raw["global"]["mode_scripts"] = [{"mode": "Sleep", "entity": "script.goodnight"}]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("media_player.living_room", "playing")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"  # the gate holds the house awake
+    assert coord.house.source == "gate"
+    assert goodnight == []
+
+    # manual Sleep outranks the gate — and entering by hand runs the script too
+    coord.async_set_select(None, "Sleep")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"
+    assert coord.house.source == "manual"
+    await hass.async_block_till_done()
+    assert len(goodnight) == 1
+
+    # back to auto — the gate blocks again until the media player idles
+    coord.async_set_select(None, "Auto")
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"
+    hass.states.async_set("media_player.living_room", "idle")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"
+    assert coord.house.source == "time"
+    await hass.async_block_till_done()  # the entering-script task was spawned
+    assert len(goodnight) == 2  # once by hand, once through the opened gate
+
+
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     """A permanent re-queue intent must converge — not persist every tick.
 

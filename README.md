@@ -110,6 +110,20 @@ So on a normal evening your mode walk is `Auto → (time) Ambience →
 `sensor.dynamic_environment_house_mode_source` tells you *which* of
 these four is currently driving, any time you wonder.
 
+Two house-level settings shape that walk further:
+
+- **Mode scripts** (`mode_scripts`): bind a script or scene to a mode
+  and it runs whenever the house *enters* that mode — the source does
+  not matter, so Auto walking into `Sleep` at 22:30 fires the same
+  goodnight scene as picking it by hand. Leaving a mode never fires
+  anything; re-entering it later does.
+- **Sleep entry conditions** (`sleep_gate`): rows of *entity + state*
+  that must clear before the night begins. While one holds — e.g. the
+  bedroom speaker is still `playing` — a time- or alarm-driven switch
+  into `Sleep` is deferred (the source sensor reads `gate`); the moment
+  it clears, the house falls asleep normally. Choosing `Sleep` by hand
+  always works — the gate delays automation, never you.
+
 ### Ranks — how rooms and hallways relate
 
 Every mode has a **rank**: `Away` and `Sleep` at 0, `Eco` at 1, `Auto`

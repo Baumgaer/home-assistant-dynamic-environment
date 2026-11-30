@@ -33,12 +33,14 @@ from .const import (
     CONF_GRAPH,
     CONF_LEARNED,
     CONF_MEMBERSHIP,
+    CONF_MODE_SCRIPTS,
     CONF_NIGHT_REST,
     CONF_PERSONS,
     CONF_PROMOTE_AFTER_MIN,
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
     CONF_SECURITY_ENTITY,
+    CONF_SLEEP_GATE,
     CONF_SPEAKER_DATA,
     CONF_SPEAKER_SERVICE,
     CONF_TIME_PROFILES,
@@ -234,6 +236,28 @@ class TimeProfile:
 
 
 @dataclass(slots=True)
+class ModeScript:
+    """Script or scene fired when the house enters ``mode`` (D-2026-41)."""
+
+    mode: str
+    entity: str  # script.x / scene.y — called as the matching service
+
+
+@dataclass(slots=True)
+class SleepGate:
+    """A condition that keeps the house out of Sleep while it holds (D-2026-42).
+
+    The gate is *active* while ``entity`` reports any of the comma-separated
+    states in ``state`` (e.g. ``media_player.bedroom`` = ``playing``); an
+    active gate defers the time/alarm-driven switch into Sleep until it
+    clears — a manual Sleep selection is never blocked.
+    """
+
+    entity: str
+    state: str
+
+
+@dataclass(slots=True)
 class GlobalConfig:
     """House-wide configuration."""
 
@@ -242,6 +266,8 @@ class GlobalConfig:
     security_armed_state: str = "armed_away"
     persons: list[PersonConfig] = field(default_factory=list)
     time_profiles: list[TimeProfile] = field(default_factory=list)
+    mode_scripts: list[ModeScript] = field(default_factory=list)
+    sleep_gate: list[SleepGate] = field(default_factory=list)
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
     channel_grants: dict[str, dict[str, str]] = field(
@@ -381,6 +407,20 @@ _PROFILE_SCHEMA = vol.Schema(
     }
 )
 
+_MODE_SCRIPT_SCHEMA = vol.Schema(
+    {
+        vol.Required("mode"): vol.In(MODE_REGISTRY),
+        vol.Required("entity"): _ENTITY_ID,
+    }
+)
+
+_SLEEP_GATE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity"): _ENTITY_ID,
+        vol.Required("state"): str,
+    }
+)
+
 _GLOBAL_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_WEATHER_ENTITY): vol.Any(None, _ENTITY_ID),
@@ -388,6 +428,8 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_SECURITY_ARMED_STATE, default="armed_away"): str,
         vol.Optional(CONF_PERSONS, default=list): [_PERSON_SCHEMA],
         vol.Optional(CONF_TIME_PROFILES, default=list): [_PROFILE_SCHEMA],
+        vol.Optional(CONF_MODE_SCRIPTS, default=list): [_MODE_SCRIPT_SCHEMA],
+        vol.Optional(CONF_SLEEP_GATE, default=list): [_SLEEP_GATE_SCHEMA],
         vol.Optional(CONF_NIGHT_REST, default=list(DEFAULT_NIGHT_REST)): vol.All(
             [str], vol.Length(2, 2)
         ),
@@ -460,6 +502,12 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         time_profiles=[
             TimeProfile(start=p["start"], end=p["end"], mode=p["mode"])
             for p in g[CONF_TIME_PROFILES]
+        ],
+        mode_scripts=[
+            ModeScript(mode=s["mode"], entity=s["entity"]) for s in g[CONF_MODE_SCRIPTS]
+        ],
+        sleep_gate=[
+            SleepGate(entity=s["entity"], state=s["state"]) for s in g[CONF_SLEEP_GATE]
         ],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
@@ -552,6 +600,14 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_TIME_PROFILES: [
                 {"start": p.start, "end": p.end, "mode": p.mode}
                 for p in config.global_.time_profiles
+            ],
+            CONF_MODE_SCRIPTS: [
+                {"mode": s.mode, "entity": s.entity}
+                for s in config.global_.mode_scripts
+            ],
+            CONF_SLEEP_GATE: [
+                {"entity": s.entity, "state": s.state}
+                for s in config.global_.sleep_gate
             ],
             CONF_NIGHT_REST: list(config.global_.night_rest),
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,

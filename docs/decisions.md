@@ -1139,3 +1139,53 @@ complaint shares a root: with roles hidden away, rooms lost their
 pin guarantees every new string (`roles_section`, rewritten
 `advanced_help`) exists in EN and DE and is referenced; screenshots
 regenerated.
+
+## D-2026-41 · Scripts bound to house modes
+
+**Context.** Feedback: "I want scripts to run at a house mode and Auto
+must honour them." HA automations can key off the mode select today, but
+only once somebody *picks* a mode — when Auto walks into Sleep or Away
+on its own the select never changes, so those scripts never ran.
+
+**Decision.** A new house-level list `mode_scripts`:
+`[{mode, entity}]` with `entity` a `script.*` or `scene.*`. The
+coordinator compares the resolved house mode with the previous one on
+every tick and calls `script.turn_on` / `scene.turn_on` for every entry
+whose mode the house just *entered* — the source does not matter, so
+manual picks, alarm, time profiles, presence and Auto's own progression
+all fire identically. The first resolution after setup or reload only
+records the baseline (a restart must not re-run the goodnight scene),
+leaving a mode never fires anything, and re-entering later does. The
+editor's global card grows a "Mode scripts" list (mode select +
+script/scene picker); half-filled rows are filtered out in the browser
+before saving so a freshly added row cannot break the config schema.
+
+**Verification.** A new integration test pins the semantics: boot is
+silent, presence walking Auto into Away fires once, staying in Away does
+not repeat, leaving Away fires nothing new.
+
+## D-2026-42 · Sleep-entry conditions (sleep gate)
+
+**Context.** Feedback: "Configure the conditions for falling asleep —
+if media is still playing, it is not time yet." The time profile and
+the alarm panel decided when the house entered Sleep regardless of what
+was still happening in the rooms.
+
+**Decision.** A new house-level list `sleep_gate`: `[{entity, state}]`
+where `state` may hold comma-separated states. The gate is active while
+any entity reports one of its states (typically
+`media_player.bedroom` = `playing`). While it is active, a *time- or
+alarm-driven* switch into Sleep is deferred: the house stays in Auto
+(or Away when empty) with source `gate`; the moment the gate clears the
+normal switch happens and, with D-2026-41, the Sleep scripts run. A
+manually selected Sleep always wins — the gate defers automation, never
+the occupants. Entities that are `unknown`/`unavailable` never hold the
+gate (a dead player must not keep the house in Auto all night). The
+editor shows it under Night rest as "Sleep entry conditions" with an
+entity picker plus state text field per row.
+
+**Verification.** A new integration test drives a time profile into
+Sleep with a playing media player: mode stays Auto with source `gate`,
+manual Sleep still lands immediately, and after the player idles the
+house enters Sleep through time — firing the bound goodnight script
+exactly once per real entry.
