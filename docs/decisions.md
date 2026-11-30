@@ -1566,3 +1566,28 @@ compass.
 **Verification.** Live browser check: a kitchen balcony *door* opening
 and the west *window* opening both render a visible inline compass and
 their (differing) sun-now readings; no editor strings changed.
+
+## D-2026-56 · Boolean attributes are properties — the dialog's radios lied
+
+**Context.** Round-15 follow-up: "In the compass, the yellow wedge
+doesn't match the default selection at 'how much of the wall counts as
+sun on the glass' — 90° is selected by default, but 45° is displayed."
+Live repro confirmed: for the default sector (90 = ±45°) the dialog
+checked *both wall sides (±90°)* while the wedge, the sun-lit arc
+highlight and the info line all correctly showed ±45°. The `el()`
+element helper assigned all attributes via `setAttribute` — and
+`setAttribute("checked", false)` *sets* the boolean attribute
+(any value is "checked"), so both radios rendered checked and the
+radio group kept the last one in DOM order. The wedge came from the
+`halfWidth` variable and was right; only the visible selection lied.
+
+**Decision.** Fix it in `el()`, not at the call site: `checked`,
+`disabled`, `selected` and `value` are assigned as DOM properties,
+everything else stays an attribute — the helper is shared by all
+dialogs, so the trap is closed for every future radio, checkbox or
+input. No semantic change anywhere else.
+
+**Verification.** Browser check on the live editor: default opening →
+*main side (±45°)* checked, wedge span 90° (= ±45°), info "±45°";
+after storing sector 180 → *both wall sides (±90°)* checked, wedge
+180°, info "±90°".

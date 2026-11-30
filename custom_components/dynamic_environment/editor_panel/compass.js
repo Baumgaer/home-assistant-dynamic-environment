@@ -98,6 +98,10 @@ export function el(name, attrs = {}, ...kids) {
     if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2), v);
     else if (k === "class") node.setAttribute("class", v);
     else if (k === "text") node.textContent = v;
+    // these live as DOM properties: setAttribute("checked", false) would
+    // set the attribute at all — and an attribute is always "checked"
+    else if (k === "checked" || k === "disabled" || k === "selected" || k === "value")
+      node[k] = v;
     else node.setAttribute(k, v);
   }
   for (const kid of kids) if (kid) node.appendChild(kid);

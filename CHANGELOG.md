@@ -5,6 +5,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **The compass dialog pre-selected the wrong capture width (D-2026-56).**
+  “How much of the wall counts as sun on the glass” showed *both wall
+  sides (±90°)* checked while the yellow wedge and the reading showed
+  the saved ±45°: the dialog's `el()` helper set `checked` as an HTML
+  attribute, where `false` still *is* the attribute — so both radios
+  were “checked” and the last one won. Radio state now follows the
+  stored sector: sector 90 → *main side (±45°)* with a ±45° wedge,
+  sector 180 → *both wall sides (±90°)* with a ±90° wedge.
+
 ### Added
 - **The compass belongs to every opening (D-2026-55).** The inline
   compass — dial, sun path, direction reading, edit dialog — now shows
