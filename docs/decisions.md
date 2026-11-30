@@ -1448,3 +1448,27 @@ label is gone).
 **Verification.** Integration test: `shading: false` never follows the
 sun; `night: false` sits out the dusk blackout while the neighbour
 window still closes; browser run drives the new row end to end.
+
+## D-2026-52 · "How do I know a device is being steered by hand?"
+
+**Context.** Round-14 follow-up: "I just raised the blinds by hand. How
+do I recognise whether an entity is manually controlled? I want to
+query that and show it on the dashboard." The hold bookkeeping
+(D-2026-32) lived only in `AreaRuntime.held`; the room's *Manual
+Override* binary sensor went on for a hold but never said **which**
+devices it was about — a dashboard could not badge the one blind a
+human took over.
+
+**Decision.** No new entity — the existing per-room
+`binary_sensor.dynamic_environment_<area>_manual_override` is the one
+honest answer ("a human has taken over this room") and gains a
+`held_entities` attribute: the sorted list of entity ids currently
+parked out of the automation. Dashboards template against it directly
+(`'cover.x' in state_attr(..., 'held_entities')`); the list empties the
+moment the room empties or `release_override` returns the device, and
+the sensor rewrites on every coordinator tick. README documents the
+template next to the manual-operation bullet.
+
+**Verification.** The manual-hold lifecycle test now reads the sensor
+state and asserts `held_entities` follows the hold through take-over
+and release.

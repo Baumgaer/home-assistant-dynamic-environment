@@ -5,6 +5,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Manual control is queryable (D-2026-52).** The room's *Manual
+  Override* binary sensor now carries a `held_entities` attribute —
+  the exact devices a hand is on right now (until the room empties or
+  `release_override` gives them back), so a dashboard can badge the
+  one blind a human took over.
+
 ### Changed
 - **Shading never assumes sun again (D-2026-50).** An unknown or
   missing weather entity, and `partlycloudy` without an illuminance

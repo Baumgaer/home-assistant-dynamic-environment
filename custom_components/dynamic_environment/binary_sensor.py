@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -97,6 +98,12 @@ class Sleeping(DEEntityBase, BinarySensorEntity):
 
 
 class Override(DEEntityBase, BinarySensorEntity):
+    """A human has taken over this room (D-2026-52).
+
+    On while a timed mode override runs or any entity is manually held;
+    ``held_entities`` names exactly which ones a dashboard can badge.
+    """
+
     _attr_icon = "mdi:hand-back-right"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
@@ -115,3 +122,14 @@ class Override(DEEntityBase, BinarySensorEntity):
     def is_on(self) -> bool:
         rt = self.coord.areas[self._area_id]
         return rt.override_active(datetime.now()) or bool(rt.held)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The entities a manual move parked out of the automation.
+
+        A hand on a configured cover or thermostat holds it until the
+        room empties (D-2026-32); dashboards can ask
+        ``state_attr('binary_sensor.dynamic_environment_<room>_manual_override',
+        'held_entities')`` for the exact list.
+        """
+        return {"held_entities": sorted(self.coord.areas[self._area_id].held)}

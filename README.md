@@ -68,7 +68,12 @@ flowchart LR
   blind, that thermostat stays exactly as you left it, while the
   automation keeps driving everything else. The hold ends when the room
   empties or when you give the device back with the `release_override`
-  service (the natural long-press action on a dashboard button)..
+  service (the natural long-press action on a dashboard button). The
+  room's **Manual Override** binary sensor tells your dashboard who is
+  steering: on while a hold or a timed override runs, and its
+  `held_entities` attribute names exactly which devices a hand is on —
+  e.g. a conditional badge on one blind's card via
+  `{{ 'cover.living_room_blind' in state_attr('binary_sensor.dynamic_environment_living_room_manual_override', 'held_entities') }}`.
 - **Domain controllers** know their mode, typed roles and the winning rule
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.

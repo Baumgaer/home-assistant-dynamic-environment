@@ -419,6 +419,14 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     await hass.async_block_till_done()
     assert coord.areas["kitchen"].held == {"cover.kitchen_west"}
 
+    # the room's Manual Override sensor tells a dashboard who steers and
+    # names exactly what is held (D-2026-52) — it catches up on the tick
+    # the hold itself schedules
+    await coord.force_recompute()
+    bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
+    assert bs is not None and bs.state == "on"
+    assert bs.attributes["held_entities"] == ["cover.kitchen_west"]
+
     # sun moves to the east: automation would open the west window again —
     # but the held cover stays where the human left it
     moves.clear()
@@ -436,6 +444,8 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     assert coord.areas["kitchen"].held == set()
     moves.clear()
     await coord.force_recompute()
+    bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
+    assert bs.attributes["held_entities"] == []
     assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
 
     # --- climate: a hand turns the thermostat up → held, eco must wait
