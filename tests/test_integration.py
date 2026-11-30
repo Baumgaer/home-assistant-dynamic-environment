@@ -1403,7 +1403,9 @@ async def test_rule_intent_release_reasserts(hass: HomeAssistant) -> None:
 async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     """Config-driven shading (D-2026-20): sun sector x lux coupling."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
-    await setup_de(hass)
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["roles"]["door_contact"] = ["binary_sensor.kitchen_door"]
+    await setup_de(hass, raw)
     coord = coord_of(hass)
 
     def moved_map() -> dict[str, int]:
@@ -1459,13 +1461,24 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     moved = moved_map()
     assert moved.get("cover.kitchen_west") == 20, moved
 
-    # vented room holds every window
+    # vented room: every shade cover pins at the ventilation position
+    # instead of grinding against the open window (D-2026-37)
     moves.clear()
     hass.states.async_set("sensor.lux_kitchen", "30000")
     hass.states.async_set("binary_sensor.kitchen_window", "on")
     await coord.force_recompute()
-    assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
+    vented = [c for c in moves if "cover." in str(c.data["entity_id"])]
+    assert vented and all(c.data["position"] == 20 for c in vented), moves
+
+    # an open door outranks the window: pin fully open — the automation
+    # never traps anyone (D-2026-37)
+    moves.clear()
+    hass.states.async_set("binary_sensor.kitchen_door", "on")
+    await coord.force_recompute()
+    vented = [c for c in moves if "cover." in str(c.data["entity_id"])]
+    assert all(c.data["position"] == 0 for c in vented), moves
     hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("binary_sensor.kitchen_door", "off")
 
     # Manual house mode freezes auto shading
     moves.clear()
@@ -1523,13 +1536,19 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     assert blind_moves() == [0]
 
-    # a vented room is never driven shut
+    # a vented room pins the blind at the ventilation position instead of
+    # driving it shut (D-2026-37)…
     moves.clear()
     hass.states.async_set("binary_sensor.kitchen_window", "on")
     sun(-10.0)
     await coord.force_recompute()
-    assert blind_moves() == []
+    assert blind_moves() == [20]
+
+    # …and the blackout re-asserts once the window closes
+    moves.clear()
     hass.states.async_set("binary_sensor.kitchen_window", "off")
+    await coord.force_recompute()
+    assert blind_moves() == [100]
 
     # Manual house mode freezes night rest too
     moves.clear()

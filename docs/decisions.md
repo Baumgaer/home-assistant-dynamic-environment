@@ -1045,3 +1045,49 @@ override and hold gates — a room a human operates stays untouched.
 open → eco, closing → hold, resume → comfort) against the real
 coordinator with rewound buffer clocks; the smoke heating phase still
 passes with closed contacts.
+
+## D-2026-37 · Ventilation position instead of blind freeze
+
+**Context.** Feedback: "When windows or doors are open the blinds have
+to react — windows to their ventilation position, and open doors stay
+fully open. I am not getting locked out by a roller shutter." Until
+now shading simply froze every cover while a window contact read open
+— which also froze doors into whatever position the sun last left.
+
+**Decision.** A new `door_contact` role joins the shading and heating
+domains, and the window-contact discovery class no longer auto-grabs
+door sensors — windows and doors are distinct inputs now. The shading
+tick starts with a *vent guard*: an open door contact pins every shade
+cover fully open, an open window pins them at `vent_position` (default
+20 %). While pinned, neither sun nor night path may move anything; the
+night-rest flag is cleared, so the blackout re-asserts (after purging
+the dedup cache) the moment the last contact closes. The heating
+venting buffer (D-2026-36) counts door contacts too — a wide-open
+balcony door loses heat like a window. The guard runs before the
+Manual-mode and override gates (safety outranks convenience); manual
+holds on individual covers are never pinned.
+
+**Verification.** Unit test walks window → door → closed (20 %, then
+0, then the blackout re-asserts); the integration sector test covers
+window and door pinning live; the smoke suite passes untouched.
+
+## D-2026-38 · Non-bedroom rooms close at dusk, not deep dusk
+
+**Context.** Feedback: "The blinds in the rooms that are not bedrooms
+may come down earlier in winter — as soon as it is dark outside. Come
+up with something." The night rest (D-2026-21) waited for deep dusk
+(−4°) in every room, so in December the living room sat dark and
+uncovered for the better part of an hour every evening.
+
+**Decision.** The closing trigger now depends on the room's purpose:
+rooms nobody sleeps in close at civil twilight (−1°) — dark outside,
+blinds down; the opening side stays at civil dawn everywhere.
+Sleeping rooms keep the deep-dusk rule so nobody's evening read gets
+blacked out too early. *Bedroom* means a person lists the room as
+their bedroom or a zone in it is flagged for sleeping. The bound
+`night_blinds_at_dusk` (default on) opts a room back into the
+deep-dusk behaviour.
+
+**Verification.** Unit tests for dusk close, bedroom exemption and the
+toggle-off; the integration night-rest test keeps its deep-dusk
+sequence and gained the vent-pin round trip.

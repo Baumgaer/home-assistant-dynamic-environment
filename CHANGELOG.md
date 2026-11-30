@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Ventilation position & open-door safety (D-2026-37).** Blinds no
+  longer freeze mid-air when you ventilate: an open window pins every
+  shade cover at `vent_position`, and a new `door_contact` role pins
+  them fully open while a door is open — nobody gets shut in. Closing
+  the contacts lets the sun and night paths re-assert on their own.
+- **Dusk blackout for non-bedroom rooms (D-2026-38).** Rooms nobody
+  sleeps in already close their blinds at civil twilight — in winter
+  it is dark early and the privacy reason applies the moment the sun
+  is down. Bedrooms keep the deep-dusk rule; `night_blinds_at_dusk`
+  toggles the early close per room.
 - **Venting buffers (D-2026-36).** Window contacts no longer punch
   through the heating instantly: the setpoint holds for
   `window_open_wait_min` after a window opens (quick cross-ventilation

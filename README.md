@@ -173,20 +173,26 @@ to the shop costs nothing. Empty longer ⇒ `eco` preset (−2 K). And once
 a return is *expected* — the person model says someone is due back
 within the warm-up lead time — the room preheats back to comfort in
 time. The lead time is the house's own **learned heat-up rate** (K/h,
-measured from genuine eco→comfort ramps), floored at 45 min. An open
-window or a manual thermostat action blocks the setback while it lasts —
-and a thermostat you touched stays yours until the room empties or you
-release it. In rooms where someone is sleeping, the setback runs 1 K
-gentler.
+measured from genuine eco→comfort ramps), floored at 45 min. A quick
+cross-ventilation never touches the setpoint at all — the heating
+waits `window_open_wait_min` before stepping back to eco and
+`window_resume_wait_min` after closing before it heats again; open
+doors count too. A manual thermostat action blocks the setback while
+it lasts — and a thermostat you touched stays yours until the room
+empties or you release it. In rooms where someone is sleeping, the
+setback runs 1 K gentler.
 
 **Shading under `Auto`:** a cover moves only when the sun actually
 hits its glass — its compass sector, a positive sun elevation, and sun
 in the weather forecast (`sunny`/`partlycloudy`). How far it closes
 then scales with the *room's* brightness: open below 2000 lx, the
-target position (40 %) above 20000 lx, proportional between. A window
-opened for air freezes its covers; night rest closes them anyway. A
-blind you moved by hand waits until the room empties — or your
-`release_override`.
+target position (40 %) above 20000 lx, proportional between. While a
+window is open every cover pins at the **ventilation position**
+instead of grinding against it — and while a door is open they all go
+fully open, because nobody gets shut in. Night rest closes the blinds
+at dusk in rooms nobody sleeps in and at deep dusk in bedrooms, and
+opens them again at civil dawn. A blind you moved by hand waits until
+the room empties — or your `release_override`.
 
 **Notifications under `Auto`:** everything is allowed — pushes from
 `info` up, speakers from `info` up. Speakers duck to the **announce

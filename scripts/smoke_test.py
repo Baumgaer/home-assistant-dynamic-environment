@@ -646,6 +646,10 @@ def check_domain_backends() -> None:
         roles["blinds"] = [cover]
         roles["thermostats"] = [climate]
         lr.setdefault("membership", []).extend([cover, climate])
+        # pin the ladder: an explicit comfort bound beats whatever previous
+        # runs or probes taught the learner (D-2026-33) — every rung below
+        # (22 / 20 / 19.5 / 17 / 5) becomes deterministic
+        lr.setdefault("bounds", {})["comfort_temp"] = 22.0
 
     mutate_live_config(apply)
 
@@ -672,16 +676,28 @@ def check_domain_backends() -> None:
         # not even a rule intent may reset it — until release_override frees it
         req("POST", "/api/states/binary_sensor.presence_lr", {"state": "on"})
         time.sleep(3)  # occupied — a hold taken now must stay in force
+        # manual value 1.5 K off the current setpoint — never a silent
+        # no-op, and never on a ladder rung of the pinned 22.0 comfort
+        _, s = req("GET", f"/api/states/{climate}")
+        manual = round(float(s["attributes"].get("temperature") or 21.0) + 1.5, 1)
         req(
             "POST",
             "/api/services/climate/set_temperature",
-            {"entity_id": climate, "temperature": 22},
+            {"entity_id": climate, "temperature": manual},
         )
         time.sleep(4)  # the hold must be tracked before the rule lands
-        _, flag = req(
-            "GET",
-            "/api/states/binary_sensor.dynamic_environment_living_room_manual_override",
-        )
+        # poll briefly: the hold lands within a tick, but a reload debounce
+        # can delay it — one fixed sleep races it
+        flag = None
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            _, flag = req(
+                "GET",
+                "/api/states/binary_sensor.dynamic_environment_living_room_manual_override",
+            )
+            if flag["state"] == "on":
+                break
+            time.sleep(2)
         assert flag["state"] == "on", f"manual set must flag the override: {flag}"
         write_rule(
             {
@@ -696,8 +712,8 @@ def check_domain_backends() -> None:
         time.sleep(8)  # several ticks — a held thermostat must not move
         _, s = req("GET", f"/api/states/{climate}")
         got = s["attributes"].get("temperature")
-        print(f"held thermostat through eco intent: {got} (held at 22)")
-        assert got is not None and abs(float(got) - 22.0) < 0.01, (
+        print(f"held thermostat through eco intent: {got} (held at {manual})")
+        assert got is not None and abs(float(got) - manual) < 0.01, (
             f"a held thermostat must ignore rule intents: {got}"
         )
         status, _ = req(
@@ -706,8 +722,8 @@ def check_domain_backends() -> None:
             {"entity_id": climate},
         )
         assert status == 200, status
-        # released — the intent applies again; the 22 °C set was learned as
-        # the comfort reference, eco_deep defaults to comfort - 5 K
+        # released — the intent applies again against the pinned comfort
+        # bound, eco_deep = comfort - 5 K
         got = wait_attr(climate, "temperature", 17.0)
         print(f"climate under eco_deep intent after release: {got}")
         assert got is not None and abs(float(got) - 17.0) < 0.01, (
@@ -752,7 +768,8 @@ def check_domain_backends() -> None:
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
     # lapsed intent: the auto ladder (Away → eco_deep, or eco while the
     # consideration window keeps a sleeping side warm) must re-assert
-    # against the 17 °C the deep rule left behind
+    # against the deep set the rule left behind — against the pinned
+    # comfort bound of 22 °C those rungs are 17.0 and 20.0
     req("POST", "/api/services/dynamic_environment/recompute", {})
     _, cons = req(
         "GET", "/api/states/binary_sensor.dynamic_environment_living_room_consideration"

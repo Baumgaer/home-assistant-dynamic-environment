@@ -312,6 +312,72 @@ async def test_night_rest_never_opens_without_a_prior_dusk_decision() -> None:
     assert positions(controller) == []
 
 
+async def test_night_rest_non_bedroom_closes_at_dusk() -> None:
+    """D-2026-38: rooms nobody sleeps in close at civil twilight already."""
+    controller = night_controller(-2.0)  # between dusk (-1) and deep dusk (-4)
+    await controller._night_rest(view())
+    assert positions(controller) == [100]
+
+
+async def test_night_rest_dusk_toggle_off() -> None:
+    """D-2026-38: the early close is a bound — 0 keeps the deep-dusk rule."""
+    controller = night_controller(-2.0)
+    await controller._night_rest(view(bounds={**DEFAULTS, "night_blinds_at_dusk": 0}))
+    assert positions(controller) == []
+
+
+async def test_night_rest_bedroom_waits_for_deep_dusk() -> None:
+    """D-2026-38: sleeping rooms keep the deep-dusk trigger."""
+    controller = night_controller(-2.0)
+    area = controller.coord.config.areas["bedroom"]
+    area.zones = {"b": type("Z", (), {"sleep": True})()}
+    await controller._night_rest(view())
+    assert positions(controller) == []
+    controller._house = night_controller(-10.0)._house  # deep dusk
+    await controller._night_rest(view())
+    assert positions(controller) == [100]
+
+
+async def test_vent_guard_window_then_door_then_release() -> None:
+    """D-2026-37: window pins blinds at the vent position, door fully open,
+    closing the contacts lets the normal paths re-assert."""
+    roles = {
+        "blinds": ["cover.bed_blind"],
+        "window_contact": ["binary_sensor.bed_window"],
+        "door_contact": ["binary_sensor.bed_door"],
+    }
+    states = {"binary_sensor.bed_window": "on"}
+    controller = night_controller(-10.0, roles)
+    controller.coord.hass = type(
+        "H",
+        (),
+        {
+            "states": type(
+                "S",
+                (),
+                {
+                    "get": lambda self, eid: type(
+                        "St", (), {"state": states.get(eid, "off")}
+                    )()
+                },
+            )()
+        },
+    )()
+
+    await controller.tick(view(), None)
+    assert positions(controller) == [20]  # ventilation position
+    controller.coord.commands.clear()
+
+    states["binary_sensor.bed_door"] = "on"
+    await controller.tick(view(), None)
+    assert positions(controller) == [0]  # the door outranks — never locked in
+    controller.coord.commands.clear()
+
+    states.clear()
+    await controller.tick(view(), None)  # contacts closed → blackout re-asserts
+    assert positions(controller) == [100]
+
+
 @pytest.mark.parametrize(
     ("elevation", "roles", "house_mode", "override"),
     [

@@ -191,6 +191,12 @@
       "bound_window_resume_wait_min": {
         "name": "Window-Close Delay"
       },
+      "bound_vent_position": {
+        "name": "Ventilation Position"
+      },
+      "bound_night_blinds_at_dusk": {
+        "name": "Dusk Blackout"
+      },
       "bound_reheat_lead_min": {
         "name": "Reheat Lead Time"
       },
@@ -416,6 +422,7 @@
       "illuminance": "Illuminance",
       "blinds": "Blinds",
       "window_contact": "Window contact",
+      "door_contact": "Door contact",
       "thermostats": "Thermostats",
       "cleaner": "Cleaner",
       "cleaning_calendar": "Cleaning calendar",
@@ -433,6 +440,7 @@
       "illuminance": "Brightness sensors — the measured lux the controllers steer towards.",
       "blinds": "Roller shutters or blinds that close against sun and for night rest.",
       "window_contact": "Open windows pause shading automatically.",
+      "door_contact": "Open doors keep every blind fully open — nobody gets locked in.",
       "thermostats": "The climate entities the heating controller operates.",
       "cleaner": "Vacuum robot — scheduled into the cleaning window.",
       "cleaning_calendar": "Optional calendar — cleaning runs while one of its events is running; the hour window then does not apply.",
@@ -638,6 +646,14 @@
         "label": "Night blind position",
         "help": "Position blinds keep through the night-rest window (0 = no night rest here)."
       },
+      "night_blinds_at_dusk": {
+        "label": "Dusk blackout (non-bedroom)",
+        "help": "Rooms nobody sleeps in already close at civil twilight — in winter it is dark early. 0 = same deep dusk as bedrooms."
+      },
+      "vent_position": {
+        "label": "Ventilation position",
+        "help": "Where blinds stay while a window is open; open doors always go fully open."
+      },
       "eco_delta": {
         "label": "Eco reduction",
         "help": "Degrees the setpoint drops in Eco mode."
@@ -685,6 +701,14 @@
       "eco_delay_min": {
         "label": "Eco delay",
         "help": "Minutes of absence before the first setback."
+      },
+      "window_open_wait_min": {
+        "label": "Ventilation wait",
+        "help": "Minutes a window must stay open before the heating steps back."
+      },
+      "window_resume_wait_min": {
+        "label": "Ventilation resume",
+        "help": "Minutes the heating waits after the window closes before it heats up again."
       },
       "reheat_lead_min": {
         "label": "Reheat lead floor",

@@ -191,6 +191,12 @@
       "bound_window_resume_wait_min": {
         "name": "Fenster-zu-Verzögerung"
       },
+      "bound_vent_position": {
+        "name": "Lüftungsposition"
+      },
+      "bound_night_blinds_at_dusk": {
+        "name": "Dämmerungs-Rollos"
+      },
       "bound_reheat_lead_min": {
         "name": "Vorheiz-Vorlauf"
       },
@@ -416,6 +422,7 @@
       "illuminance": "Helligkeit",
       "blinds": "Rollläden",
       "window_contact": "Fensterkontakt",
+      "door_contact": "Türkontakt",
       "thermostats": "Thermostate",
       "cleaner": "Staubsauger",
       "cleaning_calendar": "Reinigungskalender",
@@ -433,6 +440,7 @@
       "illuminance": "Helligkeitssensoren — die gemessenen Lux, die die Regler anstreben.",
       "blinds": "Rollläden oder Rollos, die bei Sonne und zur Nachtruhe schließen.",
       "window_contact": "Offene Fenster pausieren den Sonnenschutz automatisch.",
+      "door_contact": "Offene Türen lassen alle Rollos ganz oben — niemand wird ausgesperrt.",
       "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
       "cleaner": "Saugroboter — wird ins Reinigungsfenster eingeplant.",
       "cleaning_calendar": "Optionaler Kalender — die Reinigung läuft, solange einer seiner Termine läuft; das Stundenfenster gilt dann nicht.",
@@ -638,6 +646,14 @@
         "label": "Nachtposition Rollläden",
         "help": "Position während der Nachtruhe (0 = keine Nachtruhe hier)."
       },
+      "night_blinds_at_dusk": {
+        "label": "Dämmerungs-Rollos (ohne Schlafzimmer)",
+        "help": "Räume ohne Schlafplatz fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = gleiche tiefe Dämmerung wie im Schlafzimmer."
+      },
+      "vent_position": {
+        "label": "Lüftungsposition",
+        "help": "Wo Rollos bei offenem Fenster stehen bleiben; offene Türen fahren immer ganz hoch."
+      },
       "eco_delta": {
         "label": "Eco-Absenkung",
         "help": "Grad, die den Sollwert im Eco-Modus heruntergehen."
@@ -681,6 +697,14 @@
       "consideration_delta": {
         "label": "Rücksicht-Absenkung",
         "help": "Grad wärmer als reines Eco, solange jemand im Raum schläft."
+      },
+      "window_open_wait_min": {
+        "label": "Lüften-Abwartezeit",
+        "help": "Minuten, die ein Fenster offen sein muss, bevor die Heizung zurückfährt."
+      },
+      "window_resume_wait_min": {
+        "label": "Lüften-Heizstart",
+        "help": "Minuten, die die Heizung nach dem Schließen wartet, bevor sie wieder heizt."
       },
       "eco_delay_min": {
         "label": "Eco-Verzögerung",

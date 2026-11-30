@@ -158,6 +158,7 @@ ROLE_PRESENCE: Final = "presence"
 ROLE_ILLUMINANCE: Final = "illuminance"
 ROLE_BLINDS: Final = "blinds"
 ROLE_WINDOW_CONTACT: Final = "window_contact"
+ROLE_DOOR_CONTACT: Final = "door_contact"
 ROLE_THERMOSTATS: Final = "thermostats"
 ROLE_CLEANER: Final = "cleaner"
 ROLE_CLEANING_CALENDAR: Final = "cleaning_calendar"
@@ -215,7 +216,13 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
             ROLE_WINDOW_CONTACT,
             (DOMAIN_SHADING, DOMAIN_HEATING),
             ("binary_sensor",),
-            ("window", "door"),
+            ("window",),
+        ),
+        RoleSpec(
+            ROLE_DOOR_CONTACT,
+            (DOMAIN_SHADING, DOMAIN_HEATING),
+            ("binary_sensor",),
+            ("door", "garage_door", "opening"),
         ),
         RoleSpec(ROLE_THERMOSTATS, (DOMAIN_HEATING,), ("climate",)),
         RoleSpec(ROLE_CLEANER, (DOMAIN_TASKS,), ("vacuum",)),
@@ -275,6 +282,13 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec(
             "night_blind_position", DOMAIN_SHADING, 100, 0, 100, unit="%"
         ),  # 0 disables night rest (D-2026-21)
+        BoundSpec(
+            "night_blinds_at_dusk", DOMAIN_SHADING, 1, 0, 1, step=1
+        ),  # non-bedroom rooms close at civil twilight, not deep dusk
+        # (D-2026-38); 0 = same deep-dusk trigger as bedrooms
+        BoundSpec(
+            "vent_position", DOMAIN_SHADING, 20, 0, 100, unit="%"
+        ),  # blinds pin here while a window is venting (D-2026-37)
         # -- heating ---------------------------------------------------------
         BoundSpec("comfort_temp", DOMAIN_HEATING, 21.0, 5, 30, step=0.5, unit="°C"),
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),

@@ -9,16 +9,26 @@ the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target), clamped to the
 window's ``pos_min``..``pos_max``. Blinds-role covers get the config-driven
 *night rest* (D-2026-21): closed from deep dusk to civil dusk unless
-``night_blind_position`` is 0. Global guards: never move while a window
-contact in the area is open, never in a manual override or Manual house
-mode, never re-send an unchanged position.
+``night_blind_position`` is 0. Rooms nobody sleeps in already close at
+civil twilight — dark outside, blinds down (D-2026-38, tunable via
+``night_blinds_at_dusk``). While a window contact is open every shade cover
+pins to ``vent_position`` instead of fighting the ventilation, and an open
+door contact pins them fully open — the automation never traps anyone
+(D-2026-37). Other guards: never in a manual override or Manual house mode,
+never re-send an unchanged position.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ..const import DOMAIN_SHADING, MODE_MANUAL, ROLE_BLINDS, ROLE_WINDOW_CONTACT
+from ..const import (
+    DOMAIN_SHADING,
+    MODE_MANUAL,
+    ROLE_BLINDS,
+    ROLE_DOOR_CONTACT,
+    ROLE_WINDOW_CONTACT,
+)
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
@@ -31,6 +41,8 @@ RETURN_POSITION = {"open": 0, "closed": 100}
 SUN_MIN_ELEVATION = 2.0
 #: night rest (D-2026-21): blinds close once the sun sinks below …
 NIGHT_CLOSE_ELEVATION = -4.0
+#: … non-bedroom rooms already close at civil twilight (D-2026-38) …
+NIGHT_DUSK_ELEVATION = -1.0
 #: … and stay closed until it rises above this again (deep dusk → civil dawn)
 NIGHT_OPEN_ELEVATION = 2.0
 #: weather states that put real sun on a facade
@@ -47,6 +59,8 @@ class ShadingController(DomainController):
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator)
         self._house: HouseView | None = None
+        # venting state (D-2026-37): area → set of pinned covers
+        self._vent: dict[str, list[str]] = {}
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         # stash for the per-area auto pass; ``tick`` runs after this in
@@ -54,6 +68,8 @@ class ShadingController(DomainController):
         self._house = view
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
+        if await self._vent_guard(view):
+            return  # venting owns the covers until the contacts close
         if intent is not None:
             # manual holds win even over rules (D-2026-32) — a device the
             # human touched stays theirs until release or an empty room
@@ -63,8 +79,6 @@ class ShadingController(DomainController):
             if not covers:
                 return
             self.forget(view.area_id, "nacht")  # rule owns the blinds now
-            if self._window_open(view.area_id):
-                return  # do not grind the blinds of a vented room
             if "position" in intent.action:
                 await self._positions(covers, int(intent.action["position"]))
             return
@@ -88,8 +102,6 @@ class ShadingController(DomainController):
         if not area.windows or house is None or house.azimuth is None:
             return
         if view.override or view.house_mode == MODE_MANUAL:
-            return
-        if self._window_open(view.area_id):
             return
         factor = self._brightness_factor(view)
         targets: dict[str, int] = {}
@@ -148,16 +160,12 @@ class ShadingController(DomainController):
         blinds role plus the area's configured window covers (deduped) —
         a room shaded purely through windows still blacks out at night
         (D-2026-26: the editor no longer assigns blinds roles at all).
+        Rooms nobody sleeps in start closing at civil twilight instead
+        (D-2026-38): in winter it is simply dark early, and the privacy
+        reason for closing applies the moment the sun is down. Tunable via
+        ``night_blinds_at_dusk``.
         """
-        covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
-        area = self.coord.config.areas[view.area_id]
-        covers += [
-            w.cover
-            for w in area.windows
-            if area.participates(w.cover)
-            and w.cover not in covers
-            and w.cover not in view.held
-        ]
+        covers = self._shade_covers(view)
         house = self._house
         if not covers or house is None or house.elevation is None:
             return
@@ -166,9 +174,12 @@ class ShadingController(DomainController):
             return
         if view.override or view.house_mode == MODE_MANUAL:
             return
-        if self._window_open(view.area_id):
-            return
-        if house.elevation <= NIGHT_CLOSE_ELEVATION:
+        close_at = NIGHT_CLOSE_ELEVATION
+        if view.bound("night_blinds_at_dusk") >= 1 and not self._is_bedroom(
+            view.area_id
+        ):
+            close_at = NIGHT_DUSK_ELEVATION
+        if house.elevation <= close_at:
             want = True
         elif house.elevation >= NIGHT_OPEN_ELEVATION:
             want = False
@@ -180,14 +191,60 @@ class ShadingController(DomainController):
         if await self._positions(covers, position if want else 0):
             self.mark(view.area_id, "nacht", want)
 
-    # ----------------------------------------------------------- intent path
-    def _window_open(self, area_id: str) -> bool:
+    # ---------------------------------------------------------- vent guard
+    def _shade_covers(self, view: AreaView) -> list[str]:
+        """Every cover shading may move in this area (manual holds aside)."""
+        area = self.coord.config.areas[view.area_id]
+        covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
+        covers += [
+            w.cover
+            for w in area.windows
+            if area.participates(w.cover)
+            and w.cover not in covers
+            and w.cover not in view.held
+        ]
+        return covers
+
+    async def _vent_guard(self, view: AreaView) -> bool:
+        """Venting owns the covers (D-2026-37).
+
+        An open *door* contact pins every shade cover fully open — the
+        automation must never trap anyone. An open *window* pins them at
+        ``vent_position`` instead of letting the sun or night path grind
+        against the ventilation. When the last contact closes the dedup
+        cache and the blackout flag are cleared so the normal paths
+        re-assert from scratch. Manual holds (D-2026-32) are never pinned.
+        """
+        covers = self._shade_covers(view)
+        door = self._contact_on(view.area_id, ROLE_DOOR_CONTACT)
+        window = self._contact_on(view.area_id, ROLE_WINDOW_CONTACT)
+        if not (door or window) or not covers:
+            if self._vent.pop(view.area_id, None):
+                self.purge_entity_cache(covers)
+                self.forget(view.area_id, "nacht")
+            return False
+        self._vent[view.area_id] = covers
+        await self._positions(covers, 0 if door else int(view.bound("vent_position")))
+        self.forget(view.area_id, "nacht")  # blackout re-asserts after venting
+        return True
+
+    def _contact_on(self, area_id: str, role: str) -> bool:
         states = self.coord.hass.states
-        for entity_id in self.role(area_id, ROLE_WINDOW_CONTACT):
+        for entity_id in self.role(area_id, role):
             state = states.get(entity_id)
             if state is not None and state.state == "on":
                 return True
         return False
+
+    def _is_bedroom(self, area_id: str) -> bool:
+        """A room someone sleeps in — by person bedroom or a sleep zone."""
+        config = self.coord.config
+        persons = getattr(getattr(config, "global_", None), "persons", ())
+        if any(getattr(p, "bedroom", "") == area_id for p in persons):
+            return True
+        area = getattr(config, "areas", {}).get(area_id)
+        zones = getattr(area, "zones", {}) if area is not None else {}
+        return any(getattr(zone, "sleep", False) for zone in zones.values())
 
     async def _positions(self, covers: list[str], position: int) -> bool:
         return await self.issue(

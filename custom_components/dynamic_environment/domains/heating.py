@@ -24,6 +24,7 @@ from ..const import (
     MODE_ECO,
     MODE_MANUAL,
     MODE_SLEEP,
+    ROLE_DOOR_CONTACT,
     ROLE_THERMOSTATS,
     ROLE_WINDOW_CONTACT,
 )
@@ -325,7 +326,10 @@ class HeatingController(DomainController):
         ``"closing"`` — just closed, the setback holds during the resume
         buffer. Areas without window contacts always get ``None``.
         """
-        contacts = self.role(view.area_id, ROLE_WINDOW_CONTACT)
+        contacts = [
+            *self.role(view.area_id, ROLE_WINDOW_CONTACT),
+            *self.role(view.area_id, ROLE_DOOR_CONTACT),
+        ]
         area_id = view.area_id
         if not contacts or view.now is None:
             self._fenster.pop(area_id, None)

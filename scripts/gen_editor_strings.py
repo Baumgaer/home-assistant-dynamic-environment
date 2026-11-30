@@ -76,6 +76,7 @@ EN = {
         "illuminance": "Illuminance",
         "blinds": "Blinds",
         "window_contact": "Window contact",
+        "door_contact": "Door contact",
         "thermostats": "Thermostats",
         "cleaner": "Cleaner",
         "cleaning_calendar": "Cleaning calendar",
@@ -93,6 +94,7 @@ EN = {
         "illuminance": "Brightness sensors — the measured lux the controllers steer towards.",
         "blinds": "Roller shutters or blinds that close against sun and for night rest.",
         "window_contact": "Open windows pause shading automatically.",
+        "door_contact": "Open doors keep every blind fully open — nobody gets locked in.",
         "thermostats": "The climate entities the heating controller operates.",
         "cleaner": "Vacuum robot — scheduled into the cleaning window.",
         "cleaning_calendar": "Optional calendar — cleaning runs while one of its events is running; the hour window then does not apply.",
@@ -293,6 +295,14 @@ EN = {
             "Night blind position",
             "Position blinds keep through the night-rest window (0 = no night rest here).",
         ],
+        "night_blinds_at_dusk": [
+            "Dusk blackout (non-bedroom)",
+            "Rooms nobody sleeps in already close at civil twilight — in winter it is dark early. 0 = same deep dusk as bedrooms.",
+        ],
+        "vent_position": [
+            "Ventilation position",
+            "Where blinds stay while a window is open; open doors always go fully open.",
+        ],
         "eco_delta": ["Eco reduction", "Degrees the setpoint drops in Eco mode."],
         "eco_deep_delta": [
             "Deep-eco reduction",
@@ -332,6 +342,14 @@ EN = {
             "Degrees warmer than plain Eco while someone sleeps in the room.",
         ],
         "eco_delay_min": ["Eco delay", "Minutes of absence before the first setback."],
+        "window_open_wait_min": [
+            "Ventilation wait",
+            "Minutes a window must stay open before the heating steps back.",
+        ],
+        "window_resume_wait_min": [
+            "Ventilation resume",
+            "Minutes the heating waits after the window closes before it heats up again.",
+        ],
         "reheat_lead_min": [
             "Reheat lead floor",
             "Minimum minutes before the expected return that reheating starts (0 = trust the learned ramp only).",
@@ -424,6 +442,7 @@ DE = {
         "illuminance": "Helligkeit",
         "blinds": "Rollläden",
         "window_contact": "Fensterkontakt",
+        "door_contact": "Türkontakt",
         "thermostats": "Thermostate",
         "cleaner": "Staubsauger",
         "cleaning_calendar": "Reinigungskalender",
@@ -441,6 +460,7 @@ DE = {
         "illuminance": "Helligkeitssensoren — die gemessenen Lux, die die Regler anstreben.",
         "blinds": "Rollläden oder Rollos, die bei Sonne und zur Nachtruhe schließen.",
         "window_contact": "Offene Fenster pausieren den Sonnenschutz automatisch.",
+        "door_contact": "Offene Türen lassen alle Rollos ganz oben — niemand wird ausgesperrt.",
         "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
         "cleaner": "Saugroboter — wird ins Reinigungsfenster eingeplant.",
         "cleaning_calendar": "Optionaler Kalender — die Reinigung läuft, solange einer seiner Termine läuft; das Stundenfenster gilt dann nicht.",
@@ -641,6 +661,14 @@ DE = {
             "Nachtposition Rollläden",
             "Position während der Nachtruhe (0 = keine Nachtruhe hier).",
         ],
+        "night_blinds_at_dusk": [
+            "Dämmerungs-Rollos (ohne Schlafzimmer)",
+            "Räume ohne Schlafplatz fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = gleiche tiefe Dämmerung wie im Schlafzimmer.",
+        ],
+        "vent_position": [
+            "Lüftungsposition",
+            "Wo Rollos bei offenem Fenster stehen bleiben; offene Türen fahren immer ganz hoch.",
+        ],
         "eco_delta": [
             "Eco-Absenkung",
             "Grad, die den Sollwert im Eco-Modus heruntergehen.",
@@ -681,6 +709,14 @@ DE = {
         "consideration_delta": [
             "Rücksicht-Absenkung",
             "Grad wärmer als reines Eco, solange jemand im Raum schläft.",
+        ],
+        "window_open_wait_min": [
+            "Lüften-Abwartezeit",
+            "Minuten, die ein Fenster offen sein muss, bevor die Heizung zurückfährt.",
+        ],
+        "window_resume_wait_min": [
+            "Lüften-Heizstart",
+            "Minuten, die die Heizung nach dem Schließen wartet, bevor sie wieder heizt.",
         ],
         "eco_delay_min": [
             "Eco-Verzögerung",
