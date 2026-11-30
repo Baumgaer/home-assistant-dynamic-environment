@@ -26,6 +26,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.storage import Store
 
 from .const import (
     BOUNDS,
@@ -75,6 +76,9 @@ _LOGGER = logging.getLogger(__name__)
 AUF_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
 BLOCKED_STATES = ("off", "closed", "closing")
+
+#: entity kinds a human hand can hold, mapped to their domain (D-2026-32)
+_MANUAL_DOMAINS = {"light": "lighting", "cover": "shading", "climate": "heating"}
 
 #: HA weather states → the canonical ``weather.state`` fact (rules vocabulary).
 WEATHER_MAP = {
@@ -136,6 +140,10 @@ class DynamicEnvironmentCoordinator:
         self._bed_areas: dict[str, str | None] = {}
         self._umschaltzeiten: dict[str, datetime] = {}  # area → last presence flip
         self._learned_flush: dict[str, float] = {}
+        #: holds + manually selected modes survive restarts (D-2026-53):
+        #: a hand on a device stays a hand, a hand on a mode stays put
+        self._store_manual = Store(hass, 1, f"{DOMAIN}_manual_{entry.entry_id}")
+        self._manual_saved: dict | None = None
         #: unique_ids the entity platforms actually provide this setup —
         #: anything of ours left in the registry afterwards is stale (D-2026-27)
         self.provided_unique_ids: set[str] = set()
@@ -147,6 +155,7 @@ class DynamicEnvironmentCoordinator:
 
     async def async_setup(self) -> None:
         self._rebuild_runtime()
+        await self._restore_manual()
         # rulesets are read from disk — keep that off the event loop
         await self.hass.async_add_executor_job(
             self.rules.load, str(self.hass.config.path())
@@ -244,6 +253,12 @@ class DynamicEnvironmentCoordinator:
                     for light in zone.lights
                     if light.entity not in excluded
                 )
+            # the openings' own devices — a hand on a window blind must
+            # register even when the cover lives in no role (D-2026-53)
+            for window in area.windows:
+                for ent in (window.cover, window.contact):
+                    if ent and ent not in excluded:
+                        watched.add(ent)
         watched.update(e.sensor for e in cfg.edges)
         return frozenset(e for e in watched if "." in e)
 
@@ -312,14 +327,13 @@ class DynamicEnvironmentCoordinator:
     def _track_override(self, event: Event) -> None:
         """A hand on a controlled device holds *that device* (D-2026-32).
 
-        The hold does not expire — it lasts until the room empties or the
-        device is released through the ``release_override`` service.
+        The hold does not expire — where presence is measured it lasts
+        until the room empties, everywhere else until the device is
+        given back through the ``release_override`` service (D-2026-53).
         """
         entity_id = event.data["entity_id"]
         kind = entity_id.split(".", 1)[0]
-        domain = {"light": "lighting", "cover": "shading", "climate": "heating"}.get(
-            kind
-        )
+        domain = _MANUAL_DOMAINS.get(kind)
         if domain is None:
             return
         if event.context.id in self._our_contexts:
@@ -328,7 +342,7 @@ class DynamicEnvironmentCoordinator:
             return  # automation-driven, not a human
         for area_id, area in self.config.areas.items():
             if (
-                entity_id in area.membership
+                area.controlled_by(entity_id)
                 and area.participates(entity_id)
                 and area.domain_enabled(domain)
             ):
@@ -336,6 +350,7 @@ class DynamicEnvironmentCoordinator:
                 if entity_id not in rt.held:
                     rt.held.add(entity_id)
                     _LOGGER.debug("manual hold on %s (%s)", entity_id, area_id)
+                    self._persist_manual()
                     self._schedule_tick()
                 return
 
@@ -450,11 +465,18 @@ class DynamicEnvironmentCoordinator:
             self._umschaltzeiten[rt.area_id] = now
             last_flip = now
         rt.occupied = occupied
-        if not occupied and rt.held:
-            # leaving the room releases every manual hold (D-2026-32)
+        # leaving the room releases every manual hold (D-2026-32) — but
+        # only where presence is actually measured. A room without any
+        # presence sensorry is never *seen* empty: a hand on a device
+        # there stands until release_override gives it back (D-2026-53)
+        measured = bool(area.role(ROLE_PRESENCE)) or any(
+            zone.presence for zone in area.zones.values()
+        )
+        if not occupied and measured and rt.held:
             released = sorted(rt.held)
             rt.held.clear()
             self._release_memory(rt.area_id, released)
+            self._persist_manual()
             _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
@@ -845,6 +867,7 @@ class DynamicEnvironmentCoordinator:
             self.house.select_value = value
         else:
             self.areas[area_id].select_value = value
+        self._persist_manual()
         self._schedule_tick()
 
     def open_override(self, area_id: str, minutes: float) -> None:
@@ -856,6 +879,20 @@ class DynamicEnvironmentCoordinator:
         if rt is not None:
             rt.override_bis = None
             rt.held.clear()
+            self._persist_manual()
+
+    def clear_mode_override(self, area_id: str) -> None:
+        """Close the timed mode window only — manual holds stand.
+
+        Lighting calls this when an area goes empty: the room's mode
+        override should lapse, but a hand on a device is nobody else's
+        to give back — D-2026-32 keeps holds until the empty-release
+        gate in :meth:`_refresh_area_facts` or ``release_override``.
+        """
+        rt = self.areas.get(area_id)
+        if rt is not None and rt.override_bis is not None:
+            rt.override_bis = None
+            self._persist_manual()
 
     def release_holds(self, entity_ids: list[str] | None, area_id: str | None) -> int:
         """``release_override`` service: the human gives the device back.
@@ -881,6 +918,7 @@ class DynamicEnvironmentCoordinator:
         if released_by_area:
             for aid, ents in released_by_area.items():
                 self._release_memory(aid, ents)
+            self._persist_manual()
             self._schedule_tick()
         return sum(len(v) for v in released_by_area.values())
 
@@ -888,6 +926,67 @@ class DynamicEnvironmentCoordinator:
         """Controllers must forget dedup/anti-thrash for given devices."""
         for controller in self.controllers:
             controller.release_entities(entity_ids, area_id)
+
+    # --------------------------------------------------- manual-state store
+    def _persist_manual(self) -> None:
+        """Save holds and manually selected modes (D-2026-53).
+
+        A hand on a device stays a hand across restarts — rooms that do
+        not measure presence can only give devices back through
+        ``release_override`` — and a manually selected mode stands until
+        the user changes it, exactly as the README promises. Writes are
+        rare (human operations) and coalesced by content.
+        """
+        snap = {
+            "holds": {
+                aid: sorted(rt.held) for aid, rt in self.areas.items() if rt.held
+            },
+            "house_mode": self.house.select_value,
+            "area_modes": {aid: rt.select_value for aid, rt in self.areas.items()},
+        }
+        if snap == self._manual_saved:
+            return
+        self._manual_saved = snap
+        self.hass.async_create_task(self._store_manual.async_save(snap))
+
+    async def _restore_manual(self) -> None:
+        """Re-apply the saved manual state; stale entries fall away."""
+        data = await self._store_manual.async_load()
+        self._manual_saved = None
+        if not data:
+            return
+        hm = data.get("house_mode")
+        if isinstance(hm, str) and hm in modes_engine.house_options():
+            self.house.select_value = hm
+        cfg = self.config
+        for aid, ents in (data.get("holds") or {}).items():
+            rt = self.areas.get(aid)
+            area = cfg.areas.get(aid)
+            if rt is None or area is None:
+                continue
+            for ent in ents:
+                domain = _MANUAL_DOMAINS.get(str(ent).split(".", 1)[0])
+                if (
+                    domain
+                    and area.controlled_by(ent)
+                    and area.participates(ent)
+                    and area.domain_enabled(domain)
+                ):
+                    rt.held.add(ent)
+        for aid, val in (data.get("area_modes") or {}).items():
+            area = cfg.areas.get(aid)
+            rt = self.areas.get(aid)
+            if area is None or rt is None or not isinstance(val, str):
+                continue
+            options = (
+                modes_engine.transit_options()
+                if area.area_class == CLASS_TRANSIT
+                else modes_engine.room_options()
+            )
+            if val in options or val == modes_engine.MODE_MANUAL:
+                rt.select_value = val
+        self._manual_saved = None
+        self._persist_manual()  # self-heals entries the config outgrew
 
     async def async_issue(
         self, domain: str, service: str, payload: dict[str, Any]

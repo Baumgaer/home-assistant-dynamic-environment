@@ -110,7 +110,7 @@ class LightingController(DomainController):
                 "light", "turn_off", entity_id=lights
             ):
                 self.mark(view.area_id, "on", False)
-            self.coord.clear_override(view.area_id)
+            self.coord.clear_mode_override(view.area_id)
             return
 
         if view.mode == MODE_AWAY:

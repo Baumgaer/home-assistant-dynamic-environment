@@ -22,7 +22,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 from sample_config import raw_for_test_house
 
-from custom_components.dynamic_environment.const import DOMAIN
+from custom_components.dynamic_environment.const import DOMAIN, DOMAIN_SHADING
 from custom_components.dynamic_environment.coordinator import (
     DynamicEnvironmentCoordinator,
 )
@@ -1706,6 +1706,94 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     assert not [c for c in moves if c.data["entity_id"].startswith("cover.")], moves
 
 
+async def test_manual_holds_survive_sensorless_room(hass: HomeAssistant) -> None:
+    """D-2026-53: a room that never measures presence keeps its holds.
+
+    The user's living room has no sensorry at all. A hand on the lamp,
+    the thermostat or a window blind must register, stand through every
+    tick and survive restarts — only ``release_override`` hands the
+    device back. Manually selected modes persist the same way.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "climate", "set_temperature")
+    async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    lr = raw["areas"]["living_room"]
+    lr["roles"].pop("presence")  # the room has no presence sensorry at all
+    lr["domains"][DOMAIN_SHADING] = True
+    # a shading cover configured purely through the window — never in
+    # membership, which used to hide it from the hold bookkeeping
+    lr["windows"] = [{"id": "west", "cover": "cover.lr_west", "azimuth": 270.0}]
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    # a hand switches on the floor lamp and turns the thermostat up
+    hass.states.async_set("light.lr_floor_lamp", "on", {"brightness": 200})
+    await hass.async_block_till_done()
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 23.0, "current_temperature": 21.0},
+    )
+    await hass.async_block_till_done()
+    # and raises a window blind nobody had ever seen in a role
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    assert coord.areas["living_room"].held == {
+        "light.lr_floor_lamp",
+        "climate.lr_thermostat",
+        "cover.lr_west",
+    }
+
+    # ticks cannot end the hold — an unmeasured room is never *seen* empty
+    for _ in range(3):
+        await coord.force_recompute()
+    assert coord.areas["living_room"].held == {
+        "light.lr_floor_lamp",
+        "climate.lr_thermostat",
+        "cover.lr_west",
+    }
+
+    # a manually selected mode is stated the same: kept until changed
+    coord.async_set_select(None, "Manual")
+    await hass.async_block_till_done()
+
+    # and both survive a restart
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    coord2 = coord_of(hass)
+    assert coord2.areas["living_room"].held == {
+        "light.lr_floor_lamp",
+        "climate.lr_thermostat",
+        "cover.lr_west",
+    }
+    assert coord2.house.select_value == "Manual"
+    sensor_id = "binary_sensor.dynamic_environment_living_room_manual_override"
+    bs = hass.states.get(sensor_id)
+    assert bs.state == "on"
+    assert bs.attributes["held_entities"] == [
+        "climate.lr_thermostat",
+        "cover.lr_west",
+        "light.lr_floor_lamp",
+    ]
+
+    # the human gives the devices back — and the list is empty again
+    await hass.services.async_call(
+        DOMAIN,
+        "release_override",
+        {"area": "living_room"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert coord2.areas["living_room"].held == set()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert coord_of(hass).areas["living_room"].held == set()
+
+
 async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> None:
     """D-2026-50: unknown or grey sky never shades; hedged sky needs lux.
 
@@ -1756,11 +1844,12 @@ async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> No
     await coord.force_recompute()
     assert west_position() == 0, "partlycloudy without any lux must not shade"
 
-    # a plain sunny sky may still shade on the sun alone
+    # a plain sunny sky may still shade on the sun alone — but only at
+    # half demand when nothing measures the room (D-2026-54)
     moves.clear()
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
-    assert west_position() == 40, "sunny without lux shades on the sun alone"
+    assert west_position() == 20, "sunny without lux shades moderately, not fully"
 
 
 async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:

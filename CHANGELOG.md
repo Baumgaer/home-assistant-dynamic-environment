@@ -11,6 +11,24 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the exact devices a hand is on right now (until the room empties or
   `release_override` gives them back), so a dashboard can badge the
   one blind a human took over.
+- **Manual state survives restarts (D-2026-53).** Holds and manually
+  selected modes are persisted and restored on startup — a hand on a
+  device stays a hand across HA restarts, and a room you pinned stays
+  pinned until you change it yourself.
+
+### Fixed
+- **Manual holds work in rooms without sensorry (D-2026-53).** Three
+  places read "no presence sensors" as "room empty" and undid every
+  hand on a lamp, thermostat or blind: window blinds were never even
+  watched for manual moves, the empty-room release cleared holds on the
+  next tick, and lighting cleared them wholesale when leaving. Holds
+  now register for every controlled device and, where presence is never
+  measured, stand until you hand the device back with
+  `release_override`.
+- **Sun shading never closes fully in unmeasured rooms (D-2026-54).**
+  Without an illuminance sensor even a `sunny` sky now only closes to
+  *half* the shading target — moderate shading instead of a full
+  blackout.
 
 ### Changed
 - **Shading never assumes sun again (D-2026-50).** An unknown or

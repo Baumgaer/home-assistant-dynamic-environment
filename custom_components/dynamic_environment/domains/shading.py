@@ -10,7 +10,9 @@ the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target), clamped to the
 window's ``pos_min``..``pos_max``. Without an illuminance sensor only a
 plain ``sunny`` sky may shade on the sun alone — "partlycloudy" is not
-evidence of need when nothing measures the room. Blinds-role covers get
+evidence of need when nothing measures the room — and then at half
+demand, so an unmeasured room is shaded moderately, never fully closed
+(D-2026-54). Blinds-role covers get
 the config-driven *night rest* (D-2026-21): closed from dusk to dawn unless
 ``night_blind_position`` is 0. Every room — bedrooms included, no
 exceptions (D-2026-47) — starts closing at civil twilight (tunable via
@@ -53,9 +55,11 @@ NIGHT_OPEN_ELEVATION = 2.0
 #: weather states that put real sun on a facade
 SUNNY_STATES = frozenset({"sunny", "partlycloudy"})
 #: no illuminance sensor in the room → only this exact sky may shade on
-#: the sun alone (D-2026-50: never shade on missing or hedged evidence)
+#: the sun alone (D-2026-50: never shade on missing or hedged evidence),
+#: and then only at half demand — an unmeasured room gets moderate
+#: shading, never the full closing (D-2026-54)
 NO_LUX_SKY = "sunny"
-NO_LUX_FACTOR = 1.0
+NO_LUX_FACTOR = 0.5
 
 
 class ShadingController(DomainController):

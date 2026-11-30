@@ -1472,3 +1472,65 @@ template next to the manual-operation bullet.
 **Verification.** The manual-hold lifecycle test now reads the sensor
 state and asserts `held_entities` follows the hold through take-over
 and release.
+
+## D-2026-53 · No sensorry means no auto-release — a hand is given back by hand
+
+**Context.** Round-14 follow-ups, from the user's sensor-less living
+room: "Changing the blind position from my dashboard puts nothing in
+held_entities. The room has no sensorry at all — you have to bear that
+in mind *everywhere*. Same for lights and heating. If I intervene by
+hand I will then hand it back to the house by hand. And mode changes
+stay as I set them until I change them myself." The hold machinery had
+three places that silently treated "no presence sensors" as "room is
+empty", each undoing manual operation in exactly such rooms:
+
+1. `_compute_watched` never watched the openings' covers — a manual
+   dashboard move on a window blind produced no state event at all, so
+   `_track_override` never even ran (the D-2026-51 window covers live
+   outside `membership`, and the hold gate checked `membership`).
+2. The empty-room release in `_refresh_area_facts` cleared holds
+   whenever `not occupied` — which in a sensor-less room is *always*.
+3. Lighting's "room went empty" branch called `clear_override`, which
+   also wiped `held` — every lighting tick in an unoccupied room
+   discarded all holds.
+
+**Decision.** Manual operation is defined by the *device set the
+integration controls*, not by membership: `AreaConfig.controlled_by`
+covers role membership, opening covers and zone lights, is used for the
+hold gate and for event watching alike (domain-agnostic — lights,
+covers, thermostats). Auto-release on an empty room now requires the
+room to actually *measure* presence (a presence role or zone presence
+sensors); without measurement, holds stand until `release_override` —
+"given back by hand". Lighting gets `clear_mode_override` (closes only
+the timed mode window) and no longer touches holds. And because "until
+I hand it back" must outlive an HA restart, holds **and manually
+selected modes** persist to `.storage` on change and restore on setup,
+validated against the current config (entities that left the control
+set, areas that are gone and unknown mode options fall away). Mode
+semantics otherwise unchanged — selects already stood until changed;
+they now also *survive* until changed.
+
+**Verification.** Integration test: in a living room with its presence
+role removed, a lamp, a thermostat and a never-in-any-role window blind
+are taken by hand; the holds stand through repeated ticks, survive a
+config-entry reload, appear in `held_entities`, and only
+`release_override` (which also persists) empties the list.
+
+## D-2026-54 · An unmeasured room is shaded, not blacked out
+
+**Context.** Even after D-2026-50 a sensor-less room under a genuinely
+`sunny` sky closed its blinds to the *full* shading target — with
+`NO_LUX_FACTOR = 1.0` the missing illuminance sensor counted as maximal
+need, and the user pushed back: "I don't think the blinds have to go
+all the way down for shading."
+
+**Decision.** Without an illuminance sensor the closing demand is
+`NO_LUX_FACTOR = 0.5`: a positive `sunny` report still shades (that
+much *is* known), but only to half the configured target — evidence
+proportional action. Rooms *with* a lux sensor are untouched: their
+measured brightness still scales the full range to the target. This
+stacks on D-2026-50: no evidence → nothing moves; half evidence → half
+closing; real numbers → the real curve.
+
+**Verification.** The evidence-matrix test now demands 20 (= 0.5 × 40)
+for `sunny`-without-lux, and still 0 for anything weaker.

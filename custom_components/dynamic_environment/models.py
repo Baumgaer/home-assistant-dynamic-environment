@@ -230,6 +230,25 @@ class AreaConfig:
     def participates(self, entity_id: str) -> bool:
         return entity_id not in self.excluded
 
+    def controlled_by(self, entity_id: str) -> bool:
+        """Entities the integration itself moves in this area (D-2026-53).
+
+        Role membership plus the shading covers of the configured
+        openings and the lights owned by zones — a room set up purely
+        through openings or zones keeps those out of ``membership``,
+        and a hand on such a device must still be recognised as manual
+        operation.
+        """
+        if entity_id in self.membership:
+            return True
+        if any(w.cover == entity_id for w in self.windows):
+            return True
+        return any(
+            light.entity == entity_id
+            for zone in self.zones.values()
+            for light in zone.lights
+        )
+
 
 @dataclass(slots=True)
 class Edge:

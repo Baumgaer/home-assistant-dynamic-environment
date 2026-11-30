@@ -66,11 +66,14 @@ flowchart LR
   (`hallway`) derive their mode automatically from the rooms they connect.
 - **Manual operation** holds *the device you touched* — that lamp, that
   blind, that thermostat stays exactly as you left it, while the
-  automation keeps driving everything else. The hold ends when the room
-  empties or when you give the device back with the `release_override`
-  service (the natural long-press action on a dashboard button). The
-  room's **Manual Override** binary sensor tells your dashboard who is
-  steering: on while a hold or a timed override runs, and its
+  automation keeps driving everything else. In rooms that measure
+  presence the hold ends when the room empties; rooms without any
+  presence sensorry keep it until you give the device back with the
+  `release_override` service (the natural long-press action on a
+  dashboard button) — and holds as well as manually selected modes
+  survive restarts. The room's **Manual Override** binary sensor tells
+  your dashboard who is steering: on while a hold or a timed override
+  runs, and its
   `held_entities` attribute names exactly which devices a hand is on —
   e.g. a conditional badge on one blind's card via
   `{{ 'cover.living_room_blind' in state_attr('binary_sensor.dynamic_environment_living_room_manual_override', 'held_entities') }}`.
@@ -209,7 +212,8 @@ then scales with the *room's* brightness: open below 2000 lx, the
 target position (40 %) above 20000 lx, proportional between. Without
 an illuminance sensor only a plain `sunny` sky moves anything — a
 hedged `partlycloudy` is no evidence of need when nothing measures the
-room. While a
+room — and even then only to *half* the target: an unmeasured room is
+shaded moderately, never fully closed (D-2026-54). While a
 window is open every cover pins at the **ventilation position**
 instead of grinding against it — and while a door is open they all go
 fully open, because nobody gets shut in. Night rest closes the blinds
