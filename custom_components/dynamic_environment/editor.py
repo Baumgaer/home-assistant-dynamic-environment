@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from homeassistant.components.frontend import async_panel_exists
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.config_entries import ConfigEntry
@@ -903,18 +902,42 @@ class WindowsAreaView(_EditorView):
 # ---------------------------------------------------------------------------
 # Panel + view registration
 # ---------------------------------------------------------------------------
+def _sidebar_title(hass: HomeAssistant) -> str:
+    """Sidebar label in the instance language (D-2026-57).
+
+    ``panel_custom`` can hold only one static string, but the editor itself is
+    translated per user — so the sidebar entry uses the ``panel.title`` string
+    from the translation file matching the instance language (German shows
+    "Umgebungs-Editor"), falling back to English when missing. Reads through
+    this synchronous helper; callers run it off the event loop.
+    """
+    lang = (hass.config.language or "en").split("-")[0]
+    for path in (
+        Path(__file__).parent / "translations" / f"{lang}.json",
+        Path(__file__).parent / "strings.json",
+    ):
+        try:
+            title = json.loads(path.read_text("utf-8"))["panel"]["title"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(title, str) and title:
+            return title
+    return "Environment editor"
+
+
 async def async_setup_editor(hass: HomeAssistant) -> None:
     """Register the editor panel, its static assets and API views (once).
 
-    Static paths, views and the panel are registered exactly once per HA
-    run and deliberately survive entry reloads — saving a configuration
-    reloads the entry while the user stays on the panel (without a
-    configured entry it shows a "no entry" status instead). If ``http``
-    has not been set up yet, registration is retried once when the
-    component loads.
+    Static paths and views are registered exactly once per HA run; the panel
+    itself is (re-)registered on every setup so an upgrade can refresh the
+    localized sidebar title. Registration deliberately survives entry reloads
+    — saving a configuration reloads the entry while the user stays on the
+    panel (without a configured entry it shows a "no entry" status instead).
+    If ``http`` has not been set up yet, registration is retried once when
+    the component loads.
     """
     data = hass.data.setdefault(DOMAIN, {})
-    if data.get(_PANEL_FLAG) or async_panel_exists(hass, PANEL_PATH):
+    if data.get(_PANEL_FLAG):
         return
 
     if hass.http is None:
@@ -948,11 +971,12 @@ async def async_setup_editor(hass: HomeAssistant) -> None:
             hass.http.register_view(view)
         data[_STATIC_FLAG] = True
 
+    title = await hass.async_add_executor_job(_sidebar_title, hass)
     await async_register_panel(
         hass,
         frontend_url_path=PANEL_PATH,
         webcomponent_name=PANEL_PATH,
-        sidebar_title="Environment editor",
+        sidebar_title=title,
         sidebar_icon="mdi:axis-arrow",
         # browsers cache ES modules per URL — the startup token makes every
         # HA start a fresh module graph, so an updated panel.js is picked up
