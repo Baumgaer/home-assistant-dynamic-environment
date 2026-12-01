@@ -628,8 +628,8 @@
       "no_sun": " — heute keine direkte Sonne",
       "sun_now": "Sonne jetzt: {el}° hoch, Az {az}°",
       "sun_below": "Die Sonne steht gerade unter dem Horizont",
-      "phone_start": "📱 Kompass starten",
-      "phone_stop": "■ Stopp",
+      "phone_start": "Kompass starten",
+      "phone_stop": "Stopp",
       "phone_use": "Richtung übernehmen",
       "phone_hint": "Handyoberkante zur Scheibe richten.",
       "phone_waiting": "Warte auf Ausrichtungsdaten — Handy flach halten …",
@@ -789,5 +789,11 @@
       }
     },
     "loading": "Konfiguration wird geladen …"
+  },
+  "panel": {
+    "title": "Umgebungs-Editor",
+    "dynamic-environment-editor": {
+      "title": "Umgebungs-Editor"
+    }
   }
 }

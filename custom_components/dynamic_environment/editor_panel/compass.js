@@ -108,6 +108,25 @@ export function el(name, attrs = {}, ...kids) {
   return node;
 }
 
+// Native HA icon: ha-icon renders Home Assistant's bundled MDI set (24 px,
+// currentColor) inside the panel's shadow DOM. Names that are not "mdi:…"
+// stay plain text, so call sites can pass either.
+export function icon(name, cls) {
+  if (typeof name === "string" && name.startsWith("mdi:")) {
+    const i = document.createElement("ha-icon");
+    i.setAttribute("icon", name);
+    i.className = cls || "de-icon";
+    return i;
+  }
+  return el("span", { class: cls, text: name ?? "" });
+}
+
+// Button whose leading glyph is a native icon — replaceChildren keeps icon
+// and label in sync on buttons whose state flips (the phone-compass toggle).
+export function buttonLabel(btn, iconName, text) {
+  btn.replaceChildren(icon(iconName), document.createTextNode(text));
+}
+
 export function sunDialog(hass, { kind, current, onApply, t }) {
   // kind: "azimuth" | "sun_elevation"; current: current value to prefill;
   // t: optional translator (key, englishFallback) — the panel passes its
@@ -255,7 +274,9 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
   let sensor = null; // Generic Sensor API fallback
 
   const wrap = el("div", { class: "de-phone" });
-  const needle = el("span", { class: "de-phone-needle", text: "➤" });
+  // rotating arrow glyph — the bearing is shown by rotation, so it must
+  // not be radially symmetric (mdi:navigation is HA's own needle icon)
+  const needle = icon("mdi:navigation", "de-phone-needle");
   const readout = el("span", {
     class: "de-phone-read",
     text: tt("editor.compass.phone_hint", "Point the top of the phone at the glass."),
@@ -268,10 +289,8 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     },
   });
   useBtn.disabled = true;
-  const toggle = el("button", {
-    class: "de-chip",
-    text: tt("editor.compass.phone_start", "📱 Start compass"),
-  });
+  const toggle = el("button", { class: "de-chip" });
+  buttonLabel(toggle, "mdi:compass", tt("editor.compass.phone_start", "Start compass"));
   wrap.append(toggle, needle, readout, useBtn);
 
   function stop() {
@@ -290,7 +309,7 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     if (firstSignal) clearTimeout(firstSignal);
     watchdog = null;
     firstSignal = null;
-    toggle.textContent = tt("editor.compass.phone_start", "📱 Start compass");
+    buttonLabel(toggle, "mdi:compass", tt("editor.compass.phone_start", "Start compass"));
   }
 
   // The bearing north-referenzweise on three different APIs (D-2026-28):

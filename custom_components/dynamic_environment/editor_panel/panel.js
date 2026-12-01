@@ -15,45 +15,125 @@
 // integration translations (GET .../strings?lang=) so the editor
 // follows the user's HA language; English is the source language.
 
-import { el, sunDialog, miniCompass } from "./compass.js";
+import { el, icon, sunDialog, miniCompass } from "./compass.js";
+
+// Native HA chrome wherever the frontend offers it: ha-icon ships Home
+// Assistant's own MDI icons (24 px, currentColor) and ha-menu-button is
+// the real sidebar opener — the editor uses these elements rather than
+// emoji or hand-drawn lookalikes, so every glyph ages with HA itself.
+// icon() (from compass.js) turns an "mdi:…" name into the element; anything
+// else stays plain text, which keeps every former call site working unchanged.
+
+// What the native entity rows show: the entity's own icon when it has
+// one, else the device class, else the domain fallback.
+const DOMAIN_MDI = {
+  alarm_control_panel: "mdi:shield-home-outline",
+  automation: "mdi:robot",
+  binary_sensor: "mdi:checkbox-blank-circle-outline",
+  button: "mdi:gesture-tap-button",
+  climate: "mdi:thermostat",
+  cover: "mdi:window-shutter",
+  fan: "mdi:fan",
+  humidifier: "mdi:air-humidifier",
+  input_boolean: "mdi:toggle-switch-outline",
+  input_number: "mdi:ray-vertex",
+  input_select: "mdi:format-list-bulleted",
+  light: "mdi:lightbulb",
+  lock: "mdi:lock",
+  media_player: "mdi:speaker",
+  number: "mdi:ray-vertex",
+  person: "mdi:account",
+  scene: "mdi:palette",
+  script: "mdi:code-braces",
+  select: "mdi:format-list-bulleted",
+  sensor: "mdi:eye",
+  switch: "mdi:toggle-switch-variant",
+  timer: "mdi:timer-outline",
+  vacuum: "mdi:robot-vacuum",
+  weather: "mdi:weather-partly-cloudy",
+};
+const DEVCLASS_MDI = {
+  door: "mdi:door-closed",
+  garage_door: "mdi:garage",
+  illuminance: "mdi:brightness-5",
+  lock: "mdi:lock",
+  motion: "mdi:motion-sensor",
+  occupancy: "mdi:motion-sensor",
+  opening: "mdi:door-open",
+  occupancy_sensing: "mdi:account-question", // presence, HA 2025+ naming
+  presence: "mdi:account-question",
+  humidity: "mdi:water-percent",
+  temperature: "mdi:thermometer",
+  window: "mdi:window-closed-variant",
+};
+function entityIcon(hass, eid) {
+  const attrs = hass?.states?.[eid]?.attributes;
+  const own = attrs?.icon;
+  if (typeof own === "string" && own.startsWith("mdi:")) return own;
+  const domain = eid.split(".", 1)[0];
+  const dc = attrs?.device_class;
+  if (dc && (domain === "binary_sensor" || domain === "sensor") && DEVCLASS_MDI[dc])
+    return DEVCLASS_MDI[dc];
+  return DOMAIN_MDI[domain] || "mdi:puzzle-outline";
+}
 
 const STYLE = `
 :host { display:block; padding:24px 16px; box-sizing:border-box; min-height:100%;
   color:var(--primary-text-color); background:var(--background-color);
-  font-family:var(--font-family, Roboto, sans-serif); }
+  font-family:var(--primary-font-stack, Roboto, sans-serif); }
 * { box-sizing:border-box; }
 .de-wrapper { max-width:920px; margin:0 auto; }
-.de-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:14px; }
-.de-head h2 { margin:0 auto 0 0; font-size:1.5em; font-weight:500; letter-spacing:.1px; }
-/* outlined text fields — HA/Material look with a focus ring */
+/* the header is HA's app header: sticky bar, native menu button, 18 px/500
+   title in the header's own colours — like every native settings page */
+.de-header { position:sticky; top:0; z-index:40; display:flex; align-items:center;
+  gap:8px; min-height:56px; margin:-24px -16px 16px; padding:2px 16px 2px 4px;
+  background:var(--app-header-background-color,var(--card-background-color));
+  color:var(--app-header-text-color,var(--primary-text-color));
+  box-shadow:0 2px 4px -1px rgba(0,0,0,.2), 0 4px 5px 0 rgba(0,0,0,.14),
+    0 1px 10px 0 rgba(0,0,0,.12); }
+.de-header ha-menu-button { flex:none; }
+.de-headerIcon { width:24px; height:24px; flex:none; }
+.de-headerTitle { font-size:18px; font-weight:500; letter-spacing:.1px; }
+/* text fields — HA's filled input: tonal fill, ink and line from the
+   --input-* theme tokens, primary underline on focus (like ha-textfield) */
 select,input[type=text],input[type=number],input[type=time] {
-  background:var(--card-background-color); color:var(--primary-text-color);
-  border:1px solid var(--divider-color); border-radius:10px; padding:9px 12px;
-  font:inherit; min-height:40px; transition:border-color .15s ease, box-shadow .15s ease; }
+  background-color:var(--input-fill-color,var(--secondary-background-color));
+  color:var(--input-ink-color,var(--primary-text-color));
+  border:none; border-bottom:1px solid var(--input-line-color,var(--secondary-text-color));
+  border-radius:8px 8px 0 0; padding:11px 14px;
+  font:inherit; min-height:44px; transition:box-shadow .15s ease; }
 select:hover,input[type=text]:hover,input[type=number]:hover,input[type=time]:hover {
-  border-color:var(--primary-text-color); }
+  box-shadow:0 1px 0 0 var(--primary-text-color); }
 select:focus-visible,input:focus-visible { outline:none;
-  border-color:var(--primary-color);
-  box-shadow:0 0 0 1px var(--primary-color); }
+  box-shadow:inset 0 -2px 0 0 var(--primary-color); }
+select { appearance:none; -webkit-appearance:none; padding-right:42px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%235e5e5e'%3E%3Cpath d='M7.41 8.58 12 13.17l4.59-4.59L18 10l-6 6-6-6z'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 9px center; background-size:24px; }
 input[type=text] { min-width:120px; }
-button { background:var(--card-background-color); color:var(--primary-text-color);
-  border:1px solid var(--divider-color); border-radius:999px; padding:8px 16px;
-  font:inherit; font-weight:500; letter-spacing:.2px; cursor:pointer;
-  transition:background .15s ease, box-shadow .15s ease, filter .15s ease; }
-button:hover { filter:brightness(1.08); }
+/* buttons — HA's pill look: tonal default, filled primary, plain text;
+   40 px tall, 999 px radius, 24 px icons in 44 px round icon buttons */
+button { background:var(--secondary-background-color); color:var(--primary-text-color);
+  border:none; border-radius:999px; padding:0 18px; min-height:40px;
+  display:inline-flex; align-items:center; gap:8px;
+  font:inherit; font-weight:500; letter-spacing:.1px; cursor:pointer;
+  transition:box-shadow .15s ease, filter .15s ease; }
+button:hover { box-shadow:inset 0 0 0 999px rgba(var(--primary-color-rgb,3,169,244),.07); }
 button:focus-visible { outline:2px solid var(--primary-color); outline-offset:1px; }
 button:disabled { opacity:.42; cursor:default; box-shadow:none; }
-button.de-primary { background:var(--primary-color); border-color:transparent;
-  color:var(--text-primary-color,#fff);
+button .de-icon { width:20px; height:20px; flex:none; color:inherit; }
+button.de-primary { background:var(--primary-color); color:var(--text-primary-color,#fff);
   box-shadow:0 1px 2px rgba(0,0,0,.22), 0 1px 3px rgba(0,0,0,.12); }
 button.de-primary:hover { box-shadow:0 2px 4px rgba(0,0,0,.22), 0 3px 8px rgba(0,0,0,.14); }
-button.de-danger { color:var(--error-color); border-color:var(--error-color); }
-button.de-iconButton { border:none; background:transparent; padding:6px 8px; font-size:15px;
-  border-radius:999px; }
-button.de-iconButton:hover { background:var(--secondary-background-color); filter:none; }
-button.de-text { border:none; background:transparent; color:var(--primary-color);
-  border-radius:999px; padding:8px 14px; }
-button.de-text:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); filter:none; }
+button.de-danger { background:transparent; color:var(--error-color); }
+button.de-danger:hover { box-shadow:inset 0 0 0 999px rgba(var(--error-color-rgb,219,68,55),.08); }
+button.de-iconButton { min-height:44px; width:44px; padding:0; background:transparent;
+  justify-content:center; }
+button.de-iconButton .de-icon { width:24px; height:24px; color:var(--secondary-text-color); }
+button.de-iconButton:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08);
+  box-shadow:none; }
+button.de-text { background:transparent; color:var(--primary-color); padding:0 12px; }
+button.de-text .de-icon { color:currentColor; }
+button.de-text:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); box-shadow:none; }
 .de-hint { font-size:.87em; color:var(--secondary-text-color); margin:0 0 14px; }
 .de-status { padding:12px 16px; border-radius:12px; margin:12px 0; font-size:.9em;
   background:var(--secondary-background-color);
@@ -63,30 +143,41 @@ button.de-text:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); 
 input[type=checkbox] { accent-color:var(--primary-color); }
 input[type=radio] { accent-color:var(--primary-color); }
 
-/* cards — HA dashboard look: elevated surface, no border, generous room */
-.de-card { background:var(--card-background-color); border-radius:16px;
+/* cards — HA's ha-card tokens: radius, surface and elevation as configured
+   by the theme, defaulting to the stock 12 px card */
+.de-card { background:var(--ha-card-background,var(--card-background-color));
+  border-radius:var(--ha-card-border-radius,12px);
   margin-bottom:16px; overflow:visible;
-  box-shadow:0 1px 2px rgba(0,0,0,.14), 0 2px 8px rgba(0,0,0,.10); }
-.de-cardHead { display:flex; align-items:center; gap:12px; padding:16px 20px;
-  min-height:64px; cursor:pointer; user-select:none; border-radius:16px; }
+  box-shadow:var(--ha-card-box-shadow,0 2px 6px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.12)); }
+.de-cardHead { display:flex; align-items:center; gap:16px; padding:16px 20px;
+  min-height:64px; cursor:pointer; user-select:none;
+  border-radius:var(--ha-card-border-radius,12px); }
 .de-cardHead:hover { background:rgba(var(--primary-color-rgb,3,169,244),.04); }
-.de-cardHead .de-cardIcon { font-size:1.2em; }
+.de-cardHead .de-cardIcon { width:24px; height:24px; flex:none;
+  color:var(--secondary-text-color); }
 .de-cardHead h3 { margin:0; font-size:1.12em; font-weight:500; }
-.de-cardHead .de-cardChevron { margin-left:auto; color:var(--secondary-text-color);
-  transition:transform .15s ease; }
+/* disclosure carets: a real 24 px MDI chevron, pointing left while
+   collapsed — the size native expand controls use */
+.de-caret { width:24px; height:24px; flex:none; color:var(--secondary-text-color);
+  transition:transform .15s ease; transform:rotate(-90deg); }
+details[open] > summary .de-caret { transform:none; }
+.de-cardChevron { margin-left:auto; }
+.de-card:not(.de-cardCollapsed) .de-cardChevron { transform:none; }
 .de-cardCollapsed .de-cardChevron { transform:rotate(-90deg); }
-.de-cardSummary { font-size:.84em; color:var(--secondary-text-color);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.de-cardHead:hover .de-cardChevron { color:var(--primary-text-color); }
 .de-cardBody { padding:4px 20px 18px; }
 .de-cardCollapsed .de-cardBody { display:none; }
+.de-cardSummary { font-size:.84em; color:var(--secondary-text-color);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-ghost { color:var(--error-color); font-size:.82em; }
 
 /* sections inside a card */
 .de-section { padding:18px 0 12px; border-top:1px solid var(--divider-color); }
 .de-cardBody > .de-section:first-child { border-top:none; }
-.de-sectionTitle { display:flex; align-items:center; gap:10px; font-weight:500;
+.de-sectionTitle { display:flex; align-items:center; gap:12px; font-weight:500;
   font-size:1.02em; margin-bottom:6px; }
-.de-sectionTitle .de-cardIcon { font-size:1.05em; }
+.de-sectionTitle .de-cardIcon { width:24px; height:24px; flex:none;
+  color:var(--secondary-text-color); }
 .de-sectionHelp { font-size:.86em; color:var(--secondary-text-color); margin:0 0 10px;
   max-width:70ch; }
 .de-subLabel { font-size:.78em; text-transform:uppercase; letter-spacing:.06em;
@@ -106,6 +197,7 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-blockField > .de-fieldHelp { font-size:.82em; color:var(--secondary-text-color); }
 @media (max-width:760px) {
   :host { padding:16px 10px; }
+  .de-header { margin:-16px -10px 14px; padding:2px 10px 2px 4px; }
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
   .de-cardHead { padding:14px 16px; min-height:56px; }
@@ -118,7 +210,7 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-neg { display:flex; gap:5px; align-items:center; font-size:.85em; }
 
 /* sub-cards (zones, sleepers, covers) — tonal surface, Material nesting */
-.de-subCard { background:var(--secondary-background-color); border-radius:14px;
+.de-subCard { background:var(--secondary-background-color); border-radius:12px;
   padding:14px 16px; margin:12px 0; }
 .de-subHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-subHead strong { font-weight:500; }
@@ -126,14 +218,11 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-row > .de-iconButton { margin-left:auto; }
 
 /* collapsible controller groups (comfort ranges) */
-.de-domainGroup { background:var(--secondary-background-color); border-radius:14px;
+.de-domainGroup { background:var(--secondary-background-color); border-radius:12px;
   padding:0 16px 10px; margin:12px 0; }
 .de-domainGroup summary { cursor:pointer; font-weight:500; padding:14px 0 8px;
-  list-style:none; display:flex; gap:8px; align-items:center; }
+  list-style:none; display:flex; gap:10px; align-items:center; }
 .de-domainGroup summary::-webkit-details-marker { display:none; }
-.de-domainGroup summary::before { content:"▸"; color:var(--secondary-text-color);
-  transition:transform .15s ease; }
-.de-domainGroup[open] summary::before { transform:rotate(90deg); }
 .de-domainCount { font-size:.78em; font-weight:500; border-radius:999px; padding:2px 9px;
   background:rgba(var(--primary-color-rgb,3,169,244),.14); color:var(--primary-color); }
 
@@ -152,19 +241,26 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-chip-status { font-size:.75em; font-weight:500; border-radius:999px; padding:3px 9px;
   background:var(--secondary-background-color); color:var(--secondary-text-color);
   white-space:nowrap; }
-.de-ent-chip { border-radius:999px; padding:5px 12px; font-size:.84em;
+.de-ent-chip { border-radius:999px; padding:5px 8px 5px 12px; font-size:.84em;
   display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%;
   background:var(--secondary-background-color); }
+.de-ent-chip .de-icon { width:18px; height:18px; flex:none; color:var(--secondary-text-color); }
 .de-ent-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-ent-x { border:none; background:transparent; color:inherit; cursor:pointer;
-  padding:0 2px; font-size:1.05em; line-height:1; flex:none; font-weight:400; }
+  padding:0; width:20px; height:20px; flex:none; border-radius:999px;
+  display:inline-flex; align-items:center; justify-content:center; }
+.de-ent-x .de-icon { width:16px; height:16px; }
+.de-ent-x:hover { background:rgba(0,0,0,.12); }
 
 /* entity picker with domain-filtered suggestions — chips wrap, input shrinks */
 .de-pick { position:relative; display:flex; flex-wrap:wrap; gap:6px;
   align-items:center; flex:0 1 360px; min-width:0; max-width:100%; }
 .de-pick input { flex:1 1 130px; min-width:110px; }
-.de-pick .de-pickClear { border:none; background:transparent; color:var(--secondary-text-color);
-  cursor:pointer; padding:0 8px; font-size:1.1em; flex:none; font-weight:400; }
+.de-pick .de-pickClear { border:none; background:transparent; cursor:pointer;
+  width:32px; height:32px; padding:0; flex:none; border-radius:999px;
+  display:inline-flex; align-items:center; justify-content:center; }
+.de-pick .de-pickClear:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); }
+.de-pick .de-pickClear .de-icon { width:20px; height:20px; color:var(--secondary-text-color); }
 .de-drop { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:60;
   background:var(--card-background-color); border-radius:14px;
   box-shadow:0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14),
@@ -174,16 +270,21 @@ input[type=radio] { accent-color:var(--primary-color); }
   font-size:.8em; color:var(--secondary-text-color); border-bottom:1px solid var(--divider-color);
   position:sticky; top:0; background:var(--card-background-color); }
 .de-dropHead label { display:flex; gap:5px; align-items:center; cursor:pointer; }
-.de-dropItem { padding:9px 14px; cursor:pointer; display:flex; flex-direction:column; }
+.de-dropItem { padding:8px 14px; cursor:pointer; display:flex; align-items:center;
+  gap:14px; min-height:48px; }
 .de-dropItem:hover, .de-dropItem.is-active { background:var(--secondary-background-color); }
-.de-dropItem .de-dropName { font-size:.92em; }
+.de-dropItem .de-icon { width:24px; height:24px; flex:none;
+  color:var(--secondary-text-color); }
+.de-dropCol { display:flex; flex-direction:column; min-width:0; }
+.de-dropItem .de-dropName { font-size:.92em; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; }
 .de-dropItem .de-dropId { font-size:.76em; color:var(--secondary-text-color); }
 .de-dropEmpty { padding:12px 14px; font-size:.85em; color:var(--secondary-text-color); }
 .de-pickState { font-size:.82em; color:var(--secondary-text-color); white-space:nowrap; }
 
 /* shading rows */
 .de-coverRow { display:flex; gap:12px; align-items:center; flex-wrap:wrap;
-  background:var(--secondary-background-color); border-radius:14px;
+  background:var(--secondary-background-color); border-radius:12px;
   padding:12px 16px; margin:12px 0; }
 .de-coverName { font-weight:500; min-width:140px; flex:1 1 160px; }
 .de-coverSub { font-size:.78em; color:var(--secondary-text-color); font-weight:400; }
@@ -218,12 +319,10 @@ input[type=radio] { accent-color:var(--primary-color); }
 }
 .de-extras { width:100%; font-size:.88em; }
 .de-extras summary { cursor:pointer; color:var(--primary-color); font-size:.88em;
-  font-weight:500; padding:4px 0; list-style:none; }
+  font-weight:500; padding:4px 0; list-style:none;
+  display:flex; align-items:center; gap:10px; }
 .de-extras summary::-webkit-details-marker { display:none; }
-/* same disclosure caret as the controller groups */
-.de-extras summary::before { content:"▸"; color:var(--secondary-text-color);
-  display:inline-block; margin-right:6px; transition:transform .15s ease; }
-.de-extras[open] summary::before { transform:rotate(90deg); }
+/* the caret is a real ha-icon inside the summary */
 .de-extrasBody { padding-top:8px; }
 
 /* people */
@@ -253,10 +352,10 @@ input[type=radio] { accent-color:var(--primary-color); }
 .de-openingRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
 .de-overrideGroup { margin:10px 0 4px; }
 .de-overrideGroup summary { cursor:pointer; font-size:.78em; text-transform:uppercase;
-  letter-spacing:.06em; color:var(--secondary-text-color); padding:4px 0; }
+  letter-spacing:.06em; color:var(--secondary-text-color); padding:4px 0;
+  display:flex; align-items:center; gap:10px; }
 .de-overrideGroup summary::-webkit-details-marker { display:none; }
-.de-overrideGroup summary::before { content:"▸"; margin-right:6px; display:inline-block; }
-.de-overrideGroup[open] summary::before { transform:rotate(90deg); }
+
 .de-footer { position:sticky; bottom:0; background:var(--background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
@@ -293,7 +392,7 @@ input[type=radio] { accent-color:var(--primary-color); }
   border-color:var(--primary-color) !important; }
 .de-phone { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
   border:1px dashed var(--divider-color); border-radius:10px; padding:6px 8px; }
-.de-phone-needle { display:inline-block; font-size:18px; color:var(--primary-color);
+.de-phone-needle { width:22px; height:22px; flex:none; color:var(--primary-color);
   transition:transform .15s ease-out; }
 .de-phone-read { font-size:.85em; color:var(--secondary-text-color); }
 `;
@@ -309,11 +408,11 @@ const GROUPS_KEY = "dynamic_environ…oups";
 
 // heading icons for the per-controller groups
 const DOMAIN_ICONS = {
-  lighting: "💡",
-  shading: "🪟",
-  heating: "🔥",
-  tasks: "🤖",
-  notifications: "🔔",
+  lighting: "mdi:lightbulb",
+  shading: "mdi:blinds",
+  heating: "mdi:thermostat",
+  tasks: "mdi:broom",
+  notifications: "mdi:bell-outline",
 };
 
 // ---------------------------------------------------------------------------
@@ -334,6 +433,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    if (this._$headerMenu) this._$headerMenu.hass = hass;
     if (!this._gebaut) {
       this._gebaut = true;
       this._buildScaffold();
@@ -389,6 +489,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const lang = (this._hass.language || "en").slice(0, 2);
     const strings = await this._api(`strings?lang=${encodeURIComponent(lang)}`);
     if (strings.ok) this._state.strings = strings.data;
+    this._$("panelTitle").textContent = this._t(
+      "editor.title",
+      "Dynamic Environment"
+    );
     this._state.loaded = true;
     this._render();
     this._ensureCfg();
@@ -424,8 +528,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     styleEl.textContent = STYLE;
     shadow.appendChild(styleEl);
     const scaffold = document.createElement("div");
-    scaffold.innerHTML = `<div class="de-wrapper">
-      <div class="de-head"><h2>⛅ <span id="panelTitle">Dynamic Environment</span></h2></div>
+    scaffold.innerHTML = `<div class="de-header">
+      <ha-menu-button></ha-menu-button>
+      <ha-icon class="de-headerIcon" icon="mdi:weather-partly-cloudy"></ha-icon>
+      <span class="de-headerTitle" id="panelTitle">Dynamic Environment</span>
+    </div>
+    <div class="de-wrapper">
       <div class="de-status" style="display:none"></div>
       <div class="de-content"></div>
       <div class="de-footer">
@@ -434,6 +542,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
       </div>
     </div>`;
     shadow.appendChild(scaffold);
+    this._$headerMenu = scaffold.querySelector("ha-menu-button");
+    // the real HA sidebar opener: it shows itself exactly when the
+    // sidebar is not docked (mobile, undocked desktop) — same as every
+    // native panel header
+    this._$headerMenu.hass = this._hass;
     this._$ = (id) => shadow.getElementById(id);
     this._$content = scaffold.querySelector(".de-content");
     this._$status = scaffold.querySelector(".de-status");
@@ -521,7 +634,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       return;
     }
     content.appendChild(this._globalCard());
-    content.appendChild(sectionTitle("🚪", this._t("editor.rooms", "Rooms")));
+    content.appendChild(sectionTitle("mdi:floor-plan", this._t("editor.rooms", "Rooms")));
     content.appendChild(
       hint(this._t(
         "editor.rooms_help",
@@ -582,14 +695,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // ---------------------------------------------------------- collapsible --
-  _card(id, icon, title, summaryEls = []) {
+  _card(id, iconName, title, summaryEls = []) {
     const z = this._state;
     const card = document.createElement("div");
     card.className = "de-card" + (z.collapsed.has(id) ? " de-cardCollapsed" : "");
     const head = document.createElement("div");
     head.className = "de-cardHead";
     head.append(
-      el("span", { class: "de-cardIcon", text: icon }),
+      icon(iconName, "de-cardIcon"),
       el("h3", { text: title })
     );
     if (summaryEls.length) {
@@ -597,7 +710,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       summary.append(...summaryEls);
       head.appendChild(summary);
     }
-    head.appendChild(el("span", { class: "de-cardChevron", text: "▾" }));
+    head.appendChild(icon("mdi:chevron-down", "de-cardChevron de-caret"));
     head.addEventListener("click", () => this._toggleCollapsed(id));
     card.appendChild(head);
     const body = document.createElement("div");
@@ -623,7 +736,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const g = z.cfg.config.global;
     const card = this._card(
       "global",
-      "⚙️",
+      "mdi:cog-outline",
       this._t("editor.global_title", "Global configuration"),
       [document.createTextNode(this._t("editor.global_help", "Applies to every room"))]
     );
@@ -631,7 +744,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const body = card._body;
 
     const sources = this._section(
-      "🌤️",
+      "mdi:weather-partly-cloudy",
       this._t("editor.sources", "Environment sources"),
       this._t(
         "editor.sources_help",
@@ -684,7 +797,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(sources);
 
     const night = this._section(
-      "🌙",
+      "mdi:weather-night",
       this._t("editor.night_title", "Night & quiet"),
       this._t(
         "editor.night_help",
@@ -792,7 +905,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         line.appendChild(forMin);
         line.appendChild(el("span", { class: "de-gateWord", text: this._t("editor.sleep_gate_min", "min") }));
         line.appendChild(
-          button("✕", {
+          button("mdi:close", {
             class: "de-text",
             onclick: () => {
               g.sleep_gate.splice(i, 1);
@@ -807,7 +920,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     drawGate();
     night.appendChild(gateRows);
     night.appendChild(
-      button("＋ " + this._t("editor.sleep_gate_add", "Add condition"), {
+      button("mdi:plus " + this._t("editor.sleep_gate_add", "Add condition"), {
         class: "de-text",
         onclick: () => {
           g.sleep_gate.push({ entity: "", state: "playing", for_min: 0 });
@@ -821,7 +934,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // mode scripts (D-2026-41): run a script the moment the house enters
     // a mode — including the modes Auto walks into on its own
     const scripts = this._section(
-      "🎬",
+      "mdi:palette",
       this._t("editor.mode_scripts", "Mode scripts"),
       this._t(
         "editor.mode_scripts_help",
@@ -856,7 +969,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
         line.appendChild(
-          button("✕", {
+          button("mdi:close", {
             class: "de-text",
             onclick: () => {
               g.mode_scripts.splice(i, 1);
@@ -871,7 +984,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     drawScripts();
     scripts.appendChild(scriptRows);
     scripts.appendChild(
-      button("＋ " + this._t("editor.mode_scripts_add", "Add script"), {
+      button("mdi:plus " + this._t("editor.mode_scripts_add", "Add script"), {
         class: "de-text",
         onclick: () => {
           g.mode_scripts.push({ mode: "Sleep", entity: "" });
@@ -883,7 +996,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(scripts);
 
     const excl = this._section(
-      "🚫",
+      "mdi:cancel",
       this._t("editor.exceptions", "Global exceptions"),
       this._t(
         "editor.exceptions_help",
@@ -910,7 +1023,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const graph = z.cfg.config.graph;
     graph.edges = graph.edges || [];
     const passages = this._section(
-      "🚪",
+      "mdi:door",
       this._t("editor.passages", "Room transitions"),
       this._t(
         "editor.passages_help",
@@ -930,7 +1043,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
     for (const e of graph.edges) passages.appendChild(this._passageRow(e));
     passages.appendChild(
-      button("＋ " + this._t("editor.passages_add", "Add transition"), {
+      button("mdi:plus " + this._t("editor.passages_add", "Add transition"), {
         class: "de-text",
         onclick: () => {
           graph.edges.push({ sensor: "", between: [] });
@@ -941,7 +1054,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(passages);
 
     const people = this._section(
-      "🧍",
+      "mdi:account",
       this._t("editor.house_people", "People in this house"),
       this._t(
         "editor.house_people_help",
@@ -981,7 +1094,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
     );
     roomSel.style.minWidth = "150px";
-    const del = iconButton("🗑", () => {
+    const del = iconButton("mdi:delete-outline", () => {
       g.persons.splice(g.persons.indexOf(p), 1);
       this._cfgDirty();
     }, this._t("editor.delete_person", "Remove person"));
@@ -1014,7 +1127,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     });
     picker.style.minWidth = "240px";
     const del = iconButton(
-      "🗑",
+      "mdi:delete-outline",
       () => {
         graph.edges.splice(graph.edges.indexOf(edge), 1);
         this._cfgDirty();
@@ -1073,10 +1186,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
             : "")
       );
     }
-    const card = this._card(`room:${areaId}`, "🏠", this._areaName(areaId), summary);
+    const card = this._card(`room:${areaId}`, "mdi:home-variant-outline", this._areaName(areaId), summary);
     // the remove button lives in the head, right of the summary
     const head = card.querySelector(".de-cardHead");
-    const remove = iconButton("🗑", () => {
+    const remove = iconButton("mdi:delete-outline", () => {
       const name = this._areaName(areaId);
       if (
         !window.confirm(
@@ -1116,7 +1229,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const z = this._state;
     const meta = z.cfg.meta;
     const box = this._section(
-      "🛋️",
+      "mdi:sofa-outline",
       this._t("editor.basics", "This room"),
       ""
     );
@@ -1202,7 +1315,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
     box.appendChild(
       button(
-        "＋ " + this._t("editor.add_zone", "Add zone"),
+        "mdi:plus " + this._t("editor.add_zone", "Add zone"),
         {
           class: "de-text",
           onclick: () => {
@@ -1256,7 +1369,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     head.append(
       sleepLabel,
-      iconButton("🗑", () => {
+      iconButton("mdi:delete-outline", () => {
         delete z.cfg.config.areas[areaId].zones[zoneName];
         this._cfgDirty();
       }, this._t("editor.delete", "Delete"))
@@ -1299,7 +1412,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }));
     });
     box.appendChild(
-      button("＋ " + this._t("editor.add_light", "Add light"), {
+      button("mdi:plus " + this._t("editor.add_light", "Add light"), {
         class: "de-text",
         onclick: () => {
           zone.lights.push({ entity: "", type: "main" });
@@ -1344,7 +1457,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           }
         )
       ),
-      iconButton("🗑", onDelete, this._t("editor.delete", "Delete"))
+      iconButton("mdi:delete-outline", onDelete, this._t("editor.delete", "Delete"))
     );
     return row;
   }
@@ -1416,7 +1529,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       for (const w of list)
         box.appendChild(this._openingRow(areaId, area, w, { withCover: onlyCoverless }));
       box.appendChild(
-        button("＋ " + this._t("editor.opening_add", "Add opening"), {
+        button("mdi:plus " + this._t("editor.opening_add", "Add opening"), {
           class: "de-text",
           onclick: () => {
             area.windows.push({
@@ -1490,7 +1603,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       })
     );
     line.appendChild(
-      button("✕", {
+      button("mdi:close", {
         class: "de-text",
         onclick: () => {
           const i = area.windows.findIndex((x) => x.id === w.id);
@@ -1713,7 +1826,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
       if (w.elev_min != null || w.elev_max != null) {
         bandCtl.append(
-          button("✕", {
+          button("mdi:close", {
             class: "de-iconButton",
             title: this._t("editor.shade_anytime", "any sun height"),
             onclick: () => {
@@ -1761,9 +1874,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // details — the fine numbers, collapsed away
     const extras = document.createElement("details");
     extras.className = "de-extras";
-    extras.appendChild(
-      el("summary", { text: this._t("editor.shade_details", "Details") })
-    );
+    const extrasSum = el("summary", {
+      text: this._t("editor.shade_details", "Details"),
+    });
+    extrasSum.prepend(icon("mdi:chevron-down", "de-caret"));
+    extras.appendChild(extrasSum);
     const extrasBody = document.createElement("div");
     extrasBody.className = "de-extrasBody";
     extrasBody.append(
@@ -1890,7 +2005,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       group.open = !this._groupCollapsed(gid);
       group.addEventListener("toggle", () => this._setGroupCollapsed(gid, !group.open));
       const summary = el("summary", {});
-      summary.appendChild(el("span", { class: "de-cardIcon", text: DOMAIN_ICONS[d] || "⚙️" }));
+      summary.appendChild(icon(DOMAIN_ICONS[d] || "mdi:cog-outline", "de-cardIcon"));
       summary.appendChild(
         el("span", { text: this._t(`editor.domain_names.${d}`, d) })
       );
@@ -1915,6 +2030,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             text: this._tf("editor.count_roles", { n: roleOverridden }, `${roleOverridden} overridden`),
           })
         );
+      summary.prepend(icon("mdi:chevron-down", "de-caret"));
       group.appendChild(summary);
       if (d === "lighting" && cls !== "transit") group.appendChild(this._zonesBody(areaId, area));
       if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
@@ -1948,15 +2064,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (overrideEntries.length) {
         const det = document.createElement("details");
         det.className = "de-overrideGroup";
-        det.appendChild(
-          el("summary", {
-            text: this._tf(
-              "editor.overrides_section",
-              { n: overrideEntries.length },
-              `${overrideEntries.length} overrides`
-            ),
-          })
-        );
+        const ovrSum = el("summary", {
+          text: this._tf(
+            "editor.overrides_section",
+            { n: overrideEntries.length },
+            `${overrideEntries.length} overrides`
+          ),
+        });
+        ovrSum.prepend(icon("mdi:chevron-down", "de-caret"));
+        det.appendChild(ovrSum);
         det.appendChild(
           el("p", {
             class: "de-sectionHelp",
@@ -2060,7 +2176,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const g = z.cfg.config.global;
     g.persons = g.persons || [];
     const box = this._section(
-      "🛌",
+      "mdi:bed-outline",
       this._t("editor.people_title", "People sleeping here"),
       this._t(
         "editor.people_help",
@@ -2104,7 +2220,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         el(
           "div",
           { class: "de-addRow" },
-          button("＋ " + this._t("editor.add_sleeper", "Assign person"), {
+          button("mdi:plus " + this._t("editor.add_sleeper", "Assign person"), {
             class: "de-text",
             onclick: () => {
               const existing = g.persons.find((p) => p.person === sel.value);
@@ -2138,7 +2254,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // the global list (the person entity can be assigned again any time)
     head.append(
       el("strong", { text: labelOf(this._hass, p.person) || p.person }),
-      iconButton("🗑", () => {
+      iconButton("mdi:delete-outline", () => {
         const list = z.cfg.config.global.persons;
         const i = list.indexOf(p);
         if (i >= 0) list.splice(i, 1);
@@ -2227,7 +2343,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             this._cfgDirty();
           }
         ),
-        iconButton("🗑", () => {
+        iconButton("mdi:delete-outline", () => {
           p.bed_sides.splice(bi, 1);
           this._cfgDirty();
         }, this._t("editor.delete", "Delete"))
@@ -2235,7 +2351,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       box.appendChild(row);
     });
     box.appendChild(
-      button("＋ " + this._t("editor.add_bed_side", "Add bed side"), {
+      button("mdi:plus " + this._t("editor.add_bed_side", "Add bed side"), {
         class: "de-text",
         onclick: () => {
           p.bed_sides.push({
@@ -2341,7 +2457,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     sunday.setDate(sunday.getDate() + 6);
     const fmtDay = (d) => d.toLocaleDateString(lang, { weekday: "short", day: "numeric" });
     head.replaceChildren(
-      button("‹", {
+      button("mdi:chevron-left", {
         class: "de-text",
         onclick: () => {
           this._state.agendaWeek = { ...(this._state.agendaWeek || {}), [entity]: ((this._state.agendaWeek || {})[entity] || 0) - 1 };
@@ -2352,7 +2468,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-agendaRange",
         text: `${monday.toLocaleDateString(lang, { day: "numeric", month: "short" })} – ${sunday.toLocaleDateString(lang, { day: "numeric", month: "short" })}`,
       }),
-      button("›", {
+      button("mdi:chevron-right", {
         class: "de-text",
         onclick: () => {
           this._state.agendaWeek = { ...(this._state.agendaWeek || {}), [entity]: ((this._state.agendaWeek || {})[entity] || 0) + 1 };
@@ -2427,7 +2543,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             el("b", { text: when }),
             el("span", { text: ev.summary || "" }),
             ev.uid
-              ? button("✕", {
+              ? button("mdi:close", {
                   class: "de-text",
                   onclick: () =>
                     this._hass
@@ -2446,7 +2562,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
       const form = el("div", {});
       line.appendChild(
-        button("＋", {
+        button("mdi:plus", {
           class: "de-text",
           onclick: () => this._agendaAddRow(form, entity, day, redraw),
         })
@@ -2531,7 +2647,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     details.open = !this._groupCollapsed(gid);
     details.addEventListener("toggle", () => this._setGroupCollapsed(gid, !details.open));
     const summary = el("summary", {});
-    summary.appendChild(el("span", { class: "de-cardIcon", text: "🛠️" }));
+    summary.prepend(icon("mdi:chevron-down", "de-caret"));
+    summary.appendChild(icon("mdi:wrench-outline", "de-cardIcon"));
     summary.appendChild(
       el("span", { text: this._t("editor.advanced", "Advanced · role overrides") })
     );
@@ -2576,7 +2693,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     sel.style.minWidth = "200px";
     row.append(
-      button("＋ " + this._t("editor.add_room", "Add room"), {
+      button("mdi:plus " + this._t("editor.add_room", "Add room"), {
         class: "de-primary",
         onclick: () => {
           raw.areas[sel.value] = {
@@ -2626,7 +2743,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const input = document.createElement("input");
     input.type = "text";
     input.placeholder = opts.ph || "entity_id …";
-    const clear = el("button", { class: "de-pickClear", text: "×", title: "×" });
+    const clear = el("button", { class: "de-pickClear", title: "×" });
+    clear.appendChild(icon("mdi:close"));
     clear.style.display = "none";
     const drop = document.createElement("div");
     drop.className = "de-drop";
@@ -2675,10 +2793,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const chipEl = document.createElement("span");
         chipEl.className = "de-ent-chip";
         chipEl.title = eid;
+        chipEl.appendChild(icon(entityIcon(hass, eid)));
         chipEl.appendChild(
           el("span", { class: "de-ent-label", text: labelOf(hass, eid) || eid })
         );
-        const x = el("button", { class: "de-ent-x", text: "×", title: eid });
+        const x = el("button", { class: "de-ent-x", title: eid });
+        x.appendChild(icon("mdi:close"));
         x.addEventListener("click", () =>
           opts.onChange(values.filter((e) => e !== eid))
         );
@@ -2754,11 +2874,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
         );
       }
       shown.forEach((c, i) => {
+        // native row language: icon left, primary name + secondary id
         const item = el(
           "div",
           { class: "de-dropItem" + (i === active ? " is-active" : "") },
-          el("span", { class: "de-dropName", text: c.name || c.id }),
-          el("span", { class: "de-dropId", text: c.id })
+          icon(entityIcon(hass, c.id)),
+          el(
+            "span",
+            { class: "de-dropCol" },
+            el("span", { class: "de-dropName", text: c.name || c.id }),
+            el("span", { class: "de-dropId", text: c.id })
+          )
         );
         item.addEventListener("mousedown", (ev) => {
           ev.preventDefault();
@@ -2961,7 +3087,6 @@ function iconButton(text, onclick, titleEl = "") {
   if (titleEl) b.title = titleEl;
   return b;
 }
-
 function hint(text) {
   const p = document.createElement("p");
   p.className = "de-hint";
@@ -2969,10 +3094,10 @@ function hint(text) {
   return p;
 }
 
-function sectionTitle(icon, text) {
+function sectionTitle(iconName, text) {
   const d = document.createElement("div");
   d.className = "de-sectionTitle";
-  d.append(el("span", { class: "de-cardIcon", text: icon }), document.createTextNode(text));
+  d.append(icon(iconName, "de-cardIcon"), document.createTextNode(text));
   return d;
 }
 
@@ -2984,7 +3109,16 @@ function labelText(text) {
 
 function button(text, { onclick, class: kls } = {}) {
   const b = document.createElement("button");
-  b.textContent = text;
+  // "mdi:<name>" — the native icon; "mdi:<name> label" — icon + label
+  if (typeof text === "string" && text.startsWith("mdi:")) {
+    const sp = text.indexOf(" ");
+    const name = sp < 0 ? text : text.slice(0, sp);
+    const rest = sp < 0 ? "" : text.slice(sp + 1);
+    b.appendChild(icon(name));
+    if (rest) b.appendChild(document.createTextNode(rest));
+  } else {
+    b.textContent = text;
+  }
   if (kls) b.className = kls;
   if (onclick) b.addEventListener("click", onclick);
   return b;

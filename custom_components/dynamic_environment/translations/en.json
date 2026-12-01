@@ -628,8 +628,8 @@
       "no_sun": " — no direct sun today",
       "sun_now": "Sun now: {el}° up, az {az}°",
       "sun_below": "The sun is currently below the horizon",
-      "phone_start": "📱 Start compass",
-      "phone_stop": "■ Stop",
+      "phone_start": "Start compass",
+      "phone_stop": "Stop",
       "phone_use": "Use direction",
       "phone_hint": "Point the top of the phone at the glass.",
       "phone_waiting": "Waiting for orientation data — hold the phone flat…",
@@ -789,5 +789,11 @@
       }
     },
     "loading": "Loading configuration …"
+  },
+  "panel": {
+    "title": "Environment editor",
+    "dynamic-environment-editor": {
+      "title": "Environment editor"
+    }
   }
 }
