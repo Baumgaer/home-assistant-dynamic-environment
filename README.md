@@ -402,8 +402,8 @@ times, alarm-clock entity and bed sides live on that room's card.
 
 **Every room card** configures itself from Home Assistant: everything
 a controller owns lives under that controller's own collapsible group
-— zones and lamps under 💡 Lighting, the room's openings under 🪟
-Blinds, the robot and the cleaning calendar under 🧹 Cleaning — and
+— zones and lamps under Lighting, the room's openings under
+Blinds, the robot and the cleaning calendar under Cleaning — and
 each group's comfort ranges sit directly beneath its settings, with
 badges counting what is set. The area's covers appear automatically
 (nothing to assign): **tick the entity** to hand the cover to the

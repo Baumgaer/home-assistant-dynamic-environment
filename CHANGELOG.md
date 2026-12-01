@@ -5,6 +5,21 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Changed
+- **The editor now speaks native Home Assistant (D-2026-57).** No more
+  emoji anywhere: every action, group, opening and status glyph uses
+  Home Assistant's own bundled MDI icons (`ha-icon`), the phone-compass
+  needle included. Fields adopt HA's *filled* input style, buttons
+  became 40 px pills with 44 px round icon buttons, cards follow the
+  theme's card tokens and the disclosure carets grew to the native
+  24 px size. Entity pickers read like native rows — 48 px tall, the
+  entity's own icon (or its domain/device-class fallback), friendly
+  name plus secondary entity id. A sticky app-header bar carries the
+  real `ha-menu-button`, so the sidebar opens on phones again, and the
+  sidebar entry is localized to the instance language (German:
+  *Umgebungs-Editor*) while the editor header follows the user's
+  language.
+
 ### Fixed
 - **The compass dialog pre-selected the wrong capture width (D-2026-56).**
   “How much of the wall counts as sun on the glass” showed *both wall

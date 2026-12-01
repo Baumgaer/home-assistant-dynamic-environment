@@ -1591,3 +1591,65 @@ input. No semantic change anywhere else.
 *main side (±45°)* checked, wedge span 90° (= ±45°), info "±45°";
 after storing sector 180 → *both wall sides (±90°)* checked, wedge
 180°, info "±90°".
+
+## D-2026-57 · The editor is rebuilt on Home Assistant's own design system
+
+**Context.** Round-16 feedback, verbatim: "Das soll bitte WIRKLICH komplett
+so aussehen, wie die Nativen Elemente von Home Assistant." Seven points: the
+emoji glyphs look foreign; the expand/collapse arrows are too small; the
+entity picker looks nothing like HA's; the buttons are too small; the editor
+as a whole must match the native design; on a phone there is no way back to
+the rest of Settings (the sidebar could not be opened); and the sidebar
+entry read "Environment Editor" while everything else was German.
+
+**Decision.** Use Home Assistant's own parts instead of hand-drawn
+lookalikes, so every glyph and control ages with HA itself.
+
+- *Icons.* A shared `icon("mdi:…")` helper (now in `compass.js`, imported by
+  `panel.js`) creates the frontend's globally-defined `ha-icon` (24 px,
+  follows `currentColor`); `button()`/`iconButton()`/`sectionTitle()`/
+  `_card()` accept an `"mdi:name label"` string. Every emoji became an MDI
+  icon — the phone-compass needle is `mdi:navigation`, its toggle is
+  `mdi:compass`/`mdi:stop`, and the `phone_start`/`phone_stop` strings lost
+  their embedded emoji. Rooms and passages are disambiguated (`mdi:floor-plan`
+  vs `mdi:door`).
+- *Form language.* Fields switched to HA's **filled** input (the
+  `--input-*` theme tokens, a primary underline on focus, 44 px tall);
+  buttons became 40 px pills (tonal default, filled primary, plain text)
+  with 44 px round icon buttons; cards adopted the `--ha-card-*` tokens;
+  and the disclosure carets grew to real 24 px `mdi:chevron-down` icons
+  pointing left while collapsed — the earlier CSS-mask experiment was
+  dropped because the browser silently ignored masked glyphs inside the
+  shadow root.
+- *Entity picker.* Dropdown rows follow the native row grammar: 48 px tall,
+  an icon on the left (the entity's own icon, else its device class, else a
+  domain fallback via `DOMAIN_MDI`/`DEVCLASS_MDI`), friendly name as the
+  primary line and the entity id as the secondary line; the field itself is
+  a filled combobox with a chevron.
+- *Header.* The panel gained a sticky app-header bar (header theme colours +
+  elevation) carrying the **real** `ha-menu-button`, fed the `hass` object —
+  the same element native pages use, so on phones the sidebar opens exactly
+  as users expect. A hand-dispatched `hass-open-menu` event was tried first
+  and had no listener.
+- *Titles.* `panel_custom` stores only one static sidebar string, so the
+  entry now reads `panel.title` from the translation file matching the
+  **instance** language (a German instance shows *Umgebungs-Editor*) and the
+  panel header uses `editor.title` per **user** language. The panel is
+  re-registered on every setup (the `async_panel_exists` short-circuit was
+  removed) so an upgrade refreshes the title. That read runs through
+  `async_add_executor_job` — HA 2026 flags a blocking `read_text` on the
+  event loop, and the resulting abort had silently killed panel
+  registration (found in the live log).
+
+**Verification.** Live browser check on HA 2026.11.3 (headless Chromium):
+92 `ha-icon` elements in the editor, 78 with a rendered SVG while collapsed
+(the rest live inside folded groups); card chevrons and all 8 group/section
+carets are `HA-ICON`s with SVGs; the entity picker dropdown shows 48 px rows
+with a real icon; a `/p{Extended_Pictographic}/` scan of the panel's text
+finds no emoji. At a 400 px viewport the header's `ha-menu-button` is
+visible (48 px) and clicking it slides the real sidebar in (drawer at x=0,
+256 px wide). With the instance language set to German, `get_panels` reports
+the sidebar title *Umgebungs-Editor* and the panel header follows the user
+language. Smoke test green (including the entry-reload re-registration),
+0 blocking-call detections in the HA log; 143 pytest, ruff and the strings
+gate pass; all five README editor screenshots retaken against the new look.
