@@ -25,8 +25,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ### Removed
 - The cleaning bounds `start_hour`, `end_hour` and `interval_hours` —
-  the booked calendar and the once-a-day rule replaced them. Values
-  left in stored configs are ignored.
+  the booked calendar and the once-a-day rule replaced them. Configs
+  that still carry these keys (older config flows stored every bound)
+  migrate away on load; the next editor save cleans them for good.
 - **Diagnostics show the Soll next to the Ist (D-2026-68).** Every room
   now tracks what the integration currently *wants* of each device: the
   room Diagnostics sensor's state line names the demand ("1 cover down

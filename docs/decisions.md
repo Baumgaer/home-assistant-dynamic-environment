@@ -2045,10 +2045,13 @@ per room via `vacuum.clean_area`.
 
 1. **A room without its own `cleaning_calendar` is never a candidate.**
    The hour-window fallback is gone; so are the `start_hour`,
-   `end_hour` and `interval_hours` bounds (old keys in stored configs
-   are harmless leftovers). Only while *the room's own* calendar shows
-   an event may it be queued — the kitchen's 19–22 entry means nothing
-   to the bedroom.
+   `end_hour` and `interval_hours` bounds. Older config flows
+   materialised every bound of an enabled domain into stored entry
+   data, so `parse()` migrates those three keys away before validation
+   — live configs set up cleanly, and the next editor save persists
+   the cleaned bounds (only genuinely unknown keys still fail loudly).
+   Only while *the room's own* calendar shows an event may it be
+   queued — the kitchen's 19–22 entry means nothing to the bedroom.
 2. **A room the robot served today waits until tomorrow.** The
    persisted `vacuum_end` learned key doubles as the day mark; the old
    `interval_hours` cooldown is replaced by it ("ein Mal am Tag" is a

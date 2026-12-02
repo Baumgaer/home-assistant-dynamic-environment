@@ -568,13 +568,42 @@ def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
+#: Bounds removed by D-2026-70. Config flows before then materialised every
+#: bound of an enabled domain into each area, so stored entry data still
+#: carries these keys — *parse* drops them rather than letting setup fail
+#: over names nothing reads any more (the next editor save persists the
+#: cleaned bounds for good).
+OBSOLETE_BOUNDS = frozenset({"start_hour", "end_hour", "interval_hours"})
+
+
+def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
+    """Sweep retired keys out of stored configs before validation."""
+    areas = raw.get(CONF_AREAS)
+    if not isinstance(areas, dict):
+        return raw
+    migrated: dict[str, Any] = {}
+    dirty = False
+    for area_id, area in areas.items():
+        bounds = area.get(CONF_BOUNDS) if isinstance(area, dict) else None
+        if isinstance(bounds, dict) and OBSOLETE_BOUNDS & bounds.keys():
+            area = {
+                **area,
+                CONF_BOUNDS: {
+                    k: v for k, v in bounds.items() if k not in OBSOLETE_BOUNDS
+                },
+            }
+            dirty = True
+        migrated[area_id] = area
+    return {**raw, CONF_AREAS: migrated} if dirty else raw
+
+
 def parse(raw: dict[str, Any]) -> HouseConfig:
     """Validate *raw* (entry.data) and build the typed tree.
 
     Raises :class:`ConfigError` with all voluptuous messages on failure.
     """
     try:
-        data = HOUSE_CONFIG_SCHEMA(raw)
+        data = HOUSE_CONFIG_SCHEMA(_migrate(raw))
     except vol.Invalid as err:
         raise ConfigError(str(err)) from err
 

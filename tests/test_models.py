@@ -11,6 +11,7 @@ from custom_components.dynamic_environment.const import (
     MODE_REGISTRY,
 )
 from custom_components.dynamic_environment.models import (
+    OBSOLETE_BOUNDS,
     ConfigError,
     dump,
     parse,
@@ -229,3 +230,22 @@ def test_mode_registry_covers_plan():
         "Party",
         "Manual",
     }
+
+
+def test_removed_cleaning_bounds_migrate_away() -> None:
+    """D-2026-70 follow-up: old config flows materialised every bound of
+    an enabled domain, so live entry data still carries the removed
+    cleaning keys — *parse* must sweep them, not fail setup over names
+    nothing reads any more. A real typo must still be an error."""
+    raw = sample_raw()
+    raw["areas"]["living_room"].setdefault("bounds", {}).update(
+        {"start_hour": 10.0, "end_hour": 20.0, "interval_hours": 24.0, "lux_min": 40.0}
+    )
+    area = parse(raw).areas["living_room"]
+    assert area.bounds.get("lux_min") == 40.0
+    assert not OBSOLETE_BOUNDS & area.bounds.keys()
+
+    typo = sample_raw()
+    typo["areas"]["living_room"].setdefault("bounds", {})["lux_min_min"] = 1.0
+    with pytest.raises(ConfigError):
+        parse(typo)
