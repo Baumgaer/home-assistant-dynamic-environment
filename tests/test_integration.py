@@ -22,7 +22,11 @@ from pytest_homeassistant_custom_component.common import (
 )
 from sample_config import raw_for_test_house
 
-from custom_components.dynamic_environment.const import DOMAIN, DOMAIN_SHADING
+from custom_components.dynamic_environment.const import (
+    DOMAIN,
+    DOMAIN_SHADING,
+    DOMAIN_TASKS,
+)
 from custom_components.dynamic_environment.coordinator import (
     DynamicEnvironmentCoordinator,
 )
@@ -1161,13 +1165,73 @@ async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> Non
     await coord.force_recompute()
     assert start, "active calendar event must open the window"
 
-    # event ends mid-run → the run is sent home
+    # event ends mid-run → the run is NOT interrupted (D-2026-59): the
+    # robot finishes what it started
     hass.states.async_set("vacuum.cleaner", "cleaning")
     await coord.force_recompute()
     home.clear()
     hass.states.async_set("calendar.reinigung", "off")
     await coord.force_recompute()
-    assert home, "the closing event must end the run"
+    assert not home, "a closing calendar must not interrupt a run"
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    assert "living_room" in tasks._lauf
+
+    # the robot's own report ends the run — and nothing restarts while
+    # the calendar stays off (start gate, not interrupt)
+    hass.states.async_set("vacuum.cleaner", "idle")
+    await coord.force_recompute()
+    assert tasks._lauf == {}
+    start.clear()
+    await coord.force_recompute()
+    assert not start
+
+
+async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
+    """D-2026-59: parallel calendars must not multiply whole-house passes.
+
+    Both rooms share one vacuum and both calendars are on: the robot runs
+    exactly once — its interval lock mirrors to every room it serves.
+    A room whose own calendar is off is never a candidate.
+    """
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    kueche = raw["areas"]["kitchen"]
+    kueche["domains"][DOMAIN_TASKS] = True
+    kueche["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kueche["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kueche["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    lr = raw["areas"]["living_room"]
+    lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
+    lr["membership"].append("calendar.lr_reinigung")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+    hass.states.async_set("vacuum.cleaner", "docked")
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    hass.states.async_set("binary_sensor.kitchen_motion", "off")
+    hass.states.async_set("binary_sensor.hallway_motion", "off")
+    hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
+    hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+    hass.states.async_set("calendar.lr_reinigung", "off")
+    hass.states.async_set("calendar.kueche_reinigung", "on")
+    await coord.force_recompute()
+    assert start, "the room whose calendar is on is cleanable"
+    assert set(tasks._lauf) == {"kitchen"}, "only the calendar-on room runs"
+
+    # the run finishes → the interval lock mirrors to every room the
+    # robot serves, so the living room's calendar turning on now cannot
+    # trigger a second whole-house pass
+    hass.states.async_set("vacuum.cleaner", "cleaning")
+    await coord.force_recompute()
+    hass.states.async_set("vacuum.cleaner", "idle")
+    await coord.force_recompute()
+    assert tasks._lauf == {}
+    hass.states.async_set("calendar.lr_reinigung", "on")
+    start.clear()
+    await coord.force_recompute()
+    await coord.force_recompute()
+    assert not start, "the interval lock lives on the robot, not the room"
 
 
 async def test_cleaning_respects_room_transitions(hass: HomeAssistant) -> None:
