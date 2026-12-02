@@ -59,6 +59,10 @@ class AreaView:
     reheat_rate: float | None
     #: someone sleeps here (D-2026-24); consideration stays the dimming cue
     sleeping: bool = False
+    #: bedroom wake-up gate (D-2026-60): while true the night is not
+    #: provably over — blackout UP triggers defer and the heating night
+    #: setback keeps holding
+    wake_held: bool = False
     #: entities under manual hold — the controllers leave them alone (D-2026-32)
     held: frozenset[str] = frozenset()
     zone_occupied: Mapping[str, bool] = field(default_factory=dict)

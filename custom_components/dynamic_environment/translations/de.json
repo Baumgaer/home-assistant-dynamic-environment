@@ -194,6 +194,9 @@
       "bound_vent_position": {
         "name": "Lüftungsposition"
       },
+      "bound_wake_window_min": {
+        "name": "Aufsteh-Fenster"
+      },
       "bound_night_blinds_at_dusk": {
         "name": "Schon in der Dämmerung schließen"
       },
@@ -482,6 +485,16 @@
     "cover_inactive": "Wird nicht von Dynamic Environment gesteuert — den Namen anhaken, um das zu ändern.",
     "shade_flag": "Sonnenschutz",
     "night_flag": "Nachtruhe",
+    "sched_down": "Schließen",
+    "sched_up": "Öffnen",
+    "sched_dusk": "Bei Dämmerung",
+    "sched_dark": "Bei Dunkelheit",
+    "sched_night_rest": "Beginn der Nachtruhe",
+    "sched_night_rest_end": "Ende der Nachtruhe",
+    "sched_morning": "Am Morgen (licht)",
+    "sched_dawn": "Bei Morgengrauen",
+    "sched_time": "Zur Uhrzeit",
+    "sched_wake_help": "Schlafzimmer-Morgen bleiben zu: Solange noch ein Wecker klingeln könnte oder jemand im Bett liegt, öffnet nichts — das Aufsteh-Fenster beendet das.",
     "sun_none": "Kein Sonnenstand bekannt",
     "sun_down": "Sonne unter dem Horizont",
     "sun_az": "Az",
@@ -501,7 +514,7 @@
     "shade_max_help": "Obergrenze der sonnengetriebenen Position.",
     "shade_id": "Fenster-ID",
     "shade_id_help": "Interner Name dieses Fensters.",
-    "shade_rest_note": "Nachts schließt jeder Antrieb, der für die Nachtruhe angehakt ist — auch ohne Sonnenschutz.",
+    "shade_rest_note": "Nachts folgt jeder Antrieb, der für die Nachtruhe angehakt ist, seinem eigenen Down-/Up-Plan — auch ohne Sonnenschutz. Schlafzimmer-Morgen warten auf die Schlafenden.",
     "bounds_custom": "{n} angepasst",
     "count_zone_one": "1 Zone",
     "count_zones": "{n} Zonen",
@@ -698,6 +711,10 @@
       "vent_position": {
         "label": "Lüftungsposition",
         "help": "Wo Rollos bei offenem Fenster stehen bleiben; offene Türen fahren immer ganz hoch."
+      },
+      "wake_window_min": {
+        "label": "Aufsteh-Fenster",
+        "help": "Minuten nach der Weckzeit, in denen noch ein Wecker klingeln könnte — im Schlafzimmer bleiben die Rollos so lange unten. Ohne Wecker und ohne Bettsensor öffnet es erst am Ende des Fensters."
       },
       "eco_delta": {
         "label": "Eco-Absenkung",

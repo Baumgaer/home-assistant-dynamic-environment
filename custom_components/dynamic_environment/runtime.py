@@ -36,6 +36,11 @@ class AreaRuntime:
     zone_occupied: dict[str, bool] = field(default_factory=dict)
     #: someone sleeps here (asleep bed side or occupied sleep zone, D-2026-24)
     sleeping: bool = False
+    #: bedroom mornings only (D-2026-60): at least one sleeper's night is
+    #: not provably over — an alarm could still ring, someone is still in
+    #: bed, or the wake-up window has not elapsed. Blackout schedules and
+    #: the heating night setback hold while this is true.
+    wake_held: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_bis: datetime | None = None

@@ -186,6 +186,13 @@ LIGHT_TYPE_ROLE: Final = {
     "night": ROLE_NIGHT_LIGHT,
 }
 
+#: per-opening blackout schedule triggers (D-2026-60): *down* when the
+#: sky reaches dusk or full dark, when the global night rest starts or at
+#: an exact time; *up* at dawn, in the morning light, when the night rest
+#: ends or at an exact time — all of them deferable by the wake-up gate
+SHADE_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest", "time")
+SHADE_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest", "time")
+
 
 @dataclass(frozen=True, slots=True)
 class RoleSpec:
@@ -320,6 +327,10 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec(
             "vent_position", DOMAIN_SHADING, 20, 0, 100, unit="%"
         ),  # blinds pin here while a window is venting (D-2026-37)
+        BoundSpec(
+            "wake_window_min", DOMAIN_SHADING, 60, 0, 240, unit="min"
+        ),  # the wake-up window after the configured wake time — alarms
+        # could still ring, openings stay closed (D-2026-60/61)
         # -- heating ---------------------------------------------------------
         BoundSpec("comfort_temp", DOMAIN_HEATING, 21.0, 5, 30, step=0.5, unit="°C"),
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),

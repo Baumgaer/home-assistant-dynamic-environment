@@ -9,6 +9,7 @@ coordinator is covered in ``test_integration.py``.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -25,6 +26,7 @@ from custom_components.dynamic_environment.domains.heating import (
 )
 from custom_components.dynamic_environment.domains.lighting import LightingController
 from custom_components.dynamic_environment.domains.shading import ShadingController
+from custom_components.dynamic_environment.models import WindowConfig
 
 DEFAULTS = {name: spec.default for name, spec in BOUNDS.items()}
 NOW = datetime(2026, 6, 21, 22, 0)
@@ -411,3 +413,121 @@ async def test_night_rest_bound_zero_disables() -> None:
     controller = night_controller(-10.0)
     await controller._night_rest(view(bounds={**DEFAULTS, "night_blind_position": 0}))
     assert positions(controller) == []
+
+
+# ------------------------------------------------------- opening schedule
+def schedule_controller(
+    window: WindowConfig,
+    elevation: float | None,
+    house_mode: str = "Auto",
+    now: datetime | None = None,
+) -> ShadingController:
+    """A bedroom whose only opening follows the given schedule (D-2026-60)."""
+
+    class RecordingShading(Recorder, ShadingController):
+        pass
+
+    controller = RecordingShading(FakeCoord({}))
+    controller.coord.config.areas["bedroom"].windows.append(window)
+    controller._house = HouseView(
+        mode=house_mode,
+        source="presence",
+        at_home=True,
+        security_mode=None,
+        elevation=elevation,
+        azimuth=180.0,
+        weather_state=None,
+        outdoor_lux=None,
+        outdoor_temperature=None,
+        energy_price=None,
+        people_home=1,
+        night_rest=False,
+        now=now or NOW,  # NOW is 22:00
+    )
+    return controller
+
+
+async def test_schedule_time_pair_closes_and_opens() -> None:
+    window = WindowConfig(
+        id="k", cover="cover.k", down_at="time", down_time="21:00", up_at="time"
+    )  # up_time default 07:00 — closed span 21:00 → 07:00
+    controller = schedule_controller(window, elevation=15.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [100]  # 22:00 sits in the closed span
+    controller.coord.commands.clear()
+    await controller._night_rest(view())
+    assert positions(controller) == []  # unchanged → nothing re-sent
+
+    controller._house = replace(controller._house, now=NOW.replace(hour=7, minute=30))
+    await controller._night_rest(view())
+    assert positions(controller) == [0]
+
+
+async def test_schedule_never_opens_without_a_prior_close() -> None:
+    """Booting in daylight must not send an opening blindly upward."""
+    window = WindowConfig(id="k", cover="cover.k", down_at="time", down_time="21:00")
+    controller = schedule_controller(window, elevation=15.0, now=NOW.replace(hour=12))
+    await controller._night_rest(view())
+    assert positions(controller) == []
+
+
+async def test_schedule_night_rest_pair() -> None:
+    window = WindowConfig(
+        id="k", cover="cover.k", down_at="night_rest", up_at="night_rest"
+    )
+    controller = schedule_controller(window, elevation=8.0)
+    await controller._night_rest(view())
+    assert positions(controller) == []  # up holds, but nothing closed yet
+    controller._house = replace(controller._house, mode="Sleep")
+    await controller._night_rest(view())
+    assert positions(controller) == [100]  # the global night rest began
+    controller.coord.commands.clear()
+    controller._house = replace(controller._house, mode="Auto")
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # and ended
+
+
+async def test_schedule_dark_and_morning() -> None:
+    """Dark waits past dusk; morning light waits past dawn."""
+    window = WindowConfig(id="k", cover="cover.k", down_at="dark", up_at="morning")
+    controller = schedule_controller(window, elevation=-2.0)
+    await controller._night_rest(view())
+    assert positions(controller) == []  # dusk, but "dark" not reached
+    controller._house = replace(controller._house, elevation=-6.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [100]
+    controller.coord.commands.clear()
+    controller._house = replace(controller._house, elevation=4.0)
+    await controller._night_rest(view())
+    assert positions(controller) == []  # dawn light, but "morning" waits
+    controller._house = replace(controller._house, elevation=8.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [0]
+
+
+async def test_schedule_wake_gate_defers_the_opening() -> None:
+    """Bedroom mornings: no blind goes up while the night might go on."""
+    window = WindowConfig(id="k", cover="cover.k")  # dusk → dawn
+    controller = schedule_controller(window, elevation=-10.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [100]
+    controller.coord.commands.clear()
+    controller._house = replace(controller._house, elevation=5.0)
+    await controller._night_rest(view(wake_held=True))
+    assert positions(controller) == []  # an alarm could still ring — hold
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # the wake-up released — up it goes
+
+
+async def test_schedule_down_outranks_up() -> None:
+    """While the dark condition is true the privacy decision wins."""
+    window = WindowConfig(
+        id="k", cover="cover.k", up_at="time", up_time="05:00"
+    )  # down stays dusk
+    controller = schedule_controller(window, elevation=-5.0, now=NOW.replace(hour=6))
+    await controller._night_rest(view())
+    assert positions(controller) == [100]  # up time passed, but it is dark
+    controller.coord.commands.clear()
+    controller._house = replace(controller._house, elevation=1.0)  # past dusk rising
+    await controller._night_rest(view())
+    assert positions(controller) == [0]

@@ -172,6 +172,12 @@ class HeatingController(DomainController):
             if view.occupied:
                 return PRESET_COMFORT
             preset = PRESET_ECO
+        elif view.wake_held and not view.occupied:
+            # D-2026-61: the night is not over while the bedroom wake-up
+            # gate holds — the setback stays even though the house mode
+            # already moved on; waking up counts as coming home, and the
+            # reheat below preheats towards the window's end
+            preset = PRESET_SCHLAF
         elif view.occupied:  # Auto: presence refinement
             return PRESET_COMFORT
         else:

@@ -298,6 +298,11 @@ details[open] > summary .de-caret { transform:none; }
 .de-openMode { display:flex; gap:20px; align-items:center; flex-wrap:wrap;
   font-size:.92em; }
 .de-openKind { display:flex; gap:8px; align-items:center; margin-left:auto; }
+/* blackout schedule (D-2026-60) */
+.de-sched { display:flex; flex-direction:column; gap:6px; padding:8px 0 2px;
+  border-top:1px solid rgba(127,127,127,.25); }
+.de-sched .de-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.de-sched input[type=time] { min-width:96px; }
 .de-openCompass { display:flex; gap:16px; align-items:center; }
 .de-openCompassCol { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .de-sunNow { font-size:.82em; color:var(--secondary-text-color); }
@@ -1510,7 +1515,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-sectionHelp",
         text: this._t(
           "editor.shade_rest_note",
-          "At night every cover switched on for Night rest closes — sun shading not required."
+          "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake."
         ),
       })
     );
@@ -1693,6 +1698,88 @@ class DynamicEnvironmentEditor extends HTMLElement {
     w.kind = w.kind || "window";
     w.shading = w.shading ?? true;
     w.night = w.night ?? true;
+    w.down_at = w.down_at || "dusk";
+    w.down_time = w.down_time || "22:00";
+    w.up_at = w.up_at || "dawn";
+    w.up_time = w.up_time || "07:00";
+
+    // blackout schedule (D-2026-60): when this opening closes and what
+    // dares to open it again — bedroom mornings wait for the wake-up
+    const sched = el("div", { class: "de-sched" });
+    const tDown = timeInput(w.down_time, (v) => {
+      w.down_time = v;
+      this._cfgDirty();
+    });
+    const tUp = timeInput(w.up_time, (v) => {
+      w.up_time = v;
+      this._cfgDirty();
+    });
+    const downOpts = () => [
+      { id: "dusk", label: this._t("editor.sched_dusk", "At dusk") },
+      { id: "dark", label: this._t("editor.sched_dark", "When dark") },
+      {
+        id: "night_rest",
+        label: this._t("editor.sched_night_rest", "Night rest start"),
+      },
+      { id: "time", label: this._t("editor.sched_time", "At time") },
+    ];
+    const upOpts = () => [
+      { id: "dawn", label: this._t("editor.sched_dawn", "At dawn") },
+      { id: "morning", label: this._t("editor.sched_morning", "In the morning") },
+      {
+        id: "night_rest",
+        label: this._t("editor.sched_night_rest_end", "Night rest end"),
+      },
+      { id: "time", label: this._t("editor.sched_time", "At time") },
+    ];
+    const drawSched = () => {
+      sched.replaceChildren();
+      if (!w.night) return;
+      const rowFor = (label, opts, val, onCh, timeCtl, showTime) => {
+        const r = el(
+          "div",
+          { class: "de-row" },
+          labelText(label),
+          selectBox(opts, val, onCh)
+        );
+        if (showTime) r.appendChild(timeCtl);
+        return r;
+      };
+      sched.append(
+        rowFor(
+          this._t("editor.sched_down", "Close"),
+          downOpts(),
+          w.down_at,
+          (v) => {
+            w.down_at = v;
+            this._cfgDirty();
+            drawSched();
+          },
+          tDown,
+          w.down_at === "time"
+        ),
+        rowFor(
+          this._t("editor.sched_up", "Open"),
+          upOpts(),
+          w.up_at,
+          (v) => {
+            w.up_at = v;
+            this._cfgDirty();
+            drawSched();
+          },
+          tUp,
+          w.up_at === "time"
+        ),
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.sched_wake_help",
+            "Bedroom mornings hold: while an alarm could still ring or someone is still in bed, nothing opens — the wake-up window ends that."
+          ),
+        })
+      );
+    };
+    drawSched();
 
     // what the integration may do with it — two explicit decisions
     const flag = (key, fb, value, on) => {
@@ -1712,7 +1799,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         "div",
         { class: "de-openMode" },
         flag("editor.shade_flag", "Sun shading", w.shading, (v) => (w.shading = v)),
-        flag("editor.night_flag", "Night rest", w.night, (v) => (w.night = v)),
+        flag("editor.night_flag", "Night rest", w.night, (v) => {
+          w.night = v;
+          drawSched();
+        }),
         el(
           "span",
           { class: "de-openKind" },
@@ -1734,6 +1824,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       )
     );
+    row.appendChild(sched);
 
     // the compass belongs to the opening itself (round 15): every
     // opening — window or door, shading or not — shows which way its

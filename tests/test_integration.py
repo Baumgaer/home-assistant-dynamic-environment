@@ -23,6 +23,7 @@ from pytest_homeassistant_custom_component.common import (
 from sample_config import raw_for_test_house
 
 from custom_components.dynamic_environment.const import (
+    BOUNDS,
     DOMAIN,
     DOMAIN_SHADING,
     DOMAIN_TASKS,
@@ -289,10 +290,23 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
     await coord.force_recompute()
     awake = coord.areas["living_room"].awake["person.rene:left"]
     assert awake.awake is False or awake.movements  # fed with motion=True
-    # alarm off again → wake-time heuristic takes over (future minutes)
     hass.states.async_set("binary_sensor.alex_alarm", "off")
     await coord.force_recompute()
-    assert coord.areas["living_room"].away_in_min > 0
+    # alarm off again — now the wake-up window decides (D-2026-60): inside
+    # it the occupied bed keeps holding (future minutes), past its end the
+    # night counts as over no matter what
+    from custom_components.dynamic_environment.engine.timeutil import (
+        minutes_of,
+        wake_time,
+    )
+
+    jetzt = datetime.now()
+    fenster_ende = (wake_time("06:30", "08:00", jetzt.date()) + 60) % (24 * 60)
+    away = coord.areas["living_room"].away_in_min
+    if minutes_of(jetzt) >= fenster_ende:
+        assert away == 0.0, "the window elapsed — the night is over either way"
+    else:
+        assert away > 0, "inside the window the occupied bed still holds"
 
 
 async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
@@ -2021,6 +2035,86 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     await coord.force_recompute()
     assert west_moves() == [], "no up/down/up churn around the blackout"
+
+
+async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
+    """D-2026-60/61: the bedroom morning is governed by waking up.
+
+    An opening with the night-rest down trigger and the dawn up trigger
+    stays closed while an alarm could still ring — even after the house
+    mode left Sleep — and the heating night setback holds with it. The
+    ringing alarm opens the opening and counts as coming home.
+    """
+    from freezegun import freeze_time
+
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    raw = raw_for_test_house()
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["wake_time"] = "07:00"
+    person["wake_time_weekend"] = "07:00"
+    person["alarm"] = "binary_sensor.rene_alarm"
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["windows"] = [
+        {
+            "id": "west",
+            "cover": "cover.lr_west",
+            "azimuth": 270.0,
+            "down_at": "night_rest",
+            "up_at": "dawn",
+        }
+    ]
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("binary_sensor.rene_alarm", "off")
+    hass.states.async_set("cover.lr_west", "closed", {"current_position": 100})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 5.0}
+    )
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.5},
+    )
+    sleep_target = 21.0 - BOUNDS["sleep_delta"].default
+
+    def west_moves() -> list[int]:
+        return [
+            c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+        ]
+
+    with freeze_time("2026-06-22 06:00:00"):  # Monday, before the 07:00 wake time
+        # the global night rest closes the opening
+        coord.async_set_select(None, "Sleep")
+        await coord.force_recompute()
+        assert west_moves() == [100]
+        assert coord.areas["living_room"].wake_held
+        # setback active while the house sleeps
+        assert sleep_target in [c.data.get("temperature") for c in temps]
+
+        # the night rest ends before the wake-up window does — the dawn
+        # up trigger must NOT open the opening, and the setback holds
+        moves.clear()
+        temps.clear()
+        coord.async_set_select(None, "Auto")
+        await coord.force_recompute()
+        assert west_moves() == [], "the alarm could still ring — stay closed"
+        assert not temps, "the setback holds while the wake gate holds"
+
+        # the alarm rings → night over: opening up, heating warms —
+        # waking up counts as coming home
+        heiz._zuletzt_gesetzt.clear()  # let the release punch anti-thrash
+        hass.states.async_set("binary_sensor.rene_alarm", "on")
+        await coord.force_recompute()
+        assert west_moves() == [0]
+        assert 21.0 in [c.data.get("temperature") for c in temps]
+        assert not coord.areas["living_room"].wake_held
 
 
 async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:

@@ -516,51 +516,95 @@ class DynamicEnvironmentCoordinator:
         # derivation (D-2026-24): sleep zones, alarm entities, bedrooms
         bed_sides: list[BedInfo] = []
         sleeping = False
+        schlaefrige: list[dict] = []  # per-person wake facts (D-2026-60)
+        zone_bett = False  # an occupied sleep zone is a bed for everyone
         for name, zone in area.zones.items():
             if zone.sleep and rt.zone_occupied.get(name):
                 # "someone sleeps here" without a person-bound bed side
                 bed_sides.append(BedInfo(occupied=True, awake=False))
                 sleeping = True
+                zone_bett = True
         away_candidates: list[float] = []
+        now_min = minutes_of(now)
         for person in cfg.global_.persons:
             if not area.participates(person.person):
                 continue  # global exception (D-2026-26)
+            alarm_gesetzt = bool(person.alarm and area.participates(person.alarm))
             alarm_on = False
-            if (
-                person.alarm
-                and area.participates(person.alarm)
-                and (alarm_state := st.get(person.alarm))
-            ):
+            if alarm_gesetzt and (alarm_state := st.get(person.alarm)):
                 alarm_on = bool(_state_auf(alarm_state.state))
             belongs_here = person.bedroom == rt.area_id
+            belegt_bett = False
             for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 belongs_here = True
                 key = f"{person.person}:{bed.name}"
                 state = st.get(bed.entity)
-                belegt_bett = bool(_state_auf(state.state if state else None))
+                belegt = bool(_state_auf(state.state if state else None))
                 ws = rt.awake.get(key)
                 if ws is None:
                     ws = rt.awake[key] = PersonAwakeState()
                 ws.update(
-                    bed_occupied=belegt_bett,
+                    bed_occupied=belegt,
                     motion=rt.occupied or alarm_on,
-                    now_min=minutes_of(now),
+                    now_min=now_min,
                 )
                 if alarm_on:
                     ws.awake = True  # the alarm went off — they are up
-                bed_sides.append(BedInfo(occupied=belegt_bett, awake=ws.awake))
-                if belegt_bett and not ws.awake:
+                bed_sides.append(BedInfo(occupied=belegt, awake=ws.awake))
+                if belegt and not ws.awake:
                     sleeping = True
-            if belongs_here:
-                if alarm_on:
-                    away_candidates.append(0.0)  # night just ended
-                else:
-                    target = wake_time(
-                        person.wake_time, person.wake_time_weekend, now.date()
-                    )
-                    away_candidates.append(minutes_until(target, now))
+                    belegt_bett = True
+            person_state = st.get(person.person)
+            info = {
+                "person": person,
+                "belongs": belongs_here,
+                "zu_haus": person_state is not None and person_state.state == "home",
+                "alarm_an": alarm_on,
+                "bett_sensor": belegt_bett
+                or zone_bett
+                or (belongs_here and bool(person.bed_sides)),
+                "im_bett": belegt_bett or zone_bett,
+            }
+            schlaefrige.append(info)
+            if not belongs_here:
+                continue
+            # the wake-up window is the "coming home" horizon (D-2026-61):
+            # waking counts as arriving, so the room preheats towards the
+            # window's end and goes comfort the moment the night is over
+            ziel = wake_time(person.wake_time, person.wake_time_weekend, now.date())
+            fenster_ende = (ziel + int(self.bound(rt.area_id, "wake_window_min"))) % (
+                24 * 60
+            )
+            if not info["zu_haus"]:
+                away_candidates.append(minutes_until(ziel, now))  # absent
+            elif self._wach(info, now_min, fenster_ende):
+                away_candidates.append(0.0)  # night over — they are up
+            else:
+                away_candidates.append(minutes_until(fenster_ende, now))
+        # wake-up gate (D-2026-60): a bedroom morning holds the blackout
+        # closed while any sleeper's night could still go on. Persons not
+        # bound to this area fall back to the household — most homes
+        # never fill in the bedroom field.
+        schlafzimmer = any(i["belongs"] for i in schlaefrige) or any(
+            zone.sleep for zone in area.zones.values()
+        )
+        wake_held = False
+        if schlafzimmer:
+            personen = [i for i in schlaefrige if i["belongs"] and i["zu_haus"]]
+            if not personen and any(i["zu_haus"] for i in schlaefrige):
+                personen = [i for i in schlaefrige if i["zu_haus"]]
+            for info in personen:
+                person = info["person"]
+                ziel = wake_time(person.wake_time, person.wake_time_weekend, now.date())
+                fenster_ende = (
+                    ziel + int(self.bound(rt.area_id, "wake_window_min"))
+                ) % (24 * 60)
+                if not self._wach(info, now_min, fenster_ende):
+                    wake_held = True
+                    break
+        rt.wake_held = wake_held
         rt.sleeping = sleeping
         rt.consideration.update(
             now_min=minutes_of(now),
@@ -617,6 +661,26 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas[st.area_id]
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
+
+    @staticmethod
+    def _wach(info: dict, now_min: int, fenster_ende: int) -> bool:
+        """Is this sleeper's night provably over? (D-2026-60)
+
+        - the alarm rang → up.
+        - the wake-up window elapsed → released, whatever still sleeps
+          there — otherwise a skipped alarm or a long Sunday would hold
+          the blinds shut all day.
+        - inside the window with a bed sensor → watch the bed: occupied
+          means the night is not over.
+        - no alarm, no bed sensor → the window's end is the decision.
+        """
+        if info["alarm_an"]:
+            return True
+        if now_min >= fenster_ende:
+            return True
+        if info["bett_sensor"]:
+            return not info["im_bett"]
+        return False
 
     def _sleep_gate_active(self, now: datetime) -> bool:
         """True while any configured sleep-gate condition holds (D-2026-42).
@@ -749,6 +813,7 @@ class DynamicEnvironmentCoordinator:
             people_in_room=rt.people_in_room,
             consideration=rt.consideration.active,
             sleeping=rt.sleeping,
+            wake_held=rt.wake_held,
             override=rt.override_active(now),
             held=frozenset(rt.held),
             away_in_min=rt.away_in_min,

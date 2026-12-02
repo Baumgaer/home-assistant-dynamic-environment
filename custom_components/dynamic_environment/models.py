@@ -65,8 +65,11 @@ from .const import (
     ROLE_BLINDS,
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
+    SHADE_DOWN_TRIGGERS,
+    SHADE_UP_TRIGGERS,
     URGENCY_LEVELS,
 )
+from .engine.timeutil import parse_hhmm
 
 
 class ConfigError(ValueError):
@@ -153,8 +156,22 @@ class WindowConfig:
     #: this cover is driven against the sun (D-2026-51); both flags off
     #: leaves the opening purely informational (contact-only)
     shading: bool = True
-    #: this cover joins the night rest blackout (D-2026-51)
+    #: this cover joins the night rest blackout (D-2026-51); with the
+    #: schedule redesign the flag decides *whether* the opening follows a
+    #: down/up schedule at all — the two triggers below decide when
+    #: (D-2026-60)
     night: bool = True
+    #: when the cover closes: "dusk" | "dark" | "night_rest" | "time"
+    #: (D-2026-60; "time" reads ``down_time``)
+    down_at: str = "dusk"
+    #: HH:MM closing time, only used by ``down_at == "time"``
+    down_time: str = "22:00"
+    #: when the cover opens again: "dawn" | "morning" | "night_rest" |
+    #: "time" (D-2026-60). In bedrooms the wake-up gate (D-2026-60) can
+    #: defer any of them — nobody is woken by a blind.
+    up_at: str = "dawn"
+    #: HH:MM opening time, only used by ``up_at == "time"``
+    up_time: str = "07:00"
     azimuth: float = 180.0  # 0..359
     #: "window" pins the cover to the ventilation position while open,
     #: "door" keeps it fully open — nobody hangs blinds over a doorway
@@ -185,6 +202,17 @@ class WindowConfig:
             and self.elev_min > self.elev_max
         ):
             raise ConfigError(f"window '{self.id}': elev_min above elev_max")
+        if self.down_at not in SHADE_DOWN_TRIGGERS:
+            raise ConfigError(f"window '{self.id}': unknown down_at '{self.down_at}'")
+        if self.up_at not in SHADE_UP_TRIGGERS:
+            raise ConfigError(f"window '{self.id}': unknown up_at '{self.up_at}'")
+        for name, value in (("down_time", self.down_time), ("up_time", self.up_time)):
+            try:
+                parse_hhmm(value)
+            except ValueError:
+                raise ConfigError(
+                    f"window '{self.id}': {name} {value!r} is not HH:MM"
+                ) from None
 
 
 @dataclass(slots=True)
@@ -399,6 +427,10 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Optional("kind", default="window"): vol.In(("window", "door")),
         vol.Optional("shading", default=True): bool,
         vol.Optional("night", default=True): bool,
+        vol.Optional("down_at", default="dusk"): vol.In(SHADE_DOWN_TRIGGERS),
+        vol.Optional("down_time", default="22:00"): _HHMM,
+        vol.Optional("up_at", default="dawn"): vol.In(SHADE_UP_TRIGGERS),
+        vol.Optional("up_time", default="07:00"): _HHMM,
         vol.Optional("contact"): vol.Any(
             None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
         ),
@@ -585,6 +617,10 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     kind=w.get("kind", "window"),
                     shading=bool(w.get("shading", True)),
                     night=bool(w.get("night", True)),
+                    down_at=str(w.get("down_at", "dusk")),
+                    down_time=str(w.get("down_time", "22:00")),
+                    up_at=str(w.get("up_at", "dawn")),
+                    up_time=str(w.get("up_time", "07:00")),
                     contact=w.get("contact"),
                     azimuth=float(w.get("azimuth", 180.0)),
                     sector=float(w["sector"]),

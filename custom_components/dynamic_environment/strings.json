@@ -194,6 +194,9 @@
       "bound_vent_position": {
         "name": "Ventilation Position"
       },
+      "bound_wake_window_min": {
+        "name": "Wake-Up Window"
+      },
       "bound_night_blinds_at_dusk": {
         "name": "Close at First Dusk"
       },
@@ -482,6 +485,16 @@
     "cover_inactive": "Not controlled by Dynamic Environment — tick the name to change that.",
     "shade_flag": "Sun shading",
     "night_flag": "Night rest",
+    "sched_down": "Close",
+    "sched_up": "Open",
+    "sched_dusk": "At dusk",
+    "sched_dark": "When dark",
+    "sched_night_rest": "Night rest start",
+    "sched_night_rest_end": "Night rest end",
+    "sched_morning": "In the morning",
+    "sched_dawn": "At dawn",
+    "sched_time": "At time",
+    "sched_wake_help": "Bedroom mornings hold: while an alarm could still ring or someone is still in bed, nothing opens — the wake-up window ends that.",
     "sun_none": "No sun position known",
     "sun_down": "Sun below the horizon",
     "sun_az": "az",
@@ -501,7 +514,7 @@
     "shade_max_help": "Upper bound for the sun-driven closing.",
     "shade_id": "Window id",
     "shade_id_help": "Internal name of this window.",
-    "shade_rest_note": "At night every cover switched on for Night rest closes — sun shading not required.",
+    "shade_rest_note": "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake.",
     "bounds_custom": "{n} adjusted",
     "count_zone_one": "1 zone",
     "count_zones": "{n} zones",
@@ -698,6 +711,10 @@
       "vent_position": {
         "label": "Ventilation position",
         "help": "Where blinds stay while a window is open; open doors always go fully open."
+      },
+      "wake_window_min": {
+        "label": "Wake-up window",
+        "help": "Minutes after the wake time during which an alarm could still ring — bedroom blinds stay down through it. Without an alarm or bed sensor the window's end decides when they open."
       },
       "eco_delta": {
         "label": "Eco reduction",
