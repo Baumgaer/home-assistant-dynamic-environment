@@ -256,7 +256,8 @@ Entry "Dynamic Environment"
 │        │          presence[], illuminance[], thermostats[], speaker[] …
 │        ├─ zones: { name: { presence: [], lights: [], sleep: bool } }
 │        │          (sleep = someone sleeps here when occupied — D-2026-24)
-│        ├─ windows: [{ id, cover, azimuth, sector, position, pos_min/max }]
+│        ├─ windows: [{ id, cover, azimuth, sector, position, pos_min/max,
+│        │              down_at/down_time, up_at/up_time (D-2026-60) }]
 │        ├─ bounds: number entities (per active domain)
 │        └─ promote_after_min / demote_after_min (mixed hysteresis)
 └─ graph (own level, not per area)

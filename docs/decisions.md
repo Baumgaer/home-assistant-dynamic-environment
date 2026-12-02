@@ -1653,3 +1653,139 @@ the sidebar title *Umgebungs-Editor* and the panel header follows the user
 language. Smoke test green (including the entry-reload re-registration),
 0 blocking-call detections in the HA log; 143 pytest, ruff and the strings
 gate pass; all five README editor screenshots retaken against the new look.
+
+## D-2026-58 · The sun path only releases what it closed itself
+
+**Context.** Round-17 feedback, point one: in the evening the blinds
+jerked up and down several times before finally going down — far too
+many actuations. The trace showed the two shading minds fighting: the
+night rest commanded *closed*, the sun-path release commanded *open*
+for every shadowed cover it remembered — including ones it had never
+closed itself — and `issue()`'s dedup only remembers the last command,
+so the pair flipped every tick. Cloud minutes and lux wiggles added
+fresh targets on top.
+
+**Decision.** Give the sun path manners:
+
+- *Boot respect.* A cover the sun path did not close itself (nothing in
+  its memory at startup) is never released by it — the night rest owns
+  the evening close, and a manual move pops the sun-path memory so the
+  path lets go of a cover a hand touched.
+- *Never open a blackout-owned cover.* While the night rest wants a
+  cover closed the sun path may shade it further but never release it.
+  `_night_rest` runs **before** `_auto_shade` in `tick()` so the
+  blackout decision is the one the shading path sees.
+- *Dead band and settle.* Re-targets inside 10 points are ignored; a
+  purely weather-caused release (clouds) must persist for
+  `SHADE_OPEN_SETTLE = 15` minutes before the cover may open, while a
+  geometric release (the sun left the window's sector) opens at once.
+  `_sun_hits` split into `_sun_in_band` (pure geometry) plus the
+  weather check so the two release reasons can be treated apart.
+- *Manual-hold release re-asserts.* When a hold expires the computed
+  position is sent again — opening included — via the `assert_next`
+  flag, instead of waiting for the next thing to change.
+
+**Verification.** New `test_sun_path_anti_thrash` integration test:
+night-owned covers never receive an open from the sun path, cloud flips
+inside the settle window produce no commands, geometric release opens
+immediately and hold release re-asserts. 152 pytest, ruff and smoke
+green; live instance shows no flip-flop in the debug log.
+
+## D-2026-59 · The cleaning interval lock lives on the robot
+
+**Context.** Round-17 feedback, point two: cleaning must follow the
+room's own calendar, and the same robot was running one whole-house
+pass per ON calendar. Rooms may have no presence sensor at all, and a
+closing calendar must not abort a run in flight (abort was not even
+required — keeping the run was acceptable).
+
+**Decision.** The interval lock is a property of the *robot*, not of
+the room: when a run finishes, `_beende` and the re-queue mirror the
+learned `vacuum_end` value plus the last-finish stamp (`_zuletzt`) to
+**every** area that shares this cleaner (found via `_geteilte_gebiete`),
+so parallel ON calendars cannot multiply passes — the second room's
+calendar sees the robot's lock and waits its turn. Candidate selection
+requires the room's *own* calendar event to be running (rooms without a
+calendar keep the plain hour window), and `_fenster_zu` no longer lets
+a closing calendar interrupt a run in flight — only the hour window of
+calendar-free rooms still ends a run. Deliberately **no mid-run
+occupancy abort**: the robot itself trips presence sensors, so an abort
+on "room occupied" would kill every pass; the start-time gate is the
+correct place, and rooms without presence sensors stay cleanable.
+
+**Verification.** New `test_cleaning_lock_lives_on_the_robot` (one
+vacuum, two ON calendars → one pass); `test_cleaning_calendar_owns_the_run_window`
+rewritten to assert the run is *not* interrupted when the calendar ends.
+
+## D-2026-60 · Every opening gets its own down and up schedule
+
+**Context.** Round-17 feedback, point three: "at night" was one
+elevation rule for every cover. Users want per-opening control — close
+at dusk *or* when it is properly dark *or* with the global night rest
+*or* at an exact time, and open again at dawn *or* in the morning light
+*or* when the night rest ends *or* at an exact time — and bedrooms must
+respect the sleepers: while an alarm could still ring, the blind stays
+down, and a fixed up-time after wake-up wins over the wake-up rule.
+
+**Decision.** `WindowConfig` gains four fields — `down_at`
+(`dusk|dark|night_rest|time`, default `dusk`) and `down_time`,
+`up_at` (`dawn|morning|night_rest|time`, default `dawn`) and `up_time`
+(default `07:00`) — whose defaults reproduce the old dusk→dawn
+behavior exactly. Dusk/dark/dawn/morning are elevation crossings at
+−1°/−4°/+2°/+6° (`NIGHT_MORNING_ELEVATION`); the `night_rest` trigger
+follows the house mode being `Sleep` (the real mode with its sleep
+gates, not merely the time window); the time pair is the closed span
+`in_window(now, down_time, up_time)`. State lives in a per-cover latch
+(remember key `nacht:<cover>`); blinds-role covers without a schedule
+keep the legacy elevation baseline. The down condition **outranks** the
+up condition — privacy wins when dark and past-time are both true — and
+the controller never opens blindly: a cover whose position it has never
+seen stays put until a close was commanded first.
+
+*The wake-up gate.* The coordinator computes `wake_held` per bedroom:
+the night is over when the person's alarm entity is on, or the wake-up
+window ended (`wake_time`, weekend-aware, plus the `wake_window_min`
+bound — default 60, range 0–240), or a bed presence sensor reports the
+bed empty during the window; with no sensor at all the window's end
+decides. Persons bind to rooms via the `bedroom` field or their bed
+sides' area; an occupied sleep zone counts as a bed for everyone; a
+person who is not home is never wake-held. **Every** up trigger — dawn,
+morning, night-rest end, even an exact time before the window ends —
+defers while `wake_held`; a fixed up-time at or after the release
+simply fires. The editor shows each opening's Close/Open trigger
+selects with a time input when *At time* is chosen; the schedule block
+appears only when the opening's Night rest box is ticked.
+
+**Verification.** Six schedule unit tests (time pair, night-rest pair,
+dark-vs-dusk, morning-vs-dawn, wake defer, down outranks up, no blind
+open on boot) plus `test_bedroom_morning_follows_wake_up` — a
+freezegun-controlled 06:00 morning where Sleep ends at 06:00, the dawn
+trigger holds the blind closed and the setback on, and the ringing
+alarm opens the blind and warms the room at once. Live: the editor
+persists Close=At time 21:30 + Open=In the morning through save and
+reload, unticking Night rest hides the schedule.
+
+## D-2026-61 · Night setback follows the wake-up, waking is coming home
+
+**Context.** Round-17 feedback, point four: the heating night setback
+must follow the same wake-up behavior as the blinds, and waking up
+counts as coming home.
+
+**Decision.** The heating ladder gained one branch: `wake_held and not
+occupied → PRESET_SCHLAF`, placed after the mode's own preset logic —
+the setback now holds even after the house mode left `Sleep`, for
+exactly as long as the bedroom's wake gate holds, and ends together
+with the blind opening. "Waking up counts as coming home" is realized
+in the away-candidate computation rather than a new actuator: a person
+at home contributes 0.0 minutes (full comfort demand) as soon as their
+wake gate released — alarm ringing or bed empty after their wake time —
+otherwise they contribute minutes until the wake window ends; persons
+who are not home keep the old minutes-until-wake-time estimate. The
+existing reheat preheat therefore warms towards the window's end, and
+the release itself drops the away value to zero so comfort comes via
+the normal path without touching anti-thrash.
+
+**Verification.** The bedroom integration test asserts the setback
+target holds while the gate holds and that 21.0 °C comfort is commanded
+the tick the alarm turns on; no heating unit test changed — the ladder
+branch is additive and all previous preset tests pass untouched.

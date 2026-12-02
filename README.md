@@ -202,7 +202,11 @@ waits `window_open_wait_min` before stepping back to eco and
 doors count too. A manual thermostat action blocks the setback while
 it lasts — and a thermostat you touched stays yours until the room
 empties or you release it. In rooms where someone is sleeping, the
-setback runs 1 K gentler.
+setback runs 1 K gentler — and where the night ended only on paper, it
+holds on: while the bedroom's **wake-up window** still holds the blinds
+down, the setback holds with them, and the room warms back up the
+moment the alarm rings or the bed goes empty — waking up counts as
+coming home (D-2026-61).
 
 **Shading under `Auto`:** a cover moves only when the sun actually hits
 its glass — its compass sector, a positive sun elevation — **and** the
@@ -216,11 +220,17 @@ room — and even then only to *half* the target: an unmeasured room is
 shaded moderately, never fully closed (D-2026-54). While a
 window is open every cover pins at the **ventilation position**
 instead of grinding against it — and while a door is open they all go
-fully open, because nobody gets shut in. Night rest closes the blinds
-of every room — bedrooms included, no exceptions — already at civil
-twilight, and opens them at civil dawn; while someone in the room is
-still asleep they stay down until they wake. A blind you moved by hand
-waits until the room empties — or your `release_override`.
+fully open, because nobody gets shut in. Every opening then runs its
+own **night schedule** (D-2026-60): *when it closes* — at dusk, when
+it is properly dark, with the global night rest or at an exact time —
+and *what opens it again*: dawn, morning light, the night rest ending
+or an exact time; dusk → dawn are the defaults. In bedrooms every up
+rule defers to the sleepers: while an alarm could still ring or someone
+is still in bed, nothing opens — the **wake-up window** after the wake
+time (default 60 min; with no sensor at all its end decides) lifts the
+hold, and a fixed up-time after the wake-up simply wins. A blind you
+moved by hand waits until the room empties — or your
+`release_override`.
 
 **Notifications under `Auto`:** everything is allowed — pushes from
 `info` up, speakers from `info` up. Speakers duck to the **announce
@@ -233,12 +243,17 @@ message is `critical`.
 
 **Cleaning under `Auto`:** one house-wide lane — a single robot runs at
 a time, and the room waiting longest since its last finish goes first.
+The interval lock lives on the **robot**, not the room: rooms that
+share one vacuum all see its last finish, so two calendars that are on
+at once cannot buy two whole-house passes (D-2026-59).
 A room is cleaned when all of this holds:
 
 - **A calendar day.** Assign a `cleaning_calendar` and its events *are*
   the run window — an active event lets the robot out, nothing else
   does; the editor's **Cleaning days** agenda maintains those events.
-  Without a calendar, the room's hour bounds apply instead.
+  Without a calendar, the room's hour bounds apply instead. A calendar
+  that closes mid-run no longer interrupts the robot — it finishes what
+  it started (D-2026-59).
 - **Its interval has passed.** `Minimum interval` hours since this
   room's last finish (survives restarts).
 - **Nobody is there.** An occupied room is never cleaned, and
@@ -312,9 +327,11 @@ everything may notify.
 
 Separate from all of the above, a *time window* (default 22:30–06:30)
 runs quietly in the background of **every** mode: speakers stay silent
-unless a message is `critical`, and the room's blinds close for the
-night (configurable position; 0 disables it per room). It is purely
-clock-driven — which is why "the blinds closed even though we were in
+unless a message is `critical`, and every opening ticked for *Night
+rest* follows its own down and up schedule — whose *night rest start*
+and *night rest end* are two of the available triggers (configurable
+position; 0 disables it per room). It is purely clock-driven — which is
+why "the blinds closed even though we were in
 `Auto`" is not the mode's doing.
 
 ## The five domains
@@ -322,7 +339,7 @@ clock-driven — which is why "the blinds closed even though we were in
 | Domain             | What it does out of the box                                                        |
 | ------------------ | ---------------------------------------------------------------------------------- |
 | 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps and floor/ceiling band |
-| 🪟 `shading`   | sun-elevation rules, anti-glare, night-rest closure — with explicit release moves   |
+| 🪟 `shading`   | sun-elevation rules, anti-glare, per-opening night schedules with a wake-up gate — with explicit release moves   |
 | 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h), a settable comfort temperature |
 | 🧹 `cleaning`      | single-lane robot scheduler — calendar days, passage-aware reachability, external runs left alone  |
 | 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence, announce volume and budget |
@@ -408,7 +425,10 @@ each group's comfort ranges sit directly beneath its settings, with
 badges counting what is set. The area's covers appear automatically
 (nothing to assign): **tick the entity** to hand the cover to the
 integration and decide what it may do — *Sun shading*, *Night rest* or
-both. Each is an **opening** you declare a *window* or a *door* and hand
+both. Ticking *Night rest* opens the opening's **night schedule**: a
+**Close** and an **Open** trigger — dusk, dark, night rest or an exact
+time on each side — with a time field whenever *At time* is chosen
+(D-2026-60). Each is an **opening** you declare a *window* or a *door* and hand
 its own contact sensor — so the integration always knows which sensor
 belongs to which blind, and a door keeps its blind fully open while a
 window pins it to the ventilation position. Every opening gets its
@@ -431,7 +451,7 @@ screen.
 
 <img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner, the cleaning calendar and its week agenda, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
-<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges" width="720"/>
+<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the night schedule with its Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
 
 The 🧹 Cleaning group even owns its calendar: assign a `cleaning_calendar`
 and the **Cleaning days** week agenda appears — the events that open the

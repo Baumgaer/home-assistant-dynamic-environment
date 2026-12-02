@@ -5,6 +5,39 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Every opening has its own night schedule (D-2026-60).** Each cover
+  now chooses when it closes — at dusk, when it is properly dark, with
+  the global night rest or at an exact time — and what dares to open it
+  again: at dawn, in the morning light, when the night rest ends or at
+  an exact time. The old dusk→dawn behavior remains the default for
+  every opening. The editor shows Close/Open trigger picks on each
+  cover row, with a time field whenever *At time* is chosen.
+- **Bedroom mornings belong to the sleepers (D-2026-60).** Whatever up
+  trigger a bedroom opening has, nothing opens while the night could
+  still go on: a configured alarm that has not rung keeps everything
+  closed, otherwise an occupied bed does, and where there is no sensor
+  the wake-up window (*Aufsteh-Fenster*, a new per-room threshold) ends
+  the hold. A fixed up-time after the wake-up simply wins. The heating
+  night setback holds for exactly as long (D-2026-61) and warms back up
+  the moment the alarm rings or the bed goes empty — waking up counts
+  as coming home.
+
+### Fixed
+- **The blind up/down jitter is over (D-2026-58).** Blinds jerked up
+  and down before the evening close because the sun path opened covers
+  the night rest had just closed and every cloud minute produced a new
+  command. The sun path now only releases what it closed itself, never
+  fights the night rest, ignores re-targets within 10 points and waits
+  15 minutes of persistent fair weather before opening after a
+  cloud-driven shade.
+- **One robot, one pass (D-2026-59).** A vacuum shared by several rooms
+  ran a whole-house pass per calendar that happened to be ON. The
+  interval lock now lives on the robot — every room served by the same
+  cleaner sees its last finish — rooms are only candidates while their
+  *own* calendar event runs, and a closing calendar no longer interrupts
+  a run in flight: the robot finishes what it started.
+
 ### Changed
 - **The editor now speaks native Home Assistant (D-2026-57).** No more
   emoji anywhere: every action, group, opening and status glyph uses
