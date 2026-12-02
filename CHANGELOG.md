@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Covers count from their own end (D-2026-66).** Every position is now
+  converted per cover on its way out: Home Assistant covers (0 % =
+  closed) get the complement of the integration's closing degrees,
+  legacy bridges that count 0 % = open get it unchanged. Auto-detection
+  learns the direction from the end stops a cover reports; where nothing
+  is to learn, the documented Home Assistant standard applies. Each
+  opening also has an explicit **Position counts** setting (auto /
+  0 % = open / 0 % = closed), and the room diagnostics sensor shows the
+  resolved direction (`dir`) per cover.
 - **Diagnostics you can quote (D-2026-65).** Two read-only sensors tell
   what the system currently believes and why it acted: **House
   Diagnostics** states the raw sun and sky (elevation, azimuth, weather,
@@ -30,6 +39,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   that, and the editor now just assigns the calendar.
 
 ### Fixed
+- **Every cover command used to arrive mirrored (D-2026-66).** The
+  integration speaks closing degrees (100 = fully shut) but sent them
+  raw into `set_cover_position`, where 0 % is closed — so a release
+  closed the blinds and a blackout opened them. Positions are now
+  converted per cover at the service boundary, with auto-detected or
+  explicitly stated direction (see *Added*).
+- **Night schedules could silently vanish (D-2026-67).** `dump()` never
+  wrote the per-opening schedule fields back, so the first learned-value
+  persist reset every custom `down_at`/`down_time`/`up_at`/`up_time` to
+  its default on the next reload. The fields survive every round-trip
+  now, and a test pins the full stored window dict.
 - **An unfilled night-schedule time pair no longer means "closed all
   day" (D-2026-64).** An opening whose down trigger is *At time* with
   `down_time` equal to `up_time` inherited `in_window`'s all-day

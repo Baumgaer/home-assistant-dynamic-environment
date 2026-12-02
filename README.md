@@ -232,7 +232,13 @@ room — and even then only to *half* the target: an unmeasured room is
 shaded moderately, never fully closed (D-2026-54). While a
 window is open every cover pins at the **ventilation position**
 instead of grinding against it — and while a door is open they all go
-fully open, because nobody gets shut in. Every opening then runs its
+fully open, because nobody gets shut in. All of that is decided in
+**closing degrees** (100 % = fully shut) and converted per cover on the
+way out (D-2026-66): Home Assistant covers count 0 % = closed, legacy
+bridges count 0 % = open — the direction is learned from the end stops
+a cover reports, stated per opening in the editor, or falls back to the
+Home Assistant standard, and the room diagnostics sensor shows which
+way each cover was read. Every opening then runs its
 own **night schedule** (D-2026-60): *when it closes* — at dusk, when
 it is properly dark, with the global night rest or at an exact time —
 and *what opens it again*: dawn, morning light, the night rest ending

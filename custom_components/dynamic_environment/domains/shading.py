@@ -466,6 +466,7 @@ class ShadingController(DomainController):
                 "up": window.up_at,
                 "up_now": False,
                 "latch": closed,
+                "dir": self._direction_word(cover),
             }
             report[cover] = entry
             if cover in view.held:
@@ -631,9 +632,59 @@ class ShadingController(DomainController):
         return False
 
     async def _positions(self, covers: list[str], position: int) -> bool:
-        return await self.issue(
-            "cover",
-            "set_cover_position",
-            entity_id=covers,
-            position=position,
-        )
+        """One closing demand, each cover addressed in its own counting
+        direction (D-2026-66).
+
+        The integration decides everywhere in closing degrees — 0 means
+        fully open, 100 fully shut, and every configured percentage
+        ("night position", "never closed further than" …) speaks it too.
+        Home Assistant covers however count from the closed end (0 % is
+        closed), so those receive the complement; the legacy bridges
+        that count from the open end receive it unchanged. Which kind a
+        cover is gets resolved per command: explicit setting first, then
+        the end stop the cover itself reports, then the documented
+        Home Assistant convention.
+        """
+        groups: dict[int, list[str]] = {}
+        for cover in covers:
+            device = position if self._counts_from_open(cover) else 100 - position
+            groups.setdefault(device, []).append(cover)
+        delivered = True
+        for device, group in groups.items():
+            if not await self.issue(
+                "cover",
+                "set_cover_position",
+                entity_id=group,
+                position=device,
+            ):
+                delivered = False
+        return delivered
+
+    def _counts_from_open(self, cover: str) -> bool:
+        """Does this device count position from the open end (0 % = open)?
+
+        Auto mode reads the end stops: a cover at rest reports state and
+        position together, and the pair says which end is which —
+        "closed at 100" can only mean the legacy counting. Anywhere in
+        between there is nothing to learn, and the documented Home
+        Assistant semantics (0 % = closed) hold.
+        """
+        for area in self.coord.config.areas.values():
+            for window in area.windows:
+                if window.cover == cover:
+                    if window.cover_position_mode == "open_zero":
+                        return True
+                    if window.cover_position_mode == "closed_zero":
+                        return False
+        state = self.coord.hass.states.get(cover)
+        if state is not None:
+            pos = getattr(state, "attributes", {}).get("current_position")
+            if isinstance(pos, int) and pos in (0, 100):
+                if state.state == "closed":
+                    return pos == 100
+                if state.state == "open":
+                    return pos == 0
+        return False
+
+    def _direction_word(self, cover: str) -> str:
+        return "0=open" if self._counts_from_open(cover) else "0=closed"

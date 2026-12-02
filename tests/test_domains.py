@@ -305,7 +305,7 @@ def positions(controller: ShadingController) -> list[int]:
 async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
     controller = night_controller(-10.0)
     await controller._night_rest(view())
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
     await controller._night_rest(view())  # identical → nothing re-sent
     controller.coord.commands.clear()
 
@@ -315,7 +315,7 @@ async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
 
     controller._house = night_controller(5.0)._house  # civil dawn: open again
     await controller._night_rest(view())
-    assert positions(controller) == [0]
+    assert positions(controller) == [100]
 
 
 async def test_night_rest_never_opens_without_a_prior_dusk_decision() -> None:
@@ -328,7 +328,7 @@ async def test_night_rest_non_bedroom_closes_at_dusk() -> None:
     """D-2026-38: rooms nobody sleeps in close at civil twilight already."""
     controller = night_controller(-2.0)  # between dusk (-1) and deep dusk (-4)
     await controller._night_rest(view())
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
 
 
 async def test_night_rest_dusk_toggle_off() -> None:
@@ -344,7 +344,7 @@ async def test_night_rest_no_room_type_exceptions() -> None:
     area = controller.coord.config.areas["bedroom"]
     area.zones = {"b": type("Z", (), {"sleep": True})()}
     await controller._night_rest(view())
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
 
 
 async def test_night_rest_morning_waits_for_sleepers() -> None:
@@ -356,7 +356,7 @@ async def test_night_rest_morning_waits_for_sleepers() -> None:
     await controller._night_rest(view(sleeping=True))
     assert positions(controller) == []  # someone sleeps here — hold
     await controller._night_rest(view())  # woken up — open now
-    assert positions(controller) == [0]
+    assert positions(controller) == [100]
 
 
 async def test_vent_guard_window_then_door_then_release() -> None:
@@ -386,17 +386,17 @@ async def test_vent_guard_window_then_door_then_release() -> None:
     )()
 
     await controller.tick(view(), None)
-    assert positions(controller) == [20]  # ventilation position
+    assert positions(controller) == [80]  # ventilation position
     controller.coord.commands.clear()
 
     states["binary_sensor.bed_door"] = "on"
     await controller.tick(view(), None)
-    assert positions(controller) == [0]  # the door outranks — never locked in
+    assert positions(controller) == [100]  # the door outranks — never locked in
     controller.coord.commands.clear()
 
     states.clear()
     await controller.tick(view(), None)  # contacts closed → blackout re-asserts
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
 
 
 @pytest.mark.parametrize(
@@ -463,14 +463,14 @@ async def test_schedule_time_pair_closes_and_opens() -> None:
     )  # up_time default 07:00 — closed span 21:00 → 07:00
     controller = schedule_controller(window, elevation=15.0)
     await controller._night_rest(view())
-    assert positions(controller) == [100]  # 22:00 sits in the closed span
+    assert positions(controller) == [0]  # 22:00 sits in the closed span
     controller.coord.commands.clear()
     await controller._night_rest(view())
     assert positions(controller) == []  # unchanged → nothing re-sent
 
     controller._house = replace(controller._house, now=NOW.replace(hour=7, minute=30))
     await controller._night_rest(view())
-    assert positions(controller) == [0]
+    assert positions(controller) == [100]
 
 
 async def test_schedule_never_opens_without_a_prior_close() -> None:
@@ -513,11 +513,11 @@ async def test_schedule_night_rest_pair() -> None:
     assert positions(controller) == []  # up holds, but nothing closed yet
     controller._house = replace(controller._house, mode="Sleep")
     await controller._night_rest(view())
-    assert positions(controller) == [100]  # the global night rest began
+    assert positions(controller) == [0]  # the global night rest began
     controller.coord.commands.clear()
     controller._house = replace(controller._house, mode="Auto")
     await controller._night_rest(view())
-    assert positions(controller) == [0]  # and ended
+    assert positions(controller) == [100]  # and ended
 
 
 async def test_schedule_dark_and_morning() -> None:
@@ -528,14 +528,14 @@ async def test_schedule_dark_and_morning() -> None:
     assert positions(controller) == []  # dusk, but "dark" not reached
     controller._house = replace(controller._house, elevation=-6.0)
     await controller._night_rest(view())
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
     controller.coord.commands.clear()
     controller._house = replace(controller._house, elevation=4.0)
     await controller._night_rest(view())
     assert positions(controller) == []  # dawn light, but "morning" waits
     controller._house = replace(controller._house, elevation=8.0)
     await controller._night_rest(view())
-    assert positions(controller) == [0]
+    assert positions(controller) == [100]
 
 
 async def test_schedule_wake_gate_defers_the_opening() -> None:
@@ -543,13 +543,13 @@ async def test_schedule_wake_gate_defers_the_opening() -> None:
     window = WindowConfig(id="k", cover="cover.k")  # dusk → dawn
     controller = schedule_controller(window, elevation=-10.0)
     await controller._night_rest(view())
-    assert positions(controller) == [100]
+    assert positions(controller) == [0]
     controller.coord.commands.clear()
     controller._house = replace(controller._house, elevation=5.0)
     await controller._night_rest(view(wake_held=True))
     assert positions(controller) == []  # an alarm could still ring — hold
     await controller._night_rest(view())
-    assert positions(controller) == [0]  # the wake-up released — up it goes
+    assert positions(controller) == [100]  # the wake-up released — up it goes
 
 
 async def test_schedule_down_outranks_up() -> None:
@@ -559,8 +559,8 @@ async def test_schedule_down_outranks_up() -> None:
     )  # down stays dusk
     controller = schedule_controller(window, elevation=-5.0, now=NOW.replace(hour=6))
     await controller._night_rest(view())
-    assert positions(controller) == [100]  # up time passed, but it is dark
+    assert positions(controller) == [0]  # up time passed, but it is dark
     controller.coord.commands.clear()
     controller._house = replace(controller._house, elevation=1.0)  # past dusk rising
     await controller._night_rest(view())
-    assert positions(controller) == [0]
+    assert positions(controller) == [100]

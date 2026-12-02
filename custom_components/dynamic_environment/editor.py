@@ -665,6 +665,7 @@ def _window_dict(w: WindowConfig) -> dict:
         "down_time": w.down_time,
         "up_at": w.up_at,
         "up_time": w.up_time,
+        "cover_position_mode": w.cover_position_mode,
         "contact": w.contact,
         "azimuth": w.azimuth,
         "sector": w.sector,
@@ -875,6 +876,7 @@ class WindowsAreaView(_EditorView):
                     down_time=str(w.get("down_time", "22:00")),
                     up_at=str(w.get("up_at", "dawn")),
                     up_time=str(w.get("up_time", "07:00")),
+                    cover_position_mode=str(w.get("cover_position_mode", "auto")),
                     contact=(
                         None if w.get("contact") in (None, "") else str(w["contact"])
                     ),

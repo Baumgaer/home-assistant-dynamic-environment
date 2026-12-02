@@ -1714,6 +1714,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     w.down_time = w.down_time || "22:00";
     w.up_at = w.up_at || "dawn";
     w.up_time = w.up_time || "07:00";
+    w.cover_position_mode = w.cover_position_mode || "auto";
 
     // blackout schedule (D-2026-60): when this opening closes and what
     // dares to open it again — bedroom mornings wait for the wake-up
@@ -1837,6 +1838,52 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
     row.appendChild(sched);
+
+    // position counting direction (D-2026-66): auto learns from the end
+    // stops the cover reports; a legacy bridge that counts from the open
+    // end (0 % = open) can be stated here outright
+    row.appendChild(
+      el(
+        "div",
+        { class: "de-col" },
+        el(
+          "div",
+          { class: "de-row" },
+          labelText(this._t("editor.cover_dir_label", "Position counts")),
+          selectBox(
+            () => [
+              {
+                id: "auto",
+                label: this._t("editor.cover_dir_auto", "Auto (learned)"),
+              },
+              {
+                id: "open_zero",
+                label: this._t("editor.cover_dir_open", "0 % = open (legacy)"),
+              },
+              {
+                id: "closed_zero",
+                label: this._t(
+                  "editor.cover_dir_closed",
+                  "0 % = closed (Home Assistant)"
+                ),
+              },
+            ],
+            w.cover_position_mode,
+            (v) => {
+              w.cover_position_mode = v;
+              this._cfgDirty();
+            }
+          )
+        ),
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.cover_dir_help",
+            "If the cover runs the wrong way when shading, say here where its 0 % is. Auto reads the end stops a reported position reveals; the Home Assistant standard is 0 % = closed."
+          ),
+        })
+      )
+    );
 
     // the compass belongs to the opening itself (round 15): every
     // opening — window or door, shading or not — shows which way its

@@ -1911,3 +1911,61 @@ report and heating reason on the room entity, and a hand on the west
 blind appearing under `held` with a release deadline one hand-window
 ahead. Live run on the scratch instance shows a full kitchen verdict
 chain — schedule, sun demand, anti-thrash gate — in the attributes.
+
+## D-2026-66 · Covers count from their own end: direction at the boundary
+
+**Context.** Round 20, and the user had finally diagnosed it themselves:
+"Du bist davon ausgegangen, dass 0% offen und 100% geschlossen ist. Es
+ist aber genau anders herum." Everything the integration had decided
+spoke *closing degrees* — `RETURN_POSITION` said closed = 100, the
+night position default was 100, "never closed further than 20 %" meant
+20 — and every number went straight into `set_cover_position`. Home
+Assistant covers count the other way (0 % = closed, 100 % = fully open),
+so every single command arrived mirrored: the release at the wrong hour
+"closing" the blinds fully was the integration demanding *open* and the
+cover understanding *shut*. The tests never saw it because every mock
+and demo cover in the suite compared mirrored numbers with mirrored
+expectations.
+
+**Decision.** The integration keeps thinking in closing degrees — the
+whole config language ("night position", "never more closed than", the
+rule action's position) stays exactly as it is — and converts per cover
+at the one boundary that leaves the house, `_positions()`. Which way a
+cover counts resolves per command: the opening's explicit
+`cover_position_mode` (`open_zero` for legacy bridges that report 0 % =
+open, `closed_zero` for the documented standard) outranks everything;
+without it, *auto* reads the end stops the cover itself reports — state
+and `current_position` together say which end is which ("closed" at 100
+can only be legacy); a cover mid-travel or silent gets the Home
+Assistant standard, which is also the documented semantics. The editor
+states the direction per opening (auto / 0 % = open / 0 % = closed), and
+the room diagnostics show the resolved word — `dir: "0=closed"` — so a
+wrong-way cover is a quoted attribute, not a guess.
+
+**Verification.** A new integration test drives one night rest over
+three differently-counting covers: unreported → standard (shut = 0),
+auto-learned legacy end stops (shut = 100), declared `open_zero`
+outranking a standard-looking report (shut = 100); the dawn opening
+mirrors all three. Every existing position expectation in both test
+modules was re-read against the wire it asserts on — legacy-reported
+covers keep their legacy numbers, unknown covers got mirrored. The
+smoke test now proves it on a real demo cover: rule intent 40 closes to
+`current_position 60`, the shading target lands at 60 and the release
+at 100, and the live scratch instance shows `dir: "0=closed"` detected
+on the kitchen blind.
+
+## D-2026-67 · `dump()` must survive every field round-trip
+
+**Context.** While tracing the round-19 complaint, a second real defect
+surfaced: `store.mutate()` rewrites `entry.data` through `dump()` on
+every persist — including the silent learned-value writes — but `dump()`
+never emitted the D-2026-60 schedule fields. The first learned-value
+write silently erased every per-opening `down_at`/`down_time`/`up_at`/
+`up_time` back to the dusk/dawn defaults on the next reload. The round
+19 "zero-width window never fires" hardening was real but had not been
+the user's cause; this was a way for schedules to vanish entirely.
+
+**Decision.** `dump()` now emits `down_at`, `down_time`, `up_at`,
+`up_time` (and D-2026-66's `cover_position_mode`) for every window, and
+the window round-trip test pins the full stored dict, so a field added
+to the schema cannot slip through unpersisted again unnoticed.

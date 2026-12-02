@@ -113,6 +113,12 @@ reason label.
 | `notifications` | `message` (required), `urgency: info/warning/critical` |
 | `tasks` | `on: true` re-queues the area, `on: false` stops its run |
 
+The shading `position` is a closing degree and every cover position the
+integration is asked for or configured to speak is one: 0 is fully
+open, 100 fully shut, whatever the cover itself reports back (D-2026-66
+converts per cover at the service boundary — Home Assistant covers
+count the other way, 0 % = closed).
+
 An intent **holds** while its rule matches: the area stays in that state
 until the rule stops matching (then the controller's automatic behavior
 resumes) or a `release` fires.

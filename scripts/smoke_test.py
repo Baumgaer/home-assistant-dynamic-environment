@@ -751,17 +751,20 @@ def check_domain_backends() -> None:
                 "utf-8",
             )
 
+        # D-2026-66: the intent speaks closing degrees (40 = 40 % shut);
+        # the demo cover is the Home Assistant standard (0 % = closed),
+        # so it has to end up reading 60 on the wire
         write_cover_rule(40)
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
-        got = wait_attr(cover, "current_position", 40)
-        print(f"cover under rule position 40: {got}")
-        assert got == 40, f"intent must move the cover: {got}"
+        got = wait_attr(cover, "current_position", 60)
+        print(f"cover under rule position 40 (closing degrees): {got}")
+        assert got == 60, f"intent must move the cover: {got}"
 
         write_cover_rule(80)
         assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
-        got = wait_attr(cover, "current_position", 80)
-        print(f"cover after intent changed to 80: {got}")
-        assert got == 80, f"changed intent must re-issue: {got}"
+        got = wait_attr(cover, "current_position", 20)
+        print(f"cover after intent changed to 80 (closing degrees): {got}")
+        assert got == 20, f"changed intent must re-issue: {got}"
     finally:
         for stale in ("smoke_heating.yaml", "smoke_blinds.yaml"):
             (drop / stale).unlink(missing_ok=True)
@@ -825,12 +828,13 @@ def check_auto_shading() -> None:
         req("POST", "/api/services/dynamic_environment/recompute", {})
         _, s = req("GET", f"/api/states/{window_cover}")
         pos = s["attributes"].get("current_position")
-        if pos is not None and abs(float(pos) - 40) < 0.01:
+        if pos is not None and abs(float(pos) - 60) < 0.01:
             break
         time.sleep(2)
     print(f"kitchen west window, sun 275° at 30000 lx: position {pos}")
-    assert pos is not None and abs(float(pos) - 40) < 0.01, (
-        f"auto shading must close the west window to 40: {pos}"
+    assert pos is not None and abs(float(pos) - 60) < 0.01, (
+        f"auto shading must close the west window to 40 closing degrees "
+        f"(60 on a standard cover): {pos}"
     )
 
     # sun in the east → release back to open
@@ -847,11 +851,11 @@ def check_auto_shading() -> None:
         req("POST", "/api/services/dynamic_environment/recompute", {})
         _, s = req("GET", f"/api/states/{window_cover}")
         pos = s["attributes"].get("current_position")
-        if pos is not None and float(pos) == 0:
+        if pos is not None and float(pos) == 100:
             break
         time.sleep(2)
     print(f"west window with the sun gone east: position {pos}")
-    assert pos is not None and float(pos) == 0, f"must release to open: {pos}"
+    assert pos is not None and float(pos) == 100, f"must release to open: {pos}"
 
 
 def check_tasks_live() -> None:

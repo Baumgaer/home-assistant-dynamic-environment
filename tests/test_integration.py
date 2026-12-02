@@ -1799,13 +1799,14 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
         )
 
     # west window (270°±45) gets the 275° sun at full brightness demand:
-    # shade_position bound (40). South (180°±45) misses → the sun path
-    # never opens a cover it has not closed itself (D-2026-58), so it
-    # gets no command at all.
+    # shade_position bound 40 closing degrees → 60 on the wire (the cover
+    # is unknown, so the Home Assistant standard counts here, D-2026-66).
+    # South (180°±45) misses → the sun path never opens a cover it has
+    # not closed itself (D-2026-58), so it gets no command at all.
     sun(275.0)
     await coord.force_recompute()
     moved = moved_map()
-    assert moved.get("cover.kitchen_west") == 40, moved
+    assert moved.get("cover.kitchen_west") == 60, moved
     assert "cover.kitchen_south" not in moved, moved
 
     # sun in the east → west releases to open; south is already open and
@@ -1814,7 +1815,7 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     sun(90.0)
     await coord.force_recompute()
     moved = moved_map()
-    assert moved.get("cover.kitchen_west") == 0, moved
+    assert moved.get("cover.kitchen_west") == 100, moved
 
     # bright again but dark room (≤ shade_lux_min) → nothing to shade
     # (west is already open — dedup may or may not carry the command)
@@ -1824,7 +1825,7 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     coord.areas["kitchen"].smoother.value = 10.0  # skip the slow EMA
     await coord.force_recompute()
     moved = moved_map()
-    assert moved.get("cover.kitchen_west", 0) == 0, moved
+    assert moved.get("cover.kitchen_west", 100) == 100, moved
 
     # half brightness (between min 2000 and max 20000) → half the target,
     # south window: its own 60 % target, clamped by pos_min 10 when rounding
@@ -1833,7 +1834,7 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     coord.areas["kitchen"].smoother.value = 11000.0
     await coord.force_recompute()
     moved = moved_map()
-    assert moved.get("cover.kitchen_west") == 20, moved
+    assert moved.get("cover.kitchen_west") == 80, moved
 
     # vented room: every shade cover pins at the ventilation position
     # instead of grinding against the open window (D-2026-37)
@@ -1842,7 +1843,7 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.kitchen_window", "on")
     await coord.force_recompute()
     vented = [c for c in moves if "cover." in str(c.data["entity_id"])]
-    assert vented and all(c.data["position"] == 20 for c in vented), moves
+    assert vented and all(c.data["position"] == 80 for c in vented), moves
 
     # an open door outranks the window: pin fully open — the automation
     # never traps anyone (D-2026-37)
@@ -1850,7 +1851,7 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.kitchen_door", "on")
     await coord.force_recompute()
     vented = [c for c in moves if "cover." in str(c.data["entity_id"])]
-    assert all(c.data["position"] == 0 for c in vented), moves
+    assert all(c.data["position"] == 100 for c in vented), moves
     hass.states.async_set("binary_sensor.kitchen_window", "off")
     hass.states.async_set("binary_sensor.kitchen_door", "off")
 
@@ -2002,31 +2003,31 @@ async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> No
     # the weather entity never reported → unknown → nothing ever closes;
     # the not-hit path only opens (which is right on a grey day)
     await coord.force_recompute()
-    assert west_position() in (None, 0), "an unknown sky must never shade"
+    assert west_position() in (None, 100), "an unknown sky must never shade"
 
     # cloudy → still nothing
     hass.states.async_set("weather.test_sky", "cloudy")
     await coord.force_recompute()
-    assert west_position() in (None, 0), "a grey sky must not shade"
+    assert west_position() in (None, 100), "a grey sky must not shade"
 
     # partlycloudy is sun-friendly while a lux sensor can see the room
     hass.states.async_set("weather.test_sky", "partlycloudy")
     await coord.force_recompute()
-    assert west_position() == 40, "measured brightness + partlycloudy may shade"
+    assert west_position() == 60, "measured brightness + partlycloudy may shade"
 
     # same sky, but no room brightness to prove the need → open again
     moves.clear()
     hass.states.async_set("sensor.lux_kitchen", "unavailable")
     coord.areas["kitchen"].lux = None
     await coord.force_recompute()
-    assert west_position() == 0, "partlycloudy without any lux must not shade"
+    assert west_position() == 100, "partlycloudy without any lux must not shade"
 
     # a plain sunny sky may still shade on the sun alone — but only at
     # half demand when nothing measures the room (D-2026-54)
     moves.clear()
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
-    assert west_position() == 20, "sunny without lux shades moderately, not fully"
+    assert west_position() == 80, "sunny without lux shades moderately, not fully"
 
 
 async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
@@ -2063,7 +2064,7 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
     # full sun demand → exactly one close
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
-    assert west_moves() == [40]
+    assert west_moves() == [60]
 
     # a cloud minute must not lift the blind — the release has to persist
     moves.clear()
@@ -2077,13 +2078,13 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
     mem = shading._shade["cover.kitchen_west"]
     mem.dark_since -= SHADE_OPEN_SETTLE + timedelta(minutes=1)
     await coord.force_recompute()
-    assert west_moves() == [0]
+    assert west_moves() == [100]
 
     # … and the returning sun closes it again — one command each way
     moves.clear()
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
-    assert west_moves() == [40]
+    assert west_moves() == [60]
 
     # a brightness wiggle inside the dead band never moves hardware
     moves.clear()
@@ -2097,7 +2098,7 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
         "sun.sun", "below_horizon", {"azimuth": 275.0, "elevation": -10.0}
     )
     await coord.force_recompute()
-    assert west_moves() == [100]
+    assert west_moves() == [0]
     moves.clear()
     await coord.force_recompute()
     await coord.force_recompute()
@@ -2218,7 +2219,7 @@ async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:
             if eid.startswith("cover."):
                 positions[eid] = c.data["position"]
     assert positions.get("cover.kitchen_west") is None, positions
-    assert positions.get("cover.kitchen_south") == 100, positions
+    assert positions.get("cover.kitchen_south") == 0, positions
 
 
 def _cover_targets(call) -> list[str]:
@@ -2251,7 +2252,7 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     # deep dusk → close
     sun(-10.0)
     await coord.force_recompute()
-    assert blind_moves() == [100]
+    assert blind_moves() == [0]
 
     # identical situation → nothing is re-sent
     moves.clear()
@@ -2268,7 +2269,7 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     moves.clear()
     sun(5.0)
     await coord.force_recompute()
-    assert blind_moves() == [0]
+    assert blind_moves() == [100]
 
     # a vented room pins the blind at the ventilation position instead of
     # driving it shut (D-2026-37)…
@@ -2276,13 +2277,13 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.kitchen_window", "on")
     sun(-10.0)
     await coord.force_recompute()
-    assert blind_moves() == [20]
+    assert blind_moves() == [80]
 
     # …and the blackout re-asserts once the window closes
     moves.clear()
     hass.states.async_set("binary_sensor.kitchen_window", "off")
     await coord.force_recompute()
-    assert blind_moves() == [100]
+    assert blind_moves() == [0]
 
     # Manual house mode freezes night rest too
     moves.clear()
@@ -2290,6 +2291,58 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     coord.async_set_select(None, "Manual")
     await coord.force_recompute()
     assert blind_moves() == []
+
+
+async def test_cover_position_direction_counts_from_the_closed_end(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-66: covers count position their own way — command each in it.
+
+    The integration decides in closing degrees (100 = fully shut) and
+    converts per cover at the service boundary: an explicit setting
+    outranks what the cover reports, reported end stops are learned, and
+    an unreported cover gets the Home Assistant standard (0 % = closed).
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    south = raw["areas"]["kitchen"]["windows"][1]
+    assert south["cover"] == "cover.kitchen_south"
+    south["cover_position_mode"] = "open_zero"  # stated legacy, despite reports
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    # end stops: west reads itself legacy (closed sits at 100), south
+    # reads itself standard — but its declared mode says otherwise
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+
+    def positions_of(entity_id: str) -> list[int]:
+        return [c.data["position"] for c in moves if entity_id in _cover_targets(c)]
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon" if elevation > 0 else "below_horizon",
+            {"azimuth": 180.0, "elevation": elevation},
+        )
+
+    # deep dusk → night rest demands fully shut (closing degree 100)
+    sun(-10.0)
+    await coord.force_recompute()
+    # never reported → the documented standard: fully shut is 0
+    assert positions_of("cover.kitchen_blind") == [0]
+    # auto mode learned the legacy end stops → the demand passes through
+    assert positions_of("cover.kitchen_west") == [100]
+    # declared open_zero outranks the standard-looking report
+    assert positions_of("cover.kitchen_south") == [100]
+
+    # civil dawn → fully open (closing degree 0) mirrored the same ways
+    moves.clear()
+    sun(5.0)
+    await coord.force_recompute()
+    assert positions_of("cover.kitchen_blind") == [100]
+    assert positions_of("cover.kitchen_west") == [0]
+    assert positions_of("cover.kitchen_south") == [0]
 
 
 async def test_global_exceptions_take_entities_out_of_play(
@@ -2357,6 +2410,11 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "kind": "window",
         "shading": True,
         "night": True,
+        "down_at": "dusk",
+        "down_time": "22:00",
+        "up_at": "dawn",
+        "up_time": "07:00",
+        "cover_position_mode": "auto",
         "contact": None,
         "azimuth": 270.0,
         "sector": 90.0,
@@ -2490,7 +2548,7 @@ async def test_per_opening_contacts_drive_shading_and_heating(
     hass.states.async_set("binary_sensor.kitchen_window", "on")
     await coord.force_recompute()
     vented = [c for c in moves if "cover.kitchen" in str(c.data["entity_id"])]
-    assert vented and all(c.data["position"] == 20 for c in vented), moves
+    assert vented and all(c.data["position"] == 80 for c in vented), moves
     hass.states.async_set("binary_sensor.kitchen_window", "off")
     await coord.force_recompute()
     moves.clear()

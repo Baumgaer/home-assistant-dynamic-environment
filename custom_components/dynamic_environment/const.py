@@ -192,6 +192,11 @@ LIGHT_TYPE_ROLE: Final = {
 #: ends or at an exact time — all of them deferable by the wake-up gate
 SHADE_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest", "time")
 SHADE_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest", "time")
+#: per-cover position counting direction (D-2026-66): "auto" learns from
+#: the end stops the cover reports, "open_zero" is the legacy counting
+#: (0 % = fully open), "closed_zero" the Home Assistant standard
+#: (0 % = fully closed)
+SHADE_POSITION_MODES: Final = ("auto", "open_zero", "closed_zero")
 
 
 @dataclass(frozen=True, slots=True)

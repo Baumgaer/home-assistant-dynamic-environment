@@ -68,6 +68,7 @@ from .const import (
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
     SHADE_DOWN_TRIGGERS,
+    SHADE_POSITION_MODES,
     SHADE_UP_TRIGGERS,
     URGENCY_LEVELS,
 )
@@ -174,6 +175,10 @@ class WindowConfig:
     up_at: str = "dawn"
     #: HH:MM opening time, only used by ``up_at == "time"``
     up_time: str = "07:00"
+    #: how this cover counts position (D-2026-66): "auto" learns from
+    #: reported end stops, "open_zero" = legacy (0 % = open),
+    #: "closed_zero" = Home Assistant standard (0 % = closed)
+    cover_position_mode: str = "auto"
     azimuth: float = 180.0  # 0..359
     #: "window" pins the cover to the ventilation position while open,
     #: "door" keeps it fully open — nobody hangs blinds over a doorway
@@ -208,6 +213,11 @@ class WindowConfig:
             raise ConfigError(f"window '{self.id}': unknown down_at '{self.down_at}'")
         if self.up_at not in SHADE_UP_TRIGGERS:
             raise ConfigError(f"window '{self.id}': unknown up_at '{self.up_at}'")
+        if self.cover_position_mode not in SHADE_POSITION_MODES:
+            raise ConfigError(
+                f"window '{self.id}': unknown cover_position_mode "
+                f"'{self.cover_position_mode}'"
+            )
         for name, value in (("down_time", self.down_time), ("up_time", self.up_time)):
             try:
                 parse_hhmm(value)
@@ -437,6 +447,9 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Optional("down_time", default="22:00"): _HHMM,
         vol.Optional("up_at", default="dawn"): vol.In(SHADE_UP_TRIGGERS),
         vol.Optional("up_time", default="07:00"): _HHMM,
+        vol.Optional("cover_position_mode", default="auto"): vol.In(
+            SHADE_POSITION_MODES
+        ),
         vol.Optional("contact"): vol.Any(
             None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
         ),
@@ -631,6 +644,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     down_time=str(w.get("down_time", "22:00")),
                     up_at=str(w.get("up_at", "dawn")),
                     up_time=str(w.get("up_time", "07:00")),
+                    cover_position_mode=str(w.get("cover_position_mode", "auto")),
                     contact=w.get("contact"),
                     azimuth=float(w.get("azimuth", 180.0)),
                     sector=float(w["sector"]),
@@ -731,6 +745,14 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "kind": w.kind,
                         "shading": w.shading,
                         "night": w.night,
+                        # the schedule must survive every dump→parse round
+                        # trip — entry.data is rewritten through dump() on
+                        # every learned-value persist (D-2026-67)
+                        "down_at": w.down_at,
+                        "down_time": w.down_time,
+                        "up_at": w.up_at,
+                        "up_time": w.up_time,
+                        "cover_position_mode": w.cover_position_mode,
                         "contact": w.contact,
                         "azimuth": w.azimuth,
                         "sector": w.sector,
