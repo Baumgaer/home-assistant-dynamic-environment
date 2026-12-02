@@ -67,12 +67,16 @@ flowchart LR
 - **Manual operation** holds *the device you touched* — that lamp, that
   blind, that thermostat stays exactly as you left it, while the
   automation keeps driving everything else. In rooms that measure
-  presence the hold ends when the room empties; rooms without any
-  presence sensorry keep it until you give the device back with the
-  `release_override` service (the natural long-press action on a
-  dashboard button) — and holds as well as manually selected modes
-  survive restarts. The room's **Manual Override** binary sensor tells
-  your dashboard who is steering: on while a hold or a timed override
+  presence the hold ends when the room empties; everywhere else a
+  global **Hand control** window (`manual_release_h`, default 12 h)
+  gives the device back to the house once no hand has been on it for
+  that long, so even a room with no presence sensor is never locked out
+  forever. You can always return it sooner with the `release_override`
+  service (the natural long-press action on a dashboard button), and
+  set the window to `0` to go back to hold-until-released — holds as
+  well as manually selected modes survive restarts. The room's **Manual
+  Override** binary sensor tells your dashboard who is steering: on
+  while a hold or a timed override
   runs, and its
   `held_entities` attribute names exactly which devices a hand is on —
   e.g. a conditional badge on one blind's card via
@@ -229,8 +233,9 @@ rule defers to the sleepers: while an alarm could still ring or someone
 is still in bed, nothing opens — the **wake-up window** after the wake
 time (default 60 min; with no sensor at all its end decides) lifts the
 hold, and a fixed up-time after the wake-up simply wins. A blind you
-moved by hand waits until the room empties — or your
-`release_override`.
+moved by hand waits until the room empties, until your
+`release_override`, or until the global **Hand control** window lets the
+house take it back (D-2026-62).
 
 **Notifications under `Auto`:** everything is allowed — pushes from
 `info` up, speakers from `info` up. Speakers duck to the **announce
@@ -250,7 +255,7 @@ A room is cleaned when all of this holds:
 
 - **A calendar day.** Assign a `cleaning_calendar` and its events *are*
   the run window — an active event lets the robot out, nothing else
-  does; the editor's **Cleaning days** agenda maintains those events.
+  does; the calendar itself holds those events.
   Without a calendar, the room's hour bounds apply instead. A calendar
   that closes mid-run no longer interrupts the robot — it finishes what
   it started (D-2026-59).
@@ -449,16 +454,16 @@ itself inline, every value shows its default. Saving validates through
 the same gate as the wizard, reloads the integration and keeps you on
 screen.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner, the cleaning calendar and its week agenda, each followed by its comfort ranges, and the people sleeping here" width="720"/>
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner and the cleaning calendar, each followed by its comfort ranges, and the people sleeping here" width="720"/>
 
 <img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the night schedule with its Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
 
-The 🧹 Cleaning group even owns its calendar: assign a `cleaning_calendar`
-and the **Cleaning days** week agenda appears — the events that open the
-cleaning window, day by day, added and removed right in the editor.
-No event today, no cleaning; presence still pauses a running robot.
+The 🧹 Cleaning group owns the robot and its calendar: assign a
+`cleaning_calendar` and its events open the cleaning window — day by day,
+managed on the calendar itself. No event today, no cleaning; presence
+still pauses a running robot.
 
-<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: cleaner and cleaning calendar pickers above the Cleaning days week agenda — Nov 30 to Dec 6 with events on Monday and Wednesday, each removable, every day addable" width="720"/>
+<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: the Demo vacuum cleaner picker and an optional cleaning calendar picker with its help line — assign a calendar and its events open the cleaning window — above the comfort ranges" width="720"/>
 
 Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade

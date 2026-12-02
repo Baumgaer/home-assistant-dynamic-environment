@@ -1789,3 +1789,63 @@ the normal path without touching anti-thrash.
 target holds while the gate holds and that 21.0 °C comfort is commanded
 the tick the alarm turns on; no heating unit test changed — the ladder
 branch is additive and all previous preset tests pass untouched.
+
+## D-2026-62 · A hand that stays away eventually gives the device back
+
+**Context.** Round-18 feedback, verbatim in spirit: the blinds never
+came up, so the users raised them by hand themselves — "und sie werden
+momentan auch nie wieder freigegeben". D-2026-53 was right that a hold
+must not silently evaporate, but in a room whose presence is never
+*seen* empty the hold was literally eternal: `release_override` or an
+emptying room were the only exits. The user asked for a setting —
+"manuell bediente Aktoren nach einer gewissen Zeit wieder dem Haus
+übergeben … das sollte denke ich wirklich global sein" — and stressed
+that the presence release and the manual `release_override` must all
+keep working.
+
+**Decision.** One global window, `manual_release_h` (default 12 h,
+0 = disabled = the old eternal hold). A hold now records the time of
+the **last** hand on the device — repeated fiddling refreshes the lease
+— and the coordinator's per-area fact pass releases every hold whose
+lease lapsed before `now - manual_release_h`. The two existing exits
+are untouched and win whenever they come first: a room whose presence
+is *seen* empty still releases instantly, and `release_override` still
+returns a device right away; the window only ever catches what neither
+of them releases. Releasing goes through the same `_release_memory`
+path as the empty-room gate, so the controller forgets its dedup state
+and re-asserts the computed position on that very tick. The manual
+store persists holds as `{entity: iso-timestamp}`; the older bare-list
+format restores with a fresh lease, so upgrading never strands an old
+hold into instant release. `AreaRuntime.held` became
+`dict[str, datetime]`; every consumer reads keys, so views and sensors
+are unchanged. The editor's global card gains a **Hand control**
+section with the window; it is deliberately *not* a per-area bound —
+one promise for the whole house, exactly as asked.
+
+**Verification.** `test_manual_hold_auto_release_window`: in the
+sensorless-seen kitchen a manual cover hold survives inside the window,
+is taken back past the horizon (hold gone **and** the shading decision
+re-asserted the same tick), a new hand holds again, `release_override`
+still releases early, and `0` lets a 100-hour-old hold stand. All
+earlier hold/persistence tests pass with the timestamped store.
+
+## D-2026-63 · The cleaning week agenda leaves the editor
+
+**Context.** Round-18 feedback: "Die Kalenderansicht … kannst du wieder
+ausbauen. Es reicht, wenn man sich den Kalender direkt ansieht." The
+D-2026-43 agenda re-implemented a calendar view inside the room card —
+fetching events, chips per day, add/delete forms — which duplicated
+what Home Assistant's own calendar UI does better, and the editor kept
+having to mirror the calendar's behavior.
+
+**Decision.** Remove it: the agenda methods, its CSS, the ten `cal_*`
+strings and the calendar picker's re-render hook all go; the editor
+again only *assigns* the `cleaning_calendar` entity, and the role's own
+help line ("cleaning runs while one of its events is running") carries
+the meaning. Editing events happens where the events live — in the
+calendar.
+
+**Verification.** `node --check` green, string gate regenerated without
+the `cal_*` keys, 153 pytest green; live screenshots of the Cleaning
+group and the room card retaken against the slimmed UI (cleaner and
+calendar pickers above the comfort ranges, no agenda).

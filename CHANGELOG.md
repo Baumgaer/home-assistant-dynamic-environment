@@ -6,6 +6,22 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Hand-held devices come home on their own (D-2026-62).** A device you
+  moved by hand used to stay held until the room was *seen* empty or you
+  called `release_override` — in a room without presence sensors, that
+  is never. A new global **Hand control** window (`manual_release_h`,
+  default 12 h) now gives the device back after that many hours without
+  a new hand on it; every manual move refreshes the lease. The
+  empty-room release and `release_override` still win earlier, and `0`
+  restores the old hold-until-released behavior.
+
+### Changed
+- **Cleaning days live in the calendar, not the editor (D-2026-63).**
+  The week agenda that listed and edited the cleaning calendar's events
+  inside the room card is gone — Home Assistant's own calendar view does
+  that, and the editor now just assigns the calendar.
+
+### Added
 - **Every opening has its own night schedule (D-2026-60).** Each cover
   now chooses when it closes — at dusk, when it is properly dark, with
   the global night rest or at an exact time — and what dares to open it

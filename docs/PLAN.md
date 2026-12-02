@@ -242,6 +242,7 @@ Entry "Dynamic Environment"
 ├─ global
 │  ├─ weather_entity, security_entity (optional entities)
 │  ├─ night_rest: [start, end] · consideration_max_min
+│  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ time_profiles: [{ start, end, mode }]
 │  ├─ persons: [{ person, wake_time, wake_time_weekend,
 │  │              alarm (alarm-clock entity, ends the night — D-2026-24),
