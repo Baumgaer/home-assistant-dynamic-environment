@@ -21,12 +21,16 @@ in the room is still asleep: blinds that are down stay down. While a
 window contact is open every shade cover pins to ``vent_position``
 instead of fighting the ventilation, and an open
 door contact pins them fully open — the automation never traps anyone
-(D-2026-37). Other guards: never in a manual override or Manual house mode,
-never re-send an unchanged position.
+(D-2026-37). Other guards: never in a manual override or Manual house
+mode, never re-send an unchanged position, and never chase the readings:
+the sun path moves with dead band, boot respect and a weather-settle so
+blinds stop jerking up and down between two commands (D-2026-58).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from ..const import (
@@ -46,6 +50,16 @@ RETURN_POSITION = {"open": 0, "closed": 100}
 
 #: below this the sun only grazes the glass — not worth moving anything
 SUN_MIN_ELEVATION = 2.0
+#: anti-thrash for the sun path (D-2026-58): the shade target must not
+#: chase every lux wiggle or cloud flicker — corrections inside the dead
+#: band are absorbed, and a weather-caused release only opens a cover once
+#: the sun has positively stayed away for a while. A geometric release
+#: (the sun genuinely left the window's sector) is deterministic and opens
+#: immediately. Manual, vent, release and night-rest commands bypass this.
+SHADE_DEADBAND = 10  # percent points a re-target must clear to move
+SHADE_OPEN_SETTLE = timedelta(minutes=15)  # sunless must persist before opening
+#: cover states that mean "a commanded move is still running"
+COVER_MOVING = ("opening", "closing")
 #: night rest (D-2026-21): blinds close once the sun sinks below …
 NIGHT_CLOSE_ELEVATION = -4.0
 #: … non-bedroom rooms already close at civil twilight (D-2026-38) …
@@ -62,6 +76,22 @@ NO_LUX_SKY = "sunny"
 NO_LUX_FACTOR = 0.5
 
 
+@dataclass(slots=True)
+class _ShadeMove:
+    """Anti-thrash memory for one sun-driven cover (D-2026-58).
+
+    ``target`` is the last position the sun path asked for (None until the
+    first real command), ``dark_since`` when a weather-only denial of the
+    sun started for this cover.
+    """
+
+    target: int | None = None
+    dark_since: datetime | None = None
+    #: a manual hold just released — the next computed position is
+    #: asserted even when it is only an opening (D-2026-32 lifecycle)
+    assert_next: bool = False
+
+
 class ShadingController(DomainController):
     """Position actuator: intent path first, sun-driven window path second."""
 
@@ -72,6 +102,8 @@ class ShadingController(DomainController):
         self._house: HouseView | None = None
         # venting state (D-2026-37): area → set of pinned covers
         self._vent: dict[str, list[str]] = {}
+        # sun-path anti-thrash memory (D-2026-58): cover → _ShadeMove
+        self._shade: dict[str, _ShadeMove] = {}
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         # stash for the per-area auto pass; ``tick`` runs after this in
@@ -93,18 +125,33 @@ class ShadingController(DomainController):
             if "position" in intent.action:
                 await self._positions(covers, int(intent.action["position"]))
             return
-        await self._auto_shade(view)
         await self._night_rest(view)
+        await self._auto_shade(view)  # after the blackout so a dusk tick
+        # never closes and re-opens the same cover in one pass (D-2026-58)
 
     async def release(self, view: AreaView, token: str) -> None:
         position = RETURN_POSITION.get(token)
         if position is None:
             return
         # the real world moved (release says so) — the dedup cache must
-        # not swallow the forced re-send
+        # not swallow the forced re-send, and neither may the anti-thrash
+        # memory (D-2026-58)
         covers = self.role(view.area_id, ROLE_BLINDS)
         self.purge_entity_cache(covers)
+        for cover in covers:
+            self._shade.pop(cover, None)
         await self._positions(covers, position)
+
+    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
+        """Devices came back from a manual hold — the sun path must
+        re-assert the correct position on the next tick, opening included
+        (D-2026-32), so the memory is not dropped but flagged to assert."""
+        super().release_entities(entity_ids, area_id)
+        for cover in entity_ids:
+            mem = self._shade.get(cover)
+            if mem is None:
+                mem = self._shade[cover] = _ShadeMove()
+            mem.assert_next = True
 
     # ------------------------------------------------------------ auto path
     async def _auto_shade(self, view: AreaView) -> None:
@@ -115,7 +162,9 @@ class ShadingController(DomainController):
         if view.override or view.house_mode == MODE_MANUAL:
             return
         factor = self._brightness_factor(view, house)
-        targets: dict[str, int] = {}
+        # cover → (most-closed wanted position, sun hits, could hit weather-
+        # permitting, was sunlit via any window)
+        targets: dict[str, tuple[int, bool, bool]] = {}
         for window in area.windows:
             if window.cover is None:
                 continue  # contact-only opening, nothing to move (D-2026-45)
@@ -125,22 +174,93 @@ class ShadingController(DomainController):
                 continue  # a human moved this cover — until release (D-2026-32)
             if not window.shading:
                 continue  # this opening opted out of sun shading (D-2026-51)
-            if self._sun_hits(window, house):
-                target = (
+            geo = self._sun_in_band(window, house)
+            hit = geo and house.weather_state in SUNNY_STATES
+            if hit:
+                base = (
                     window.position
                     if window.position is not None
                     else view.bound("shade_position")
                 )
                 value = max(
-                    window.pos_min, min(float(round(factor * target)), window.pos_max)
+                    window.pos_min, min(float(round(factor * base)), window.pos_max)
                 )
                 value = int(value)
             else:
                 value = 0
             # one cover behind several windows → the most closed wins
-            targets[window.cover] = max(targets.get(window.cover, 0), value)
-        for cover, position in sorted(targets.items()):
-            await self._positions([cover], position)
+            wanted, was_hit, was_geo = targets.get(window.cover, (0, False, False))
+            targets[window.cover] = (
+                max(wanted, value),
+                was_hit or hit,
+                was_geo or geo,
+            )
+        for cover, (value, hit, geo) in sorted(targets.items()):
+            await self._shade_move(cover, value, hit, geo, view, house)
+
+    async def _shade_move(
+        self,
+        cover: str,
+        value: int,
+        hit: bool,
+        geo: bool,
+        view: AreaView,
+        house: HouseView,
+    ) -> None:
+        """Anti-thrash gate for one sun-path move (D-2026-58).
+
+        The user complaint this answers: blinds jerked up and down — close,
+        open, close — because every lux wiggle and cloud minute produced a
+        fresh command, and because the sun path kept issuing "open" for a
+        cover the night rest had just closed. The rules:
+
+        - The first observation after boot never opens blindly — the sun
+          path only releases what it closed itself (same respect as the
+          night rest has always had).
+        - While the night rest holds this cover down, the sun path never
+        opens it; darkness outranks the sun.
+        - A cover still moving from the last command is left alone.
+        - Re-targets inside the dead band never move hardware.
+        - A *weather*-caused release (the sky only temporarily denies the
+          sun although the geometry fits) must persist for
+          ``SHADE_OPEN_SETTLE`` before opening — a passing cloud never
+          raises the blind. A *geometric* release is deterministic and
+          opens right away.
+        """
+        mem = self._shade.get(cover)
+        if mem is None:
+            mem = self._shade[cover] = _ShadeMove()
+        if hit:
+            mem.dark_since = None
+        if mem.target is None:
+            if value <= 0 and not mem.assert_next:
+                mem.target = 0  # booting in daylight — nothing to assert
+                return
+        elif value == mem.target and not mem.assert_next:
+            return
+        current = mem.target or 0
+        state = self.coord.hass.states.get(cover)
+        if state is not None and state.state in COVER_MOVING:
+            return  # commanded move still running — decide when it stops
+        if value == 0 and current > 0:
+            if self.remember(view.area_id, "nacht") is True and (
+                cover in self._night_covers(view)
+            ):
+                return  # the night rest owns this cover now — darkness
+            # overrides what the sun path did before (D-2026-58)
+            now = view.now or house.now
+            if geo and not hit and not mem.assert_next and now is not None:
+                # only the sky denies the sun — the release must persist
+                if mem.dark_since is None:
+                    mem.dark_since = now
+                if now - mem.dark_since < SHADE_OPEN_SETTLE:
+                    return
+        elif abs(value - current) < SHADE_DEADBAND and not mem.assert_next:
+            return  # wiggle inside the dead band — hardware stays put
+        if await self._positions([cover], value):
+            mem.target = value
+            mem.dark_since = None
+            mem.assert_next = False
 
     def _brightness_factor(self, view: AreaView, house: HouseView) -> float:
         """0…1 closing demand from room brightness (D-2026-20 coupling).
@@ -158,15 +278,18 @@ class ShadingController(DomainController):
         return min(1.0, (view.lux - low) / (high - low))
 
     @staticmethod
-    def _sun_hits(window: WindowConfig, house: HouseView) -> bool:
+    def _sun_in_band(window: WindowConfig, house: HouseView) -> bool:
+        """Geometric sun hit only (D-2026-58): band and sector, sky aside.
+
+        Splitting geometry from weather is what tells a deterministic
+        release (sun left the sector) apart from a cloud minute.
+        """
         if house.elevation is None:
             return False
         lo = SUN_MIN_ELEVATION if window.elev_min is None else window.elev_min
         hi = 90.0 if window.elev_max is None else window.elev_max
         if not lo <= house.elevation <= hi:
             return False  # outside the window's sun band (D-2026-26)
-        if house.weather_state not in SUNNY_STATES:
-            return False  # sun must be positively reported (D-2026-50)
         delta = abs(((house.azimuth - window.azimuth + 540) % 360) - 180)
         return delta <= window.sector / 2
 
@@ -212,6 +335,10 @@ class ShadingController(DomainController):
             return  # unchanged, or no dusk decision yet → never open blindly
         if await self._positions(covers, position if want else 0):
             self.mark(view.area_id, "nacht", want)
+            # the blackout just asserted a real position — the sun path
+            # restarts its anti-thrash memory from there (D-2026-58)
+            for cover in covers:
+                self._shade.pop(cover, None)
 
     # ---------------------------------------------------------- vent guard
     def _shade_covers(self, view: AreaView) -> list[str]:
@@ -265,6 +392,8 @@ class ShadingController(DomainController):
         if not (door or window) or not covers:
             if self._vent.pop(view.area_id, None):
                 self.purge_entity_cache(covers)
+                for cover in covers:
+                    self._shade.pop(cover, None)  # anti-thrash restarts too
                 self.forget(view.area_id, "nacht")
             return False
         self._vent[view.area_id] = covers

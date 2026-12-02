@@ -1654,12 +1654,14 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
         )
 
     # west window (270°±45) gets the 275° sun at full brightness demand:
-    # shade_position bound (40). South (180°±45) misses → must open (0).
+    # shade_position bound (40). South (180°±45) misses → the sun path
+    # never opens a cover it has not closed itself (D-2026-58), so it
+    # gets no command at all.
     sun(275.0)
     await coord.force_recompute()
     moved = moved_map()
     assert moved.get("cover.kitchen_west") == 40, moved
-    assert moved.get("cover.kitchen_south") == 0, moved
+    assert "cover.kitchen_south" not in moved, moved
 
     # sun in the east → west releases to open; south is already open and
     # an unchanged position is never re-sent (dedup)
@@ -1880,6 +1882,81 @@ async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> No
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
     assert west_position() == 20, "sunny without lux shades moderately, not fully"
+
+
+async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
+    """D-2026-58: the sun path must never jerk a blind up and down.
+
+    A cloud minute keeps the blind exactly where it is; only a lasting
+    release opens it. Lux wiggles inside the dead band never move
+    hardware, and at dusk the night rest closes without the sun path
+    fighting it open in the same or any later tick.
+    """
+    from custom_components.dynamic_environment.domains.shading import (
+        SHADE_OPEN_SETTLE,
+    )
+
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    shading = next(c for c in coord.controllers if c.domain == DOMAIN_SHADING)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+
+    def west_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_west" in _cover_targets(c)
+        ]
+
+    # full sun demand → exactly one close
+    hass.states.async_set("weather.test_sky", "sunny")
+    await coord.force_recompute()
+    assert west_moves() == [40]
+
+    # a cloud minute must not lift the blind — the release has to persist
+    moves.clear()
+    hass.states.async_set("weather.test_sky", "cloudy")
+    await coord.force_recompute()
+    assert west_moves() == []
+
+    # a cloud cover that really stays (memory backdated past the settle)
+    # does open it …
+    moves.clear()
+    mem = shading._shade["cover.kitchen_west"]
+    mem.dark_since -= SHADE_OPEN_SETTLE + timedelta(minutes=1)
+    await coord.force_recompute()
+    assert west_moves() == [0]
+
+    # … and the returning sun closes it again — one command each way
+    moves.clear()
+    hass.states.async_set("weather.test_sky", "sunny")
+    await coord.force_recompute()
+    assert west_moves() == [40]
+
+    # a brightness wiggle inside the dead band never moves hardware
+    moves.clear()
+    coord.areas["kitchen"].smoother.value = 17300.0  # factor 0.85 → target 34
+    await coord.force_recompute()
+    assert west_moves() == []
+
+    # dusk: the night rest closes once and the sun path never fights it
+    moves.clear()
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 275.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    assert west_moves() == [100]
+    moves.clear()
+    await coord.force_recompute()
+    await coord.force_recompute()
+    assert west_moves() == [], "no up/down/up churn around the blackout"
 
 
 async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:
