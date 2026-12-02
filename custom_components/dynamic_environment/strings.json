@@ -272,6 +272,12 @@
       },
       "reheat_rate": {
         "name": "Reheat Rate"
+      },
+      "diagnostics": {
+        "name": "Diagnostics"
+      },
+      "house_diagnostics": {
+        "name": "House Diagnostics"
       }
     },
     "binary_sensor": {

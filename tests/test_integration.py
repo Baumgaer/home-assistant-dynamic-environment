@@ -24,6 +24,7 @@ from sample_config import raw_for_test_house
 
 from custom_components.dynamic_environment.const import (
     BOUNDS,
+    DEFAULT_MANUAL_RELEASE_H,
     DOMAIN,
     DOMAIN_SHADING,
     DOMAIN_TASKS,
@@ -2503,3 +2504,50 @@ async def test_per_opening_contacts_drive_shading_and_heating(
     heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert [c.data.get("temperature") for c in eco] == [19.0]
+
+
+async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) -> None:
+    """D-2026-65: the state the user can quote when something looks wrong.
+
+    One house sensor carries the raw sun/sky/mode facts the automation
+    believes; one per-room sensor carries every controller's latest
+    verdict plus the held devices with their auto-release deadline.
+    """
+    raw = raw_for_test_house()
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 220.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    house = hass.states.get("sensor.dynamic_environment_house_diagnostics")
+    assert house is not None
+    assert "sun +30.0" in house.state and "az 220" in house.state
+    assert house.attributes["elevation"] == 30.0
+    assert house.attributes["manual_release_h"] == DEFAULT_MANUAL_RELEASE_H
+
+    kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
+    assert kitchen is not None
+    assert kitchen.state  # newest verdict is a non-empty string
+    decisions = kitchen.attributes["decisions"]
+    assert "shading" in decisions
+    assert decisions["shading"]["night"]["elevation"] == 30.0
+    assert decisions["shading"]["night"]["close_at"] is not None
+    world = kitchen.attributes["world"]
+    assert world["mode"] and "occupied" in world and "wake_held" in world
+    assert kitchen.attributes["held"] == {}
+    assert kitchen.attributes["house"]["elevation"] == 30.0
+
+    # a hand on the west blind shows up with its auto-release deadline
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    await coord.force_recompute()
+    kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
+    held = kitchen.attributes["held"]
+    assert set(held) == {"cover.kitchen_west"}
+    horizon = datetime.fromisoformat(held["cover.kitchen_west"]["releases_at"])
+    assert horizon - datetime.now() > timedelta(hours=DEFAULT_MANUAL_RELEASE_H - 1)
+    assert "cover.kitchen_west" in kitchen.attributes["decisions"]["shading"]["held"]

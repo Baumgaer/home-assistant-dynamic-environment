@@ -399,6 +399,8 @@ class DynamicEnvironmentCoordinator:
                     scopes=scopes,
                     domain_enabled=self._domain_enabled,
                 )
+                for area_rt in self.areas.values():
+                    area_rt.debug.clear()  # controllers re-note every tick
                 await self._dispatch(now, intents, releases)
                 self._flush_learned()
                 if not self._dirty:
@@ -901,6 +903,26 @@ class DynamicEnvironmentCoordinator:
         return next((c for c in self.controllers if c.domain == domain), None)
 
     # --------------------------------------------------------------- learned
+    def note(self, area_id: str, domain: str, verdict: str, **facts: Any) -> None:
+        """Record one controller's latest decision for the diagnostics (D-2026-65).
+
+        The diagnostics sensors surface these verbatim, so facts stay
+        JSON-simple. Successive notes of one tick merge — dict facts are
+        updated key-wise so the night pass, the sun pass and the vent
+        guard can each describe their share of the decision.
+        """
+        rt = self.areas.get(area_id)
+        if rt is None:
+            return
+        entry = rt.debug.setdefault(domain, {})
+        entry["verdict"] = verdict
+        entry["at"] = datetime.now().isoformat(timespec="seconds")
+        for key, value in facts.items():
+            if isinstance(value, dict) and isinstance(entry.get(key), dict):
+                entry[key].update(value)
+            else:
+                entry[key] = value
+
     def note_learned(self, area_id: str, key: str, value: float) -> None:
         """Controllers report learned values (aufheiz_rate); persisted batched."""
         self._learned_flush[f"{area_id}|{key}"] = value

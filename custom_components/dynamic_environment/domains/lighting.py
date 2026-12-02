@@ -71,10 +71,12 @@ class LightingController(DomainController):
             self._all_lights(view.area_id),
         )
         if view.mode == MODE_MANUAL:
+            self.note(view.area_id, "Manual mode — lighting idle")
             return
         override_was = self.remember(view.area_id, "override")
         self.mark(view.area_id, "override", view.override)
         if view.override and view.occupied:
+            self.note(view.area_id, "override window — lights held")
             return
         if override_was:
             # window just closed — the human may have changed anything;
@@ -91,9 +93,11 @@ class LightingController(DomainController):
             # the identical intent
             sig = (dict(intent.action), tuple(lights))
             if self.remember(view.area_id, "rule") == sig:
+                self.note(view.area_id, "rule held", rule=dict(intent.action))
                 return
             self.mark(view.area_id, "rule", sig)
             self.purge_entity_cache(lights)
+            self.note(view.area_id, "rule", rule=dict(intent.action))
             await self._lighting_intent(view, intent)
             return
         if self.remember(view.area_id, "rule"):
@@ -106,6 +110,7 @@ class LightingController(DomainController):
 
         if not view.occupied:
             # empty: off + fresh start for the next presence (D-2026-10)
+            self.note(view.area_id, "empty — off")
             if self.remember(view.area_id, "on") is not False and await self.issue(
                 "light", "turn_off", entity_id=lights
             ):
@@ -114,32 +119,46 @@ class LightingController(DomainController):
             return
 
         if view.mode == MODE_AWAY:
+            self.note(view.area_id, "Away — away scene")
             await self._aus(view)
             return
         if view.mode == MODE_SLEEP:
+            self.note(view.area_id, "Sleep — night scene")
             await self._nacht(view)
             return
 
         if view.consideration:
             # Baseline that used to ship as the consideration_cap rule
             # (D-2026-21): someone sleeps nearby — night lights only.
+            self.note(view.area_id, "consideration — night lights only")
             await self._consideration_look(view)
             return
         if view.area_class == CLASS_TRANSIT:
             # Presence light for transit rooms ignores lux (used to be the
             # transit_auto rule): passing through always lights the way,
             # slightly below the circadian cap.
+            self.note(view.area_id, "transit — presence light")
             await self._auto_look(view, full=True, dim=view.bound("transit_dim_frac"))
             return
 
         if view.mode == MODE_AUTO and view.lux is not None:
             if view.lux >= view.bound("lux_max"):
+                self.note(
+                    view.area_id,
+                    f"bright enough ({round(view.lux)} lx) — off",
+                    lux=round(view.lux),
+                )
                 await self._aus(view)
                 return
             below_min = view.lux < view.bound("lux_min")
         else:
             below_min = True
 
+        self.note(
+            view.area_id,
+            f"occupied — {'full' if below_min else 'dimmed'} auto look",
+            lux=round(view.lux) if view.lux is not None else None,
+        )
         await self._auto_look(view, full=below_min)
 
     # ------------------------------------------------------------- lookups

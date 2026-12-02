@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Diagnostics you can quote (D-2026-65).** Two read-only sensors tell
+  what the system currently believes and why it acted: **House
+  Diagnostics** states the raw sun and sky (elevation, azimuth, weather,
+  night rest, hand window), and every room's **Diagnostics** sensor
+  shows the newest controller verdict plus per-cover schedule triggers,
+  blackout latch, sun demand and anti-thrash gates, the heating preset
+  with its ladder reason, the cleaner's waiting reason, and each manual
+  hold with the exact moment it auto-releases.
 - **Hand-held devices come home on their own (D-2026-62).** A device you
   moved by hand used to stay held until the room was *seen* empty or you
   called `release_override` — in a room without presence sensors, that
@@ -20,6 +28,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   The week agenda that listed and edited the cleaning calendar's events
   inside the room card is gone — Home Assistant's own calendar view does
   that, and the editor now just assigns the calendar.
+
+### Fixed
+- **An unfilled night-schedule time pair no longer means "closed all
+  day" (D-2026-64).** An opening whose down trigger is *At time* with
+  `down_time` equal to `up_time` inherited `in_window`'s all-day
+  convention and closed its cover every hour — visibly right after a
+  manual release, whatever the sky did. A zero-width window now never
+  fires; the opening follows its other trigger instead.
 
 ### Added
 - **Every opening has its own night schedule (D-2026-60).** Each cover

@@ -131,6 +131,10 @@ class DomainController(ABC):
     def remember(self, area_id: str, kind: str) -> Any:
         return self._last_commands.get((area_id, kind))
 
+    def note(self, area_id: str, verdict: str, **facts: Any) -> None:
+        """Record this domain's latest decision for the diagnostics sensor."""
+        self.coord.note(area_id, self.domain, verdict, **facts)
+
     def forget(self, area_id: str, kind: str) -> None:
         self._last_commands.pop((area_id, kind), None)
 

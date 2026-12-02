@@ -82,6 +82,7 @@ class FakeCoord:
         self.config = type("C", (), {"areas": {"bedroom": FakeArea(roles or {})}})()
         self.empty_min: float | None = None
         self.commands: list[tuple[str, str, dict]] = []
+        self.debug: dict[str, dict] = {}
         self.hass = type(
             "H", (), {"states": type("S", (), {"get": lambda self, eid: None})()}
         )()
@@ -91,6 +92,15 @@ class FakeCoord:
 
     def comfort_temp(self, area_id: str) -> float:
         return 21.0
+
+    def note(self, area_id: str, domain: str, verdict: str, **facts) -> None:
+        entry = self.debug.setdefault(domain, {})
+        entry["verdict"] = verdict
+        for key, value in facts.items():
+            if isinstance(value, dict) and isinstance(entry.get(key), dict):
+                entry[key].update(value)
+            else:
+                entry[key] = value
 
 
 class Recorder:
@@ -469,6 +479,29 @@ async def test_schedule_never_opens_without_a_prior_close() -> None:
     controller = schedule_controller(window, elevation=15.0, now=NOW.replace(hour=12))
     await controller._night_rest(view())
     assert positions(controller) == []
+
+
+async def test_schedule_zero_width_time_pair_never_closes() -> None:
+    """An unfilled time pair is not an all-day close (D-2026-64).
+
+    ``in_window`` reads start == end as "all day" — the opening schedule
+    must not inherit that: a half-filled pair used to hold the cover
+    closed every hour of the day, right after a release gave it back.
+    """
+    window = WindowConfig(
+        id="k",
+        cover="cover.k",
+        down_at="time",
+        down_time="22:00",
+        up_at="time",
+        up_time="22:00",
+    )
+    controller = schedule_controller(window, elevation=15.0)
+    await controller._night_rest(view())  # 22:00 — the old code closed here
+    assert positions(controller) == []
+    note = controller.coord.debug["shading"]
+    assert note["schedule"]["cover.k"]["down_now"] is False
+    assert note["schedule"]["cover.k"]["idle"] == "never closed yet"
 
 
 async def test_schedule_night_rest_pair() -> None:

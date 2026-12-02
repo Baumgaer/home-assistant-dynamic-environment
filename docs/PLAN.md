@@ -319,7 +319,8 @@ home-assistant-dynamic-environment/
 │   │   ├── select.py             # modes (3 levels)
 │   │   ├── number.py             # bounds + wake times
 │   │   ├── switch.py             # domain enables
-│   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate, derived mode
+│   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate, derived mode,
+│   │   │                         #   diagnostics pair (D-2026-65): per-area verdicts + house world
 │   │   └── binary_sensor.py      # occupied, consideration, weather facts …
 │   ├── editor.py + editor_panel/  # Environment editor (panel + REST, D-2026-18/-23)
 │   ├── services.yaml             # reload, recompute, export, import

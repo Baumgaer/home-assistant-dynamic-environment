@@ -77,13 +77,21 @@ class TasksController(DomainController):
         if self._lauf:
             return  # single lane
         if view.mode == MODE_MANUAL:
+            self._note_all("house Manual — cleaning idle")
             return
         if self._fremdlauf():
+            self._note_all("another run on the robot — waiting (D-2026-49)")
             return  # someone else is cleaning — do not fight it (D-2026-49)
         candidate = self._naechste_flaeche(view)
         if candidate is None:
             return
         await self._start(candidate, view.now)
+
+    def _note_all(self, verdict: str) -> None:
+        """One verdict for every area that owns a cleaner (D-2026-65)."""
+        for area_id in self.coord.areas:
+            if self.role(area_id, ROLE_CLEANER):
+                self.note(area_id, verdict)
 
     async def _lauefe_pruefen(self, view: HouseView) -> None:
         for area_id, lauf in list(self._lauf.items()):
@@ -95,6 +103,11 @@ class TasksController(DomainController):
             if status == "cleaning":
                 lauf["gereinigt"] = True
             elapsed = now - lauf["start"]
+            self.note(
+                area_id,
+                f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}",
+                status=status,
+            )
             max_min = self.coord.bound(area_id, "max_runtime")
             zu_ende = (
                 status == "unavailable"
@@ -121,16 +134,28 @@ class TasksController(DomainController):
                 continue
             if not self.role(area_id, ROLE_CLEANER):
                 continue
-            if rt.occupied or self._consideration(area_id):
+            if rt.occupied:
+                self.note(area_id, "room occupied — waiting")
+                continue
+            if self._consideration(area_id):
+                self.note(area_id, "someone sleeps nearby — waiting")
                 continue
             if not self._window_open(area_id, now):
+                self.note(area_id, "outside the cleaning window")
                 continue
             if not self._reachable(area_id):
+                self.note(area_id, "passages blocked by people")
                 continue  # every passage blocked or surrounded by people (D-2026-48)
             zuletzt = self._zuletzt_fuer(area_id)
             intervall = timedelta(hours=self.coord.bound(area_id, "interval_hours"))
             if zuletzt is not None and now - zuletzt < intervall:
+                self.note(
+                    area_id,
+                    f"interval lock — next run from {(zuletzt + intervall):%H:%M}"
+                    " (D-2026-59)",
+                )
                 continue
+            self.note(area_id, "queued — waiting for its turn")
             ready.append((zuletzt or datetime.min, area_id))
         if not ready:
             return None

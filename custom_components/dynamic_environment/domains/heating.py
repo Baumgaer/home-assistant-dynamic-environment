@@ -74,6 +74,8 @@ class HeatingController(DomainController):
         self._regel: dict[str, tuple] = {}  # area → current intent signature
         # venting state machine (D-2026-36): area → {offen: bool, seit: datetime}
         self._fenster: dict[str, dict] = {}
+        # why the ladder decided as it did — for the diagnostics (D-2026-65)
+        self._grund: dict[str, str] = {}
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
@@ -112,6 +114,13 @@ class HeatingController(DomainController):
             self._entsperren(view.area_id, thermostats)
             preset = intent.action["preset"]
             target = self._target(view, preset)
+            self.note(
+                view.area_id,
+                f"rule preset {preset} → {target:.1f} °C",
+                preset=preset,
+                target=round(target, 1),
+                reason="rule intent",
+            )
             await self._set_preset(view.area_id, thermostats, preset, target, view)
             return
         if self._regel.pop(view.area_id, None) is not None:
@@ -119,12 +128,19 @@ class HeatingController(DomainController):
             # a state the real world left behind → re-assert (D-2026-13)
             self._entsperren(view.area_id, thermostats)
         if view.override:
+            self.note(view.area_id, "override window — thermostats idle")
             return  # manual operation wins during the override window
         phase = self._fensterphase(view, thermostats)
         if phase == "open":
             # vented for a while now — step back to eco regardless of the
             # ladder, but no deeper: the room must not freeze while nobody
             # is watching the window
+            self.note(
+                view.area_id,
+                "vented — eco floor",
+                preset=PRESET_ECO,
+                reason="window open",
+            )
             if self._zuletzt.get(view.area_id, (None,))[0] != PRESET_ECO:
                 self._entsperren(view.area_id, thermostats)
                 await self._set_preset(
@@ -136,11 +152,27 @@ class HeatingController(DomainController):
                 )
             return
         if phase:
+            self.note(view.area_id, f"vent buffer ({phase}) — holding")
             return  # buffer running: hold whatever the room is at
         preset = self._stufenleiter(view)
         target = self._target(view, preset)
+        reason = self._grund.get(view.area_id, "")
         if self._blockiert(view, preset, target):
+            self.note(
+                view.area_id,
+                f"{preset} → {target:.1f} °C — blocked (anti-thrash)",
+                preset=preset,
+                target=round(target, 1),
+                reason=reason,
+            )
             return
+        self.note(
+            view.area_id,
+            f"{preset} → {target:.1f} °C — {reason}",
+            preset=preset,
+            target=round(target, 1),
+            reason=reason,
+        )
         await self._set_preset(view.area_id, thermostats, preset, target, view)
 
     def _entsperren(self, area_id: str, thermostats: list[str]) -> None:
@@ -158,45 +190,68 @@ class HeatingController(DomainController):
 
     # ----------------------------------------------------------- stufenleiter
     def _stufenleiter(self, view: AreaView) -> str:
-        """The plan §6 ladder, gate chain house → class → presence."""
+        """The plan §6 ladder, gate chain house → class → presence.
+
+        Side effect (D-2026-65): records *why* it decided under
+        ``self._grund`` so the diagnostics sensor can show the reason.
+        """
+        grund = self._grund
         if view.area_class == CLASS_TRANSIT:
+            grund[view.area_id] = "transit room — frost floor"
             return PRESET_FROST  # non-configurable floor
         if view.house_mode == MODE_AWAY:
             if view.occupied:
+                grund[view.area_id] = "Away flag but occupied — comfort"
                 return PRESET_COMFORT  # someone is there despite the flag
             # deep setback, but consideration keeps the sleeping side at eco
             preset = PRESET_ECO if view.consideration else PRESET_ECO_TIEF
+            grund[view.area_id] = (
+                "Away — eco (consideration)"
+                if view.consideration
+                else "Away — deep setback"
+            )
         elif view.house_mode == MODE_SLEEP:
             preset = PRESET_SCHLAF if not view.occupied else PRESET_ECO
+            grund[view.area_id] = (
+                "Sleep — night setback" if not view.occupied else "Sleep — occupied eco"
+            )
         elif view.house_mode == MODE_ECO:
             if view.occupied:
+                grund[view.area_id] = "Eco mode but occupied — comfort"
                 return PRESET_COMFORT
             preset = PRESET_ECO
+            grund[view.area_id] = "Eco mode — eco"
         elif view.wake_held and not view.occupied:
             # D-2026-61: the night is not over while the bedroom wake-up
             # gate holds — the setback stays even though the house mode
             # already moved on; waking up counts as coming home, and the
             # reheat below preheats towards the window's end
             preset = PRESET_SCHLAF
+            grund[view.area_id] = "wake-up gate holds — night setback stays"
         elif view.occupied:  # Auto: presence refinement
+            grund[view.area_id] = "occupied — comfort"
             return PRESET_COMFORT
         else:
             # empty longer than eco_verzug → eco
             empty_min = self.coord.empty_minutes(view.area_id)
             if empty_min is not None and empty_min >= view.bound("eco_delay_min"):
                 preset = PRESET_ECO
+                grund[view.area_id] = f"empty {empty_min:.0f} min ≥ delay — eco"
             elif self._zuletzt.get(view.area_id, (None,))[0] in (
                 PRESET_ECO,
                 PRESET_ECO_TIEF,
                 PRESET_SCHLAF,
             ):
                 preset = self._zuletzt[view.area_id][0]  # hold during kurz_weg
+                grund[view.area_id] = f"brief absence — holding {preset}"
             else:
+                grund[view.area_id] = "brief absence — comfort"
                 return PRESET_COMFORT
         # Reheat baseline (D-2026-21, used to ship as the ``reheat`` rule):
         # presence expected within the lead time → preheat. The lead time is
         # the learned ramp (§6, §13) floored by ``reheat_lead_min``.
         if view.house_mode != MODE_MANUAL and self._return_expected(view, preset):
+            grund[view.area_id] = f"reheat — presence expected (from {preset})"
             return PRESET_COMFORT
         return preset
 

@@ -1,6 +1,9 @@
-"""Fact sensors: resolved modes, occupancy duration, lux, learned rates."""
+"""Fact sensors: resolved modes, occupancy duration, lux, learned rates,
+and the diagnostics pair that lays the whole decision state bare."""
 
 from __future__ import annotations
+
+from datetime import datetime, timedelta
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -14,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CLASS_TRANSIT, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
+from .engine.timeutil import in_window, minutes_of
 from .entities import DEEntityBase, async_precreate
 
 
@@ -23,7 +27,10 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
-    entities: list[SensorEntity] = [HouseSourceSensor(coord)]
+    entities: list[SensorEntity] = [
+        HouseSourceSensor(coord),
+        HouseDiagnosticsSensor(coord),
+    ]
     for area_id, area in coord.config.areas.items():
         entities.extend(
             [
@@ -31,6 +38,7 @@ async def async_setup_entry(
                 OccupiedForSensor(coord, area_id),
                 AwayInSensor(coord, area_id),
                 ReheatRateSensor(coord, area_id),
+                AreaDiagnosticsSensor(coord, area_id),
             ]
         )
         if area.area_class == CLASS_TRANSIT:
@@ -167,3 +175,127 @@ class ReheatRateSensor(DEEntityBase, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.coord.areas[self._area_id].reheat_rate
+
+
+class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
+    """The raw world the automation acts on — one copy-pasteable entity.
+
+    The state names the sun and sky the house currently believes in; the
+    attributes hold every house-level fact (mode, presence, weather,
+    price, night rest, the hand-control window) so a support request can
+    simply quote this entity instead of guessing (D-2026-65).
+    """
+
+    _attr_icon = "mdi:sun-clock"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
+        super().__init__(
+            coord,
+            "house:diagnostics",
+            "house_diagnostics",
+            "house",
+            "diagnostics",
+        )
+
+    @property
+    def native_value(self) -> str:
+        house = self.coord.house
+        if house.elevation is None or house.azimuth is None:
+            return "no sun position"
+        return (
+            f"sun {house.elevation:+.1f}° · az {house.azimuth:.0f}°"
+            f" · {house.weather_state or 'no sky report'}"
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        house = self.coord.house
+        now = datetime.now()
+        return {
+            "mode": house.mode,
+            "mode_source": house.source,
+            "elevation": house.elevation,
+            "azimuth": house.azimuth,
+            "weather_state": house.weather_state,
+            "outdoor_lux": house.outdoor_lux,
+            "outdoor_temperature": house.outdoor_temperature,
+            "energy_price": house.energy_price,
+            "at_home": house.at_home,
+            "people_home": house.people_home,
+            "security_mode": house.security_mode,
+            "night_rest": in_window(
+                minutes_of(now), *self.coord.config.global_.night_rest
+            ),
+            "manual_release_h": self.coord.config.global_.manual_release_h,
+        }
+
+
+class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
+    """Every controller's latest decision for one room (D-2026-65).
+
+    The state shows the newest verdict of the tick; the attributes carry
+    all domain verdicts with their facts, the room's world-model slice
+    and the manual holds with the exact moment the auto-release of
+    D-2026-62 will hand each device back to the house.
+    """
+
+    _attr_icon = "mdi:stethoscope"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:diagnostics",
+            "diagnostics",
+            area_id,
+            "diagnostics",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> str:
+        rt = self.coord.areas[self._area_id]
+        latest = ("", "idle")
+        for entry in rt.debug.values():
+            if entry.get("at", "") >= latest[0]:
+                latest = (entry.get("at", ""), entry.get("verdict", "idle"))
+        return latest[1][:255]
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        coord = self.coord
+        rt = coord.areas[self._area_id]
+        hours = coord.config.global_.manual_release_h
+        held = {}
+        for entity_id, last_hand in rt.held.items():
+            release_at = last_hand + timedelta(hours=hours) if hours else None
+            held[entity_id] = {
+                "last_hand": last_hand.isoformat(timespec="seconds"),
+                "releases_at": (
+                    release_at.isoformat(timespec="seconds") if release_at else None
+                ),
+            }
+        return {
+            "decisions": rt.debug,
+            "world": {
+                "mode": rt.mode,
+                "occupied": rt.occupied,
+                "occupied_for_min": rt.presence_min,
+                "away_in_min": rt.away_in_min,
+                "people_in_room": rt.people_in_room,
+                "sleeping": rt.sleeping,
+                "wake_held": rt.wake_held,
+                "consideration": rt.consideration.active,
+                "lux": round(rt.lux) if rt.lux is not None else None,
+                "temperature": rt.temperature,
+                "preset": rt.preset_current,
+                "override": rt.override_active(datetime.now()),
+            },
+            "held": held,
+            "house": {
+                "mode": coord.house.mode,
+                "elevation": coord.house.elevation,
+                "azimuth": coord.house.azimuth,
+                "weather": coord.house.weather_state,
+            },
+        }

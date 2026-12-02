@@ -80,6 +80,20 @@ NO_LUX_SKY = "sunny"
 NO_LUX_FACTOR = 0.5
 
 
+def _schedule_window(window: WindowConfig, now_min: int) -> bool:
+    """The ``time`` blackout window of an opening (D-2026-64).
+
+    ``in_window`` reads ``start == end`` as *all day* — right for mode
+    profiles, fatal for an opening schedule: a half-filled time pair
+    (down_time == up_time) would then close the cover every hour of the
+    day. A zero-width window therefore never fires: neither down nor up,
+    and the opening simply behaves as if on its other trigger.
+    """
+    if window.down_time == window.up_time:
+        return False
+    return in_window(now_min, window.down_time, window.up_time)
+
+
 @dataclass(slots=True)
 class _ShadeMove:
     """Anti-thrash memory for one sun-driven cover (D-2026-58).
@@ -115,6 +129,12 @@ class ShadingController(DomainController):
         self._house = view
 
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
+        if view.held:
+            self.note(
+                view.area_id,
+                "held by hand — awaiting release",
+                held=sorted(view.held),
+            )
         if await self._vent_guard(view):
             return  # venting owns the covers until the contacts close
         if intent is not None:
@@ -127,7 +147,11 @@ class ShadingController(DomainController):
                 return
             self.forget(view.area_id, "nacht")  # rule owns the blinds now
             if "position" in intent.action:
-                await self._positions(covers, int(intent.action["position"]))
+                position = int(intent.action["position"])
+                self.note(view.area_id, f"rule → position {position}")
+                await self._positions(covers, position)
+            else:
+                self.note(view.area_id, "rule active (no position)")
             return
         await self._night_rest(view)
         await self._auto_shade(view)  # after the blackout so a dusk tick
@@ -199,6 +223,14 @@ class ShadingController(DomainController):
                 was_hit or hit,
                 was_geo or geo,
             )
+        self.note(
+            view.area_id,
+            f"sun: closing demand {factor:.2f} (sky {house.weather_state})",
+            sun={
+                cover: {"want": value, "hit": hit, "geo": geo}
+                for cover, (value, hit, geo) in targets.items()
+            },
+        )
         for cover, (value, hit, geo) in sorted(targets.items()):
             await self._shade_move(cover, value, hit, geo, view, house)
 
@@ -234,23 +266,31 @@ class ShadingController(DomainController):
         mem = self._shade.get(cover)
         if mem is None:
             mem = self._shade[cover] = _ShadeMove()
+
+        def gate(reason: str) -> None:
+            self.note(view.area_id, f"sun {cover}: {reason}", moves={cover: reason})
+
         if hit:
             mem.dark_since = None
         if mem.target is None:
             if value <= 0 and not mem.assert_next:
                 mem.target = 0  # booting in daylight — nothing to assert
+                gate("booting in daylight — nothing to assert")
                 return
         elif value == mem.target and not mem.assert_next:
+            gate(f"holding {mem.target}")
             return
         current = mem.target or 0
         state = self.coord.hass.states.get(cover)
         if state is not None and state.state in COVER_MOVING:
+            gate("cover still moving — decide when it stops")
             return  # commanded move still running — decide when it stops
         if value == 0 and current > 0:
             if self.remember(view.area_id, f"nacht:{cover}") is True or (
                 self.remember(view.area_id, "nacht") is True
                 and cover in self.role(view.area_id, ROLE_BLINDS)
             ):
+                gate("blackout owns this cover — darkness outranks the sun")
                 return  # the blackout owns this cover now — darkness
             # overrides what the sun path did before (D-2026-58/60)
             now = view.now or house.now
@@ -259,10 +299,16 @@ class ShadingController(DomainController):
                 if mem.dark_since is None:
                     mem.dark_since = now
                 if now - mem.dark_since < SHADE_OPEN_SETTLE:
+                    gate(
+                        "cloud release — settling before opening "
+                        f"(since {mem.dark_since:%H:%M})"
+                    )
                     return
         elif abs(value - current) < SHADE_DEADBAND and not mem.assert_next:
+            gate(f"dead band — {value} vs current {current}")
             return  # wiggle inside the dead band — hardware stays put
         if await self._positions([cover], value):
+            gate(f"→ position {value}")
             mem.target = value
             mem.dark_since = None
             mem.assert_next = False
@@ -319,11 +365,14 @@ class ShadingController(DomainController):
         """
         house = self._house
         if house is None or house.elevation is None:
+            self.note(view.area_id, "blackout idle — no sun position")
             return
         position = int(view.bound("night_blind_position"))
         if position <= 0:
+            self.note(view.area_id, "blackout disabled — night position 0")
             return
         if view.override or view.house_mode == MODE_MANUAL:
+            self.note(view.area_id, "blackout idle — override / Manual mode")
             return
         await self._blackout_baseline(view, house, position)
         await self._opening_schedule(view, house, position)
@@ -344,18 +393,50 @@ class ShadingController(DomainController):
         close_at = NIGHT_CLOSE_ELEVATION
         if view.bound("night_blinds_at_dusk") >= 1:
             close_at = NIGHT_DUSK_ELEVATION
+        closed = self.remember(view.area_id, "nacht")
+        facts = {
+            "night": {
+                "elevation": round(house.elevation, 1),
+                "close_at": close_at,
+                "open_at": NIGHT_OPEN_ELEVATION,
+                "latch": closed,
+                "covers": covers,
+            }
+        }
         if house.elevation <= close_at:
             want = True
+            why = f"night: elevation {house.elevation:.1f}° ≤ {close_at}° — closing"
         elif house.elevation >= NIGHT_OPEN_ELEVATION:
             if view.sleeping:
+                self.note(
+                    view.area_id,
+                    f"night: dawn at {house.elevation:.1f}° but someone sleeps"
+                    " — staying closed",
+                    **facts,
+                )
                 return  # still asleep — the blinds stay down (D-2026-47)
             want = False
+            why = f"night: dawn at {house.elevation:.1f}° — opening"
         else:
+            self.note(
+                view.area_id,
+                f"night: twilight band ({close_at}…{NIGHT_OPEN_ELEVATION}°)"
+                f" at {house.elevation:.1f}° — holding the last decision",
+                **facts,
+            )
             return  # twilight band: hold whatever the last decision was
-        closed = self.remember(view.area_id, "nacht")
-        if closed is want or (closed is None and not want):
-            return  # unchanged, or no dusk decision yet → never open blindly
+        if closed is want:
+            self.note(view.area_id, f"{why} — unchanged, idle", **facts)
+            return
+        if closed is None and not want:
+            self.note(
+                view.area_id,
+                f"{why} — never closed since boot, won't open blindly",
+                **facts,
+            )
+            return  # no dusk decision yet → never open blindly
         if await self._positions(covers, position if want else 0):
+            self.note(view.area_id, f"{why} → {position if want else 0}", **facts)
             self.mark(view.area_id, "nacht", want)
             for cover in covers:
                 self._shade.pop(cover, None)
@@ -372,29 +453,59 @@ class ShadingController(DomainController):
         """
         area = self.coord.config.areas[view.area_id]
         now_min = minutes_of(house.now)
+        report: dict[str, dict] = {}
+        verdict = "schedule: holding"
         for window in area.windows:
             cover = window.cover
             if cover is None or not window.night or not area.participates(cover):
                 continue  # contact-only or opted out (D-2026-51)
+            closed = self.remember(view.area_id, f"nacht:{cover}")
+            entry: dict = {
+                "down": window.down_at,
+                "down_now": False,
+                "up": window.up_at,
+                "up_now": False,
+                "latch": closed,
+            }
+            report[cover] = entry
             if cover in view.held:
+                entry["held"] = True
                 continue  # a human owns it until release (D-2026-32)
             if cover in self.role(view.area_id, ROLE_BLINDS):
+                entry["by_baseline"] = True
                 continue  # the baseline already steers this cover
-            closed = self.remember(view.area_id, f"nacht:{cover}")
-            if self._down_now(view, window, house, now_min):
-                want: bool | None = True
-            elif self._up_now(window, house, now_min) and not view.wake_held:
+            down = self._down_now(view, window, house, now_min)
+            up = self._up_now(window, house, now_min)
+            entry["down_now"] = down
+            entry["up_now"] = up and not view.wake_held
+            if down:
+                want: bool = True
+                verdict = f"schedule: {cover} closing — {window.down_at}"
+            elif up and not view.wake_held:
                 want = False
+                verdict = f"schedule: {cover} opening — {window.up_at}"
             else:
+                if up:
+                    entry["wake_held"] = True
+                    verdict = f"schedule: {cover} up due — wake-up gate defers"
                 continue  # neither trigger speaks — hold
             if closed is want or (closed is None and not want):
+                entry["idle"] = "unchanged" if closed is want else "never closed yet"
                 continue  # unchanged, or no down decision yet — never
             # open an opening that has not been proven closed (D-2026-60)
             if await self._positions([cover], position if want else 0):
+                entry["acted"] = position if want else 0
+                self.note(
+                    view.area_id,
+                    f"{verdict} → {position if want else 0}",
+                    schedule=report,
+                )
                 self.mark(view.area_id, f"nacht:{cover}", want)
                 # the blackout asserted a real position — the sun path
                 # restarts its anti-thrash memory from there (D-2026-58)
                 self._shade.pop(cover, None)
+        if report:
+            self.note(view.area_id, verdict, schedule=report)
 
     def _down_now(
         self, view: AreaView, window: WindowConfig, house: HouseView, now_min: int
@@ -412,7 +523,7 @@ class ShadingController(DomainController):
             # the *real* global night rest — Sleep mode, whose entry the
             # sleep gates (D-2026-42) can defer, not just its time window
             return house.mode == MODE_SLEEP
-        return in_window(now_min, window.down_time, window.up_time)
+        return _schedule_window(window, now_min)
 
     @staticmethod
     def _up_now(window: WindowConfig, house: HouseView, now_min: int) -> bool:
@@ -431,7 +542,7 @@ class ShadingController(DomainController):
             )
         if window.up_at == "night_rest":
             return house.mode != MODE_SLEEP
-        return not in_window(now_min, window.down_time, window.up_time)
+        return not _schedule_window(window, now_min)
 
     # ---------------------------------------------------------- vent guard
     def _shade_covers(self, view: AreaView) -> list[str]:
@@ -486,6 +597,14 @@ class ShadingController(DomainController):
                 self._forget_blackout(view, covers)
             return False
         self._vent[view.area_id] = covers
+        if door:
+            self.note(view.area_id, "vented — door open, covers pinned fully open")
+        else:
+            self.note(
+                view.area_id,
+                f"vented — window open, pinned at vent position "
+                f"{int(view.bound('vent_position'))}",
+            )
         await self._positions(covers, 0 if door else int(view.bound("vent_position")))
         self._forget_blackout(view, covers)  # blackout re-asserts after venting
         return True

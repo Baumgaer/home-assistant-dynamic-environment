@@ -51,6 +51,9 @@ class AreaRuntime:
     #: (D-2026-32, D-2026-53). Value: the last hand on the device.
     held: dict[str, datetime] = field(default_factory=dict)
     last_command: dict[str, Any] = field(default_factory=dict)  # dedup per controller
+    #: latest decision per domain for the diagnostics sensors (D-2026-65) —
+    #: domain → {verdict, at, …facts}; rebuilt from scratch on every tick
+    debug: dict[str, Any] = field(default_factory=dict)
 
     def override_active(self, now: datetime) -> bool:
         return self.override_bis is not None and now < self.override_bis

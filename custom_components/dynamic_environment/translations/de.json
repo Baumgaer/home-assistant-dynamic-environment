@@ -272,6 +272,12 @@
       },
       "reheat_rate": {
         "name": "Aufheizrate"
+      },
+      "diagnostics": {
+        "name": "Diagnose"
+      },
+      "house_diagnostics": {
+        "name": "Haus-Diagnose"
       }
     },
     "binary_sensor": {

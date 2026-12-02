@@ -1849,3 +1849,65 @@ calendar.
 the `cal_*` keys, 153 pytest green; live screenshots of the Cleaning
 group and the room card retaken against the slimmed UI (cleaner and
 calendar pickers above the comfort ranges, no agenda).
+
+## D-2026-64 · An empty schedule window is empty, not "all day"
+
+**Context.** Round-19 feedback: the covers were given back and closed
+*immediately* — "obwohl es noch nicht dämmert und auch der Himmel nicht
+klar ist". Every dusk/dawn path was exonerated by the report itself;
+the one trigger that closes regardless of sky or clock is the per-
+opening `time` schedule evaluated through `in_window`, and `in_window`
+reads `start == end` as *all day*. That convention is deliberate for
+mode time profiles — but a half-filled opening schedule (`down_time`
+equal to `up_time`) inherits it, and such an opening is then forever
+inside its own down window: the moment a manual hold releases, the
+blackout pass re-asserts the closing position.
+
+**Decision.** The opening schedule gets its own window reader,
+`_schedule_window`: a zero-width pair never fires — neither down nor
+up — and the opening simply behaves as if it were on its other trigger.
+The all-day semantics of `in_window` stay untouched everywhere else
+(profiles). Graceful by design: refusing to *load* a config a user
+already saved would be a worse service than ignoring an unfilled pair.
+
+**Verification.** `test_schedule_zero_width_time_pair_never_closes`
+holds the old repro (22:00→22:00, once the closing command, now silence
+with an `idle: never closed yet` line in the diagnostics) and the whole
+schedule suite stays green.
+
+## D-2026-65 · Every decision wears its reason: the diagnostics pair
+
+**Context.** Same round: "Vielleicht implementierst du auch mal einige
+Sensoren, mit denen man all das mal anständig debuggen kann, damit ich
+dir auch sagen kann, welchen Zustand das System gerade hat." When a
+cover moved "wrong", the user had no way to tell what the system
+believed — sun elevation, latch states, trigger evaluations, the held
+set — because all of it lived in controller memory and DEBUG logs.
+
+**Decision.** One house sensor plus one per room, pure read-only views
+of state the controllers now record every tick. Each controller calls
+`coord.note(area, verdict, **facts)` at its decision points; the
+coordinator stores the notes per area (`AreaRuntime.debug`, cleared at
+the top of every dispatch so disabled domains and removed openings
+leave no stale text behind) and merges same-tick dict facts, so the
+night pass, the sun path and the vent guard can each describe their
+share. `sensor.dynamic_environment_house_diagnostics` states the raw
+sun/sky the house believes and attributes every house fact — mode and
+source, elevation, azimuth, weather, outdoor lux, night rest, the hand
+window of D-2026-62. `sensor.dynamic_environment_<area>_diagnostics`
+shows the newest verdict of the room and attributes all verdicts with
+their facts (per-cover schedule triggers and latch state, sun demand
+and anti-thrash gate reasons, heating preset with its ladder reason,
+cleaning's waiting reason including the D-2026-59 lock horizon), the
+world-model slice, and the manual holds with the exact `releases_at`
+moment each device returns to the house. Verdict texts are English
+(log-level strings, per the repo rule); the sensors are the debug
+surface, not the dashboard UI — they carry no translations beyond
+their names.
+
+**Verification.** The integration test reads both sensors from the
+running instance: sun facts on the house entity, the shading schedule
+report and heating reason on the room entity, and a hand on the west
+blind appearing under `held` with a release deadline one hand-window
+ahead. Live run on the scratch instance shows a full kitchen verdict
+chain — schedule, sun demand, anti-thrash gate — in the attributes.
