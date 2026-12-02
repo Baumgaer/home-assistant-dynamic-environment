@@ -125,8 +125,25 @@ class DomainController(ABC):
         ]:
             del self._last_commands[stale]
         self._last_commands[key] = signature
+        self.coord.record_desired(
+            self.domain,
+            entities,
+            domain,
+            service,
+            {k: v for k, v in payload.items() if k != "entity_id"},
+            **self._want_extra(domain, service, payload),
+        )
         await self.coord.async_issue(domain, service, payload)
         return True
+
+    def _want_extra(
+        self, domain: str, service: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Facts that make the raw command readable in the diagnostics
+        ledger (D-2026-68). The base delivers the command as it goes out;
+        controllers whose service values only mean something in their own
+        language override this to add that reading."""
+        return {}
 
     def remember(self, area_id: str, kind: str) -> Any:
         return self._last_commands.get((area_id, kind))

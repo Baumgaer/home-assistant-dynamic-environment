@@ -1969,3 +1969,58 @@ the user's cause; this was a way for schedules to vanish entirely.
 `up_time` (and D-2026-66's `cover_position_mode`) for every window, and
 the window round-trip test pins the full stored dict, so a field added
 to the schema cannot slip through unpersisted again unnoticed.
+
+## D-2026-68 · The diagnostics show the Soll, not just what happened
+
+**Context.** Round 21: "Der Sensor 'Diagnose' für jeden Raum ist doch
+eher ein 'Wird gereinigt' … Hausdiagnose sollte noch mehr anzeigen,
+also z.B. dass Rollos runter oder hochgehen sollten oder welche
+Lichtszene theoretisch gerade läuft. … Quasi der Sollzustand. Die
+Realität (also physisch) ist dann der Istzustand." The room sensor
+states *one rolling verdict* — when cleaning was the last domain to
+speak, the room "Diagnose" reads like a cleaning status; and nowhere
+did the system admit what it currently *wants* of a device, so Soll
+and Ist could only be compared by hand.
+
+**Decision.** Every command is now stamped into a per-area *desired
+ledger* (`AreaRuntime.desired`): entity → service, wire payload and —
+for covers — the same demand in the integration's own closing degrees
+plus the resolved direction. A hand on a device voids its entry until
+the next command re-stamps it, and a domain that stops deciding stops
+being believed: entries are pruned whenever their domain survives a
+dispatch without recording any verdict. The room sensor's state line
+becomes the Soll summary ("1 cover down · 2 lights off · heat 17°"),
+its `should` attribute pairs each wanted state with the live device
+reading (`is`, `position`) — a mismatch there is the bug worth
+reporting. The house sensor gains `rooms`: per area the mode Auto
+currently resolves to and the room's Soll line — the mode theory in
+one glanceable attribute.
+
+**Verification.** The diagnostics test drives the pair end to end:
+deep dusk puts the blind into the ledger (`want.position 0`,
+`closing 100`, `dir 0=closed`) while the device still reports open —
+the Soll/Ist gap visible — a hand removes the entry, and the house
+sensor's `rooms` attribute names each room's mode and Soll. The live
+scratch instance shows the full picture across all three rooms.
+
+## D-2026-69 · One broken row must not blank the editor
+
+**Context.** Round 21, urgent: "Jetzt sehe ich im Editor meine
+konfigurierten Räume nicht mehr und kann auch keine hinzufügen." The
+round-20 direction select passed a *function* where `selectBox`
+iterates its options — a runtime `TypeError` inside `_coverRow` that
+took down the render of every room card. `node --check` had passed
+because the file parses fine; no gate had ever *rendered* the panel.
+
+**Decision.** Fixed the argument, and hardened on two levels. In the
+panel, each cover row is rendered behind a try/catch that degrades to
+a one-line error note for its own cover instead of swallowing the
+list. And `scripts/check_panel_render.js` now renders a real cover row
+head-less: a ~150-line DOM stub, the actual panel code, one fixture
+opening with schedule and direction select — it fails exactly where
+the user's browser failed ("opts is not iterable") and is part of the
+gate list from now on.
+
+**Verification.** The harness was proven both ways: with the bug
+re-inserted it exits 1 with the same TypeError, with the fix it exits
+0 naming the rendered direction options.

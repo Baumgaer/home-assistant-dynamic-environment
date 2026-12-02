@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Diagnostics show the Soll next to the Ist (D-2026-68).** Every room
+  now tracks what the integration currently *wants* of each device: the
+  room Diagnostics sensor's state line names the demand ("1 cover down
+  · 2 lights off · heat 17°") instead of one rolling verdict, and its
+  `should` attribute pairs each wanted position (in the integration's
+  closing degrees and on the wire) with what the device physically
+  reports — a mismatch there is the bug worth reporting. The House
+  Diagnostics sensor gained a `rooms` attribute: per room the mode Auto
+  currently resolves to plus the room's Soll line.
 - **Covers count from their own end (D-2026-66).** Every position is now
   converted per cover on its way out: Home Assistant covers (0 % =
   closed) get the complement of the integration's closing degrees,
@@ -39,6 +48,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   that, and the editor now just assigns the calendar.
 
 ### Fixed
+- **The editor blanked the whole room list (D-2026-69).** The round-20
+  direction select crashed every cover row at render time, which took
+  down every room card — no rooms, no add button. Fixed, each row now
+  degrades to an inline error note instead, and a new head-less render
+  check (`scripts/check_panel_render.js`) fails whenever the panel
+  code throws on a row.
 - **Every cover command used to arrive mirrored (D-2026-66).** The
   integration speaks closing degrees (100 = fully shut) but sent them
   raw into `set_cover_position`, where 0 % is closed — so a release

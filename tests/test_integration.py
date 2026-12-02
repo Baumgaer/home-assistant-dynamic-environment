@@ -2609,3 +2609,32 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     horizon = datetime.fromisoformat(held["cover.kitchen_west"]["releases_at"])
     assert horizon - datetime.now() > timedelta(hours=DEFAULT_MANUAL_RELEASE_H - 1)
     assert "cover.kitchen_west" in kitchen.attributes["decisions"]["shading"]["held"]
+
+    # D-2026-68: Soll meets Ist. Deep dusk demands the blind fully shut;
+    # the ledger names the demand in the integration's own closing degrees
+    # next to what the device physically reports.
+    async_mock_service(hass, "cover", "set_cover_position")
+    hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+    await hass.async_block_till_done()
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 220.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
+    assert "covers down" in kitchen.state  # the state line speaks the Soll
+    blind = kitchen.attributes["should"]["cover.kitchen_blind"]
+    assert blind["want"] == {"position": 0}  # HA standard: shut is 0 on the wire
+    assert blind["closing"] == 100 and blind["dir"] == "0=closed"
+    assert blind["is"] == "open" and blind["position"] == 100  # reality lags
+    rooms = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes[
+        "rooms"
+    ]
+    assert "cover" in rooms["kitchen"]["should"]
+    assert rooms["kitchen"]["mode"]
+
+    # a hand on the device voids the demand — until the house gets it back
+    hass.states.async_set("cover.kitchen_blind", "closed", {"current_position": 0})
+    await hass.async_block_till_done()
+    await coord.force_recompute()
+    kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
+    assert "cover.kitchen_blind" not in kitchen.attributes["should"]

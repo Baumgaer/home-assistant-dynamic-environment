@@ -54,6 +54,16 @@ class AreaRuntime:
     #: latest decision per domain for the diagnostics sensors (D-2026-65) —
     #: domain → {verdict, at, …facts}; rebuilt from scratch on every tick
     debug: dict[str, Any] = field(default_factory=dict)
+    #: the state the integration currently wants for each device (D-2026-68):
+    #: entity → {domain, service, want, …} — stamped by every command, gone
+    #: while a hand holds the device, and pruned whenever the entry's domain
+    #: survives a dispatch without recording any decision
+    desired: dict[str, Any] = field(default_factory=dict)
+    #: domains that recorded a decision in the ongoing / the last dispatch
+    #: (D-2026-68): a domain that stopped ticking must not leave a stale
+    #: "wanted" behind
+    noted: set[str] = field(default_factory=set)
+    noted_last: set[str] = field(default_factory=set)
 
     def override_active(self, now: datetime) -> bool:
         return self.override_bis is not None and now < self.override_bis

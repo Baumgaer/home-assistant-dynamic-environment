@@ -1518,7 +1518,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     }
     for (const cover of covers) {
-      box.appendChild(this._coverRow(areaId, area, byCover, cover));
+      let row;
+      try {
+        row = this._coverRow(areaId, area, byCover, cover);
+      } catch (err) {
+        // one broken row must never swallow the whole room list
+        row = el("div", {
+          class: "de-coverRow de-errorNote",
+          text: `${cover}: ${err}`,
+        });
+      }
+      box.appendChild(row);
     }
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
     if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
@@ -1851,7 +1861,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           { class: "de-row" },
           labelText(this._t("editor.cover_dir_label", "Position counts")),
           selectBox(
-            () => [
+            [
               {
                 id: "auto",
                 label: this._t("editor.cover_dir_auto", "Auto (learned)"),

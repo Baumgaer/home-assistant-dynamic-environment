@@ -177,6 +177,89 @@ class ReheatRateSensor(DEEntityBase, SensorEntity):
         return self.coord.areas[self._area_id].reheat_rate
 
 
+def _live_reading(hass, entity_id: str) -> dict:
+    """What the device physically reports right now — the Ist side of
+    the Soll/Ist pair (D-2026-68)."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return {"is": None}
+    out: dict = {"is": state.state}
+    attrs = state.attributes
+    kind = entity_id.split(".", 1)[0]
+    if kind == "cover" and isinstance(attrs.get("current_position"), int):
+        out["position"] = attrs["current_position"]
+    elif kind == "light" and isinstance(attrs.get("brightness"), int):
+        out["brightness_pct"] = round(attrs["brightness"] / 255 * 100)
+    elif kind == "climate":
+        out["temperature"] = attrs.get("temperature")
+    return out
+
+
+def should_summary(coord, area_id: str) -> str:
+    """One quotable line: what the integration currently wants here.
+
+    Reads the desired ledger every command stamps (D-2026-68) — covers
+    in their own closing degrees, lights by on/off, heating by setpoint
+    — so the Soll state is visible without parsing verdicts.
+    """
+    rt = coord.areas[area_id]
+    counts = {"down": 0, "up": 0, "partly": 0}
+    lights = {"on": 0, "off": 0}
+    heat: list[str] = []
+    extra = 0
+    for entry in rt.desired.values():
+        domain = entry.get("domain")
+        want = entry.get("want") or {}
+        if domain == "shading":
+            closing = entry.get("closing")
+            if not isinstance(closing, int):
+                counts["partly"] += 1
+            elif closing >= 90:
+                counts["down"] += 1
+            elif closing <= 10:
+                counts["up"] += 1
+            else:
+                counts["partly"] += 1
+        elif domain == "lighting":
+            service = str(entry.get("service", ""))
+            if want.get("on") is False or service.endswith("turn_off"):
+                lights["off"] += 1
+            else:
+                lights["on"] += 1
+        elif domain == "heating":
+            if want.get("temperature") is not None:
+                heat.append(f"{float(want['temperature']):g}°")
+            elif want.get("preset"):
+                heat.append(str(want["preset"]))
+            else:
+                extra += 1
+        else:
+            extra += 1
+    parts: list[str] = []
+    covers = sum(counts.values())
+    if covers:
+        buckets = {w: n for w, n in counts.items() if n}
+        if len(buckets) == 1:
+            word = next(iter(buckets))
+            parts.append(f"{covers} cover{'s' if covers != 1 else ''} {word}")
+        else:
+            parts.append(
+                f"{covers} covers "
+                + " ".join(f"{n} {word}" for word, n in buckets.items())
+            )
+    if lights["on"] and lights["off"]:
+        parts.append(f"{lights['on']} lights on, {lights['off']} off")
+    elif lights["on"]:
+        parts.append(f"{lights['on']} light{'s' if lights['on'] != 1 else ''} on")
+    elif lights["off"]:
+        parts.append(f"{lights['off']} light{'s' if lights['off'] != 1 else ''} off")
+    if heat:
+        parts.append("heat " + "/".join(sorted(set(heat))))
+    if extra:
+        parts.append(f"{extra} more")
+    return " · ".join(parts) if parts else "nothing demanded"
+
+
 class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
     """The raw world the automation acts on — one copy-pasteable entity.
 
@@ -227,6 +310,15 @@ class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
                 minutes_of(now), *self.coord.config.global_.night_rest
             ),
             "manual_release_h": self.coord.config.global_.manual_release_h,
+            # what the mode theory currently means per room: the mode Auto
+            # resolved to there and the Soll the rooms now demand (D-2026-68)
+            "rooms": {
+                area_id: {
+                    "mode": rt.mode,
+                    "should": should_summary(self.coord, area_id),
+                }
+                for area_id, rt in sorted(self.coord.areas.items())
+            },
         }
 
 
@@ -254,12 +346,10 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        rt = self.coord.areas[self._area_id]
-        latest = ("", "idle")
-        for entry in rt.debug.values():
-            if entry.get("at", "") >= latest[0]:
-                latest = (entry.get("at", ""), entry.get("verdict", "idle"))
-        return latest[1][:255]
+        # the Soll, not one rolling verdict: what the integration demands
+        # of this room right now (D-2026-68) — the verdicts live in the
+        # ``decisions`` attribute
+        return should_summary(self.coord, self._area_id)
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -275,8 +365,17 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
                     release_at.isoformat(timespec="seconds") if release_at else None
                 ),
             }
+        # Soll and Ist per device, side by side (D-2026-68): ``want`` is
+        # the last command on the wire, ``closing`` reads it in the
+        # integration's own counting, ``is``/``position`` what the device
+        # physically reports — a mismatch here is the bug worth reporting
+        should = {
+            entity_id: {**entry, **_live_reading(coord.hass, entity_id)}
+            for entity_id, entry in sorted(rt.desired.items())
+        }
         return {
             "decisions": rt.debug,
+            "should": should,
             "world": {
                 "mode": rt.mode,
                 "occupied": rt.occupied,

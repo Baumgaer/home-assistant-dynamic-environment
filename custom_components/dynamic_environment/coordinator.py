@@ -357,6 +357,10 @@ class DynamicEnvironmentCoordinator:
             ):
                 rt = self.areas[area_id]
                 is_new = entity_id not in rt.held
+                # a hand on the device voids whatever the house wanted
+                # from it (D-2026-68) — the ledger stays silent until the
+                # next command re-stamps it
+                rt.desired.pop(entity_id, None)
                 # the auto-release timer counts from the last hand on the
                 # device, so repeated fiddling keeps it held (D-2026-62)
                 rt.held[entity_id] = datetime.now()
@@ -401,6 +405,14 @@ class DynamicEnvironmentCoordinator:
                 )
                 for area_rt in self.areas.values():
                     area_rt.debug.clear()  # controllers re-note every tick
+                    # a domain that stopped deciding also stops wanting
+                    # (D-2026-68): prune entries it no longer stands behind
+                    area_rt.noted_last, area_rt.noted = area_rt.noted, set()
+                    area_rt.desired = {
+                        e: d
+                        for e, d in area_rt.desired.items()
+                        if d["domain"] in area_rt.noted_last
+                    }
                 await self._dispatch(now, intents, releases)
                 self._flush_learned()
                 if not self._dirty:
@@ -914,6 +926,7 @@ class DynamicEnvironmentCoordinator:
         rt = self.areas.get(area_id)
         if rt is None:
             return
+        rt.noted.add(domain)
         entry = rt.debug.setdefault(domain, {})
         entry["verdict"] = verdict
         entry["at"] = datetime.now().isoformat(timespec="seconds")
@@ -922,6 +935,35 @@ class DynamicEnvironmentCoordinator:
                 entry[key].update(value)
             else:
                 entry[key] = value
+
+    def record_desired(
+        self,
+        controller_domain: str,
+        entities: list[str],
+        service_domain: str,
+        service: str,
+        want: dict[str, Any],
+        **extra: Any,
+    ) -> None:
+        """Stamp what the house now wants each commanded device to be.
+
+        The diagnostics pair surfaces this ledger as the Soll side of every
+        device (D-2026-68): deduped re-assertions never re-issue, so the
+        ledger — not the command stream — is what the integration believes
+        the room should currently look like.
+        """
+        for entity_id in entities:
+            for area_id, area in self.config.areas.items():
+                if area.controlled_by(entity_id) and area.participates(entity_id):
+                    rt = self.areas.get(area_id)
+                    if rt is not None:
+                        rt.desired[entity_id] = {
+                            "domain": controller_domain,
+                            "service": f"{service_domain}.{service}",
+                            "want": want,
+                            **extra,
+                        }
+                    break
 
     def note_learned(self, area_id: str, key: str, value: float) -> None:
         """Controllers report learned values (aufheiz_rate); persisted batched."""

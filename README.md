@@ -84,14 +84,17 @@ flowchart LR
 - **Domain controllers** know their mode, typed roles and the winning rule
   intent — each ships a config-driven *baseline* (presence light, night rest,
   reheat …) that user rules simply layer on top of.
-- **Why did it do that?** Every room's **Diagnostics** sensor states its
-  newest controller verdict and attributes the full reasoning — per-cover
-  schedule triggers and blackout latch, sun demand and anti-thrash gates,
-  the heating preset with its ladder reason, the cleaner's waiting reason,
-  and each manual hold with the exact moment it returns to the house —
-  while **House Diagnostics** shows the raw sun, sky and mode facts the
-  whole house believes. Quoting these two entities is all a bug report
-  needs (D-2026-65).
+- **Why did it do that?** Every room's **Diagnostics** sensor states the
+  **Soll** it currently demands — "1 cover down · 2 lights off · heat
+  17°" — and attributes a `should` ledger pairing each wanted state with
+  what the device physically reports, next to the full reasoning:
+  per-cover schedule triggers and blackout latch, sun demand and
+  anti-thrash gates, the heating preset with its ladder reason, the
+  cleaner's waiting reason, and each manual hold with the exact moment
+  it returns to the house. **House Diagnostics** shows the raw sun, sky
+  and mode facts, and per room which mode `Auto` currently resolves to
+  with its Soll line. Quoting these two entities is all a bug report
+  needs (D-2026-65, D-2026-68).
 
 ## House modes — one mode at a time, and how `Auto` decides
 

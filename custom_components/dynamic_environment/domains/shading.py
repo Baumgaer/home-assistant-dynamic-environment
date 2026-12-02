@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..const import (
     DOMAIN_SHADING,
@@ -688,3 +688,20 @@ class ShadingController(DomainController):
 
     def _direction_word(self, cover: str) -> str:
         return "0=open" if self._counts_from_open(cover) else "0=closed"
+
+    def _want_extra(
+        self, domain: str, service: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Cover positions enter the ledger in the integration's own
+        counting too, not just mirrored on the wire (D-2026-68)."""
+        if domain == "cover" and service == "set_cover_position":
+            position = payload.get("position")
+            target = payload.get("entity_id")
+            cover = target[0] if isinstance(target, list) else target
+            if isinstance(position, int) and isinstance(cover, str):
+                from_open = self._counts_from_open(cover)
+                return {
+                    "closing": position if from_open else 100 - position,
+                    "dir": "0=open" if from_open else "0=closed",
+                }
+        return {}
