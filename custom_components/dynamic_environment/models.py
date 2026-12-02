@@ -32,6 +32,7 @@ from .const import (
     CONF_GLOBAL,
     CONF_GRAPH,
     CONF_LEARNED,
+    CONF_MANUAL_RELEASE_H,
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_REST,
@@ -50,6 +51,7 @@ from .const import (
     CONFIG_VERSION,
     DEFAULT_CONSIDERATION_MAX_MIN,
     DEFAULT_DEMOTE_AFTER_MIN,
+    DEFAULT_MANUAL_RELEASE_H,
     DEFAULT_NIGHT_REST,
     DEFAULT_PROMOTE_AFTER_MIN,
     DEFAULT_SPEAKER_DATA,
@@ -337,6 +339,10 @@ class GlobalConfig:
     sleep_gate: list[SleepGate] = field(default_factory=list)
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
+    #: hours a manual hold survives without a new hand on the device
+    #: before the house takes it back — 0 keeps it until ``release_override``
+    #: (D-2026-62)
+    manual_release_h: int = DEFAULT_MANUAL_RELEASE_H
     channel_grants: dict[str, dict[str, str]] = field(
         default_factory=lambda: {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
     )
@@ -516,6 +522,9 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_CONSIDERATION_MAX_MIN, default=DEFAULT_CONSIDERATION_MAX_MIN
         ): vol.Range(min=5, max=720),
+        vol.Optional(
+            CONF_MANUAL_RELEASE_H, default=DEFAULT_MANUAL_RELEASE_H
+        ): vol.Range(min=0, max=720),
         vol.Optional(CONF_CHANNEL_GRANTS, default=dict): {
             str: {vol.In(("push", "speaker")): vol.In(URGENCY_LEVELS)},
         },
@@ -592,6 +601,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         ],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
+        manual_release_h=g[CONF_MANUAL_RELEASE_H],
         channel_grants=(
             {k: dict(v) for k, v in g[CONF_CHANNEL_GRANTS].items()}
             or {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
@@ -700,6 +710,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             ],
             CONF_NIGHT_REST: list(config.global_.night_rest),
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
+            CONF_MANUAL_RELEASE_H: config.global_.manual_release_h,
             CONF_CHANNEL_GRANTS: {
                 k: dict(v) for k, v in config.global_.channel_grants.items()
             },

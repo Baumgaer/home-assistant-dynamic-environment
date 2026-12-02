@@ -45,10 +45,11 @@ class AreaRuntime:
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_bis: datetime | None = None
     #: entities a human operates — held until the empty-release gate
-    #: (which needs presence to have been *seen* empty) or release_override;
-    #: a room without presence sensorry holds until given back (D-2026-32,
-    #: D-2026-53)
-    held: set[str] = field(default_factory=set)
+    #: (which needs presence to have been *seen* empty), the global
+    #: auto-release horizon (D-2026-62) or release_override; a room
+    #: without presence sensorry holds at most until that horizon
+    #: (D-2026-32, D-2026-53). Value: the last hand on the device.
+    held: dict[str, datetime] = field(default_factory=dict)
     last_command: dict[str, Any] = field(default_factory=dict)  # dedup per controller
 
     def override_active(self, now: datetime) -> bool:

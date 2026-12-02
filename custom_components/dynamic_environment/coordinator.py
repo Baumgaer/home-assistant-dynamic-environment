@@ -327,9 +327,12 @@ class DynamicEnvironmentCoordinator:
     def _track_override(self, event: Event) -> None:
         """A hand on a controlled device holds *that device* (D-2026-32).
 
-        The hold does not expire — where presence is measured it lasts
-        until the room empties, everywhere else until the device is
-        given back through the ``release_override`` service (D-2026-53).
+        The hold lasts until the room is seen empty (where presence is
+        measured), until the device is given back through the
+        ``release_override`` service (D-2026-53) — and at the latest
+        ``manual_release_h`` hours after the *last* hand on it, so the
+        house takes even sensor-less rooms' devices back someday
+        (D-2026-62).
         """
         entity_id = event.data["entity_id"]
         old = event.data.get("old_state")
@@ -353,8 +356,11 @@ class DynamicEnvironmentCoordinator:
                 and area.domain_enabled(domain)
             ):
                 rt = self.areas[area_id]
-                if entity_id not in rt.held:
-                    rt.held.add(entity_id)
+                is_new = entity_id not in rt.held
+                # the auto-release timer counts from the last hand on the
+                # device, so repeated fiddling keeps it held (D-2026-62)
+                rt.held[entity_id] = datetime.now()
+                if is_new:
                     _LOGGER.debug("manual hold on %s (%s)", entity_id, area_id)
                     self._persist_manual()
                     self._schedule_tick()
@@ -484,6 +490,24 @@ class DynamicEnvironmentCoordinator:
             self._release_memory(rt.area_id, released)
             self._persist_manual()
             _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
+        # auto-release: after manual_release_h hours without a hand on it
+        # the device goes back to the house — for a room without presence
+        # sensorry this is the only release it ever sees (D-2026-62)
+        hours = cfg.global_.manual_release_h
+        if rt.held and hours:
+            horizon = now - timedelta(hours=hours)
+            stale = sorted(e for e, since in rt.held.items() if since <= horizon)
+            for ent in stale:
+                rt.held.pop(ent, None)
+            if stale:
+                self._release_memory(rt.area_id, stale)
+                self._persist_manual()
+                _LOGGER.debug(
+                    "auto-released holds in %s after %s h: %s",
+                    rt.area_id,
+                    hours,
+                    stale,
+                )
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
         rt.away_min = None if occupied else duration
@@ -984,7 +1008,7 @@ class DynamicEnvironmentCoordinator:
             else:
                 for ent in entity_ids:
                     if ent in rt.held:
-                        rt.held.discard(ent)
+                        rt.held.pop(ent)
                         released_by_area.setdefault(aid, []).append(ent)
         if released_by_area:
             for aid, ents in released_by_area.items():
@@ -1002,15 +1026,17 @@ class DynamicEnvironmentCoordinator:
     def _persist_manual(self) -> None:
         """Save holds and manually selected modes (D-2026-53).
 
-        A hand on a device stays a hand across restarts — rooms that do
-        not measure presence can only give devices back through
-        ``release_override`` — and a manually selected mode stands until
-        the user changes it, exactly as the README promises. Writes are
-        rare (human operations) and coalesced by content.
+        A hand on a device stays a hand across restarts — at most for
+        the global ``manual_release_h`` window (D-2026-62) — and a
+        manually selected mode stands until the user changes it, exactly
+        as the README promises. Writes are rare (human operations) and
+        coalesced by content.
         """
         snap = {
             "holds": {
-                aid: sorted(rt.held) for aid, rt in self.areas.items() if rt.held
+                aid: {ent: since.isoformat() for ent, since in sorted(rt.held.items())}
+                for aid, rt in self.areas.items()
+                if rt.held
             },
             "house_mode": self.house.select_value,
             "area_modes": {aid: rt.select_value for aid, rt in self.areas.items()},
@@ -1035,7 +1061,12 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas.get(aid)
             if rt is None or area is None:
                 continue
-            for ent in ents:
+            # new stores hold {entity: iso}; older ones a bare list, whose
+            # entries get a fresh auto-release lease from now (D-2026-62)
+            items = (
+                ents.items() if isinstance(ents, dict) else [(e, None) for e in ents]
+            )
+            for ent, stamp in items:
                 domain = _MANUAL_DOMAINS.get(str(ent).split(".", 1)[0])
                 if (
                     domain
@@ -1043,7 +1074,10 @@ class DynamicEnvironmentCoordinator:
                     and area.participates(ent)
                     and area.domain_enabled(domain)
                 ):
-                    rt.held.add(ent)
+                    try:
+                        rt.held[ent] = datetime.fromisoformat(stamp)
+                    except (TypeError, ValueError):
+                        rt.held[ent] = datetime.now()
         for aid, val in (data.get("area_modes") or {}).items():
             area = cfg.areas.get(aid)
             rt = self.areas.get(aid)

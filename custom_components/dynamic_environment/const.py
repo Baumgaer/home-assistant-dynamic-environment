@@ -377,6 +377,12 @@ BOUNDS_BY_DOMAIN: Final[dict[str, tuple[str, ...]]] = {
 DEFAULT_CONSIDERATION_MAX_MIN: Final = 120
 CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 
+#: Hours a hand on a device keeps it: after this many hours without a new
+#: manual move the device is given back to the house (D-2026-62). 0 keeps
+#: holds until ``release_override`` (the pre-D-2026-62 behaviour).
+DEFAULT_MANUAL_RELEASE_H: Final = 12
+CONF_MANUAL_RELEASE_H: Final = "manual_release_h"
+
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.
 #: Urgency ladder. ``nie`` sits above every urgency so a closed channel can

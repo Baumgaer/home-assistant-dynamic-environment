@@ -365,7 +365,7 @@ async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     hass.states.async_set("light.lr_ceiling", "off")
     await hass.async_block_till_done()
-    assert coord.areas["living_room"].held == {"light.lr_ceiling"}
+    assert coord.areas["living_room"].held.keys() == {"light.lr_ceiling"}
     await coord.force_recompute()  # refresh entity states
     state = hass.states.get(
         "binary_sensor.dynamic_environment_living_room_manual_override"
@@ -400,7 +400,7 @@ async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     await coord.force_recompute()
 
     coord.open_override("living_room", 90.0)
-    coord.areas["living_room"].held.add("light.lr_ceiling")
+    coord.areas["living_room"].held["light.lr_ceiling"] = datetime.now()
     await coord.force_recompute()
 
     # the room empties while the window is open: lights off, window ends
@@ -443,7 +443,7 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     await hass.async_block_till_done()
     hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
     await hass.async_block_till_done()
-    assert coord.areas["kitchen"].held == {"cover.kitchen_west"}
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
 
     # the room's Manual Override sensor tells a dashboard who steers and
     # names exactly what is held (D-2026-52) — it catches up on the tick
@@ -467,7 +467,7 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     await hass.services.async_call(
         DOMAIN, "release_override", {"entity_id": "cover.kitchen_west"}, blocking=True
     )
-    assert coord.areas["kitchen"].held == set()
+    assert coord.areas["kitchen"].held.keys() == set()
     moves.clear()
     await coord.force_recompute()
     bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
@@ -481,12 +481,12 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
         {"temperature": 24.0, "current_temperature": 23.5},
     )
     await hass.async_block_till_done()
-    assert coord.areas["living_room"].held == {"climate.lr_thermostat"}
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
 
     # the room empties → the hold is released with the last person gone…
     hass.states.async_set("binary_sensor.presence_lr", "off")
     await coord.force_recompute()
-    assert coord.areas["living_room"].held == set()
+    assert coord.areas["living_room"].held.keys() == set()
 
     # …and the setback ladder runs again (empty since 45 min ≥ eco_delay 30;
     # the release tick just wrote comfort, so jump past the preset hold time)
@@ -503,6 +503,72 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
         and "climate.lr_thermostat" in c.data.get("entity_id", [])
         for c in temps
     ), [c.data for c in temps]
+
+
+async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
+    """D-2026-62: a hand that stays away gives the device back.
+
+    The kitchen's presence sensor stays unreported here, so its rooms are
+    never *seen* empty — without the global window a manual hold there
+    would be eternal. The hold now expires ``manual_release_h`` hours
+    after the last hand on the device, the ``release_override`` service
+    still gives it back sooner, and 0 switches the auto-release off.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    assert coord.config.global_.manual_release_h == 6
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 90.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    # a human pulls the west blind down (a reported state is not a hand)
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # inside the window the house keeps its hands off
+    moves.clear()
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
+
+    # past the horizon the next tick takes the blind back: hold gone and
+    # the shading decision re-asserted (the sun is east, so it opens)
+    coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
+        hours=7
+    )
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == set()
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
+    bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
+    assert bs is not None and bs.state == "off"
+
+    # a new hand holds again — and release_override still works the old
+    # way, well inside the window
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    await hass.services.async_call(
+        DOMAIN, "release_override", {"entity_id": "cover.kitchen_west"}, blocking=True
+    )
+    assert coord.areas["kitchen"].held.keys() == set()
+
+    # 0 disables the auto-release: the hold stands until given back
+    coord.config.global_.manual_release_h = 0
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
+        hours=100
+    )
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
 
 
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
@@ -759,7 +825,7 @@ async def test_manual_hold_blocks_rule_intent(hass: HomeAssistant) -> None:
             {"temperature": 24.0, "current_temperature": 20.2},
         )
         await hass.async_block_till_done()
-        assert coord.areas["living_room"].held == {"climate.lr_thermostat"}
+        assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
 
         # a *changed* intent (would normally punch through anti-thrash)…
         rule.write_text(
@@ -1840,7 +1906,7 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     # and raises a window blind nobody had ever seen in a role
     hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
     await hass.async_block_till_done()
-    assert coord.areas["living_room"].held == {
+    assert coord.areas["living_room"].held.keys() == {
         "light.lr_floor_lamp",
         "climate.lr_thermostat",
         "cover.lr_west",
@@ -1849,7 +1915,7 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     # ticks cannot end the hold — an unmeasured room is never *seen* empty
     for _ in range(3):
         await coord.force_recompute()
-    assert coord.areas["living_room"].held == {
+    assert coord.areas["living_room"].held.keys() == {
         "light.lr_floor_lamp",
         "climate.lr_thermostat",
         "cover.lr_west",
@@ -1864,7 +1930,7 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     coord2 = coord_of(hass)
-    assert coord2.areas["living_room"].held == {
+    assert coord2.areas["living_room"].held.keys() == {
         "light.lr_floor_lamp",
         "climate.lr_thermostat",
         "cover.lr_west",
@@ -1887,10 +1953,10 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
         blocking=True,
     )
     await hass.async_block_till_done()
-    assert coord2.areas["living_room"].held == set()
+    assert coord2.areas["living_room"].held.keys() == set()
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert coord_of(hass).areas["living_room"].held == set()
+    assert coord_of(hass).areas["living_room"].held.keys() == set()
 
     # and once the room is *seen* empty, holds release automatically —
     # presence off is a reading, absence of readings is not
@@ -1901,7 +1967,7 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     await hass.async_block_till_done()
     assert "light.lr_floor_lamp" in coord3.areas["living_room"].held
     await coord3.force_recompute()
-    assert coord3.areas["living_room"].held == set()
+    assert coord3.areas["living_room"].held.keys() == set()
 
 
 async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> None:

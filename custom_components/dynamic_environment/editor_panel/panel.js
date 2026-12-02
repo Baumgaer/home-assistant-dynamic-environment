@@ -936,6 +936,31 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     body.appendChild(night);
 
+    // auto-release of hand-held devices (D-2026-62): how long the house
+    // keeps its hands off a device a human operated — global on purpose,
+    // one promise for the whole house
+    const manual = this._section(
+      "mdi:hand-back-right",
+      this._t("editor.manual_title", "Hand control"),
+      this._t(
+        "editor.manual_help",
+        "A device you moved by hand stays yours for a while — everywhere in the house alike."
+      )
+    );
+    manual.appendChild(
+      numberField(
+        this._t("editor.manual_release", "Hand-held devices return after (h)"),
+        this._t("editor.manual_release_help"),
+        g.manual_release_h ?? 12,
+        (v) => {
+          g.manual_release_h = v;
+          this._cfgEdited();
+        },
+        { min: 0, max: 720, step: 1 }
+      )
+    );
+    body.appendChild(manual);
+
     // mode scripts (D-2026-41): run a script the moment the house enters
     // a mode — including the modes Auto walks into on its own
     const scripts = this._section(
