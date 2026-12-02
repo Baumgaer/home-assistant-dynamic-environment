@@ -880,12 +880,11 @@ def check_tasks_live() -> None:
         lr.setdefault("domains", {})
         lr["domains"]["tasks"] = True
         lr.setdefault("roles", {})["cleaner"] = [vacuum]
-        # the smoke tests the hour-window lane — a live cleaning calendar
-        # (owned window per D-2026-35) would freeze the scheduler
+        # the smoke tests the explicit-dispatch lane (an:true outranks
+        # calendar and day mark, D-2026-70) — a live cleaning calendar
+        # would make the auto lane race the wall clock
         lr["roles"].pop("cleaning_calendar", None)
         lr.setdefault("membership", []).append(vacuum)
-        lr.setdefault("bounds", {})["start_hour"] = 0
-        lr["bounds"]["end_hour"] = 24
 
     mutate_live_config(apply)
 
@@ -910,8 +909,8 @@ def check_tasks_live() -> None:
             "utf-8",
         )
 
-    # an earlier run (boot, or stopped by consideration during the smoke) would
-    # hold the interval_hours lane — an:true re-queues deterministically
+    # an earlier run today would hold the day mark (D-2026-70) — the
+    # explicit an:true intent outranks it deterministically
     write_vacuum_rule(True)
     assert req("POST", "/api/services/dynamic_environment/reload", {})[1] == []
     req("POST", "/api/services/dynamic_environment/recompute", {})

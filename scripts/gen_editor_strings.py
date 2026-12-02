@@ -416,15 +416,6 @@ EN = {
             "Max runtime",
             "Longest a task run (cleaner robot …) may take, in minutes.",
         ],
-        "start_hour": [
-            "Cleaning window start",
-            "Earliest hour (0–23) cleaning may start.",
-        ],
-        "end_hour": ["Cleaning window end", "Latest hour (1–24) cleaning may start."],
-        "interval_hours": [
-            "Minimum interval",
-            "Hours that must pass between two runs in the same area.",
-        ],
         "ducking_level": [
             "Announce volume",
             "Volume in percent speakers are set to for announcements; their previous level is restored afterwards.",
@@ -845,18 +836,6 @@ DE = {
         "max_runtime": [
             "Max. Laufzeit",
             "Wie lange ein Task-Lauf (Saugroboter …) höchstens dauert, in Minuten.",
-        ],
-        "start_hour": [
-            "Reinigungsfenster Beginn",
-            "Früheste Stunde (0–23), in der die Reinigung starten kann.",
-        ],
-        "end_hour": [
-            "Reinigungsfenster Ende",
-            "Späteste Stunde (1–24), in der die Reinigung starten kann.",
-        ],
-        "interval_hours": [
-            "Mindestabstand",
-            "Stunden zwischen zwei Läufen desselben Raums.",
         ],
         "ducking_level": [
             "Ansage-Lautstärke",

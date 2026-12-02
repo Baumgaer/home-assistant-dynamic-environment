@@ -1,4 +1,4 @@
-"""Binary facts: occupancy, consideration and override windows per area."""
+"""Binary facts: occupancy, consideration, override and cleaning per area."""
 
 from __future__ import annotations
 
@@ -13,8 +13,9 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, DOMAIN_TASKS
 from .coordinator import DynamicEnvironmentCoordinator
+from .domains.tasks import TasksController
 from .entities import DEEntityBase, async_precreate
 
 
@@ -32,6 +33,7 @@ async def async_setup_entry(
                 Consideration(coord, area_id),
                 Sleeping(coord, area_id),
                 Override(coord, area_id),
+                Cleaning(coord, area_id),
             ]
         )
     async_precreate(hass, entry, "binary_sensor", entities)
@@ -133,3 +135,37 @@ class Override(DEEntityBase, BinarySensorEntity):
         'held_entities')`` for the exact list.
         """
         return {"held_entities": sorted(self.coord.areas[self._area_id].held)}
+
+
+class Cleaning(DEEntityBase, BinarySensorEntity):
+    """The robot is physically cleaning this room right now (D-2026-71).
+
+    On while a run dispatched to this room reports ``cleaning`` on its
+    robot — per-room dispatch (``vacuum.clean_area``) lights exactly
+    that one room, a whole-house run lights every room it serves. Not
+    queued, not scheduled: only the physical act, so a dashboard and
+    the ``is_cleaning`` question agree with the robot's own report.
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+    _attr_icon = "mdi:robot-vacuum"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:cleaning",
+            "cleaning",
+            area_id,
+            "cleaning",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def is_on(self) -> bool:
+        tasks = next(
+            (c for c in self.coord.controllers if c.domain == DOMAIN_TASKS), None
+        )
+        if isinstance(tasks, TasksController):
+            return tasks.is_cleaning(self._area_id)
+        return False

@@ -50,6 +50,7 @@ def raw_for_test_house() -> dict:
                     "climate.lr_thermostat",
                     "vacuum.cleaner",
                     "media_player.living_room",
+                    "calendar.lr_cleaning",
                 ],
                 "roles": {
                     "main_light": ["light.lr_ceiling", "light.lr_floor_lamp"],
@@ -59,11 +60,10 @@ def raw_for_test_house() -> dict:
                     "push_target": ["notify.mobile_app_rene"],
                     "speaker": ["media_player.living_room"],
                     "cleaner": ["vacuum.cleaner"],
+                    "cleaning_calendar": ["calendar.lr_cleaning"],
                 },
                 "bounds": {
                     "lux_min": 45.0,
-                    "start_hour": 0.0,
-                    "end_hour": 24.0,
                 },
             },
             "kitchen": {

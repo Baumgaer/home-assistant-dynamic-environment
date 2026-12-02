@@ -206,15 +206,6 @@
       "bound_max_runtime": {
         "name": "Max Runtime"
       },
-      "bound_start_hour": {
-        "name": "Cleaning window start"
-      },
-      "bound_end_hour": {
-        "name": "Cleaning window end"
-      },
-      "bound_interval_hours": {
-        "name": "Min Interval"
-      },
       "bound_ducking_level": {
         "name": "Notification Ducking"
       },
@@ -292,6 +283,9 @@
       },
       "sleeping": {
         "name": "Sleeping"
+      },
+      "cleaning": {
+        "name": "Cleaning"
       }
     }
   },
@@ -784,18 +778,6 @@
       "max_runtime": {
         "label": "Max runtime",
         "help": "Longest a task run (cleaner robot …) may take, in minutes."
-      },
-      "start_hour": {
-        "label": "Cleaning window start",
-        "help": "Earliest hour (0–23) cleaning may start."
-      },
-      "end_hour": {
-        "label": "Cleaning window end",
-        "help": "Latest hour (1–24) cleaning may start."
-      },
-      "interval_hours": {
-        "label": "Minimum interval",
-        "help": "Hours that must pass between two runs in the same area."
       },
       "ducking_level": {
         "label": "Announce volume",

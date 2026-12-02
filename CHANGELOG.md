@@ -6,6 +6,27 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Cleaning only where a calendar booked it — once a day (D-2026-70).**
+  A room is now a cleaning candidate only when it has a
+  `cleaning_calendar` of its own *and* that calendar currently shows an
+  event; the old hour-window fallback is gone, so a room nobody booked
+  (like a bedroom with only the kitchen on the schedule) is never
+  cleaned on its own. Each room is cleaned at most once a day — and an
+  explicit dispatch (rule intent `an: true`) outranks both the calendar
+  and the day mark: that is the "send it out again, now". Robots with
+  per-room support (Home Assistant's `CLEAN_AREA` feature plus the
+  entity's configured room mapping) are steered with `vacuum.clean_area`
+  straight into the booked room instead of cleaning at the map's whim.
+- **A "really cleaning" sensor per room (D-2026-71).**
+  `binary_sensor.dynamic_environment_<room>_cleaning` is on exactly
+  while the robot is physically cleaning that room — per-room dispatch
+  lights only its room, a whole-house run lights every room the robot
+  serves.
+
+### Removed
+- The cleaning bounds `start_hour`, `end_hour` and `interval_hours` —
+  the booked calendar and the once-a-day rule replaced them. Values
+  left in stored configs are ignored.
 - **Diagnostics show the Soll next to the Ist (D-2026-68).** Every room
   now tracks what the integration currently *wants* of each device: the
   room Diagnostics sensor's state line names the demand ("1 cover down

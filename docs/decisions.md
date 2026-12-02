@@ -2024,3 +2024,73 @@ gate list from now on.
 **Verification.** The harness was proven both ways: with the bug
 re-inserted it exits 1 with the same TypeError, with the fix it exits
 0 naming the rendered direction options.
+
+## D-2026-70 · Cleaning is a booked calendar day — once per room per day
+
+**Context.** Round 22: the robot cleaned the bedroom at ~19:00 "Für
+heute hat nur der Kalender der Küche einen Eintrag von 19 bis 22 Uhr."
+Wanted: "Der Roboter soll nur die Räume reinigen, die einen Kalender
+für den Roboter haben und auch nur dann, wenn der Kalender gerade einen
+Termin zum Reinigen hat. … Zudem soll der Roboter einen Raum natürlich
+nur ein mal am Tag reinigen, es sei denn, ich schicke ihn noch mal
+explizit los." The scheduler gave every calendar-free room the
+`start_hour`..`end_hour` fallback window (defaults 10–20), so the
+bedroom — booked by nobody — was a perfectly normal candidate at 19
+o'clock. The user also shared their legacy central-control automation:
+labels `do_cleaning`/`force_cleaning`/`is_cleaning`, a per-room
+scheduler-entity gate, a BFS over passage labels — and a robot steered
+per room via `vacuum.clean_area`.
+
+**Decision.** Three gates, one escape hatch.
+
+1. **A room without its own `cleaning_calendar` is never a candidate.**
+   The hour-window fallback is gone; so are the `start_hour`,
+   `end_hour` and `interval_hours` bounds (old keys in stored configs
+   are harmless leftovers). Only while *the room's own* calendar shows
+   an event may it be queued — the kitchen's 19–22 entry means nothing
+   to the bedroom.
+2. **A room the robot served today waits until tomorrow.** The
+   persisted `vacuum_end` learned key doubles as the day mark; the old
+   `interval_hours` cooldown is replaced by it ("ein Mal am Tag" is a
+   day, not a span). A per-room run marks only its room; a whole-house
+   pass marks every room the robot serves, so D-2026-59's one-pass
+   rule for shared robots survives.
+3. **An explicit dispatch outranks both gates.** The rule intent
+   `an: true` is the legacy `force_cleaning`: it queues the room past a
+   closed calendar and past the day mark — armed once per intent
+   acquisition, so a held intent is one run, not a loop.
+4. **Capable robots get per-room orders.** A robot reporting HA's
+   `CLEAN_AREA` feature is sent with
+   `vacuum.clean_area cleaning_area_id=[area]` — exactly how the legacy
+   automation steered it — instead of `vacuum.start` letting the map
+   decide. HA 2026 routes that service through the entity registry's
+   area mapping (room → robot zones), so the per-room lane additionally
+   requires a non-empty mapping entry for the booked room; robots
+   without feature or mapping keep the whole-house `vacuum.start`
+   (the smoke's demo vacuum advertises the bit but maps nothing — it
+   lives in that fallback).
+
+**Verification.** New integration tests pin each gate: a room without a
+calendar is never queued, a booked calendar starts the run, the day
+mark blocks a second pass (and survives a restart), `an: true`
+outranks calendar *and* day mark and stays a single dispatch, a
+CLEAN_AREA robot receives `clean_area` with the booked area and marks
+only that room — the next booked room still gets its own pass.
+
+## D-2026-71 · A per-room sensor for "is the robot really cleaning here"
+
+**Context.** Same round: "Implementiere noch einen Sensor pro Raum, ob
+dieser gerade vom Roboter TATSÄCHLICH gereinigt wird oder nicht." The
+diagnostics note says what the scheduler is *doing*; nothing stated
+plainly which room the robot is physically washing right now.
+
+**Decision.** `binary_sensor.dynamic_environment_<room>_cleaning`
+(device class `running`): on exactly while the robot serving this room
+reports `cleaning` and the run concerns this room — a per-room dispatch
+lights only its room, a whole-house run lights every room that robot
+serves. Not queued, not booked, not scheduled: only the physical act,
+the live `is_cleaning` of the legacy labels.
+
+**Verification.** The CLEAN_AREA test drives the sensor end to end:
+off before the run, on for the kitchen while the robot cleans, off next
+door, off again when docked.

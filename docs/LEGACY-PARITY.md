@@ -26,7 +26,7 @@ verified and where gaps remain.
 | away → everything off, frost protection | house mode resolution (rank 0), `Away` paths | ✅ PHCC |
 | Alarmo modes as triggers | optional `security_entity` bridge (D-2026-04, off by default) | ✅ PHCC integration test (armed_away→Away outranks presence); real Alarmo never tested |
 | occupancy simulation | deliberately not ported (PLAN: security out of scope) | n/a |
-| vacuum by time window, not occupied/not consideration | `tasks` scheduler (single lane, interval, window) | ✅ PHCC + live against a demo vacuum (start→cleaning, `on:false`→returning) |
+| vacuum by time window, not occupied/not consideration | `tasks` scheduler (single lane, per-room calendar days, once a day, `vacuum.clean_area` for capable robots, D-2026-70) | ✅ PHCC + live against a demo vacuum (start→cleaning, `on:false`→returning) |
 | notification grants per mode/urgency | `channel_grants` matrix, `ducking_level` | ✅ PHCC (matrix); ducking code-only |
 | person wake times / bed detection | `persons.py` (wake times, `awake` window) | ✅ reconciled: the legacy anchor is the bed-occupancy automation (`input_select.schlafzimmermodus`); the new one is a superset with motion confirmation — no legacy behaviour lost |
 | energy price / PV hard-codings | `energy_price` fact present; control is v2 | open (PLAN: v2) |

@@ -265,19 +265,20 @@ message is `critical`.
 
 **Cleaning under `Auto`:** one house-wide lane — a single robot runs at
 a time, and the room waiting longest since its last finish goes first.
-The interval lock lives on the **robot**, not the room: rooms that
-share one vacuum all see its last finish, so two calendars that are on
-at once cannot buy two whole-house passes (D-2026-59).
-A room is cleaned when all of this holds:
+Rooms that share one vacuum share their day: a whole-house pass counts
+for all of them, so two calendars that are on at once cannot buy two
+passes (D-2026-59). A room is cleaned when all of this holds:
 
-- **A calendar day.** Assign a `cleaning_calendar` and its events *are*
-  the run window — an active event lets the robot out, nothing else
-  does; the calendar itself holds those events.
-  Without a calendar, the room's hour bounds apply instead. A calendar
-  that closes mid-run no longer interrupts the robot — it finishes what
-  it started (D-2026-59).
-- **Its interval has passed.** `Minimum interval` hours since this
-  room's last finish (survives restarts).
+- **Its own calendar says so.** A room is only ever a candidate when it
+  has a `cleaning_calendar` of its own *and* that calendar currently
+  shows an event (D-2026-70). A room nobody booked is never cleaned on
+  its own — there is no hour-window fallback any more. A calendar that
+  closes mid-run does not interrupt the robot — it finishes what it
+  started (D-2026-59).
+- **Not cleaned today.** A room the robot already served today waits
+  until tomorrow (D-2026-70). An explicit dispatch — a rule intent
+  `an: true` — outranks both gates: that is the "send it out again,
+  now" that stays exempt from the once-a-day rule.
 - **Nobody is there.** An occupied room is never cleaned, and
   *consideration* (a sleeper) pauses a running robot — it returns to
   its dock and resumes once the room is quiet again.
@@ -294,6 +295,16 @@ Only `Manual` stops the lane outright, and rule intents can stop
 is never fought: the scheduler watches the dock, joins in never, sends
 it home never, and simply defers its own starts until the robot comes
 back on its own.
+
+A robot that reports per-room support is steered with
+`vacuum.clean_area` straight into the booked room (D-2026-70) — exactly
+how a hand-built central-control automation drives it; robots without
+that feature (or without the room mapped on the vacuum entity's
+settings, which is how Home Assistant routes those orders) get the
+classic `vacuum.start`. While a room is
+*physically* being cleaned, its `…_<room>_cleaning` binary sensor is
+on (D-2026-71) — not queued, not scheduled: only what the robot is
+doing to that room right now.
 
 *A day in `Auto`:* 06:20, the bedroom zone wakes — soft 62 % warm light
 follows you to the bathroom (which lights its way at 90 % without being
@@ -363,7 +374,7 @@ why "the blinds closed even though we were in
 | 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps and floor/ceiling band |
 | 🪟 `shading`   | sun-elevation rules, anti-glare, per-opening night schedules with a wake-up gate — with explicit release moves   |
 | 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h), a settable comfort temperature |
-| 🧹 `cleaning`      | single-lane robot scheduler — calendar days, passage-aware reachability, external runs left alone  |
+| 🧹 `cleaning`      | single-lane robot scheduler — booked calendar days only, one pass a room a day, passage-aware reachability, external runs left alone  |
 | 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence, announce volume and budget |
 
 ## The rule DSL in six lines

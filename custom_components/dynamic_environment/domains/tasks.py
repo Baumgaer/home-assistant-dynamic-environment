@@ -3,36 +3,41 @@
 One house-wide scheduler, single lane (only one run at a time):
 
 - A cleaning run starts in an area when: the house mode is not ``Manual``,
-  the area is inside its run window — a configured ``cleaning_calendar``
-  owns that window, so the room is a candidate only while *its own*
-  calendar has an event running (D-2026-35) — otherwise ``start_hour`` to
-  ``end_hour``; the area is
-  unoccupied, no ``consideration`` is active, at least one graph passage
-  into it is free (D-2026-48), the cleaner role is configured
-  and the robot's last finished run is older than ``interval_hours``.
-  Rooms sharing one vacuum share that lock (D-2026-59): the robot
+  the area has a ``cleaning_calendar`` of its own and *that* calendar
+  currently shows an event (D-2026-70) — a room nobody booked is never
+  auto-cleaned, there is no hour-window fallback any more; the room was
+  not already cleaned today (once a day — an explicit re-queue lifts
+  that, D-2026-70); the area is unoccupied, no ``consideration`` is
+  active, at least one graph passage into it is free (D-2026-48) and the
+  cleaner role is configured.
+  Rooms sharing one vacuum share the day mark (D-2026-59): the robot
   physically cleans the whole house per run, so several calendars that
   happen to be on at the same time must not multiply whole-house passes.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - A run ends when the vacuum reports ``idle``/``docked``/``paused`` after
   having started to clean, after ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
-  starts, when the hour window of a calendar-free room closes, or when
-  every passage out of the room fills up with people (D-2026-48). A
-  closing *calendar event* does not interrupt a run in flight — the robot
-  finishes what it started (D-2026-59). A blocked/ended run counts as
-  "finished now" so it retries on the next interval instead of hammering.
+  starts, or when every passage out of the room fills up with people
+  (D-2026-48). A closing *calendar event* does not interrupt a run in
+  flight — the robot finishes what it started (D-2026-59). A
+  blocked/ended run counts as "finished now" so it retries later instead
+  of hammering.
 - Rule intent ``an: false`` stops a running area; ``an: true`` re-queues
-  it immediately — and with it the robot's shared interval lock.
+  it immediately, lifting day mark and calendar gate — the explicit
+  "send it out again" the once-a-day rule bows to (D-2026-70).
+- Robots that report HA's ``CLEAN_AREA`` feature *and* have the entity
+  registry's area mapping for the booked room are steered into exactly
+  that room with ``vacuum.clean_area``; every other robot gets the
+  whole-house ``vacuum.start`` (D-2026-70).
 - A run started elsewhere — the custom_map dashboard button, a hand on the
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
 
 Run bookkeeping: the last *finished* run persists through the areas'
 learned stores (``vacuum_end``), mirrored to every area sharing the
-robot, so the interval lock survives restarts (the legacy kept it in an
-``input_datetime``). A run in flight does not — rebooting mid-run at most
-shifts the next one by one interval.
+robot, so the day mark and the cooldown survive restarts (the legacy
+kept it in an ``input_datetime``). A run in flight does not — rebooting
+mid-run at most shifts the next one.
 """
 
 from __future__ import annotations
@@ -40,6 +45,8 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
+
+from homeassistant.helpers import entity_registry as er
 
 from ..const import (
     DOMAIN_TASKS,
@@ -66,10 +73,19 @@ class TasksController(DomainController):
 
     domain = DOMAIN_TASKS
 
+    #: CLEAN_AREA — the robot accepts ``vacuum.clean_area`` per room
+    #: (HA core's feature bit; the legacy central-control automation
+    #: steered the robot exactly this way)
+    FEATURE_CLEAN_AREA = 1 << 14
+
     def __init__(self, coordinator: DynamicEnvironmentCoordinator) -> None:
         super().__init__(coordinator)
-        self._lauf: dict[str, dict] = {}  # area → {start, gereinigt}
+        self._lauf: dict[str, dict] = {}  # area → {start, gereinigt, …}
         self._zuletzt: dict[str, datetime] = {}  # area → last finish
+        #: explicit ``an: true`` dispatches waiting to happen (D-2026-70)
+        self._erzwungen: set[str] = set()
+        #: areas whose explicit intent is currently held — one run each
+        self._erzw_seit: set[str] = set()
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -105,7 +121,8 @@ class TasksController(DomainController):
             elapsed = now - lauf["start"]
             self.note(
                 area_id,
-                f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}",
+                f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
+                + (" (this room only)" if lauf.get("per_room") else " (whole house)"),
                 status=status,
             )
             max_min = self.coord.bound(area_id, "max_runtime")
@@ -115,7 +132,6 @@ class TasksController(DomainController):
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > ANLAUF_FRIST)
                 or self._consideration(area_id)
-                or self._fenster_zu(area_id, now)
                 or not self._reachable(area_id)
             )
             if not zu_ende:
@@ -140,43 +156,142 @@ class TasksController(DomainController):
             if self._consideration(area_id):
                 self.note(area_id, "someone sleeps nearby — waiting")
                 continue
-            if not self._window_open(area_id, now):
-                self.note(area_id, "outside the cleaning window")
+            forced = area_id in self._erzwungen
+            calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
+            if not calendars and not forced:
+                self.note(
+                    area_id,
+                    "no cleaning calendar — never cleaned on its own "
+                    "(D-2026-70; an explicit dispatch may send the robot)",
+                )
+                continue
+            if calendars and not forced and not self._fenster_auf(calendars):
+                self.note(area_id, "calendar shows no cleaning event now — waiting")
+                continue
+            zuletzt = self._zuletzt_fuer(area_id)
+            if zuletzt is not None and zuletzt.date() == now.date() and not forced:
+                self.note(
+                    area_id,
+                    f"cleaned today at {zuletzt:%H:%M} — one pass a day "
+                    "(D-2026-70; an explicit dispatch lifts this)",
+                )
                 continue
             if not self._reachable(area_id):
                 self.note(area_id, "passages blocked by people")
                 continue  # every passage blocked or surrounded by people (D-2026-48)
-            zuletzt = self._zuletzt_fuer(area_id)
-            intervall = timedelta(hours=self.coord.bound(area_id, "interval_hours"))
-            if zuletzt is not None and now - zuletzt < intervall:
-                self.note(
-                    area_id,
-                    f"interval lock — next run from {(zuletzt + intervall):%H:%M}"
-                    " (D-2026-59)",
-                )
-                continue
-            self.note(area_id, "queued — waiting for its turn")
+            self.note(
+                area_id,
+                "explicitly dispatched — queued (D-2026-70)"
+                if forced
+                else "queued — waiting for its turn",
+            )
             ready.append((zuletzt or datetime.min, area_id))
         if not ready:
             return None
         return min(ready)[1]
 
+    def _fenster_auf(self, calendars: list[str]) -> bool:
+        """True while one of the area's own calendars shows an event.
+
+        A calendar assigned to another room never opens this one
+        (D-2026-35); an entity that does not exist reads closed — nobody
+        booked, nobody cleans.
+        """
+        states = self.coord.hass.states
+        return any(
+            (cal := states.get(entity)) is not None and cal.state == "on"
+            for entity in calendars
+        )
+
     async def _start(self, area_id: str, now: datetime) -> None:
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
-        # ``vacuum.start`` is the canonical "begin cleaning" service; many
-        # robot vacuums (all demo ones) do not implement turn_on at all
-        if await self.issue("vacuum", "start", entity_id=[cleaner]):
-            self._lauf[area_id] = {"start": now, "gereinigt": False}
-            _LOGGER.debug("cleaning run started in %s (%s)", area_id, cleaner)
+        if cleaner is None:
+            return
+        self._erzwungen.discard(area_id)  # the dispatch is taken (D-2026-70)
+        per_room = self._kann_raum(cleaner, area_id)
+        if per_room:
+            # steer the robot to this one room — the legacy central
+            # control did exactly this; ``vacuum.start`` would let it
+            # clean whatever its own map feels like (D-2026-70)
+            started = await self.issue(
+                "vacuum", "clean_area", entity_id=[cleaner], cleaning_area_id=[area_id]
+            )
+        else:
+            started = False
+        if not started:
+            # ``vacuum.start`` is the canonical "begin cleaning" service;
+            # many robot vacuums (all demo ones) do not implement turn_on
+            # and offer no per-room target at all
+            started = await self.issue("vacuum", "start", entity_id=[cleaner])
+            per_room = False
+        if started:
+            self._lauf[area_id] = {
+                "start": now,
+                "gereinigt": False,
+                "cleaner": cleaner,
+                "per_room": per_room,
+            }
+            _LOGGER.debug(
+                "cleaning run started in %s (%s, %s)",
+                area_id,
+                cleaner,
+                "one room" if per_room else "whole house",
+            )
+
+    def _kann_raum(self, cleaner: str, area_id: str) -> bool:
+        """Does this robot take per-room orders (``vacuum.clean_area``)?
+
+        HA 2026 routes ``clean_area`` through the entity registry's area
+        mapping (HA area → the robot's own zones/segments). A robot that
+        advertises the feature but has no mapping for this exact area
+        would only reject the order — so per-room steering needs the
+        feature bit *and* a non-empty mapping entry for the booked room;
+        everything else takes the whole-house lane.
+        """
+        if not self.coord.hass.services.has_service("vacuum", "clean_area"):
+            return False
+        state = self.coord.hass.states.get(cleaner)
+        features = state.attributes.get("supported_features", 0) if state else 0
+        if not isinstance(features, int) or not features & self.FEATURE_CLEAN_AREA:
+            return False
+        entry = er.async_get(self.coord.hass).async_get(cleaner)
+        if entry is None:
+            return False
+        mapping = entry.options.get("vacuum", {}).get("area_mapping")
+        return bool(isinstance(mapping, dict) and mapping.get(area_id))
+
+    def is_cleaning(self, area_id: str) -> bool:
+        """Is the robot physically cleaning this room right now?
+
+        The room a run was dispatched to counts while its robot reports
+        ``cleaning``; a whole-house run (no per-room support) counts for
+        every room that robot serves (D-2026-71).
+        """
+        for target, lauf in self._lauf.items():
+            cleaner = lauf.get("cleaner")
+            state = self.coord.hass.states.get(cleaner) if cleaner else None
+            if state is None or state.state != "cleaning":
+                continue
+            if target == area_id:
+                return True
+            if not lauf.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
+                return True
+        return False
 
     def _beende(self, area_id: str, now: datetime) -> None:
-        self._lauf.pop(area_id, None)
-        cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
-        # the interval lock lives on the robot, not on the room (D-2026-59):
-        # one vacuum physically cleans the whole house per run, so every
-        # area sharing it mirrors the finish and parallel calendars cannot
-        # multiply passes
-        for gebiet in self._geteilte_gebiete(cleaner, area_id):
+        lauf = self._lauf.pop(area_id, None)
+        cleaner = (lauf or {}).get("cleaner") or next(
+            iter(self.role(area_id, ROLE_CLEANER)), None
+        )
+        # the day mark follows what was physically cleaned (D-2026-70): a
+        # per-room run marks its room, a whole-house pass marks every
+        # room the robot serves, so parallel calendars cannot multiply
+        # passes (D-2026-59)
+        if lauf and lauf.get("per_room"):
+            mark = [area_id]
+        else:
+            mark = self._geteilte_gebiete(cleaner, area_id)
+        for gebiet in mark:
             self._zuletzt[gebiet] = now
             self.coord.note_learned(gebiet, "vacuum_end", now.timestamp())
         # the real world moved on (dock, manual stop): the next run must
@@ -256,57 +371,35 @@ class TasksController(DomainController):
         rt = self.coord.areas[area_id]
         return rt.consideration.active
 
-    def _window_open(self, area_id: str, now: datetime) -> bool:
-        """Run window: a configured calendar owns it (D-2026-35).
-
-        While one of the area's *own* calendar entities is ``on`` (an event
-        is running) cleaning may run — a calendar assigned to another room
-        never opens this one. The hour bounds only apply to areas without
-        a calendar.
-        """
-        calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
-        if calendars:
-            states = self.coord.hass.states
-            return any(
-                (cal := states.get(entity)) is not None and cal.state == "on"
-                for entity in calendars
-            )
-        start = int(self.coord.bound(area_id, "start_hour"))
-        ende = int(self.coord.bound(area_id, "end_hour"))
-        return start <= now.hour < ende
-
-    def _fenster_zu(self, area_id: str, now: datetime) -> bool:
-        """Mid-run window check (D-2026-59).
-
-        A closing calendar event does *not* interrupt a run — the robot
-        finishes what it started. Only the plain hour window of a
-        calendar-free room still ends a run when it closes.
-        """
-        if self.role(area_id, ROLE_CLEANING_CALENDAR):
-            return False
-        start = int(self.coord.bound(area_id, "start_hour"))
-        ende = int(self.coord.bound(area_id, "end_hour"))
-        return not (start <= now.hour < ende)
-
     # ----------------------------------------------------------------- area
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
-        """Rule intents: ``an: false`` stops, ``an: true`` re-queues."""
-        if intent is None:
-            return
-        action = intent.action
+        """Rule intents: ``an: false`` stops, ``an: true`` dispatches.
+
+        ``an: true`` is the explicit way to send the robot (D-2026-70):
+        it outranks a calendar that shows nothing and a room already
+        cleaned today — exactly the legacy ``force_cleaning`` label. It
+        arms once per intent acquisition: a held intent causes one run,
+        not a cleaning loop.
+        """
+        action = intent.action if intent is not None else {}
         if action.get("on") is False and view.area_id in self._lauf:
             cleaner = next(iter(self.role(view.area_id, ROLE_CLEANER)), None)
             if cleaner:
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
             self._beende(view.area_id, view.now)
+            self._erzw_seit.discard(view.area_id)
         elif action.get("on") is True:
-            # "run this now" — allowed again on the next house tick; the
-            # persisted lock must not resurrect after a restart. Clears the
-            # robot's whole shared lock (D-2026-59). Idempotent: a held
-            # ``an: true`` intent must not re-write storage every tick
-            cleaner = next(iter(self.role(view.area_id, ROLE_CLEANER)), None)
-            for gebiet in self._geteilte_gebiete(cleaner, view.area_id):
-                had = self._zuletzt.pop(gebiet, None)
-                persisted = self.coord.config.areas[gebiet].learned.get("vacuum_end")
+            if view.area_id not in self._erzw_seit:
+                self._erzw_seit.add(view.area_id)
+                self._erzwungen.add(view.area_id)
+                # the day mark must not resurrect from storage after a
+                # restart; the room's own mark is what the robot owes
+                # this dispatch (D-2026-70)
+                had = self._zuletzt.pop(view.area_id, None)
+                persisted = self.coord.config.areas[view.area_id].learned.get(
+                    "vacuum_end"
+                )
                 if had is not None or persisted:
-                    self.coord.note_learned(gebiet, "vacuum_end", 0.0)
+                    self.coord.note_learned(view.area_id, "vacuum_end", 0.0)
+        else:
+            self._erzw_seit.discard(view.area_id)

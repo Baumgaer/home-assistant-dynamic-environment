@@ -363,9 +363,6 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
-        BoundSpec("start_hour", DOMAIN_TASKS, 10, 0, 23, unit="h", ui=False),
-        BoundSpec("end_hour", DOMAIN_TASKS, 20, 1, 24, unit="h", ui=False),
-        BoundSpec("interval_hours", DOMAIN_TASKS, 24, 1, 168, unit="h"),
         # -- notifications --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_NOTIFICATIONS, 25, 0, 100, unit="%"),
         BoundSpec("notify_volume_max_pct", DOMAIN_NOTIFICATIONS, 60, 0, 100, unit="%"),
