@@ -428,11 +428,11 @@ domain and every threshold as a number you can tune while walking past:
 
 Every area exposes its modes, facts and thresholds as regular Home
 Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
-88 of them for a three-room demo house. Each room is also a *device* of
-the integration, placed in its HA area, so all of a room's controls sit
-together on one device page and on the room's own dashboard:
+220 of them for the five-room demo house shown here. Each room is also a
+*device* of the integration, placed in its HA area, so all of a room's
+controls sit together on one device page and on the room's own dashboard:
 
-<img src="docs/images/integration-entities.png" alt="Entity registry filtered to the integration: occupied, reheat_rate, glare_lux and friends" width="720"/>
+<img src="docs/images/integration-entities.png" alt="Entity registry filtered to dynamic_environment: every room's facts and thresholds as ordinary entities, grouped by device" width="720"/>
 
 <img src="docs/images/integration-device.png" alt="Device page: the Living room room-environment controller with all its threshold and switch entities" width="720"/>
 
@@ -466,6 +466,8 @@ watching sensor, which the cleaning robot respects — and the house's
 spans; a zone flagged *sleep zone* tells the house someone sleeps there.
 
 <img src="docs/images/editor-passages.png" alt="Room transitions card: two passage rows, each a sensor picker with Hallway, Kitchen and Living room chips marking the rooms it connects, and an Add transition button" width="720"/>
+
+<img src="docs/images/editor-zones.png" alt="Zones card: the sofa zone with its presence sensor chip and the Rooms chips — only Living room ticked — marking which rooms the corner spans" width="720"/>
 
 **Floors follow Home Assistant** (D-2026-76): every room shows up under
 the floor its Home Assistant area is assigned to, rooms without a floor
@@ -509,7 +511,9 @@ the integration and keeps you on screen.
 
 <img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, the Devices list with every lamp, blind and sensor of the area ticked in by default, then one collapsible group per controller — Lighting with its comfort ranges, Blinds, Heating with the comfort temperature, Cleaning" width="720"/>
 
-<img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the night schedule with its Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
+<img src="docs/images/editor-device-dialog.png" alt="Device settings dialog for a floor lamp: Light type set to Ambient light, Zone set to sofa, each with its inline help, Done in the corner" width="720"/>
+
+<img src="docs/images/editor-blinds.png" alt="Living room card, Blinds group: two windows, each with Sun shading and Night rest checkboxes and its Type, the night schedule with Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
 
 The 🧹 Cleaning group keeps a room's own **cleaning calendar** (its
 events open the cleaning window for that room — day by day, managed on
@@ -517,12 +521,14 @@ the calendar itself) and can still name a dedicated robot; the robot
 and calendar of the **floor** cover whole floors by default. No event
 today, no cleaning; presence still pauses a running robot.
 
-<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: the Demo vacuum cleaner picker and an optional cleaning calendar picker with its help line — assign a calendar and its events open the cleaning window — above the comfort ranges" width="720"/>
+<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: cleaner picker, the cleaning calendar picker with its chip marking the bound calendar, and the comfort ranges — no cleaning while the calendar is on, day by day" width="720"/>
 
 **Persons live under the floors** (round 24): one card per person with
 wake times (weekday and weekend), alarm-clock entity and bed sides —
 plus **Sleeps in**, the room whose night the person's wake time
 protects. Add a person right there from your `person.*` entities.
+
+<img src="docs/images/editor-persons.png" alt="Persons section under the floors: Alex's card with Sleeps in set to Bedroom, weekday and weekend wake times, and the Alarm clock chip" width="720"/>
 
 Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade
@@ -608,7 +614,7 @@ presence model knows where people can walk — then the hub is live:
 
 The finished hub looks like this:
 
-<img src="docs/images/integration-entry.png" alt="The configured integration: Dynamic Environment with one controller device per room, 88 entities" width="720"/>
+<img src="docs/images/integration-entry.png" alt="The configured integration: Dynamic Environment with one controller device per room" width="720"/>
 
 After that, add the bundled dashboard under Settings → Dashboards (paste the
 YAML file).
