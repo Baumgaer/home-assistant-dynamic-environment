@@ -13,6 +13,7 @@ from custom_components.dynamic_environment.const import (
 from custom_components.dynamic_environment.models import (
     OBSOLETE_BOUNDS,
     ConfigError,
+    EntityConfig,
     dump,
     parse,
 )
@@ -94,7 +95,9 @@ def test_round_trip_is_stable():
     )
     assert config.global_.persons[0].alarm == "binary_sensor.wecker_rene"
     assert config.global_.persons[0].bedroom == "living_room"
-    assert config.areas["living_room"].zones["sofa"].sleep is True
+    # D-2026-74: the legacy area zone became a global zone definition
+    assert config.global_.zones["sofa"].sleep is True
+    assert "zones" not in again["areas"]["living_room"]
 
 
 def test_semantic_validation():
@@ -103,9 +106,18 @@ def test_semantic_validation():
     with pytest.raises(ConfigError, match="unknown area"):
         parse(raw)
 
+    # a lamp may only name a zone the house defines (D-2026-74)
     raw = sample_raw()
-    raw["areas"]["hallway"]["zones"] = {"bad": {"presence": ["binary_sensor.x"]}}
-    with pytest.raises(ConfigError, match="transit areas must not define"):
+    raw["areas"]["living_room"]["entities"] = {"light.x": {"zone": "nixda"}}
+    with pytest.raises(ConfigError, match="unknown zone"):
+        parse(raw)
+
+    # transit rooms never host a zone
+    raw = sample_raw()
+    raw["global"]["zones"] = {
+        "bad": {"presence": ["binary_sensor.x"], "rooms": ["hallway"]}
+    }
+    with pytest.raises(ConfigError, match="transit areas must not live in zones"):
         parse(raw)
 
     raw = sample_raw()
@@ -113,9 +125,10 @@ def test_semantic_validation():
     with pytest.raises(ConfigError, match="bedroom"):
         parse(raw)
 
+    # a floor's robot must be a vacuum (D-2026-76)
     raw = sample_raw()
-    raw["areas"]["hallway"]["zones"] = {"schlaf": {"sleep": True}}
-    with pytest.raises(ConfigError, match="transit areas must not define"):
+    raw["global"]["floors"] = {"first": {"cleaner": "light.standing_lamp"}}
+    with pytest.raises(ConfigError, match="not a vacuum"):
         parse(raw)
 
 
@@ -142,7 +155,10 @@ def test_edge_requires_two_areas():
         )
 
 
-def test_typed_zone_lights_round_trip():
+def test_legacy_zones_lift_into_the_global_zone_library():
+    """D-2026-74: stored area zones migrate before validation — the
+    definition goes global, every lamp carries zone + type in the room's
+    entity settings, and the migrated form is round-trip stable."""
     raw = sample_raw()
     raw["areas"]["living_room"]["zones"]["sofa"]["lights"] = [
         "light.legacy_plain",  # legacy string → type "main"
@@ -150,20 +166,53 @@ def test_typed_zone_lights_round_trip():
         {"entity": "light.sofa_nightlight", "type": "night"},
     ]
     config = parse(raw)
-    lights = config.areas["living_room"].zones["sofa"].lights
-    assert [(light.entity, light.type) for light in lights] == [
-        ("light.legacy_plain", "main"),
-        ("light.sofa_lamp", "ambient"),
-        ("light.sofa_nightlight", "night"),
-    ]
+    zone = config.global_.zones["sofa"]
+    assert zone.presence == ["binary_sensor.zone_sofa"] and zone.sleep is True
+    area = config.areas["living_room"]
+    assert area.entities["light.legacy_plain"].light_type == "main"
+    assert area.entities["light.legacy_plain"].zone == "sofa"
+    assert area.entities["light.sofa_lamp"].light_type == "ambient"
+    assert area.entities["light.sofa_nightlight"].light_type == "night"
     again = dump(config)
-    assert dump(parse(again)) == again  # typed form is stable
+    assert "zones" not in again["areas"]["living_room"]
+    assert dump(parse(again)) == again  # migrated form is stable
 
-    raw["areas"]["living_room"]["zones"]["sofa"]["lights"] = [
-        {"entity": "light.x", "type": "strobe"}
+    # colliding zone names in two rooms survive side by side
+    raw = sample_raw()
+    raw["areas"]["kitchen"]["zones"] = {
+        "sofa": {"presence": ["binary_sensor.zone_kitchen"]}
+    }
+    config = parse(raw)
+    assert {"sofa", "kitchen_sofa"} <= config.global_.zones.keys()
+    assert config.global_.zones["kitchen_sofa"].presence == [
+        "binary_sensor.zone_kitchen"
     ]
+
+    # an unknown light type is still an error — now on the entity settings
+    raw = sample_raw()
+    raw["areas"]["living_room"]["entities"] = {"light.x": {"light_type": "strobe"}}
     with pytest.raises(ConfigError):
         parse(raw)
+
+
+def test_opt_out_and_auto_roles():
+    """D-2026-75: auto-discovered members join the role view; the room's
+    opt-out wins over everything and a forced role redirects the auto hit."""
+    config = parse(sample_raw())
+    area = config.areas["living_room"]
+    area.auto = {
+        "main_light": ["light.auto_lamp", "light.moved_lamp"],
+        "night_light": ["light.moved_lamp"],  # where it actually belongs
+        "presence": ["binary_sensor.auto_motion"],
+    }
+    area.entities = {"light.moved_lamp": EntityConfig(role="night_light")}
+    area.opt_out = ["binary_sensor.auto_motion"]
+    assert area.role("main_light") == ["light.living_room_1", "light.auto_lamp"]
+    assert area.role("night_light") == ["light.moved_lamp"]
+    assert area.role("presence") == ["binary_sensor.living_room_motion"]
+    assert not area.participates("binary_sensor.auto_motion")
+    assert area.controlled_by("light.auto_lamp")  # auto devices are "ours"
+    assert not area.controlled_by("binary_sensor.auto_motion")  # opted out
 
 
 def test_global_exceptions_filter_the_runtime_view():

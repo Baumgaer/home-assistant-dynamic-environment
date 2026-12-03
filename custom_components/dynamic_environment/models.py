@@ -9,6 +9,7 @@ no ad-hoc dict access anywhere else.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,7 +29,9 @@ from .const import (
     CONF_DEMOTE_AFTER_MIN,
     CONF_DOMAINS,
     CONF_EDGES,
+    CONF_ENTITIES,
     CONF_EXCLUDED_ENTITIES,
+    CONF_FLOORS,
     CONF_GLOBAL,
     CONF_GRAPH,
     CONF_LEARNED,
@@ -36,6 +39,7 @@ from .const import (
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_REST,
+    CONF_OPT_OUT,
     CONF_PERSONS,
     CONF_PROMOTE_AFTER_MIN,
     CONF_ROLES,
@@ -126,13 +130,72 @@ class ZoneLight:
 
 @dataclass(slots=True)
 class ZoneConfig:
-    """A sub-area zone (lighting zones) inside an area."""
+    """A named corner of the house someone can be in (D-2026-74).
+
+    Zones are defined **house-wide** (``global.zones``: presence sensors
+    and the sleep flag) and lamps join one through their own entity
+    settings — the same zone can therefore serve several rooms and other
+    domains later. The tree the controllers read is *synthesized per
+    area*: every area sees exactly the zones whose lamps or sensors sit
+    in it, with the area's lights attached.
+    """
 
     presence: list[str] = field(default_factory=list)
     lights: list[ZoneLight] = field(default_factory=list)
+    #: ids of the rooms this zone lives in (D-2026-74) — the migrated
+    #: per-area zone keeps its home, and the editor's zone card offers
+    #: the room chips; a zone may span several rooms on purpose
+    rooms: list[str] = field(default_factory=list)
     #: occupied means "someone sleeps here" — feeds consideration and the
     #: ``area.sleeping`` fact even without person bed sides (D-2026-24)
     sleep: bool = False
+
+
+@dataclass(slots=True)
+class EntityConfig:
+    """Per-entity settings in the opt-out world (D-2026-75).
+
+    Every entity whose Home Assistant area is a configured room takes
+    part by default; this map holds what the user decided *about* it —
+    a forced role (a contact that should act as a door), the light type
+    or the zone a lamp joins. Unchecking an entity altogether is not
+    here; that goes to :attr:`AreaConfig.opt_out`.
+    """
+
+    #: role the auto-detection would otherwise derive from the entity's
+    #: domain/device class; "" keeps the auto role
+    role: str = ""
+    light_type: str = "main"  # one of const.LIGHT_TYPES
+    #: global zone name this lamp joins; "" = plain room light
+    zone: str = ""
+    #: what a cover *is* for the night rest — auto-discovered openings
+    #: default to window, the entity dialog can turn one into a door
+    kind: str = "window"
+
+    def __post_init__(self) -> None:
+        if self.role and self.role not in ROLE_REGISTRY:
+            raise ConfigError(f"entity setting: unknown role '{self.role}'")
+        if self.light_type not in LIGHT_TYPES:
+            raise ConfigError(f"entity setting: unknown light type '{self.light_type}'")
+        if self.kind not in ("window", "door"):
+            raise ConfigError(f"entity setting: unknown opening kind '{self.kind}'")
+
+
+@dataclass(slots=True)
+class FloorConfig:
+    """One Home Assistant floor's settings (D-2026-76).
+
+    A floor mostly means *one robot*: floors are how homes split their
+    cleaning. The id is the HA floor-registry id; rooms inherit their
+    floor from the area registry, so nothing here duplicates HA data.
+    """
+
+    #: the floor's vacuum; rooms on this floor are cleaned by it
+    cleaner: str = ""
+
+    #: a calendar that triggers cleaning for the whole floor — rooms
+    #: without their own cleaning calendar inherit it (D-2026-76)
+    cleaning_calendar: str = ""
 
 
 @dataclass(slots=True)
@@ -229,7 +292,15 @@ class WindowConfig:
 
 @dataclass(slots=True)
 class AreaConfig:
-    """Everything configured for one HA area."""
+    """Everything configured for one HA area.
+
+    Since D-2026-75 the room's device world is **opt-out**: every entity
+    whose Home Assistant area is this room takes part automatically
+    (light, motion sensor, cover, climate, …); :attr:`opt_out` lists the
+    exceptions, :attr:`entities` holds per-entity decisions. The
+    ``roles`` map stays as the explicit layer — cross-area assignments
+    and role overrides keep working exactly as before.
+    """
 
     area_id: str
     area_class: str = CLASS_INHABITED
@@ -237,13 +308,28 @@ class AreaConfig:
     membership: list[str] = field(default_factory=list)
     roles: dict[str, list[str]] = field(default_factory=dict)
     windows: list[WindowConfig] = field(default_factory=list)
-    zones: dict[str, ZoneConfig] = field(default_factory=dict)
+    entities: dict[str, EntityConfig] = field(default_factory=dict)
+    opt_out: list[str] = field(default_factory=list)
     bounds: dict[str, float] = field(default_factory=dict)
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
     promote_after_min: int = DEFAULT_PROMOTE_AFTER_MIN
     demote_after_min: int = DEFAULT_DEMOTE_AFTER_MIN
+    # -- runtime views, filled by the coordinator, never dumped -----------
+    #: zones synthesized for this area from the global zone definitions
+    #: (D-2026-74) — name → zone with this area's lights attached
+    zones: dict[str, ZoneConfig] = field(
+        default_factory=dict, repr=False, compare=False
+    )
+    #: auto-discovered role members (D-2026-75) — role → entities of this
+    #: area's registry neighbourhood, opt-out already impossible to miss
+    auto: dict[str, list[str]] = field(default_factory=dict, repr=False, compare=False)
+    #: covers found in the area that no configured opening owns — they
+    #: follow the night rest with default settings (D-2026-75)
+    auto_windows: list[WindowConfig] = field(
+        default_factory=list, repr=False, compare=False
+    )
     #: global exception set injected by :func:`parse` (D-2026-26); never
     #: dumped back — the raw config keeps excluded entities where they are,
     #: only the runtime view skips them (reversible by un-excluding)
@@ -264,25 +350,59 @@ class AreaConfig:
         """Whether the user configured this bound explicitly for the area."""
         return name in self.bounds
 
-    def role(self, role: str) -> list[str]:
-        return [e for e in self.roles.get(role, []) if e not in self.excluded]
-
     def participates(self, entity_id: str) -> bool:
-        return entity_id not in self.excluded
+        """Whether this entity may take part at all in this area.
+
+        Global exceptions (D-2026-26) and the room's own opt-outs
+        (D-2026-75) never do.
+        """
+        return entity_id not in self.excluded and entity_id not in self.opt_out
+
+    def role(self, role: str) -> list[str]:
+        """Members of *role*: the explicit assignments plus auto-discovery.
+
+        Explicit entries keep priority (and order); auto-discovered
+        entities follow unless the entity was opted out or the user gave
+        it a different role in :attr:`entities`.
+        """
+        out = [
+            e
+            for e in self.roles.get(role, [])
+            if e not in self.excluded and e not in self.opt_out
+        ]
+        for ent in self.auto.get(role, []):
+            if ent in out or not self.participates(ent):
+                continue
+            forced = self.entities.get(ent)
+            if forced is not None and forced.role and forced.role != role:
+                continue  # the user moved this entity to another role
+            out.append(ent)
+        return out
+
+    def all_windows(self) -> list[WindowConfig]:
+        """Configured openings plus the area's auto-discovered covers."""
+        return [*self.windows, *self.auto_windows]
 
     def controlled_by(self, entity_id: str) -> bool:
         """Entities the integration itself moves in this area (D-2026-53).
 
-        Role membership plus the shading covers of the configured
-        openings and the lights owned by zones — a room set up purely
-        through openings or zones keeps those out of ``membership``,
-        and a hand on such a device must still be recognised as manual
-        operation.
+        Everything the role view resolves — explicit assignments and
+        auto-discovery — plus the openings' covers and contacts and the
+        lights owned by zones: a hand on any of them counts as manual
+        operation. Opted-out entities never do.
         """
+        if not self.participates(entity_id):
+            return False
         if entity_id in self.membership:
             return True
-        if any(w.cover == entity_id for w in self.windows):
+        if any(entity_id in members for members in self.auto.values()):
             return True
+        for w in self.windows:
+            if entity_id in (w.cover, w.contact):
+                return True
+        for w in self.auto_windows:
+            if entity_id in (w.cover, w.contact):
+                return True
         return any(
             light.entity == entity_id
             for zone in self.zones.values()
@@ -363,6 +483,11 @@ class GlobalConfig:
     #: entities the user opted out of the framework (D-2026-26) — the
     #: runtime skips them even though their HA area is configured
     excluded_entities: list[str] = field(default_factory=list)
+    #: house-wide zone definitions (D-2026-74); the lights live in the
+    #: rooms' entity settings, so this only carries presence + sleep
+    zones: dict[str, ZoneConfig] = field(default_factory=dict)
+    #: per-floor settings keyed by HA floor id (D-2026-76)
+    floors: dict[str, FloorConfig] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
@@ -428,11 +553,33 @@ _ZONE_LIGHT_SCHEMA = vol.Any(
     ),
 )
 
-_ZONE_SCHEMA = vol.Schema(
+#: a globally defined zone (D-2026-74): presence sensors, the rooms it
+#: lives in and the sleep flag — lamps join through their own ``entities``
+#: settings, never in here
+_GLOBAL_ZONE_SCHEMA = vol.Schema(
     {
         vol.Optional("presence", default=list): [_ENTITY_ID],
-        vol.Optional("lights", default=list): [_ZONE_LIGHT_SCHEMA],
+        vol.Optional("rooms", default=list): [str],
         vol.Optional("sleep", default=False): bool,
+    }
+)
+
+#: pre-D-2026-74 area zones (lights inside the zone) — read by _migrate
+#: before validation, never parsed
+
+_ENTITY_CONF_SCHEMA = vol.Schema(
+    {
+        vol.Optional("role", default=""): vol.Any("", vol.In(ROLE_REGISTRY)),
+        vol.Optional("light_type", default="main"): vol.In(LIGHT_TYPES),
+        vol.Optional("zone", default=""): str,
+        vol.Optional("kind", default="window"): vol.In(("window", "door")),
+    }
+)
+
+_FLOOR_SCHEMA = vol.Schema(
+    {
+        vol.Optional("cleaner", default=""): vol.Any("", _ENTITY_ID),
+        vol.Optional("cleaning_calendar", default=""): vol.Any("", _ENTITY_ID),
     }
 )
 
@@ -482,7 +629,10 @@ _AREA_SCHEMA = vol.Schema(
             vol.In(ROLE_REGISTRY): [str],
         },
         vol.Optional(CONF_WINDOWS, default=list): [_WINDOW_SCHEMA],
-        vol.Optional(CONF_ZONES, default=dict): {_zone_key: _ZONE_SCHEMA},
+        vol.Optional(CONF_ENTITIES, default=dict): {
+            _ENTITY_ID: _ENTITY_CONF_SCHEMA,
+        },
+        vol.Optional(CONF_OPT_OUT, default=list): [_ENTITY_ID],
         vol.Optional(CONF_BOUNDS, default=dict): {vol.In(BOUNDS): vol.Coerce(float)},
         vol.Optional(CONF_LEARNED, default=dict): {str: vol.Coerce(float)},
         vol.Optional(CONF_PROMOTE_AFTER_MIN, default=DEFAULT_PROMOTE_AFTER_MIN): int,
@@ -546,6 +696,8 @@ _GLOBAL_SCHEMA = vol.Schema(
             str: vol.Any(str, int, float, bool)
         },
         vol.Optional(CONF_EXCLUDED_ENTITIES, default=list): [_ENTITY_ID],
+        vol.Optional(CONF_ZONES, default=dict): {_zone_key: _GLOBAL_ZONE_SCHEMA},
+        vol.Optional(CONF_FLOORS, default=dict): {str: _FLOOR_SCHEMA},
     }
 )
 
@@ -576,15 +728,27 @@ def _opt_float(value: Any) -> float | None:
 OBSOLETE_BOUNDS = frozenset({"start_hour", "end_hour", "interval_hours"})
 
 
+def _zone_key_clean(value: str) -> str:
+    return re.sub(r"[^a-z0-9_]", "_", value.lower())
+
+
 def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
-    """Sweep retired keys out of stored configs before validation."""
+    """Sweep retired keys and layouts out of stored configs before validation."""
     areas = raw.get(CONF_AREAS)
     if not isinstance(areas, dict):
         return raw
+    global_raw = dict(raw.get(CONF_GLOBAL) or {})
+    gzones: dict[str, Any] = {
+        _zone_key_clean(str(k)): dict(v)
+        for k, v in (global_raw.get(CONF_ZONES) or {}).items()
+    }
     migrated: dict[str, Any] = {}
     dirty = False
     for area_id, area in areas.items():
-        bounds = area.get(CONF_BOUNDS) if isinstance(area, dict) else None
+        if not isinstance(area, dict):
+            migrated[area_id] = area
+            continue
+        bounds = area.get(CONF_BOUNDS)
         if isinstance(bounds, dict) and OBSOLETE_BOUNDS & bounds.keys():
             area = {
                 **area,
@@ -593,8 +757,48 @@ def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
                 },
             }
             dirty = True
+        zones = area.get(CONF_ZONES)
+        if isinstance(zones, dict):
+            # D-2026-74: per-area zones become the house's zone library —
+            # the definition (presence + sleep) goes global, every lamp
+            # carries its zone and type in the room's entity settings
+            # from now on. Colliding names get the area id as prefix.
+            area = dict(area)
+            settings = dict(area.get(CONF_ENTITIES) or {})
+            for name, zone in zones.items():
+                if not isinstance(zone, dict):
+                    continue
+                gname = _zone_key_clean(str(name))
+                shape = {
+                    "presence": list(zone.get("presence") or []),
+                    "rooms": [area_id],
+                    "sleep": bool(zone.get("sleep", False)),
+                }
+                if gname in gzones and gzones[gname] != shape:
+                    gname = _zone_key_clean(f"{area_id}_{gname}")
+                gzones[gname] = shape
+                for light in zone.get("lights") or []:
+                    if isinstance(light, str):
+                        eid, ltype = light, "main"
+                    else:
+                        eid, ltype = light.get("entity"), light.get("type", "main")
+                    if not eid:
+                        continue
+                    conf = dict(settings.get(eid) or {})
+                    conf["light_type"] = ltype
+                    conf["zone"] = gname
+                    settings[eid] = conf
+            area.pop(CONF_ZONES, None)
+            if settings:
+                area[CONF_ENTITIES] = settings
+            dirty = True
         migrated[area_id] = area
-    return {**raw, CONF_AREAS: migrated} if dirty else raw
+    if not dirty:
+        return raw
+    out: dict[str, Any] = {**raw, CONF_AREAS: migrated}
+    if gzones:
+        out = {**out, CONF_GLOBAL: {**global_raw, CONF_ZONES: gzones}}
+    return out
 
 
 def parse(raw: dict[str, Any]) -> HouseConfig:
@@ -651,6 +855,20 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         speaker_service=g[CONF_SPEAKER_SERVICE],
         speaker_data=dict(g[CONF_SPEAKER_DATA]),
         excluded_entities=list(g[CONF_EXCLUDED_ENTITIES]),
+        zones={
+            name: ZoneConfig(
+                presence=list(z["presence"]),
+                rooms=list(z["rooms"]),
+                sleep=z["sleep"],
+            )
+            for name, z in g[CONF_ZONES].items()
+        },
+        floors={
+            fid: FloorConfig(
+                cleaner=f["cleaner"], cleaning_calendar=f["cleaning_calendar"]
+            )
+            for fid, f in g[CONF_FLOORS].items()
+        },
     )
 
     areas: dict[str, AreaConfig] = {}
@@ -687,19 +905,16 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                 )
                 for w in a[CONF_WINDOWS]
             ],
-            zones={
-                name: ZoneConfig(
-                    presence=list(z["presence"]),
-                    lights=[
-                        ZoneLight(entity=e, type="main")
-                        if isinstance(e, str)
-                        else ZoneLight(entity=e["entity"], type=e["type"])
-                        for e in z["lights"]
-                    ],
-                    sleep=z["sleep"],
+            entities={
+                eid: EntityConfig(
+                    role=c["role"],
+                    light_type=c["light_type"],
+                    zone=c["zone"],
+                    kind=c["kind"],
                 )
-                for name, z in a[CONF_ZONES].items()
+                for eid, c in a[CONF_ENTITIES].items()
             },
+            opt_out=list(a[CONF_OPT_OUT]),
             bounds=dict(a[CONF_BOUNDS]),
             learned=dict(a[CONF_LEARNED]),
             promote_after_min=a[CONF_PROMOTE_AFTER_MIN],
@@ -760,6 +975,21 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_SPEAKER_SERVICE: config.global_.speaker_service,
             CONF_SPEAKER_DATA: dict(config.global_.speaker_data),
             CONF_EXCLUDED_ENTITIES: list(config.global_.excluded_entities),
+            CONF_ZONES: {
+                name: {
+                    "presence": list(z.presence),
+                    "rooms": list(z.rooms),
+                    "sleep": z.sleep,
+                }
+                for name, z in config.global_.zones.items()
+            },
+            CONF_FLOORS: {
+                fid: {
+                    "cleaner": f.cleaner,
+                    "cleaning_calendar": f.cleaning_calendar,
+                }
+                for fid, f in config.global_.floors.items()
+            },
         },
         CONF_AREAS: {
             area_id: {
@@ -793,17 +1023,16 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     }
                     for w in a.windows
                 ],
-                CONF_ZONES: {
-                    name: {
-                        "presence": list(z.presence),
-                        "lights": [
-                            {"entity": light.entity, "type": light.type}
-                            for light in z.lights
-                        ],
-                        "sleep": z.sleep,
+                CONF_ENTITIES: {
+                    eid: {
+                        "role": c.role,
+                        "light_type": c.light_type,
+                        "zone": c.zone,
+                        "kind": c.kind,
                     }
-                    for name, z in a.zones.items()
+                    for eid, c in a.entities.items()
                 },
+                CONF_OPT_OUT: list(a.opt_out),
                 CONF_BOUNDS: dict(a.bounds),
                 CONF_LEARNED: dict(a.learned),
                 CONF_PROMOTE_AFTER_MIN: a.promote_after_min,
@@ -844,13 +1073,12 @@ def _validate_semantics(config: HouseConfig) -> None:
                     errors.append(
                         f"area '{area_id}' role '{role}': '{ent}' is not an entity id"
                     )
-        for zone_name, zone in area.zones.items():
-            if area.area_class == "transit" and (
-                zone.lights or zone.presence or zone.sleep
-            ):
+        # zones are global since D-2026-74: a lamp may only name a zone
+        # the house actually defines (room membership lives on the zone)
+        for eid, conf in area.entities.items():
+            if conf.zone and conf.zone not in config.global_.zones:
                 errors.append(
-                    f"area '{area_id}': transit areas must not define "
-                    f"zones ('{zone_name}')"
+                    f"area '{area_id}': entity '{eid}' names unknown zone '{conf.zone}'"
                 )
         seen_window_ids: set[str] = set()
         covers_used = set(area.role(ROLE_BLINDS)) | set(area.role(ROLE_WINDOW_CONTACT))
@@ -866,5 +1094,16 @@ def _validate_semantics(config: HouseConfig) -> None:
                     f"also assigned to a manual shading role"
                 )
             covers_used.add(w.cover)
+    for zone_name, zone in config.global_.zones.items():
+        for room in zone.rooms:
+            if room not in known:
+                errors.append(f"zone '{zone_name}': unknown area '{room}' in its rooms")
+            elif config.areas[room].area_class == "transit":
+                errors.append(
+                    f"zone '{zone_name}': transit areas must not live in zones"
+                )
+    for fid, floor in config.global_.floors.items():
+        if floor.cleaner and not floor.cleaner.startswith("vacuum."):
+            errors.append(f"floor '{fid}': cleaner '{floor.cleaner}' is not a vacuum")
     if errors:
         raise ConfigError("; ".join(errors))

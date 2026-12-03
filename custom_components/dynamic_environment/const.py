@@ -31,6 +31,11 @@ CONF_WEATHER_ENTITY: Final = "weather_entity"
 CONF_SECURITY_ENTITY: Final = "security_entity"
 CONF_SECURITY_ARMED_STATE: Final = "security_armed_state"
 CONF_PERSONS: Final = "persons"
+#: house-wide zone definitions (D-2026-74) — lamps join a zone from their
+#: own entity settings, so a zone is no longer owned by one room
+CONF_ZONES: Final = "zones"
+#: per-floor configuration, keyed by the Home Assistant floor id (D-2026-76)
+CONF_FLOORS: Final = "floors"
 
 # Keys of an ``areas.<id>`` mapping
 CONF_CLASS: Final = "class"
@@ -38,7 +43,11 @@ CONF_DOMAINS: Final = "domains"
 CONF_MEMBERSHIP: Final = "membership"
 CONF_ROLES: Final = "roles"
 CONF_WINDOWS: Final = "windows"
-CONF_ZONES: Final = "zones"
+#: per-entity opt-out settings (D-2026-75): role / light type / zone
+CONF_ENTITIES: Final = "entities"
+#: entities the human switched off for this room (D-2026-75) — the area's
+#: entities take part by default, this list is the exception
+CONF_OPT_OUT: Final = "opt_out"
 CONF_BOUNDS: Final = "bounds"
 CONF_LEARNED: Final = "learned"
 
