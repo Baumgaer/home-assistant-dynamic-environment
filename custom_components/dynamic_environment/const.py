@@ -40,6 +40,9 @@ CONF_FLOORS: Final = "floors"
 # Keys of an ``areas.<id>`` mapping
 CONF_CLASS: Final = "class"
 CONF_DOMAINS: Final = "domains"
+#: room master switch (D-2026-77): a disabled room keeps its settings
+#: but leaves the runtime entirely
+CONF_ENABLED: Final = "enabled"
 CONF_MEMBERSHIP: Final = "membership"
 CONF_ROLES: Final = "roles"
 CONF_WINDOWS: Final = "windows"

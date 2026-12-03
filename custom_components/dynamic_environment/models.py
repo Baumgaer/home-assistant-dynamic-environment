@@ -29,6 +29,7 @@ from .const import (
     CONF_DEMOTE_AFTER_MIN,
     CONF_DOMAINS,
     CONF_EDGES,
+    CONF_ENABLED,
     CONF_ENTITIES,
     CONF_EXCLUDED_ENTITIES,
     CONF_FLOORS,
@@ -304,6 +305,10 @@ class AreaConfig:
 
     area_id: str
     area_class: str = CLASS_INHABITED
+    #: room master switch (D-2026-77): every HA area is managed by
+    #: default; switching it off keeps all settings but drops the room
+    #: from the runtime (no entities, nothing watched)
+    enabled: bool = True
     domains: dict[str, bool] = field(default_factory=dict)
     membership: list[str] = field(default_factory=list)
     roles: dict[str, list[str]] = field(default_factory=dict)
@@ -500,6 +505,15 @@ class HouseConfig:
     edges: list[Edge] = field(default_factory=list)
 
     # -- helpers ------------------------------------------------------------
+    def live_areas(self) -> dict[str, AreaConfig]:
+        """Rooms the house actually manages (D-2026-77).
+
+        Configured *and* switched on — the only area view platforms,
+        the runtime and auto-discovery ever loop over; disabled rooms
+        keep their settings but participate in nothing.
+        """
+        return {aid: a for aid, a in self.areas.items() if a.enabled}
+
     def is_excluded(self, entity_id: str) -> bool:
         """Global exception (D-2026-26): entity takes part in nothing."""
         return entity_id in self.global_.excluded_entities
@@ -623,6 +637,7 @@ _WINDOW_SCHEMA = vol.Schema(
 _AREA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CLASS): vol.In(AREA_CLASSES),
+        vol.Optional(CONF_ENABLED, default=True): bool,
         vol.Optional(CONF_DOMAINS, default=dict): {vol.In(ALL_DOMAINS): bool},
         vol.Optional(CONF_MEMBERSHIP, default=list): [str],
         vol.Optional(CONF_ROLES, default=dict): {
@@ -877,6 +892,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         areas[area_id] = AreaConfig(
             area_id=area_id,
             area_class=a[CONF_CLASS],
+            enabled=a[CONF_ENABLED],
             domains=dict(a[CONF_DOMAINS]),
             membership=list(a[CONF_MEMBERSHIP]),
             roles={k: list(v) for k, v in a[CONF_ROLES].items()},
@@ -994,6 +1010,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
         CONF_AREAS: {
             area_id: {
                 CONF_CLASS: a.area_class,
+                CONF_ENABLED: a.enabled,
                 CONF_DOMAINS: dict(a.domains),
                 CONF_MEMBERSHIP: list(a.membership),
                 CONF_ROLES: {k: list(v) for k, v in a.roles.items()},
