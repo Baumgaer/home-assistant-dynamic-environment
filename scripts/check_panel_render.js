@@ -52,6 +52,12 @@ class El {
   removeChild(kid) {
     this.children = this.children.filter((c) => c !== kid);
   }
+  insertBefore(kid, ref) {
+    const i = ref ? this.children.indexOf(ref) : -1;
+    if (i < 0) this.children.push(kid);
+    else this.children.splice(i, 0, kid);
+    return kid;
+  }
   remove() {}
   addEventListener() {}
   removeEventListener() {}
@@ -61,8 +67,21 @@ class El {
   getAttribute(k) {
     return this.attrs[k];
   }
-  querySelector() {
-    return null;
+  querySelector(sel) {
+    const want = String(sel || "");
+    const match = (node) => {
+      if (want.startsWith(".")) return node._classes && node._classes.has(want.slice(1));
+      return node.tagName === want.toUpperCase();
+    };
+    const walk = (node) => {
+      for (const c of node.children || []) {
+        if (match(c)) return c;
+        const found = walk(c);
+        if (found) return found;
+      }
+      return null;
+    };
+    return walk(this);
   }
   querySelectorAll() {
     return [];
@@ -234,5 +253,157 @@ console.log(
   `PANEL RENDER OK: cover row with ${selects.length} selects, direction options ` +
     JSON.stringify((dirSelect.children || []).map((o) => o.value))
 );
+
+// ---------------------------------------------------------------------------
+// Full page render (round 24): the floors redesign is exactly the class of
+// change that blanked the page once — render the whole editor against a
+// realistic payload and fail loudly when any card throws.
+const ROLE_SPEC = (domains, prefixes) => ({
+  prefixes,
+  device_classes: [],
+  domains,
+  ui: false,
+});
+const fullCfg = {
+  config: {
+    version: 1,
+    global: {
+      persons: [
+        {
+          person: "person.rene",
+          wake_time: "07:00",
+          wake_time_weekend: "08:30",
+          bed_sides: [{ name: "left", side: "left", entity: "binary_sensor.bed_left" }],
+          alarm: "binary_sensor.alarm",
+          bedroom: "kitchen",
+        },
+      ],
+      zones: { sofa: { presence: ["binary_sensor.lr_sofa"], rooms: ["kitchen"], sleep: false } },
+      floors: { ground: { cleaner: "vacuum.roomba", cleaning_calendar: "calendar.clean" } },
+      mode_scripts: [{ mode: "Sleep", entity: "script.goodnight" }],
+      sleep_gate: [{ entity: "media_player.bedroom", state: "playing", for_min: 10 }],
+    },
+    areas: {
+      kitchen: {
+        class: "inhabited",
+        domains: { lighting: true, shading: true, heating: true, tasks: true, notifications: true },
+        membership: [],
+        roles: {},
+        windows: [window_],
+        entities: {
+          "cover.kitchen_west": { role: "", light_type: "main", zone: "", kind: "window" },
+          "light.kitchen_ceiling": { role: "", light_type: "main", zone: "sofa", kind: "window" },
+        },
+        opt_out: ["light.kitchen_strip"],
+        bounds: {},
+        learned: {},
+      },
+      cellar: {
+        class: "inhabited",
+        domains: { lighting: true },
+        membership: [],
+        roles: {},
+        windows: [],
+        entities: {},
+        opt_out: [],
+        bounds: {},
+        learned: {},
+      },
+    },
+    graph: { edges: [{ sensor: "binary_sensor.hall", between: ["kitchen"] }] },
+  },
+  ha_areas: [
+    { id: "kitchen", name: "Kitchen", floor_id: "ground", configured: true },
+    { id: "cellar", name: "Cellar", floor_id: null, configured: true },
+    { id: "attic", name: "Attic", floor_id: "ground", configured: false },
+  ],
+  ha_floors: [{ id: "ground", name: "Ground", level: 0 }],
+  area_entities: {
+    kitchen: [
+      { id: "cover.kitchen_west", domain: "cover", name: "Kitchen West", device_class: "blind" },
+      { id: "light.kitchen_ceiling", domain: "light", name: "Ceiling", device_class: null },
+      { id: "light.kitchen_strip", domain: "light", name: "Strip", device_class: null },
+      { id: "binary_sensor.kitchen_window", domain: "binary_sensor", name: "Window", device_class: "window" },
+      { id: "climate.kitchen_thermostat", domain: "climate", name: "Thermostat", device_class: null },
+      { id: "media_player.kitchen_speaker", domain: "media_player", name: "Speaker", device_class: null },
+    ],
+  },
+  proposals: {},
+  meta: {
+    classes: ["inhabited", "mixed", "transit"],
+    domains: ["lighting", "shading", "heating", "tasks", "notifications"],
+    modes: ["Auto", "Away", "Sleep"],
+    light_types: ["main", "ambient", "task", "night"],
+    promote_after_min: 10,
+    demote_after_min: 15,
+    roles: {
+      main_light: ROLE_SPEC(["lighting"], ["light"]),
+      ambient_light: ROLE_SPEC(["lighting"], ["light"]),
+      task_light: ROLE_SPEC(["lighting"], ["light"]),
+      night_light: ROLE_SPEC(["lighting"], ["light"]),
+      presence: ROLE_SPEC(["lighting", "heating"], ["binary_sensor"]),
+      motion: ROLE_SPEC(["lighting"], ["binary_sensor"]),
+      bed: ROLE_SPEC(["lighting"], ["binary_sensor"]),
+      illuminance: ROLE_SPEC(["lighting"], ["sensor"]),
+      window_contact: ROLE_SPEC(["shading", "heating"], ["binary_sensor"]),
+      blinds: { prefixes: ["cover"], device_classes: [], domains: ["shading"], ui: true },
+      thermostats: ROLE_SPEC(["heating"], ["climate"]),
+      cleaner: ROLE_SPEC(["tasks"], ["vacuum"]),
+      cleaning_calendar: ROLE_SPEC(["tasks"], ["calendar"]),
+      speaker: ROLE_SPEC(["notifications"], ["media_player"]),
+      push: ROLE_SPEC(["notifications"], ["notify"]),
+    },
+    bounds: {
+      lux_min: { domain: "lighting", default: 10, min: 0, max: 1000, step: 5, unit: "lx", ui: true },
+    },
+  },
+};
+view._state = {
+  collapsed: new Set(),
+  cfgDirty: false,
+  status: null,
+  cfg: fullCfg,
+};
+view._$ = () => new El("div");
+view._$status = new El("div");
+view._$dirty = new El("div");
+view._$content = new El("div");
+view._showStatus = () => {};
+view._renderFooter = () => {};
+try {
+  view._render();
+} catch (err) {
+  console.error("FAIL: _render threw:", err);
+  process.exit(1);
+}
+// the redesign must actually be in the tree: floors card + global zones
+// card + person card
+const pageText = view._$content.textContent;
+for (const needle of [
+  "Global configuration",
+  "Ground",
+  "Rooms without a floor",
+  "Vacuum for this floor",
+  "Devices",
+  "Sleeps in",
+  "Kitchen West",
+]) {
+  if (!pageText.includes(needle)) {
+    console.error(`FAIL: rendered page misses ${JSON.stringify(needle)}`);
+    process.exit(1);
+  }
+}
+// the device dialog: light (type + zone), cover (window/door) and sensor
+// (role) all render without throwing
+const kitchen = fullCfg.config.areas.kitchen;
+for (const ent of fullCfg.area_entities.kitchen) {
+  try {
+    view._entityDialog("kitchen", kitchen, ent);
+  } catch (err) {
+    console.error(`FAIL: _entityDialog(${ent.id}) threw:`, err);
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: full page (floors, entities, zones, persons) + dialogs");
 // the panel code arms heartbeat timers — leave no dangling process
 process.exit(0);

@@ -387,6 +387,25 @@ details[open] > summary .de-caret { transform:none; }
 .de-phone-needle { width:22px; height:22px; flex:none; color:var(--primary-color);
   transition:transform .15s ease-out; }
 .de-phone-read { font-size:.85em; color:var(--secondary-text-color); }
+
+/* floors, devices and persons (round 24, D-2026-74/75/76) */
+.de-floorCard { background:var(--secondary-background-color); border-radius:14px;
+  padding:2px 14px 10px; margin:14px 0; }
+.de-floorCard > summary { cursor:pointer; display:flex; align-items:center;
+  gap:10px; padding:12px 2px; list-style:none; }
+.de-floorCard > summary::-webkit-details-marker { display:none; }
+.de-floorCard > summary h3 { margin:0; }
+.de-floorCard .de-card { background:var(--card-background-color); }
+.de-entityRow { display:flex; gap:10px; align-items:center; padding:5px 6px;
+  border-bottom:1px solid rgba(127,127,127,.14); }
+.de-entityRow > input[type=checkbox] { width:20px; height:20px; flex:none;
+  accent-color:var(--primary-color); cursor:pointer; }
+.de-entityRow .de-ent-icon { flex:none; width:20px; height:20px;
+  color:var(--secondary-text-color); }
+.de-entityRow .de-ent-label { flex:1 1 140px; }
+.de-entityRow .de-domainCount { margin-left:auto; }
+.de-entityOff { opacity:.5; }
+.de-personCard { margin:12px 0; }
 `;
 if (!document.getElementById("de-editor-styleEl")) {
   const styleEl = document.createElement("style");
@@ -625,18 +644,46 @@ class DynamicEnvironmentEditor extends HTMLElement {
       content.appendChild(hint(this._t("editor.loading", "Loading configuration …")));
       return;
     }
-    content.appendChild(this._globalCard());
-    content.appendChild(sectionTitle("mdi:floor-plan", this._t("editor.rooms", "Rooms")));
+    content.appendChild(this._globalSection());
+    content.appendChild(
+      sectionTitle("mdi:office-building", this._t("editor.floors", "Floors"))
+    );
     content.appendChild(
       hint(this._t(
-        "editor.rooms_help",
-        "Every room shows its own card — open one and it configures everything for that room."
+        "editor.floors_help",
+        "Rooms live under their Home Assistant floor — assign floors there. Each floor gets its vacuum for the whole floor; open a floor to configure its rooms."
       ))
     );
-    for (const areaId of Object.keys(z.cfg.config.areas)) {
-      content.appendChild(this._roomCard(areaId));
+    // floors group the rooms by their HA floor registry entry (D-2026-76);
+    // rooms without a floor wait in the "no floor" shelf below
+    const areas = z.cfg.config.areas;
+    const floorOfArea = {};
+    for (const a of z.cfg.ha_areas || []) floorOfArea[a.id] = a.floor_id;
+    const floors = z.cfg.ha_floors || [];
+    const placed = new Set();
+    for (const f of floors) {
+      const rooms = Object.keys(areas).filter((id) => floorOfArea[id] === f.id);
+      rooms.forEach((id) => placed.add(id));
+      content.appendChild(this._floorCard(f, rooms));
+    }
+    const rest = Object.keys(areas).filter((id) => !placed.has(id));
+    if (rest.length) {
+      const shelf = document.createElement("details");
+      shelf.className = "de-floorCard";
+      shelf.open = true;
+      const sum = el("summary", {});
+      sum.append(
+        icon("mdi:map-marker-question-outline", "de-cardIcon"),
+        el("h3", { text: this._t("editor.floor_none", "Rooms without a floor") })
+      );
+      shelf.appendChild(sum);
+      const shelfBody = el("div", { class: "de-cardBody" });
+      for (const areaId of rest) shelfBody.appendChild(this._roomCard(areaId));
+      shelf.appendChild(shelfBody);
+      content.appendChild(shelf);
     }
     content.appendChild(this._addRoomRow());
+    content.appendChild(this._personsSection());
   }
 
   async _saveConfig() {
@@ -653,6 +700,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
       payload.global.sleep_gate = (payload.global.sleep_gate || []).filter(
         (s) => s.entity && s.state
       );
+      // half-open floor rows never leave the browser (D-2026-76) — an
+      // empty floor object only clutters entry.data
+      const floors = {};
+      for (const [fid, f] of Object.entries(payload.global.floors || {}))
+        if (f && (f.cleaner || f.cleaning_calendar)) floors[fid] = f;
+      payload.global.floors = floors;
     }
     for (const area of Object.values(payload.areas || {}))
       if (Array.isArray(area.windows))
@@ -721,29 +774,65 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
-  // --------------------------------------------------------- global card --
-  _globalCard() {
+  // --------------------------------------------------------- global config --
+  // Round-24 feedback: the house-wide settings are a heading like the
+  // floors below, each topic its own small collapsible card — nothing is
+  // buried in one scroll wall anymore. Global exceptions have no UI on
+  // purpose: devices are opted out per room from now on (D-2026-75);
+  // the backend key keeps working for hand-edited configs.
+  _globalSection() {
+    const frag = document.createDocumentFragment();
+    frag.appendChild(
+      sectionTitle(
+        "mdi:cog-outline",
+        this._t("editor.global_title", "Global configuration")
+      )
+    );
+    frag.appendChild(
+      hint(
+        this._t(
+          "editor.global_help",
+          "What the whole house shares — open the card that interests you."
+        )
+      )
+    );
+    frag.appendChild(this._globalSourcesCard());
+    frag.appendChild(this._globalNightCard());
+    frag.appendChild(this._globalHandCard());
+    frag.appendChild(this._globalScriptsCard());
+    frag.appendChild(this._globalPassagesCard());
+    frag.appendChild(this._globalZonesCard());
+    return frag;
+  }
+
+  _globalSourcesCard() {
     const z = this._state;
-    const meta = z.cfg.meta;
     const g = z.cfg.config.global;
     const card = this._card(
-      "global",
-      "mdi:cog-outline",
-      this._t("editor.global_title", "Global configuration"),
-      [document.createTextNode(this._t("editor.global_help", "Applies to every room"))]
+      "global.sources",
+      "mdi:weather-partly-cloudy",
+      this._t("editor.sources", "Environment sources"),
+      [
+        document.createTextNode(
+          this._t(
+            "editor.sources_help_short",
+            "Sun, weather, alarm panel"
+          )
+        ),
+      ]
     );
     if (card._collapsed) return card;
     const body = card._body;
-
-    const sources = this._section(
-      "mdi:weather-partly-cloudy",
-      this._t("editor.sources", "Environment sources"),
-      this._t(
-        "editor.sources_help",
-        "What the whole house looks at: the sky for sun and weather, the alarm panel for \"house empty\"."
-      )
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.sources_help",
+          "What the whole house looks at: the sky for sun and weather, the alarm panel for \"house empty\"."
+        ),
+      })
     );
-    sources.appendChild(
+    body.appendChild(
       this._fieldRow(
         this._t("editor.weather", "Weather entity"),
         this._t("editor.weather_help"),
@@ -758,7 +847,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         })
       )
     );
-    sources.appendChild(
+    body.appendChild(
       this._fieldRow(
         this._t("editor.security", "Alarm panel"),
         this._t("editor.security_help"),
@@ -773,7 +862,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         })
       )
     );
-    sources.appendChild(
+    body.appendChild(
       this._fieldRow(
         this._t("editor.security_armed", "Armed-away state"),
         this._t(
@@ -786,17 +875,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
         }, "armed_away")
       )
     );
-    body.appendChild(sources);
+    return card;
+  }
 
-    const night = this._section(
+  _globalNightCard() {
+    const z = this._state;
+    const g = z.cfg.config.global;
+    g.night_rest = g.night_rest || ["22:30", "06:30"];
+    const card = this._card(
+      "global.night",
       "mdi:weather-night",
       this._t("editor.night_title", "Night & quiet"),
-      this._t(
-        "editor.night_help",
-        "House-wide rest of the night: when it may get quiet again and how long consideration for sleepers lasts."
-      )
+      [document.createTextNode(`${g.night_rest[0]}–${g.night_rest[1]}`)]
     );
-    g.night_rest = g.night_rest || ["22:30", "06:30"];
+    if (card._collapsed) return card;
+    const body = card._body;
     const nightRow = document.createElement("div");
     nightRow.className = "de-fieldRow";
     nightRow.append(
@@ -816,8 +909,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ),
       el("div", { class: "de-fieldHelp", text: this._t("editor.night_rest_help") })
     );
-    night.appendChild(nightRow);
-    night.appendChild(
+    body.appendChild(nightRow);
+    body.appendChild(
       numberField(
         this._t("editor.consideration_max", "Consideration cap (min)"),
         this._t("editor.consideration_max_help"),
@@ -832,13 +925,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // sleep gate (D-2026-42): conditions that must clear before Sleep —
     // the user's "Bedingungskonfigurator"
     g.sleep_gate = g.sleep_gate || [];
-    night.appendChild(
+    body.appendChild(
       el("div", {
         class: "de-subLabel",
         text: this._t("editor.sleep_gate", "Sleep entry conditions"),
       })
     );
-    night.appendChild(
+    body.appendChild(
       el("div", {
         class: "de-fieldHelp",
         text: this._t(
@@ -910,8 +1003,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       });
     };
     drawGate();
-    night.appendChild(gateRows);
-    night.appendChild(
+    body.appendChild(gateRows);
+    body.appendChild(
       button("mdi:plus " + this._t("editor.sleep_gate_add", "Add condition"), {
         class: "de-text",
         onclick: () => {
@@ -921,20 +1014,40 @@ class DynamicEnvironmentEditor extends HTMLElement {
         },
       })
     );
-    body.appendChild(night);
+    return card;
+  }
 
+  _globalHandCard() {
+    const z = this._state;
+    const g = z.cfg.config.global;
     // auto-release of hand-held devices (D-2026-62): how long the house
     // keeps its hands off a device a human operated — global on purpose,
     // one promise for the whole house
-    const manual = this._section(
+    const card = this._card(
+      "global.hand",
       "mdi:hand-back-right",
       this._t("editor.manual_title", "Hand control"),
-      this._t(
-        "editor.manual_help",
-        "A device you moved by hand stays yours for a while — everywhere in the house alike."
-      )
+      [
+        document.createTextNode(
+          this._tf(
+            "editor.manual_release_hours",
+            { n: `${g.manual_release_h ?? 12}` },
+            `${g.manual_release_h ?? 12} h`
+          )
+        ),
+      ]
     );
-    manual.appendChild(
+    if (card._collapsed) return card;
+    card._body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.manual_help",
+          "A device you moved by hand stays yours for a while — everywhere in the house alike."
+        ),
+      })
+    );
+    card._body.appendChild(
       numberField(
         this._t("editor.manual_release", "Hand-held devices return after (h)"),
         this._t("editor.manual_release_help"),
@@ -946,17 +1059,39 @@ class DynamicEnvironmentEditor extends HTMLElement {
         { min: 0, max: 720, step: 1 }
       )
     );
-    body.appendChild(manual);
+    return card;
+  }
 
+  _globalScriptsCard() {
+    const z = this._state;
+    const meta = z.cfg.meta;
+    const g = z.cfg.config.global;
     // mode scripts (D-2026-41): run a script the moment the house enters
     // a mode — including the modes Auto walks into on its own
-    const scripts = this._section(
+    const card = this._card(
+      "global.scripts",
       "mdi:palette",
       this._t("editor.mode_scripts", "Mode scripts"),
-      this._t(
-        "editor.mode_scripts_help",
-        "Scripts or scenes that run whenever the house enters a mode — also when Auto walks into it on its own."
-      )
+      [
+        document.createTextNode(
+          this._tf(
+            "editor.count_scripts",
+            { n: (g.mode_scripts || []).length },
+            `${(g.mode_scripts || []).length} scripts`
+          )
+        ),
+      ]
+    );
+    if (card._collapsed) return card;
+    const body = card._body;
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.mode_scripts_help",
+          "Scripts or scenes that run whenever the house enters a mode — also when Auto walks into it on its own."
+        ),
+      })
     );
     g.mode_scripts = g.mode_scripts || [];
     const scriptRows = document.createElement("div");
@@ -999,8 +1134,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       });
     };
     drawScripts();
-    scripts.appendChild(scriptRows);
-    scripts.appendChild(
+    body.appendChild(scriptRows);
+    body.appendChild(
       button("mdi:plus " + this._t("editor.mode_scripts_add", "Add script"), {
         class: "de-text",
         onclick: () => {
@@ -1010,56 +1145,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
         },
       })
     );
-    body.appendChild(scripts);
+    return card;
+  }
 
-    const excl = this._section(
-      "mdi:cancel",
-      this._t("editor.exceptions", "Global exceptions"),
-      this._t(
-        "editor.exceptions_help",
-        "Entities listed here never do anything in this integration — even when their Home Assistant area belongs to a room. For devices that live in a room but must not be controlled, e.g. a TV or the vacuum dock."
-      )
-    );
-    excl.appendChild(
-      this._entityPicker({
-        value: g.excluded_entities || [],
-        multi: true,
-        ph: this._t("editor.exceptions_ph", "search any entity…"),
-        onChange: (next) => {
-          g.excluded_entities = next;
-          this._cfgDirty();
-        },
-      })
-    );
-    body.appendChild(excl);
-
+  _globalPassagesCard() {
+    const z = this._state;
     // passages (D-2026-48): graph edges between rooms. The cleaning
     // scheduler respects them — a robot only starts where a passage is
     // free, and it never drives through an occupied neighbour room.
     z.cfg.config.graph = z.cfg.config.graph || { edges: [] };
     const graph = z.cfg.config.graph;
     graph.edges = graph.edges || [];
-    const passages = this._section(
+    const card = this._card(
+      "global.passages",
       "mdi:door",
       this._t("editor.passages", "Room transitions"),
-      this._t(
-        "editor.passages_help",
-        "Doors and passages between rooms, each watched by one sensor. Cleaning respects them: a robot only starts where a passage is free of people — rooms you never list here stay freely reachable."
-      )
+      [
+        document.createTextNode(
+          graph.edges.length
+            ? this._tf("editor.count_passages", { n: graph.edges.length }, `${graph.edges.length} transitions`)
+            : this._t("editor.passages_none_short", "all freely reachable")
+        ),
+      ]
     );
-    if (!graph.edges.length) {
-      passages.appendChild(
-        el("p", {
-          class: "de-sectionHelp",
-          text: this._t(
-            "editor.passages_none",
-            "No transitions yet — every room is treated as freely reachable."
-          ),
-        })
-      );
-    }
-    for (const e of graph.edges) passages.appendChild(this._passageRow(e));
-    passages.appendChild(
+    if (card._collapsed) return card;
+    const body = card._body;
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.passages_help",
+          "Doors and passages between rooms, each watched by one sensor. Cleaning respects them: a robot only starts where a passage is free of people — rooms you never list here stay freely reachable."
+        ),
+      })
+    );
+    for (const e of graph.edges) body.appendChild(this._passageRow(e));
+    body.appendChild(
       button("mdi:plus " + this._t("editor.passages_add", "Add transition"), {
         class: "de-text",
         onclick: () => {
@@ -1068,64 +1189,157 @@ class DynamicEnvironmentEditor extends HTMLElement {
         },
       })
     );
-    body.appendChild(passages);
-
-    const people = this._section(
-      "mdi:account",
-      this._t("editor.house_people", "People in this house"),
-      this._t(
-        "editor.house_people_help",
-        "Everyone sleeps in a room — wake times, alarm and bed sides are configured there. Here you can move people between rooms or remove them."
-      )
-    );
-    g.persons = g.persons || [];
-    if (!g.persons.length) {
-      people.appendChild(
-        el("p", {
-          class: "de-sectionHelp",
-          text: this._t("editor.house_people_none", "No people yet — add them on the card of the room they sleep in."),
-        })
-      );
-    }
-    for (const p of g.persons) people.appendChild(this._housePersonRow(p));
-    body.appendChild(people);
     return card;
   }
 
-  _housePersonRow(p) {
+  // zones are house-wide since D-2026-74: defined once here, ticking in
+  // the rooms they span; a lamp joins a zone through its room settings
+  _globalZonesCard() {
     const z = this._state;
     const g = z.cfg.config.global;
-    const areaIds = Object.keys(z.cfg.config.areas);
-    const row = document.createElement("div");
-    row.className = "de-row";
-    row.style.padding = "3px 0";
-    const roomSel = selectBox(
-      [
-        { id: "", label: this._t("editor.no_room_option", "no room") },
-        ...areaIds.map((a) => ({ id: a, label: this._areaName(a) })),
-      ],
-      p.bedroom || "",
-      (v) => {
-        p.bedroom = v;
-        this._cfgDirty();
-      }
+    g.zones = g.zones || {};
+    const names = Object.keys(g.zones);
+    const card = this._card(
+      "global.zones",
+      "mdi:map-marker-radius-outline",
+      this._t("editor.zones_title", "Zones"),
+      names.length
+        ? [
+            document.createTextNode(
+              this._tf("editor.count_zones", { n: names.length }, `${names.length} zones`)
+            ),
+          ]
+        : []
     );
-    roomSel.style.minWidth = "150px";
-    const del = iconButton("mdi:delete-outline", () => {
-      g.persons.splice(g.persons.indexOf(p), 1);
-      this._cfgDirty();
-    }, this._t("editor.delete_person", "Remove person"));
-    // removal affordance at the row's right edge, like everywhere else
-    del.style.marginLeft = "auto";
-    row.append(
-      el("strong", { text: labelOf(this._hass, p.person) || p.person }),
-      labelText(this._t("editor.sleeps_in", "Sleeps in")),
-      roomSel,
-      del
+    if (card._collapsed) return card;
+    const body = card._body;
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.zones_global_help",
+          "Zones are corners of the house someone can be in — sofa corner, desk. Define one once, tick the rooms it spans. Lamps join through the room's device settings: only the lamps of occupied zones follow you."
+        ),
+      })
     );
-    return row;
+    for (const name of names) body.appendChild(this._globalZoneRow(name, g.zones[name]));
+    body.appendChild(
+      button("mdi:plus " + this._t("editor.add_zone", "Add zone"), {
+        class: "de-text",
+        onclick: () => {
+          let n = Object.keys(g.zones).length + 1;
+          while (g.zones[`zone_${n}`]) n += 1;
+          g.zones[`zone_${n}`] = { presence: [], rooms: [], sleep: false };
+          this._cfgDirty();
+          this._render();
+        },
+      })
+    );
+    return card;
   }
 
+  _globalZoneRow(name, zone) {
+    const z = this._state;
+    const g = z.cfg.config.global;
+    zone.presence = zone.presence || [];
+    zone.rooms = zone.rooms || [];
+    const box = document.createElement("div");
+    box.className = "de-subCard";
+    const head = document.createElement("div");
+    head.className = "de-subHead";
+    head.append(
+      labelText(this._t("editor.zone_name", "Name")),
+      textInput(
+        name,
+        (v) => {
+          const clean = v.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
+          if (!clean || clean === name || g.zones[clean]) return;
+          // lamps name their zone by string — they follow the rename
+          for (const area of Object.values(z.cfg.config.areas))
+            for (const conf of Object.values(area.entities || {}))
+              if (conf.zone === name) conf.zone = clean;
+          const next = {};
+          for (const k of Object.keys(g.zones)) next[k === name ? clean : k] = g.zones[k];
+          g.zones = next;
+          this._cfgDirty();
+        },
+        this._t("editor.zone_name_ph", "sofa_corner")
+      )
+    );
+    const sleepLabel = document.createElement("label");
+    sleepLabel.className = "de-neg";
+    sleepLabel.title = this._t("editor.zone_sleep_help");
+    const sleepBox = document.createElement("input");
+    sleepBox.type = "checkbox";
+    sleepBox.checked = !!zone.sleep;
+    sleepBox.addEventListener("change", () => {
+      zone.sleep = sleepBox.checked;
+      this._cfgDirty();
+    });
+    sleepLabel.append(
+      sleepBox,
+      document.createTextNode(" " + this._t("editor.zone_sleep", "Sleep zone"))
+    );
+    head.append(
+      sleepLabel,
+      iconButton("mdi:delete-outline", () => {
+        for (const area of Object.values(z.cfg.config.areas))
+          for (const conf of Object.values(area.entities || {}))
+            if (conf.zone === name) conf.zone = "";
+        delete g.zones[name];
+        this._cfgDirty();
+        this._render();
+      }, this._t("editor.delete", "Delete"))
+    );
+    box.appendChild(head);
+    box.appendChild(
+      this._fieldRow(
+        this._t("editor.zone_presence", "Presence"),
+        this._t(
+          "editor.zone_presence_help",
+          "Sensors that say someone is in this corner."
+        ),
+        this._entityPicker({
+          value: zone.presence,
+          multi: true,
+          domains: ["binary_sensor", "sensor"],
+          ph: this._t("editor.pick_presence_ph", "motion or occupancy sensor…"),
+          onChange: (next) => {
+            zone.presence = next;
+            this._cfgDirty();
+          },
+        })
+      )
+    );
+    const roomsBlock = document.createElement("div");
+    roomsBlock.className = "de-blockField";
+    const roomChips = document.createElement("div");
+    roomChips.className = "de-chips";
+    for (const [areaId, area] of Object.entries(z.cfg.config.areas)) {
+      if ((area.class || "") === "transit") continue; // zones live in rooms
+      roomChips.appendChild(
+        toggleChip(this._areaName(areaId), zone.rooms.includes(areaId), (on) => {
+          zone.rooms = on
+            ? [...zone.rooms, areaId]
+            : zone.rooms.filter((r) => r !== areaId);
+          this._cfgDirty();
+        })
+      );
+    }
+    roomsBlock.append(
+      labelText(this._t("editor.zone_rooms", "Rooms")),
+      roomChips,
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.zone_rooms_help",
+          "Which rooms this zone reaches — the zone shows up in each of them."
+        ),
+      })
+    );
+    box.appendChild(roomsBlock);
+    return box;
+  }
   _passageRow(edge) {
     const z = this._state;
     const graph = z.cfg.config.graph;
@@ -1222,6 +1436,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       for (const p of z.cfg.config.global.persons || []) {
         if (p.bedroom === areaId) p.bedroom = "";
       }
+      // zones reach across rooms (D-2026-74) — the removed one is out
+      for (const zone of Object.values(z.cfg.config.global.zones || {}))
+        zone.rooms = (zone.rooms || []).filter((r) => r !== areaId);
       this._showStatus({
         kind: "ok",
         text: this._t("editor.deleted_area", "Area removed — saving applies it."),
@@ -1235,9 +1452,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (card._collapsed) return card;
     const body = card._body;
     body.appendChild(this._basicsSection(areaId, area));
+    // what lives in this room: everything HA put in its area takes part
+    // by default — the checkbox is the opt-out (D-2026-75)
+    if (cls !== "transit") body.appendChild(this._entitiesSection(areaId, area));
     // everything the controllers own is grouped per controller
     body.appendChild(this._domainSections(areaId, area, cls));
-    if (cls !== "transit") body.appendChild(this._peopleSection(areaId));
     body.appendChild(this._advancedSection(areaId, area));
     return card;
   }
@@ -1313,170 +1532,408 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
-  // ---------------------------------------------------------------- zones --
-  _zonesBody(areaId, area) {
-    // content of the 💡 lighting group — zones are what lighting owns
-    const box = document.createDocumentFragment();
-    box.appendChild(
-      el("p", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.zones_help",
-          "Zones are corners of the room someone can be in (sofa corner, desk). Only the lamps of occupied zones follow you — and each lamp keeps its light type."
-        ),
-      })
-    );
-    area.zones = area.zones || {};
-    for (const [zoneName, zone] of Object.entries(area.zones)) {
-      box.appendChild(this._zoneCard(areaId, zoneName, zone));
-    }
-    box.appendChild(
-      button(
-        "mdi:plus " + this._t("editor.add_zone", "Add zone"),
-        {
-          class: "de-text",
-          onclick: () => {
-            let n = Object.keys(area.zones).length + 1;
-            while (area.zones[`zone_${n}`]) n += 1;
-            area.zones[`zone_${n}`] = { presence: [], lights: [], sleep: false };
-            this._cfgDirty();
-          },
-        }
-      )
-    );
-    return box;
-  }
-
-  _zoneCard(areaId, zoneName, zone) {
+  // ---------------------------------------------------------------- floors --
+  // One collapsible card per HA floor (D-2026-76): the floor's robot is
+  // declared once here, the room cards live inside.
+  _floorCard(floor, rooms) {
     const z = this._state;
-    const box = document.createElement("div");
-    box.className = "de-subCard";
-
-    const head = document.createElement("div");
-    head.className = "de-subHead";
-    head.append(
-      labelText(this._t("editor.zone_name", "Name")),
-      textInput(
-        zoneName,
-        (v) => {
-          const clean = v.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_");
-          if (!clean || clean === zoneName) return;
-          const zones = z.cfg.config.areas[areaId].zones;
-          if (zones[clean]) return;
-          zones[clean] = zone;
-          delete zones[zoneName];
-          this._cfgDirty();
-        },
-        this._t("editor.zone_name_ph", "sofa_corner")
-      )
+    const g = z.cfg.config.global;
+    g.floors = g.floors || {};
+    const conf = g.floors[floor.id] || {};
+    const summary = [];
+    summary.push(
+      this._tf("editor.count_rooms", { n: rooms.length }, `${rooms.length} rooms`)
     );
-    const sleepLabel = document.createElement("label");
-    sleepLabel.className = "de-neg";
-    sleepLabel.title = this._t("editor.zone_sleep_help");
-    const sleepBox = document.createElement("input");
-    sleepBox.type = "checkbox";
-    sleepBox.checked = !!zone.sleep;
-    sleepBox.addEventListener("change", () => {
-      zone.sleep = sleepBox.checked;
+    if (conf.cleaner) summary.push(labelOf(this._hass, conf.cleaner) || conf.cleaner);
+    const card = this._card(
+      `floor:${floor.id}`,
+      "mdi:office-building",
+      floor.name,
+      summary
+    );
+    // floors are written lazily — a floor nobody configured for cleaning
+    // never lands in entry.data
+    const setFloor = (key, value) => {
+      const cur = g.floors[floor.id] || { cleaner: "", cleaning_calendar: "" };
+      g.floors[floor.id] = { ...cur, [key]: value };
       this._cfgDirty();
-    });
-    sleepLabel.append(
-      sleepBox,
-      document.createTextNode(" " + this._t("editor.zone_sleep", "Sleep zone"))
-    );
-    head.append(
-      sleepLabel,
-      iconButton("mdi:delete-outline", () => {
-        delete z.cfg.config.areas[areaId].zones[zoneName];
-        this._cfgDirty();
-      }, this._t("editor.delete", "Delete"))
-    );
-    box.appendChild(head);
-
-    box.appendChild(
+    };
+    if (card._collapsed) return card;
+    const body = card._body;
+    body.appendChild(
       this._fieldRow(
-        this._t("editor.zone_presence", "Presence"),
-        this._t(
-          "editor.zone_presence_help",
-          "Sensors that say someone is in this corner."
+        this._t("editor.floor_cleaner", "Vacuum for this floor"),        this._t(
+          "editor.floor_cleaner_help",
+          "One robot does the whole floor — every room on it is cleaned by this one. Without a setting here, the first vacuum found on the floor serves it."
         ),
         this._entityPicker({
-          value: zone.presence || [],
-          multi: true,
-          domains: ["binary_sensor", "sensor"],
-          areaId,
-          ph: this._t("editor.pick_presence_ph", "motion or occupancy sensor…"),
-          onChange: (next) => {
-            zone.presence = next;
-            this._cfgDirty();
-          },
+          value: conf.cleaner || "",
+          domains: ["vacuum"],
+          ph: "vacuum.roomba",
+          onChange: (v) => setFloor("cleaner", v || ""),
         })
       )
     );
+    body.appendChild(
+      this._fieldRow(
+        this._t("editor.floor_calendar", "Cleaning calendar"),
+        this._t(
+          "editor.floor_calendar_help",
+          "While this calendar is on, the rooms of this floor get cleaned — unless a room has its own cleaning calendar."
+        ),
+        this._entityPicker({
+          value: conf.cleaning_calendar || "",
+          domains: ["calendar"],
+          ph: "calendar.cleaning",
+          onChange: (v) => setFloor("cleaning_calendar", v || ""),
+        })
+      )
+    );
+    if (!rooms.length) {
+      body.appendChild(
+        hint(
+          this._t(
+            "editor.floor_no_rooms",
+            "No configured room lives on this floor yet — assign areas to it under Settings → Areas."
+          )
+        )
+      );
+    }
+    for (const areaId of rooms) body.appendChild(this._roomCard(areaId));
+    return card;
+  }
 
-    const lightsLabel = this._t("editor.zone_lights", "Lights");
-    const lightsHelp = this._t(
-      "editor.zone_lights_help",
-      "The lamps in this corner — with their type."
+  // --------------------------------------------------------------- devices --
+  // Round-24 feedback, the heart of the opt-out world: every device HA
+  // put in this room's area is listed and switched on by default; the
+  // checkbox opts out, the gear opens the type/zone/role settings dialog.
+  _entitiesSection(areaId, area) {
+    const z = this._state;
+    const box = this._section(
+      "mdi:devices",
+      this._t("editor.devices", "Devices"),
+      this._t(
+        "editor.devices_help",
+        "Everything in this room's Home Assistant area takes part by default. Uncheck what the house should never touch — open a device to choose its type, zone or role."
+      )
     );
-    box.appendChild(labelText(lightsLabel));
-    box.appendChild(el("div", { class: "de-sectionHelp", text: lightsHelp }));
-    zone.lights = (zone.lights || []).map(normaliseZoneLight);
-    zone.lights.forEach((light, index) => {
-      box.appendChild(this._zoneLightRow(areaId, light, () => {
-        zone.lights.splice(index, 1);
-        this._cfgDirty();
-      }));
-    });
-    box.appendChild(
-      button("mdi:plus " + this._t("editor.add_light", "Add light"), {
-        class: "de-text",
-        onclick: () => {
-          zone.lights.push({ entity: "", type: "main" });
-          this._cfgDirty();
-        },
-      })
-    );
+    const listed = (z.cfg.area_entities || {})[areaId] || [];
+    if (!listed.length) {
+      box.appendChild(
+        hint(
+          this._t(
+            "editor.devices_none",
+            "No devices live in this room's Home Assistant area yet — pair them there and they appear here."
+          )
+        )
+      );
+    }
+    for (const ent of listed) box.appendChild(this._entityRow(areaId, area, ent));
+    // entries the user once opted out or configured but whose device has
+    // moved out of the area — they linger in entry.data if nobody drops
+    // them, so offer a small shelf for exactly those
+    const inUse = new Set(listed.map((e) => e.id));
+    const referenced = new Set([...(area.opt_out || [])]);
+    for (const eid of Object.keys(area.entities || {})) referenced.add(eid);
+    const kept = new Set();
+    for (const list of Object.values(area.roles || {})) for (const e of list) kept.add(e);
+    for (const w of area.windows || []) {
+      if (w.cover) kept.add(w.cover);
+      if (w.contact) kept.add(w.contact);
+    }
+    const gone = [...referenced].filter((e) => !inUse.has(e) && !kept.has(e));
+    if (gone.length) {
+      const det = document.createElement("details");
+      det.className = "de-overrideGroup";
+      det.appendChild(
+        el("summary", {
+          text: this._tf(
+            "editor.gone_devices",
+            { n: gone.length },
+            `${gone.length} devices that moved away`
+          ),
+        })
+      );
+      det.appendChild(
+        el("p", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.gone_devices_help",
+            "These no longer live in the room's area. Drop their leftovers here or give the devices a new home in Home Assistant."
+          ),
+        })
+      );
+      for (const eid of gone) {
+        const row = el("div", { class: "de-row" });
+        row.append(
+          el("span", { class: "de-ent-label", text: labelOf(this._hass, eid) || eid }),
+          iconButton("mdi:delete-outline", () => {
+            area.opt_out = (area.opt_out || []).filter((o) => o !== eid);
+            delete (area.entities || {})[eid];
+            this._cfgDirty();
+            this._render();
+          }, this._t("editor.delete", "Delete"))
+        );
+        det.appendChild(row);
+      }
+      box.appendChild(det);
+    }
     return box;
   }
 
-  _zoneLightRow(areaId, light, onDelete) {
-    const meta = this._state.cfg.meta;
+  _entityRow(areaId, area, ent) {
+    const z = this._state;
     const row = document.createElement("div");
-    row.className = "de-row";
-    row.style.padding = "3px 0";
-    row.append(
-      this._entityPicker({
-        value: light.entity,
-        domains: ["light", "switch", "fan"],
-        areaId,
-        ph: this._t("editor.pick_light_ph", "lamp in this room…"),
-        onChange: (v) => {
-          light.entity = v;
-          this._cfgDirty();
-        },
-      }),
-      this._fieldRow(
-        this._t("editor.zone_light_type", "Light type"),
-        this._t(
-          "editor.light_type_help",
-          "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
-        ),
-        selectBox(
-          (meta.light_types || ["main", "ambient", "task", "night"]).map((tp) => ({
-            id: tp,
-            label: this._t(`editor.light_types.${tp}`, tp),
-          })),
-          light.type || "main",
-          (v) => {
-            light.type = v;
-            this._cfgDirty();
-          }
-        )
-      ),
-      iconButton("mdi:delete-outline", onDelete, this._t("editor.delete", "Delete"))
+    row.className = "de-entityRow";
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = !(area.opt_out || []).includes(ent.id);
+    check.title = this._t(
+      "editor.entity_take_part",
+      "This device takes part — uncheck to opt out"
     );
+    check.addEventListener("change", () => {
+      area.opt_out = area.opt_out || [];
+      if (check.checked)
+        area.opt_out = area.opt_out.filter((o) => o !== ent.id);
+      else if (!area.opt_out.includes(ent.id)) area.opt_out.push(ent.id);
+      this._cfgDirty();
+      row.classList.toggle("de-entityOff", !check.checked);
+    });
+    const iconEl = icon(
+      DEVCLASS_MDI[ent.device_class] || DOMAIN_MDI[ent.domain] || "mdi:devices",
+      "de-ent-icon"
+    );
+    const name = el("span", { class: "de-ent-label", text: ent.name });
+    const badge = el("span", {
+      class: "de-domainCount",
+      text: this._entityBadge(area, ent),
+    });
+    const gear = iconButton("mdi:cog-outline", () => {
+      this._entityDialog(areaId, area, ent);
+    }, this._t("editor.entity_settings", "Settings"));
+    row.append(check, iconEl, name, badge, gear);
+    if ((area.opt_out || []).includes(ent.id)) row.classList.add("de-entityOff");
     return row;
+  }
+
+  // short plain-language "what is this thing" for the row — mirrors what
+  // auto-discovery will do, so the row tells the truth before saving
+  _entityBadge(area, ent) {
+    const t = (key, fb) => this._t(`editor.badges.${key}`, fb);
+    const conf = (area.entities || {})[ent.id];
+    if (conf && conf.role) return this._t(`editor.role_names.${conf.role}`, conf.role);
+    switch (ent.domain) {
+      case "light":
+      case "switch":
+      case "fan":
+        if (conf && conf.zone) return t("lamp_zone", "zone lamp");
+        if (ent.domain === "switch") return t("switch", "switch");
+        if (ent.domain === "fan") return t("fan", "fan");
+        return t("lamp", "lamp");
+      case "cover":
+        return conf && conf.kind === "door"
+          ? t("cover_door", "door")
+          : t("cover_window", "window");
+      case "climate":
+        return t("thermostat", "thermostat");
+      case "media_player":
+        return t("speaker", "speaker");
+      case "switch":
+        return t("switch", "switch");
+      case "fan":
+        return t("fan", "fan");
+      case "vacuum":
+        return t("robot", "vacuum robot");
+      default:
+        if (ent.device_class)
+          return this._t(`editor.role_names.${ent.device_class}`, ent.device_class);
+        return t("sensor", "sensor");
+    }
+  }
+
+  // the edit popup for one device (round-24: a dialog instead of rows
+  // that sprawl the room card) — type, zone, role; light and cheap
+  _entityDialog(areaId, area, ent) {
+    const z = this._state;
+    const meta = z.cfg.meta;
+    const conf = this._entityConf(area, ent.id);
+    const body = document.createElement("div");
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: `${ent.id} · ${this._areaName(areaId)}`,
+      })
+    );
+    if (["light", "switch", "fan"].includes(ent.domain)) {
+      // a lamp on a plug is still a lamp — type and zone for all of them
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.zone_light_type", "Light type"),
+          this._t(
+            "editor.light_type_help",
+            "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
+          ),
+          selectBox(
+            (meta.light_types || ["main", "ambient", "task", "night"]).map((tp) => ({
+              id: tp,
+              label: this._t(`editor.light_types.${tp}`, tp),
+            })),
+            conf.light_type || "main",
+            (v) => {
+              conf.light_type = v;
+              this._cfgDirty();
+            }
+          )
+        )
+      );
+      const zoneNames = Object.keys(z.cfg.config.global.zones || {}).filter(
+        (n) => ((z.cfg.config.global.zones[n] || {}).rooms || []).includes(areaId)
+      );
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.entity_zone", "Zone"),
+          this._t(
+            "editor.entity_zone_help",
+            "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration."
+          ),
+          selectBox(
+            [
+              { id: "", label: this._t("editor.entity_zone_none", "no zone — room light") },
+              ...zoneNames.map((n) => ({ id: n, label: n })),
+            ],
+            conf.zone || "",
+            (v) => {
+              conf.zone = v;
+              this._cfgDirty();
+            }
+          )
+        )
+      );
+    } else if (ent.domain === "cover") {
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.opening_kind", "This cover is a"),
+          this._t(
+            "editor.opening_kind_help",
+            "Windows close against sun and night; doors also switch heating off the moment they open. Fine-tune directions and times under Shading."
+          ),
+          selectBox(
+            [
+              { id: "window", label: this._t("editor.kind_window", "Window") },
+              { id: "door", label: this._t("editor.kind_door", "Door") },
+            ],
+            conf.kind || "window",
+            (v) => {
+              conf.kind = v;
+              this._cfgDirty();
+            }
+          )
+        )
+      );
+    } else if (ent.domain === "media_player") {
+      body.appendChild(
+        el("p", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.entity_speaker_hint",
+            "Speakers announce notifications at the room's mode."
+          ),
+        })
+      );
+    } else if (ent.domain === "vacuum") {
+      body.appendChild(
+        el("p", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.entity_vacuum_hint",
+            "Vacuums are chosen per floor — set the floor's robot on the floor card."
+          ),
+        })
+      );
+    }
+    if (["binary_sensor", "sensor"].includes(ent.domain)) {
+      const roleOptions = [
+        { id: "", label: this._t("editor.role_auto", "auto (by sensor type)") },
+        ...Object.entries(meta.roles)
+          .filter(([, spec]) => spec.prefixes.includes(ent.domain))
+          .map(([role]) => ({
+            id: role,
+            label: this._t(`editor.role_names.${role}`, role),
+          })),
+      ];
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.entity_role", "Role"),
+          this._t(
+            "editor.entity_role_help",
+            "What this sensor means for the room — auto reads it from the sensor type."
+          ),
+          selectBox(roleOptions, conf.role || "", (v) => {
+            conf.role = v;
+            this._cfgDirty();
+          })
+        )
+      );
+    }
+    const close = this._dialog(
+      this._t("editor.entity_settings_title", "Device settings"),
+      ent.name,
+      body,
+      () => this._render()
+    );
+  }
+
+  // mutable per-entity settings with the parse defaults baked in
+  _entityConf(area, entityId) {
+    area.entities = area.entities || {};
+    if (!area.entities[entityId])
+      area.entities[entityId] = { role: "", light_type: "main", zone: "", kind: "window" };
+    const conf = area.entities[entityId];
+    conf.role = conf.role || "";
+    conf.light_type = conf.light_type || "main";
+    conf.zone = conf.zone || "";
+    conf.kind = conf.kind || "window";
+    return conf;
+  }
+
+  // small generic popup in the compass dialogs' visual language
+  _dialog(title, subtitle, bodyEl, onClose) {
+    const overlay = el("div", { class: "de-overlay" });
+    const card = el("div", { class: "de-dialog" });
+    const head = el("div", { class: "de-dialog-head" });
+    head.append(
+      el("h3", { text: title }),
+      el("small", { text: subtitle })
+    );
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey);
+      overlay.remove();
+      if (onClose) onClose();
+    };
+    const onKey = (ev) => {
+      if (ev.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    head.appendChild(iconButton("mdi:close", close, this._t("editor.close", "Close")));
+    card.append(head, bodyEl);
+    const footer = el("div", { class: "de-dialog-footer" });
+    footer.appendChild(
+      button(this._t("editor.done", "Done"), {
+        class: "de-primary",
+        onclick: close,
+      })
+    );
+    card.appendChild(footer);
+    overlay.appendChild(card);
+    overlay.addEventListener("pointerdown", (ev) => {
+      if (ev.target === overlay) close();
+    });
+    document.body.appendChild(overlay);
+    return { close, overlay };
   }
 
   // -------------------------------------------------------------- shading --
@@ -2173,7 +2630,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const roleOverridden = groupRoles.filter(
         ([role]) => (area.roles?.[role] || []).length
       ).length;
-      for (const badge of this._domainBadges(d, area, covers, specs)) {
+      for (const badge of this._domainBadges(d, areaId, area, covers, specs)) {
         summary.appendChild(el("span", { class: "de-domainCount", text: badge }));
       }
       if (roleOverridden === 1)
@@ -2192,7 +2649,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
         );
       summary.prepend(icon("mdi:chevron-down", "de-caret"));
       group.appendChild(summary);
-      if (d === "lighting" && cls !== "transit") group.appendChild(this._zonesBody(areaId, area));
       if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
       // what this controller owns — the room's devices for this domain
       // (D-2026-40: roles live with their domain, not in one advanced
@@ -2265,10 +2721,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   // counts shown on a group heading: what is configured, and how much of it
   // deviates from the defaults
-  _domainBadges(domain, area, covers, specs) {
+  _domainBadges(domain, areaId, area, covers, specs) {
     const out = [];
     if (domain === "lighting") {
-      const n = Object.keys(area.zones || {}).length;
+      // zones are house-wide (D-2026-74) — count the ones reaching here
+      const zones = this._state.cfg.config.global.zones || {};
+      const n = Object.values(zones).filter((zt) =>
+        (zt.rooms || []).includes(areaId)
+      ).length;
       if (n === 1) out.push(this._t("editor.count_zone_one", "1 zone"));
       else if (n) out.push(this._tf("editor.count_zones", { n }, `${n} zones`));
     }
@@ -2318,98 +2778,110 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return row;
   }
 
-  // --------------------------------------------------------------- people --
-  _peopleSection(areaId) {
+  // ---------------------------------------------------------------- people --
+  // Round-24 feedback: people belong to the house, not to a room card —
+  // one full card per person below the floors, bedroom chosen right there.
+  _personsSection() {
     const z = this._state;
     const g = z.cfg.config.global;
     g.persons = g.persons || [];
-    const box = this._section(
-      "mdi:bed-outline",
-      this._t("editor.people_title", "People sleeping here"),
-      this._t(
-        "editor.people_help",
-        "Wake times, alarm clock and bed sides belong to the room where someone sleeps."
+    const frag = document.createDocumentFragment();
+    frag.appendChild(
+      sectionTitle("mdi:account-group", this._t("editor.persons", "Persons"))
+    );
+    frag.appendChild(
+      hint(
+        this._t(
+          "editor.persons_help",
+          "Wake times, alarm clock and bed sides per person — the bedroom tells the house where someone sleeps."
+        )
       )
     );
-    const sleepers = g.persons.filter((p) => p.bedroom === areaId);
-    if (!sleepers.length) {
-      box.appendChild(
-        el("p", {
-          class: "de-sectionHelp",
-          text: this._t("editor.people_none", "Nobody sleeps here yet."),
-        })
+    if (!g.persons.length) {
+      frag.appendChild(
+        hint(this._t("editor.persons_none", "No people configured yet."))
       );
     }
-    for (const p of sleepers) box.appendChild(this._sleeperCard(p));
-
-    // add: house persons without a room, or a person entity not configured
-    const candidates = [];
+    for (const p of g.persons) frag.appendChild(this._personCard(p));
     const usedIds = new Set(g.persons.map((p) => p.person));
-    for (const p of g.persons) {
-      if (!p.bedroom) {
-        candidates.push({
-          id: p.person,
-          label: `${labelOf(this._hass, p.person)} — ${this._t("editor.sleeper_no_room", "no room yet")}`,
-        });
-      }
-    }
-    for (const eid of allEntityIds(this._hass, ["person"], null)) {
-      if (!usedIds.has(eid)) {
-        candidates.push({
-          id: eid,
-          label: `${labelOf(this._hass, eid)} — ${this._t("editor.sleeper_new", "not configured yet")}`,
-        });
-      }
-    }
+    const candidates = allEntityIds(this._hass, ["person"], null)
+      .filter((eid) => !usedIds.has(eid))
+      .map((eid) => ({ id: eid, label: labelOf(this._hass, eid) || eid }));
     if (candidates.length) {
       const sel = selectBox(candidates, candidates[0].id, () => {});
       sel.style.minWidth = "200px";
-      box.appendChild(
+      frag.appendChild(
         el(
           "div",
           { class: "de-addRow" },
-          button("mdi:plus " + this._t("editor.add_sleeper", "Assign person"), {
-            class: "de-text",
+          button("mdi:plus " + this._t("editor.add_person", "Add person"), {
+            class: "de-primary",
             onclick: () => {
-              const existing = g.persons.find((p) => p.person === sel.value);
-              if (existing) existing.bedroom = areaId;
-              else
-                g.persons.push({
-                  person: sel.value,
-                  wake_time: "07:00",
-                  wake_time_weekend: "08:30",
-                  bed_sides: [],
-                  alarm: "",
-                  bedroom: areaId,
-                });
+              g.persons.push({
+                person: sel.value,
+                wake_time: "07:00",
+                wake_time_weekend: "08:30",
+                bed_sides: [],
+                alarm: "",
+                bedroom: "",
+              });
               this._cfgDirty();
+              this._render();
             },
           }),
           sel
         )
       );
     }
-    return box;
+    return frag;
   }
 
-  _sleeperCard(p) {
+  _personCard(p) {
     const z = this._state;
+    const g = z.cfg.config.global;
     const box = document.createElement("div");
-    box.className = "de-subCard";
+    box.className = "de-card de-personCard";
     const head = document.createElement("div");
-    head.className = "de-personHead";
-    // the trash removes the whole person entry — no empty shell lingers in
-    // the global list (the person entity can be assigned again any time)
+    head.className = "de-cardHead de-personHead";
     head.append(
-      el("strong", { text: labelOf(this._hass, p.person) || p.person }),
+      icon("mdi:account-outline", "de-cardIcon"),
+      el("h3", { text: labelOf(this._hass, p.person) || p.person }),
       iconButton("mdi:delete-outline", () => {
-        const list = z.cfg.config.global.persons;
-        const i = list.indexOf(p);
-        if (i >= 0) list.splice(i, 1);
+        // the trash removes the whole person entry — no empty shell
+        // lingers; the person entity can be added again any time
+        g.persons.splice(g.persons.indexOf(p), 1);
         this._cfgDirty();
+        this._render();
       }, this._t("editor.delete_person", "Remove person"))
     );
     box.appendChild(head);
+    const body = document.createElement("div");
+    body.className = "de-cardBody";
+    box.appendChild(body);
+
+    body.appendChild(
+      this._fieldRow(
+        this._t("editor.sleeps_in", "Sleeps in"),
+        this._t(
+          "editor.sleeps_in_help",
+          "The room where this person sleeps — wake times hold the blinds there until the alarm."
+        ),
+        selectBox(
+          [
+            { id: "", label: this._t("editor.no_room_option", "no room") },
+            ...Object.keys(z.cfg.config.areas).map((a) => ({
+              id: a,
+              label: this._areaName(a),
+            })),
+          ],
+          p.bedroom || "",
+          (v) => {
+            p.bedroom = v;
+            this._cfgDirty();
+          }
+        )
+      )
+    );
 
     const timeRow = document.createElement("div");
     timeRow.className = "de-fieldRow";
@@ -2437,9 +2909,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
           this._t("editor.wake_help") + " · " + this._t("editor.wake_weekend_help"),
       })
     );
-    box.appendChild(timeRow);
+    body.appendChild(timeRow);
 
-    box.appendChild(
+    body.appendChild(
       this._fieldRow(
         this._t("editor.alarm", "Alarm clock"),
         this._t("editor.alarm_help"),
@@ -2456,8 +2928,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
 
-    box.appendChild(el("div", { class: "de-subLabel", text: this._t("editor.bed_sides", "Bed sides") }));
-    box.appendChild(
+    body.appendChild(el("div", { class: "de-subLabel", text: this._t("editor.bed_sides", "Bed sides") }));
+    body.appendChild(
       el("div", { class: "de-sectionHelp", text: this._t("editor.bed_sides_help") })
     );
     p.bed_sides = p.bed_sides || [];
@@ -2496,9 +2968,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
           this._cfgDirty();
         }, this._t("editor.delete", "Delete"))
       );
-      box.appendChild(row);
+      body.appendChild(row);
     });
-    box.appendChild(
+    body.appendChild(
       button("mdi:plus " + this._t("editor.add_bed_side", "Add bed side"), {
         class: "de-text",
         onclick: () => {
@@ -2627,7 +3099,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
             domains: { lighting: true },
             membership: [],
             roles: {},
-            zones: {},
+            entities: {},
+            opt_out: [],
             bounds: {},
           };
           this._showStatus({
