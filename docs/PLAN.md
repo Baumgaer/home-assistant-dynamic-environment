@@ -254,7 +254,10 @@ Entry "Dynamic Environment"
 │  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar } }
 │  │          (one robot + one trigger per floor, D-2026-76)
 │  └─ areas:
-│     └─ <area_id>
+│     └─ <area_id>                       (every HA area is a room by
+│        │                                 default — the coordinator
+│        │                                 materialises it, D-2026-77)
+│        ├─ enabled: bool (false keeps the settings but leaves the runtime)
 │        ├─ class: inhabited | mixed | transit
 │        ├─ domains: { lighting: ✓, shading: ✓, heating: ✗, … }
 │        ├─ membership: discovered − excluded (multi-select)
@@ -287,16 +290,22 @@ Config flow steps:
 
 Runtime editing lives in the **Environment editor** panel (D-2026-23,
 redesigned as a pure configuration surface in D-2026-26; round 24:
-D-2026-74/75/76): a **Global configuration** heading with one card per
-topic (sources, night rest, hand control, mode scripts, room
-transitions, the zone library), the rooms grouped under their **Home
-Assistant floors** — each floor card with its robot and floor cleaning
-calendar — device lists that **opt out instead of in** with a settings
-dialog (light type, zone, opening kind, role), shading rows auto-filled
-from the area's covers (compass + sun-height band), bounds, and a
-**Persons** section at the bottom — all validated through the
-same `models.parse` gate as this wizard. Rules are no longer edited in
-the panel; rulesets are YAML files with the same REST validation.
+D-2026-74/75/76; round 25: D-2026-77/78/79/80): a **Global
+configuration** heading with one card per topic (sources, night rest,
+hand control, mode scripts, room transitions, the zone library), then
+**every HA area as a room card inside its floor card** — all switched
+on by default, everything opts out. Floor, room, controller-domain and
+person blocks are **automation-style expandables**: header toggles
+collapse them, the header's power switch disables the block. Devices
+live **inside their controller's domain section** (lamps under
+Lighting, covers under Blinds, …; other entities under "Sensors &
+facts"), each row opening a **settings sheet** (right drawer on
+desktop, bottom sheet on mobile) that holds the device's full editor —
+light type and zone, the opening editor with compass and sun-height
+band, sensor roles. Bounds sit under their domain. All validated
+through the same `models.parse` gate as this wizard. Rules are no
+longer edited in the panel; rulesets are YAML files with the same REST
+validation.
 
 **Export/import** (service `dynamic_environment.export` → one YAML dump of the entry
 plus rulesets) = moving-house insurance.

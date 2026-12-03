@@ -2262,3 +2262,105 @@ an inherited one.
 only the floor's cleaner and calendar set and watches the robot start
 while the calendar is on; the editor API test pins `ha_floors` and the
 per-area `floor_id`.
+
+## D-2026-77 · Every HA area is a room; rooms and floors switch off
+
+**Context.** "Du setzt die Etagen einfach so da hin — warum nicht auch
+die Räume einfach so in die Etagen? Ich muss sie dann entsprechend
+abwählen / deaktivieren können." Floors listed the HA floor registry
+while rooms still had to be *added* to appear — the last corner of the
+editor that still opted in.
+
+**Decision.** Every Home Assistant area is a managed room by default:
+the coordinator materialises a default `AreaConfig` for each registry
+area missing from `entry.data` at setup, and the editor lists every
+registry area inside its floor card (new ones collapsed). The opt-out
+is `AreaConfig.enabled` (default `true`): a disabled room keeps every
+setting but leaves the runtime — no controllers, no entities, nothing
+watched (`HouseConfig.live_areas()` is the only loop platforms and the
+coordinator iterate). The floor header carries a power toggle that
+switches **all rooms of the floor** at once; there is deliberately no
+floor flag in the model — the floor toggle is a bulk operation over
+its rooms, so no second source of truth can drift.
+
+**Consequences.** Pairing a device into an HA area is now the whole
+configuration end to end: the room appears on its floor, all
+controllers on, devices in. "Remove room" becomes "switch room off"
+(the trash stays for ghost areas whose HA area was deleted). Disabled
+rooms' entities disappear through the existing stale-unique-id cleanup
+on reload.
+
+**Verification.** An integration test creates a bare HA area, reloads
+the entry and shows the room acts without ever appearing in
+`entry.data`; switching it off makes its entities vanish on reload
+while its stored settings survive. The editor API lists every registry
+area whether configured or not.
+
+## D-2026-78 · Devices live inside their controller domain
+
+**Context.** "Du hast jetzt eine Rubrik Geräte in die Räume eingebaut.
+So war das nicht gemeint. Die Geräte gehören in die jeweiligen Domänen.
+Und die Domänen können auch alle ausgewählt sein — ausgeschaltet wird
+dort, wo man sie ein- und ausklappt."
+
+**Decision.** The room-level "Devices" section is gone. Every device of
+the room shows up inside the domain section of its controller —
+light/switch/fan → Lighting, cover → Blinds, climate → Heating,
+vacuum → Cleaning, media_player/notify → Notifications; everything
+else (sensors, persons, …) lives in a "Sensors & facts" section that
+carries the role editor and the "moved away" shelf. New rooms get
+**every domain switched on** (materialised defaults). The domain's
+on/off switch moves into the domain section header (power toggle next
+to the collapse caret); the "Controllers" chip row is removed. A
+cover's participation checkbox is its entry in the openings list —
+unchecking removes the opening and opts the cover out, so the
+D-2026-75 auto night rest skips it too.
+
+**Consequences.** One glance at a domain shows every device it drives
+and what is off; the double cover toggle (device list vs. Blinds group)
+is gone. Role pickers keep working as overrides exactly as before —
+they just sit beside the devices they override.
+
+**Verification.** The render harness renders the per-domain device rows
+and asserts a lamp lands under Lighting, a blind under Blinds and a
+vacuum under Cleaning; the existing D-2026-75 auto-discovery tests keep
+passing unchanged.
+
+## D-2026-79 · Device settings open an automation-style sheet
+
+**Context.** "Das Konfigurationspopup soll so funktionieren wie im
+Automations-Editor: auf dem Desktop rechts, auf Mobilgeräten modern am
+unteren Rand, wie die Bubble-Card-Popups."
+
+**Decision.** Clicking a device row opens its settings in a **sheet**:
+a right-docked drawer on desktop (≥ 1024 px), a bottom sheet with a
+grabber on small screens, scrim behind, Done in the footer. The sheet
+carries everything the device can decide — light type and zone, the
+*full* opening editor for a cover (kind, sun shading, night rest,
+schedule, position counting, compass, sun-height band, contact sensor,
+details), the role for a sensor. The centred `_dialog` stays for the
+compass and sun-height tools, which are pickers, not settings.
+
+**Consequences.** Cover configuration leaves the cramped inline rows;
+long opening editors stay readable on a phone. The panel gains no
+dependencies — the sheet is DOM and CSS transitions in the panel's own
+shadow host.
+
+## D-2026-80 · Automation-style expandables throughout
+
+**Context.** "Das mit dem Ein- und Ausklappen soll EXAKT so
+funktionieren wie im Editor für Automationen, wenn man z.B. einen
+Wenn-Dann-Block einfügt." Also: person cards must collapse too.
+
+**Decision.** One `_expandable` primitive renders every hierarchical
+block — global cards, floor cards, room cards, domain sections, the
+facts section and person cards — in the automation editor's visual
+language: caret at the head's left that rotates, click anywhere on the
+header toggles with an animated height, body content is indented
+behind a vertical rule, and the block's power toggle and delete live
+at the header's right. Collapsed state persists per block in
+localStorage as before; toggling no longer re-renders the whole panel.
+
+**Consequences.** The panel reads as one nested block tree, matching
+what users already know from automations; the old mixed idiom of
+`details` groups plus chevron-right cards disappears.
