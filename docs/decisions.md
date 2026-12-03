@@ -2156,3 +2156,109 @@ consideration ≠ blinds).
 config entry for real (store on disk), and opens at −0.5° — the
 latch survives. The sleeper unit test gained the `wake_held` case;
 rooms without sleepers are unaffected (`wake_held` is False there).
+
+## D-2026-74 · Zones are the house's, not the room's
+
+**Context.** Round-24 feedback asked for a *Zonen* card under global
+configuration: "Zonen sind doch global und sollen später wiederverwendet
+werden". Zones had always lived inside one area — a "sofa corner" was a
+property of the living room — which made the concept unrepresentable
+the moment a zone's presence sensor or lamp touched two rooms, and
+buried a house-wide idea one card level too deep.
+
+**Decision.** Zones move to `global.zones`: name → `{presence, rooms,
+sleep}`. A zone carries the **rooms it spans** explicitly — inferring
+them from the lamps' areas broke the useful case (a sleep zone with no
+lamps of its own) — and the editor ticks rooms onto a zone with chips.
+Lamps join a zone through the room's per-entity settings
+(`entities[eid].zone`, D-2026-75) instead of a per-zone light list.
+Areas keep a *runtime-only* `zones` view: on every config or registry
+change the coordinator synthesises, per area, the global zones whose
+`rooms` include it with that area's lamps attached — every existing
+consumer (lighting follow, occupancy, per-zone sensors) keeps reading
+`area.zones` untouched. `_migrate` lifts stored per-area zones into the
+library (colliding names get the area id as prefix, lamps their zone
+and type), so old configs keep loading.
+
+**Consequences.** One zone can light several rooms; renaming a zone in
+the editor also renames every lamp's `zone` string. The editor's room
+cards no longer edit zones at all — the global *Zones* card is the one
+place.
+
+**Verification.** Model tests cover the legacy lift (including the
+collision rename); an integration test defines a global zone, ticks
+`living_room` onto it, binds a lamp through the entity settings and
+watches the room flip occupied and the zone lamp follow.
+
+## D-2026-75 · Opt-out instead of opt-in: every device in the room takes part
+
+**Context.** "Die Entitäten (Lampen, Heizkörper, Fenster, Musik, …)
+sind doch alle schon den Bereichen zugeordnet — die sollen standardmäßig
+aktiv sein, Abwählen statt Zuweisen, und der Typ (Fenster/Tür,
+Hauptlicht/Nachtlicht) soll direkt dran einstellbar sein." The editor
+made users *assign* per role what Home Assistant already knows: every
+entity's area. That is duplication with extra steps — and everything
+unassigned silently did nothing.
+
+**Decision.** Room participation is the **default**. The coordinator's
+auto-discovery (`_apply_auto`, run on every tick after config or
+registry changes) buckets each entity whose HA area is a configured
+room: lights by their light type's role, climate → thermostats,
+media_player → speaker, motion/occupancy/illuminance/window/door
+contacts by device class, covers → auto openings joining the night
+rest with defaults (device classes like awning or gate excluded).
+`AreaConfig.role()` returns explicit + auto minus the opted-out:
+`opt_out: [entity_id]` is the only "never touch this" switch, and
+`entities: {entity_id: {role, light_type, zone, kind}}` holds per-
+entity decisions — a forced role, a lamp's type and zone, a cover's
+window-vs-door kind. Auto openings are runtime `WindowConfig`s
+synthesised next to the configured ones (`all_windows()`), so blackout,
+ventilation and the diagnostics report see them like any opening; a
+cover owned by a real opening is never doubled. `controlled_by()`
+counts auto members as integration-controlled, so hand operations on
+them still hold (D-2026-53). The editor lists the area's entities on
+top of the room card — checkbox, type badge, gear → the settings dialog
+(type / zone / role); devices that moved out of the area surface in a
+"moved away" shelf instead of lingering invisibly. Global exceptions
+lose their UI ("das regeln wir in Zukunft anders") — the key keeps
+working for hand-edited configs; per-device opt-out replaces it.
+
+**Consequences.** A room needs no role pickers to work: pairing a bulb
+into the HA area is the configuration. Explicit role assignments stay
+as overrides; the wizard and old configs are untouched.
+
+**Verification.** Integration tests seed a HA area with a blind, a
+motion sensor and a lamp through the entity registry and prove they
+act with *zero* configuration (presence lights the lamp, the blind
+joins the blackout), and that unchecking keeps both untouched. The
+headless render harness now renders the whole page — floors, device
+list, dialogs — not just a cover row.
+
+## D-2026-76 · Floors: one robot per floor, rooms under their HA floor
+
+**Context.** "Räume sollen unter ihren Etagen liegen, der Saugroboter
+gehört pro Etage gesetzt, und die Etagen-Karte darf noch mehr sinnvolle
+Einstellungen haben." Cleaning was per room — with one robot per floor
+every room had to repeat the same vacuum, and the editor listed rooms
+flatly while homes are vertical.
+
+**Decision.** The editor groups rooms by their **HA floor registry**
+entry (`ha_floors`, `floor_id` on each area); rooms without a floor sit
+in a "Rooms without a floor" shelf. `global.floors` keys by floor id and
+holds the two things that scale per floor: `cleaner` — the floor's
+robot, which every room on the floor gets as its auto cleaner (a room's
+explicit `cleaner` role still outranks it, and a floor with no setting
+falls back to the first vacuum found in its rooms) — and
+`cleaning_calendar`, a floor-wide trigger inherited by every room that
+has no calendar of its own. Nothing else is duplicated from HA: floor
+membership itself is edited in Home Assistant, and the editor says so.
+
+**Consequences.** Multi-floor houses configure cleaning once per floor
+card; rooms stay clean (no per-room robot picker). The D-2026-70/71
+per-room calendar semantics are untouched — the floor calendar is just
+an inherited one.
+
+**Verification.** An integration test puts a cellar on a HA floor with
+only the floor's cleaner and calendar set and watches the robot start
+while the calendar is on; the editor API test pins `ha_floors` and the
+per-area `floor_id`.

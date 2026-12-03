@@ -445,67 +445,84 @@ files while a repairs card tells you exactly what failed to compile:
 
 Everything the setup wizard asks — and everything it doesn't — lives in
 one admin panel, in your Home Assistant language. The panel is pure
-configuration (D-2026-26): a **Global configuration** card for
-everything house-wide, plus one collapsible card per room — rooms are
-added and removed right here, offered straight from the area registry.
+configuration (D-2026-26) in three movements: a **Global configuration**
+heading with one small collapsible card per topic, the **Floors** with
+their room cards underneath, and the **Persons** of the house at the
+bottom — rooms are added and removed right here, offered straight from
+the area registry.
 
-<img src="docs/images/editor-main.png" alt="Environment editor: the global configuration card with weather, alarm panel, night rest, room transitions and global exceptions, above collapsible cards for Living room, Kitchen and Hallway" width="720"/>
+<img src="docs/images/editor-main.png" alt="Environment editor: the Global configuration heading with its small collapsible cards — Environment sources, Night & quiet, Hand control, Mode scripts, Room transitions, Zones — above the Floors section with a floor card holding the floor's vacuum and its room cards" width="720"/>
 
-**Global configuration** picks the house's senses — weather entity,
-alarm panel with its armed-away state — sets the night rest window, the
-**sleep entry conditions** that must clear before the night begins and
-the consideration cap, runs **mode scripts** whenever the house enters
-a mode, maps the **Room transitions** — doors and passages between
-rooms with a watching sensor, which the cleaning robot respects — and
-holds the **global exceptions**: entities
-this integration may never touch, even though their Home Assistant area
-belongs to a room. Every person sleeps in exactly one room, so wake
-times, alarm-clock entity and bed sides live on that room's card.
+**Global configuration** groups everything house-wide into its own
+cards: *Environment sources* (weather entity, alarm panel with its
+armed-away state), *Night & quiet* (the night rest window, the **sleep
+entry conditions** that must clear before the night begins, the
+consideration cap), *Hand control* (how long hand-held devices stay
+yours), *Mode scripts* (scripts or scenes that run when the house enters
+a mode), *Room transitions* — doors and passages between rooms with a
+watching sensor, which the cleaning robot respects — and the house's
+**Zones** library (D-2026-74): a zone is a corner someone can be in
+(sofa, desk), defined once for the house and ticked into every room it
+spans; a zone flagged *sleep zone* tells the house someone sleeps there.
 
-<img src="docs/images/editor-passages.png" alt="Room transitions section of the global card: two passage rows, each a sensor picker with Hallway, Kitchen and Living room chips marking the rooms it connects, and an Add transition button" width="720"/>
+<img src="docs/images/editor-passages.png" alt="Room transitions card: two passage rows, each a sensor picker with Hallway, Kitchen and Living room chips marking the rooms it connects, and an Add transition button" width="720"/>
 
-**Every room card** configures itself from Home Assistant: everything
-a controller owns lives under that controller's own collapsible group
-— zones and lamps under Lighting, the room's openings under
-Blinds, the robot and the cleaning calendar under Cleaning — and
-each group's comfort ranges sit directly beneath its settings, with
-badges counting what is set. The area's covers appear automatically
-(nothing to assign): **tick the entity** to hand the cover to the
-integration and decide what it may do — *Sun shading*, *Night rest* or
-both. Ticking *Night rest* opens the opening's **night schedule**: a
-**Close** and an **Open** trigger — dusk, dark, night rest or an exact
-time on each side — with a time field whenever *At time* is chosen
-(D-2026-60). Each is an **opening** you declare a *window* or a *door* and hand
-its own contact sensor — so the integration always knows which sensor
-belongs to which blind, and a door keeps its blind fully open while a
-window pins it to the ventilation position. Every opening gets its
-direction from the compass — a live inline dial showing today's sun arc,
-the glass wedge and, while shading is on, whether the sun is on it right
-now — and, while shading
-is on, a sun-height band. Only what a controller genuinely needs a decision on
-shows a picker; where zones or openings already own the decision the
-old role pickers hide, and anything you did configure there stays
-visible and removable under a collapsed “N overrides”. Entity pickers
-filter to the domain that makes sense — the light list of a
-zone offers only lights, preferring this room's. Zones name the corners
-someone can be in (sofa, desk), and
-every lamp carries its light type — main, ambient, task or night — so
-circadian light follows you exactly where you are. A zone flagged
-*sleep zone* tells the house someone sleeps there. Every field explains
-itself inline, every value shows its default. Saving validates through
-the same gate as the wizard, reloads the integration and keeps you on
-screen.
+**Floors follow Home Assistant** (D-2026-76): every room shows up under
+the floor its Home Assistant area is assigned to, rooms without a floor
+wait in their own shelf. The floor card is where cleaning scales: one
+**vacuum for the whole floor** and an optional **cleaning calendar**
+that triggers the floor's rooms — a room with its own calendar keeps
+it, and without any setting the first robot found on the floor serves
+it.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers (Lighting, Blinds, Heating, Cleaning, Notifications), then one collapsible group per controller — Lighting with its comfort ranges and a collapsed “3 overrides”, Blinds, Heating with the comfort temperature, Cleaning with the cleaner and the cleaning calendar, each followed by its comfort ranges, and the people sleeping here" width="720"/>
+**Every room card starts with its devices** (D-2026-75): everything
+whose Home Assistant area is this room takes part **by default** —
+lamps, thermostats, blinds, motion sensors, speakers all appear in one
+list, each with its type spelled out (lamp, window, thermostat,
+speaker…). Unchecking a device is the only opt-out; the gear opens a
+small dialog where a lamp chooses its **light type** (main, ambient,
+task or night) and its **zone**, a cover says whether it is a *window*
+or a *door*, and a sensor can be given an explicit **role**. Below that
+live the controllers' collapsible groups: the room's openings under
+Blinds, comfort ranges under each group, with badges counting what is
+set. The area's covers appear automatically (nothing to assign): an
+unlisted cover already joins the **night rest** with sensible defaults;
+opening it as a full **opening** adds the *Sun shading* and *Night
+rest* decisions and the opening's **night schedule** — a **Close** and
+an **Open** trigger (dusk, dark, night rest or an exact time on each
+side, D-2026-60). Each opening declares itself a *window* or a *door*
+and can carry its own contact sensor — a door keeps its blind fully
+open while a window pins it to the ventilation position. Every opening
+gets its direction from the compass — a live inline dial showing today's
+sun arc, the glass wedge and, while shading is on, whether the sun is
+on it right now — and, while shading is on, a sun-height band. Only
+what a controller genuinely needs a decision on shows a picker; where
+the device list or the openings already own the decision the old role
+pickers hide, and anything you did configure there stays visible and
+removable under a collapsed “N overrides”. Entity pickers filter to the
+domain that makes sense — the light list of a zone offers only lights,
+preferring this room's. Only the lamps of **occupied zones** follow
+you; every lamp keeps its type, so circadian light aims exactly where
+you are. Every field explains itself inline, every value shows its
+default. Saving validates through the same gate as the wizard, reloads
+the integration and keeps you on screen.
+
+<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, the Devices list with every lamp, blind and sensor of the area ticked in by default, then one collapsible group per controller — Lighting with its comfort ranges, Blinds, Heating with the comfort temperature, Cleaning" width="720"/>
 
 <img src="docs/images/editor-blinds.png" alt="Kitchen card, Blinds group: the cover's entity ticked as controlled, Sun shading and Night rest checkboxes, the night schedule with its Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
 
-The 🧹 Cleaning group owns the robot and its calendar: assign a
-`cleaning_calendar` and its events open the cleaning window — day by day,
-managed on the calendar itself. No event today, no cleaning; presence
-still pauses a running robot.
+The 🧹 Cleaning group keeps a room's own **cleaning calendar** (its
+events open the cleaning window for that room — day by day, managed on
+the calendar itself) and can still name a dedicated robot; the robot
+and calendar of the **floor** cover whole floors by default. No event
+today, no cleaning; presence still pauses a running robot.
 
 <img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: the Demo vacuum cleaner picker and an optional cleaning calendar picker with its help line — assign a calendar and its events open the cleaning window — above the comfort ranges" width="720"/>
+
+**Persons live under the floors** (round 24): one card per person with
+wake times (weekday and weekend), alarm-clock entity and bed sides —
+plus **Sleeps in**, the room whose night the person's wake time
+protects. Add a person right there from your `person.*` entities.
 
 Sun direction is the one thing nobody fills in blind, so the direction
 field opens a **Sun compass**: drag a needle to the way your facade

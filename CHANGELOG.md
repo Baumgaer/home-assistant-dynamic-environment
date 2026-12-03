@@ -6,6 +6,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The editor grew floors — and the devices opt themselves in (D-2026-74/75/76).**
+  Global configuration is a heading with one small card per topic
+  (Environment sources, Night & quiet, Hand control, Mode scripts, Room
+  transitions, **Zones**); rooms now live under their Home Assistant
+  floor, each floor with its **own vacuum** and an optional floor-wide
+  cleaning calendar. In a room, everything whose Home Assistant area is
+  that room — lamps, thermostats, blinds, motion sensors, speakers —
+  now **takes part by default**: uncheck what the house should never
+  touch, open a device to pick its type (window or door, main light or
+  night light) and the zone a lamp joins. Zones are defined once for
+  the whole house and ticked into every room they span. Persons moved
+  out of the room cards into their own section, bedroom chosen right on
+  their card. The *Global exceptions* screen is gone — per-room
+  opt-out is the way now (the config key keeps working).
 - **The morning twilight lifts the blinds (D-2026-72).** Blackout
   opened at 2° *above* the horizon — a good quarter hour after sunrise.
   It now opens with the dawn itself: as the morning twilight passes the

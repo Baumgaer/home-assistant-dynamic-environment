@@ -248,6 +248,11 @@ Entry "Dynamic Environment"
 │  │              alarm (alarm-clock entity, ends the night — D-2026-24),
 │  │              bedroom (area id — night-end applies there),
 │  │              bed_sides: [{ name, side: left|right, entity }] }]
+│  ├─ zones: { name: { presence: [], rooms: [area_id…], sleep: bool } }
+│  │          (house-wide zone library, D-2026-74; the room's lamps join
+│  │          through its entity settings, areas see a runtime view)
+│  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar } }
+│  │          (one robot + one trigger per floor, D-2026-76)
 │  └─ areas:
 │     └─ <area_id>
 │        ├─ class: inhabited | mixed | transit
@@ -255,9 +260,12 @@ Entry "Dynamic Environment"
 │        ├─ membership: discovered − excluded (multi-select)
 │        ├─ roles: main_light[], ambient_light[], task_light[], night_light[],
 │        │          presence[], illuminance[], thermostats[], speaker[] …
-│        ├─ zones: { name: { presence: [], lights: [], sleep: bool } }
-│        │          (sleep = someone sleeps here when occupied — D-2026-24)
-│        ├─ windows: [{ id, cover, azimuth, sector, position, pos_min/max,
+│        │          (explicit overrides — every entity in the HA area takes
+│        │          part automatically, D-2026-75)
+│        ├─ entities: { entity_id: { role, light_type, zone, kind } }
+│        ├─ opt_out: [entity_id]  (the room's only "never touch" switch)
+│        ├─ windows: [{ id, cover, kind, shading, night, contact, azimuth,
+│        │              sector, position, pos_min/max,
 │        │              down_at/down_time, up_at/up_time (D-2026-60),
 │        │              cover_position_mode (D-2026-66) }]
 │        ├─ bounds: number entities (per active domain)
@@ -278,11 +286,15 @@ Config flow steps:
 9. Later: export/import buttons (services)
 
 Runtime editing lives in the **Environment editor** panel (D-2026-23,
-redesigned as a pure configuration surface in D-2026-26): global config
-(sources, night rest, global exceptions, house people) plus one
-collapsible card per area — add/remove, roles, zones with typed lights,
-shading rows auto-filled from the area's covers (compass + sun-height
-band), bounds and the persons sleeping there — all validated through the
+redesigned as a pure configuration surface in D-2026-26; round 24:
+D-2026-74/75/76): a **Global configuration** heading with one card per
+topic (sources, night rest, hand control, mode scripts, room
+transitions, the zone library), the rooms grouped under their **Home
+Assistant floors** — each floor card with its robot and floor cleaning
+calendar — device lists that **opt out instead of in** with a settings
+dialog (light type, zone, opening kind, role), shading rows auto-filled
+from the area's covers (compass + sun-height band), bounds, and a
+**Persons** section at the bottom — all validated through the
 same `models.parse` gate as this wizard. Rules are no longer edited in
 the panel; rulesets are YAML files with the same REST validation.
 
