@@ -264,6 +264,29 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     configured = {a["id"] for a in body["ha_areas"] if a["configured"]}
     assert configured == {"living_room", "kitchen", "hallway"}
 
+    # D-2026-76: floors are the HA floor registry and rooms carry their
+    # floor id; D-2026-75: the entity list shows what lives in each room
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import floor_registry as fr
+
+    floors = fr.async_get(hass)
+    floor = floors.async_create("Ground", level=-1)
+    registry.async_update(
+        registry.async_get_area_by_name("Living Room").id, floor_id=floor.floor_id
+    )
+    ent_reg = er.async_get(hass)
+    blind = ent_reg.async_get_or_create(
+        "cover", "demo", "editor-blind", suggested_object_id="editor_blind"
+    )
+    ent_reg.async_update_entity(blind.entity_id, area_id="living_room")
+    hass.states.async_set(blind.entity_id, "open")
+    body = await (await client.get(f"{base}/config")).json()
+    assert [f["id"] for f in body["ha_floors"]] == [floor.floor_id]
+    lr = next(a for a in body["ha_areas"] if a["id"] == "living_room")
+    assert lr["floor_id"] == floor.floor_id
+    listed = {e["id"] for e in body["area_entities"]["living_room"]}
+    assert "cover.editor_blind" in listed
+
     # meta + proposals drive the panel UI (classes, roles, bounds tuning,
     # and per-area entity candidates discovered from the registry)
     meta = body["meta"]
@@ -317,35 +340,43 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert resp.status == 422
     assert "study" in test_integration.coord_of(hass).config.areas
 
-    # persons and zones ride along (shapes the People/Zones tabs edit)
+    # persons and the global zone library ride along (the People/Zones
+    # cards edit through here; D-2026-74: zones are house-wide and lamps
+    # join them via the room's entity settings)
     again = (await (await client.get(f"{base}/config")).json())["config"]
     again["global"]["persons"][0]["wake_time"] = "05:45"
-    again["areas"]["living_room"]["zones"] = {
+    again["global"]["zones"] = {
         "sofa_corner": {
             "presence": ["binary_sensor.hall_presence"],
-            "lights": ["light.lr_floor"],
+            "rooms": ["living_room"],
         }
+    }
+    again["areas"]["living_room"]["entities"] = {
+        "light.lr_floor": {"light_type": "main", "zone": "sofa_corner"}
     }
     resp = await client.post(f"{base}/config", json=again)
     assert resp.status == 200
     await hass.async_block_till_done()
     coord = test_integration.coord_of(hass)
     assert coord.config.global_.persons[0].wake_time == "05:45"
+    assert "sofa_corner" in coord.config.global_.zones
     assert "sofa_corner" in coord.config.areas["living_room"].zones
 
-    # D-2026-26: typed zone lights and global exceptions edit through here too
+    # typed lamps and global exceptions edit through here too
     again = (await (await client.get(f"{base}/config")).json())["config"]
     again["global"]["excluded_entities"] = ["vacuum.cleaner"]
-    again["areas"]["living_room"]["zones"]["sofa_corner"]["lights"] = [
-        {"entity": "light.lr_floor_lamp", "type": "ambient"}
-    ]
+    again["areas"]["living_room"]["entities"]["light.lr_floor_lamp"] = {
+        "light_type": "ambient",
+        "zone": "sofa_corner",
+    }
     resp = await client.post(f"{base}/config", json=again)
     assert resp.status == 200
     await hass.async_block_till_done()
     coord = test_integration.coord_of(hass)
     zone = coord.config.areas["living_room"].zones["sofa_corner"]
-    assert [(light.entity, light.type) for light in zone.lights] == [
-        ("light.lr_floor_lamp", "ambient")
+    assert sorted((light.entity, light.type) for light in zone.lights) == [
+        ("light.lr_floor", "main"),
+        ("light.lr_floor_lamp", "ambient"),
     ]
     assert coord.config.is_excluded("vacuum.cleaner")
     assert coord.config.areas["living_room"].role("cleaner") == []

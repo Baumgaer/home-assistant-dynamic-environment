@@ -46,6 +46,7 @@ from .const import (
 )
 from .engine.rules import RuleError, load_rules
 from .models import ConfigError, WindowConfig
+from .models import dump as dump_config
 from .models import parse as parse_config
 
 _LOGGER = logging.getLogger(__name__)
@@ -723,6 +724,7 @@ class ConfigView(_EditorView):
         if coord is None:
             return self._fail("No configured Dynamic Environment entry", 409)
         from homeassistant.helpers import area_registry as area_registry
+        from homeassistant.helpers import floor_registry as floor_registry
 
         from .config_flow import _discovery
         from .const import (
@@ -735,7 +737,12 @@ class ConfigView(_EditorView):
         excluded = frozenset(coord.config.global_.excluded_entities)
         registry = area_registry.async_get(hass)
         ha_areas = [
-            {"id": area.id, "name": area.name, "configured": area.id in configured}
+            {
+                "id": area.id,
+                "name": area.name,
+                "floor_id": getattr(area, "floor_id", None),
+                "configured": area.id in configured,
+            }
             for area in sorted(
                 registry.async_list_areas(), key=lambda a: a.name.lower()
             )
@@ -747,12 +754,71 @@ class ConfigView(_EditorView):
             {
                 "id": area_id,
                 "name": area_id,
+                "floor_id": None,
                 "configured": True,
                 "ghost": True,
             }
             for area_id in sorted(configured - known)
         )
+        # the floor registry: rooms group under their floor, a room with no
+        # floor id lands in the editor's "unassigned" shelf (D-2026-76)
+        ha_floors = [
+            {
+                "id": floor.floor_id,
+                "name": floor.name,
+                "level": getattr(floor, "level", None),
+            }
+            for floor in sorted(
+                floor_registry.async_get(hass).async_list_floors(),
+                key=lambda f: (
+                    f.level if f.level is not None else 0,
+                    f.name.lower(),
+                ),
+            )
+        ]
         proposals = {a["id"]: _discovery(hass, a["id"], excluded) for a in ha_areas}
+        # what lives in each configured room (D-2026-75): the editor's
+        # entity list is the auto-discovery view — every entity here takes
+        # part unless the room opted it out, so the panel lists exactly
+        # what the coordinator would pick up
+        from homeassistant.helpers import device_registry as dev_reg_mod
+        from homeassistant.helpers import entity_registry as ent_reg_mod
+
+        from .coordinator import _AUTO_DOMAINS
+
+        ent_reg = ent_reg_mod.async_get(hass)
+        dev_reg = dev_reg_mod.async_get(hass)
+        area_entities: dict[str, list[dict]] = {}
+        for entry in ent_reg.entities.values():
+            if entry.disabled_by or entry.hidden_by:
+                continue
+            entity_id = entry.entity_id
+            domain = entity_id.split(".", 1)[0]
+            if domain not in _AUTO_DOMAINS or ".dynamic_environment_" in entity_id:
+                continue
+            area_id = entry.area_id
+            if area_id is None and entry.device_id:
+                dev = dev_reg.async_get(entry.device_id)
+                area_id = dev.area_id if dev else None
+            if area_id not in configured:
+                continue
+            state = hass.states.get(entity_id)
+            devclass = (
+                (state.attributes.get("device_class") if state else None)
+                or entry.device_class
+                or entry.original_device_class
+            )
+            area_entities.setdefault(area_id, []).append(
+                {
+                    "id": entity_id,
+                    "domain": domain,
+                    "name": (state.attributes.get("friendly_name") if state else None)
+                    or entity_id,
+                    "device_class": devclass,
+                }
+            )
+        for rows in area_entities.values():
+            rows.sort(key=lambda r: (r["domain"], r["name"].lower()))
         meta = {
             "classes": sorted(AREA_CLASSES),
             "domains": list(V1_DOMAINS),
@@ -784,8 +850,15 @@ class ConfigView(_EditorView):
         }
         return self.json(
             {
-                "config": dict(coord.entry.data),
+                # the normalised tree, not the raw entry data: the panel
+                # then never sees a retired layout (D-2026-74 lifts stored
+                # area zones into the global library right here) and always
+                # edits one shape — the in-place-mutate-then-POST contract
+                # holds, parse() is still the only gate on the way back in
+                "config": dump_config(coord.config),
                 "ha_areas": ha_areas,
+                "ha_floors": ha_floors,
+                "area_entities": area_entities,
                 "proposals": proposals,
                 "meta": meta,
             }
