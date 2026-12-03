@@ -83,12 +83,19 @@ class FakeCoord:
         self.empty_min: float | None = None
         self.commands: list[tuple[str, str, dict]] = []
         self.debug: dict[str, dict] = {}
+        self.night_latches: dict[str, bool] = {}
         self.hass = type(
             "H", (), {"states": type("S", (), {"get": lambda self, eid: None})()}
         )()
 
     def empty_minutes(self, area_id: str) -> float | None:
         return self.empty_min
+
+    def set_night_latch(self, key: str, closed: bool) -> None:
+        if closed:
+            self.night_latches[key] = True
+        else:
+            self.night_latches.pop(key, None)
 
     def comfort_temp(self, area_id: str) -> float:
         return 21.0
@@ -357,6 +364,8 @@ async def test_night_rest_morning_waits_for_sleepers() -> None:
     controller._house = night_controller(-0.5)._house  # morning twilight
     await controller._night_rest(view(sleeping=True))
     assert positions(controller) == []  # someone sleeps here — hold
+    await controller._night_rest(view(wake_held=True))
+    assert positions(controller) == []  # wake-up window still holds (D-2026-73)
     await controller._night_rest(view())  # woken up — open now
     assert positions(controller) == [100]
 

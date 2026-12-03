@@ -2125,3 +2125,34 @@ theirs.
 stays shut at −1.0° (the close threshold dominating); the sleeper test
 holds at −0.5° and opens on waking; all earlier dusk/dark close cases
 unchanged.
+
+## D-2026-73 · The night survives a restart; bedrooms sleep in everywhere
+
+**Context.** Same December morning, second half: even after D-2026-72
+the bedroom stayed down — all day. The user had just updated, and the
+update restarts Home Assistant: the blackout's "closed last night"
+latch lived only in memory, so the boot pass saw no prior close and
+"never open blindly" held the blinds until the *next* dusk. The user's
+follow-up also surfaced a semantics question — wake time 08:30 with
+the default 60-minute wake-up window means "open by 09:30 at the
+latest", and *consideration* (Rücksichtnahme, 120 min) holds nothing
+about blinds at all: it is lighting, heating and notifications only.
+
+**Decision.** Three changes. (1) The night latches (`nacht`,
+`nacht:<cover>`) move from the in-memory command dedup into a small
+persistence store (same pattern as the manual holds, D-2026-53). Only
+the *closed* state is ever saved — the morning opening clears the
+latch — so a restored store can only say "closed for the night, not
+yet opened", which is exactly the fact a mid-morning restart needs.
+"Never open blindly" keeps guarding covers that truly were never
+closed. (2) The blackout baseline now also defers to `wake_held`: a
+bedroom morning holds *every* opening — baseline or schedule — while
+an alarm could still ring or someone is still in bed; per-room as
+always, so a bedroom's wake time never reaches into the living room.
+(3) The README spells out the two mix-ups (window-end deadline;
+consideration ≠ blinds).
+
+**Verification.** A new integration test closes at night, reloads the
+config entry for real (store on disk), and opens at −0.5° — the
+latch survives. The sleeper unit test gained the `wake_held` case;
+rooms without sleepers are unaffected (`wake_held` is False there).

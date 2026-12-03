@@ -2477,6 +2477,49 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     assert blind_moves() == []
 
 
+async def test_night_latch_survives_restart(hass: HomeAssistant) -> None:
+    """D-2026-73: a restart mid-morning resumes the opening.
+
+    The "closed for the night" latch used to live only in memory, so a
+    restart erased it and "never open blindly" held the blinds down
+    until the next dusk — the user's bedroom sat closed all day after
+    the update's restart. The latch is persisted now.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    entry = await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def blind_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon" if elevation > 0 else "below_horizon",
+            {"azimuth": 180.0, "elevation": elevation},
+        )
+
+    sun(-10.0)
+    await coord.force_recompute()
+    await hass.async_block_till_done()  # flush the latch store
+    assert blind_moves() == [0]  # closed for the night
+
+    # "restart" before dawn, then the morning twilight lifts
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    moves.clear()
+    sun(-0.5)
+    await coord_of(hass).force_recompute()
+    assert blind_moves() == [100], "restored latch must open at dawn"
+
+
 async def test_cover_position_direction_counts_from_the_closed_end(
     hass: HomeAssistant,
 ) -> None:

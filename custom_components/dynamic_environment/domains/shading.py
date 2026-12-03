@@ -394,7 +394,8 @@ class ShadingController(DomainController):
         civil twilight while ``night_blinds_at_dusk`` holds (D-2026-38),
         and open again once the morning twilight climbs past the closing
         line (D-2026-72) — deferred while ``view.sleeping`` reports
-        sleepers (D-2026-47).
+        sleepers (D-2026-47) or ``view.wake_held`` holds this bedroom's
+        morning (D-2026-73).
         """
         covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         if not covers or house.elevation is None:
@@ -424,6 +425,14 @@ class ShadingController(DomainController):
                     **facts,
                 )
                 return  # still asleep — the blinds stay down (D-2026-47)
+            if view.wake_held:
+                self.note(
+                    view.area_id,
+                    f"night: dawn at {house.elevation:.1f}° but the wake-up"
+                    " window holds — staying closed",
+                    **facts,
+                )
+                return  # bedroom morning: the night could still go on (D-2026-73)
             want = False
             why = f"night: dawn at {house.elevation:.1f}° — opening"
         else:

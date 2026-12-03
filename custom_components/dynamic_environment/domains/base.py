@@ -146,6 +146,12 @@ class DomainController(ABC):
         return {}
 
     def remember(self, area_id: str, kind: str) -> Any:
+        if kind.startswith("nacht"):
+            # the blackout latches live in the persisted store (D-2026-73),
+            # not in the in-memory command dedup — they must survive a
+            # restart, or a morning restart loses the "closed last night"
+            # decision and the blinds sit down until the next dusk
+            return self.coord.night_latches.get(f"{area_id}::{kind}")
         return self._last_commands.get((area_id, kind))
 
     def note(self, area_id: str, verdict: str, **facts: Any) -> None:
@@ -153,9 +159,15 @@ class DomainController(ABC):
         self.coord.note(area_id, self.domain, verdict, **facts)
 
     def forget(self, area_id: str, kind: str) -> None:
+        if kind.startswith("nacht"):
+            self.coord.set_night_latch(f"{area_id}::{kind}", False)
+            return
         self._last_commands.pop((area_id, kind), None)
 
     def mark(self, area_id: str, kind: str, value: Any) -> None:
+        if kind.startswith("nacht"):
+            self.coord.set_night_latch(f"{area_id}::{kind}", bool(value))
+            return
         self._last_commands[(area_id, kind)] = value
 
     def purge_entity_cache(self, entity_ids: list[str]) -> None:

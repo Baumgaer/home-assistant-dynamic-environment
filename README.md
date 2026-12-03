@@ -252,10 +252,21 @@ the sun above the horizon. In bedrooms every up
 rule defers to the sleepers: while an alarm could still ring or someone
 is still in bed, nothing opens — the **wake-up window** after the wake
 time (default 60 min; with no sensor at all its end decides) lifts the
-hold, and a fixed up-time after the wake-up simply wins. A blind you
+hold, and a fixed up-time after the wake-up simply wins. Note what that
+means for the two easy mix-ups: **consideration** dims lights, softens
+heating and quiets notifications — it never holds a blind; wake time
+plus wake-up window decide the bedroom morning (the window is the
+deadline: with no alarm or bed sensor the blinds open at its end, so
+"wake 08:30" with a 60-minute window opens at 09:30 unless the bed
+empties earlier). And the plain night blackout obeys that same gate —
+bedrooms sleep in even without any schedule configured (D-2026-73). A
+blind you
 moved by hand waits until the room empties, until your
 `release_override`, or until the global **Hand control** window lets the
-house take it back (D-2026-62).
+house take it back (D-2026-62). A restart never loses the night: once a
+blind closed for the night, that fact is saved, so the next morning
+opens it even after a reboot mid-twilight (D-2026-73) — only a cover
+that has genuinely never been closed waits for dusk first.
 
 **Notifications under `Auto`:** everything is allowed — pushes from
 `info` up, speakers from `info` up. Speakers duck to the **announce

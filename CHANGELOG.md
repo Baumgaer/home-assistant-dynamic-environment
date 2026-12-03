@@ -76,6 +76,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   that, and the editor now just assigns the calendar.
 
 ### Fixed
+- **A restart no longer loses the night (D-2026-73).** The blackout
+  remembered "closed last night" in memory only — so after an update
+  or reboot the blinds were not allowed to open again all day ("never
+  open blindly"). The latch is now persisted: a mid-morning restart
+  resumes the opening. Bedrooms also sleep in properly now: the plain
+  night blackout defers to the wake-up window too, not just configured
+  schedules — per room, so the bedroom's wake time still never holds
+  the living room.
 - **The editor blanked the whole room list (D-2026-69).** The round-20
   direction select crashed every cover row at render time, which took
   down every room card — no rooms, no add button. Fixed, each row now

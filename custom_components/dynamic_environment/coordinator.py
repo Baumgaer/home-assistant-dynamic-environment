@@ -144,6 +144,12 @@ class DynamicEnvironmentCoordinator:
         #: a hand on a device stays a hand, a hand on a mode stays put
         self._store_manual = Store(hass, 1, f"{DOMAIN}_manual_{entry.entry_id}")
         self._manual_saved: dict | None = None
+        #: the blackout's "closed for the night" latches survive restarts
+        #: (D-2026-73): a restart during the morning must resume the opening
+        #: instead of sleeping through the whole day
+        self._store_latch = Store(hass, 1, f"{DOMAIN}_night_{entry.entry_id}")
+        self._latch_saved: dict | None = None
+        self.night_latches: dict[str, bool] = {}
         #: unique_ids the entity platforms actually provide this setup —
         #: anything of ours left in the registry afterwards is stale (D-2026-27)
         self.provided_unique_ids: set[str] = set()
@@ -156,6 +162,7 @@ class DynamicEnvironmentCoordinator:
     async def async_setup(self) -> None:
         self._rebuild_runtime()
         await self._restore_manual()
+        await self._restore_latches()
         # rulesets are read from disk — keep that off the event loop
         await self.hass.async_add_executor_job(
             self.rules.load, str(self.hass.config.path())
@@ -1109,6 +1116,33 @@ class DynamicEnvironmentCoordinator:
             return
         self._manual_saved = snap
         self.hass.async_create_task(self._store_manual.async_save(snap))
+
+    def set_night_latch(self, key: str, closed: bool) -> None:
+        """Persist a night latch across restarts (D-2026-73).
+
+        Only the *closed* state is worth saving: the morning opening
+        clears the latch again, so a restored store can only ever say
+        "this was closed for the night and has not opened yet". Without
+        that, every restart during the night or on a bright winter
+        morning erased the decision and the blinds stayed down all day
+        — "never open blindly" held them shut until the next dusk.
+        """
+        if closed:
+            self.night_latches[key] = True
+        else:
+            self.night_latches.pop(key, None)
+        snap = {"latches": dict(sorted(self.night_latches.items()))}
+        if snap == self._latch_saved:
+            return
+        self._latch_saved = snap
+        self.hass.async_create_task(self._store_latch.async_save(snap))
+
+    async def _restore_latches(self) -> None:
+        saved = await self._store_latch.async_load() or {}
+        latches = saved.get("latches") or {}
+        # only "closed" is ever restored — defensive against old files
+        self.night_latches = {k: True for k, v in latches.items() if v}
+        self._latch_saved = {"latches": dict(self.night_latches)}
 
     async def _restore_manual(self) -> None:
         """Re-apply the saved manual state; stale entries fall away."""
