@@ -309,11 +309,11 @@ async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
     await controller._night_rest(view())  # identical → nothing re-sent
     controller.coord.commands.clear()
 
-    controller._house = night_controller(-1.0)._house  # twilight band: hold
+    controller._house = night_controller(-1.0)._house  # dusk close dominates
     await controller._night_rest(view())
     assert positions(controller) == []
 
-    controller._house = night_controller(5.0)._house  # civil dawn: open again
+    controller._house = night_controller(5.0)._house  # morning light: open
     await controller._night_rest(view())
     assert positions(controller) == [100]
 
@@ -348,11 +348,13 @@ async def test_night_rest_no_room_type_exceptions() -> None:
 
 
 async def test_night_rest_morning_waits_for_sleepers() -> None:
-    """D-2026-47: civil dawn must not wake sleepers — down stays down."""
+    """D-2026-47: the morning twilight must not wake sleepers — the blind
+    stays down while someone sleeps *in this room* (D-2026-72 moved the
+    opener itself into the twilight)."""
     controller = night_controller(-10.0)
     await controller._night_rest(view())  # evening close
     controller.coord.commands.clear()
-    controller._house = night_controller(5.0)._house  # civil dawn
+    controller._house = night_controller(-0.5)._house  # morning twilight
     await controller._night_rest(view(sleeping=True))
     assert positions(controller) == []  # someone sleeps here — hold
     await controller._night_rest(view())  # woken up — open now

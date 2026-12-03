@@ -2097,3 +2097,31 @@ the live `is_cleaning` of the legacy labels.
 **Verification.** The CLEAN_AREA test drives the sensor end to end:
 off before the run, on for the kitchen while the robot cleans, off next
 door, off again when docked.
+
+## D-2026-72 · The morning twilight lifts the blinds, not the sun
+
+**Context.** A December morning: the civil dawn is underway, night rest
+over, consideration over, no hand on anything — and the living room
+(mixed, nobody sleeps there) still sits with its blinds down, while the
+bedroom's 08:30 wake-up time (which never applies to this room) looks
+like the culprit from the outside. The real culprit was a constant: the
+blackout opened at **+2° elevation** — about fifteen minutes *after*
+sunrise, i.e. long after the morning twilight the user was standing in.
+The wake-up gate itself is per-room and was never involved.
+
+**Decision.** `NIGHT_OPEN_ELEVATION` drops from +2° to −4° — the
+floor of dawn. The evening close keeps priority (privacy wins while it
+holds), so a room flips where it closes: with the default
+`night_blinds_at_dusk` that is −1° (end of civil twilight, the first
+real light), with the deep-dusk rule at −4° — the blind now climbs
+*during* the morning twilight instead of some minutes after sunrise.
+The twilight hold band disappears by design: the sun crosses each
+elevation once per passage and the latch absorbs the rest, so no
+hysteresis is lost in practice. Bedroom deferral (D-2026-47) is
+untouched — sleepers in the room still hold *their* blinds, and only
+theirs.
+
+**Verification.** The baseline integration test now opens at −0.5° and
+stays shut at −1.0° (the close threshold dominating); the sleeper test
+holds at −0.5° and opens on waking; all earlier dusk/dark close cases
+unchanged.

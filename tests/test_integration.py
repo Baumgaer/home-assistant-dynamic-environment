@@ -2436,17 +2436,24 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     assert blind_moves() == []
 
-    # twilight band (-4 … +2) → hold the decision
+    # just above the dusk close (-1°, the default): close dominates,
+    # nothing moves (D-2026-72 removed the old -4…+2 hold band)
     moves.clear()
     sun(-1.0)
     await coord.force_recompute()
     assert blind_moves() == []
 
-    # civil dawn → open again
+    # nautical dawn (D-2026-72): the morning twilight alone lifts them
+    moves.clear()
+    sun(-0.5)
+    await coord.force_recompute()
+    assert blind_moves() == [100]
+
+    # fully up — nothing re-sent
     moves.clear()
     sun(5.0)
     await coord.force_recompute()
-    assert blind_moves() == [100]
+    assert blind_moves() == []
 
     # a vented room pins the blind at the ventilation position instead of
     # driving it shut (D-2026-37)…

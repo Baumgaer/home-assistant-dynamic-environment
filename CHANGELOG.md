@@ -6,6 +6,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The morning twilight lifts the blinds (D-2026-72).** Blackout
+  opened at 2° *above* the horizon — a good quarter hour after sunrise.
+  It now opens with the dawn itself: as the morning twilight passes the
+  line the blinds closed at in the evening (−1° by default). Bedrooms
+  keep sleeping through it — the deferral only ever applied to the room
+  someone actually sleeps in, and still does.
 - **Cleaning only where a calendar booked it — once a day (D-2026-70).**
   A room is now a cleaning candidate only when it has a
   `cleaning_calendar` of its own *and* that calendar currently shows an

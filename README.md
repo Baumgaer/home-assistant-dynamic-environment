@@ -245,7 +245,10 @@ way each cover was read. Every opening then runs its
 own **night schedule** (D-2026-60): *when it closes* — at dusk, when
 it is properly dark, with the global night rest or at an exact time —
 and *what opens it again*: dawn, morning light, the night rest ending
-or an exact time; dusk → dawn are the defaults. In bedrooms every up
+or an exact time; dusk → dawn are the defaults. "At dawn" is the
+morning twilight itself — the blind climbs as soon as the sky lightens
+(D-2026-72), not some minutes after sunrise; "morning light" waits for
+the sun above the horizon. In bedrooms every up
 rule defers to the sleepers: while an alarm could still ring or someone
 is still in bed, nothing opens — the **wake-up window** after the wake
 time (default 60 min; with no sensor at all its end decides) lifts the

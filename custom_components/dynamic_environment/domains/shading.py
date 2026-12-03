@@ -66,8 +66,15 @@ COVER_MOVING = ("opening", "closing")
 NIGHT_CLOSE_ELEVATION = -4.0
 #: … non-bedroom rooms already close at civil twilight (D-2026-38) …
 NIGHT_DUSK_ELEVATION = -1.0
-#: … and stay closed until it rises above this again (deep dusk → civil dawn)
-NIGHT_OPEN_ELEVATION = 2.0
+#: … and stay closed until the sun rises back to this in the morning.
+#: D-2026-72 lowered it from +2° (which waited for ~15 min *after*
+#: sunrise — the user's living room sat through the whole morning
+#: twilight still down) to -4°, the floor of civil/nautical dawn. The
+#: evening close dominates, so with the default ``night_blinds_at_dusk``
+#: (-1°) the blinds actually lift as dawn passes -1°; with deep-dusk
+#: close they lift at -4°. Either way the blind now climbs during the
+#: morning twilight, not some minutes after sunrise.
+NIGHT_OPEN_ELEVATION = -4.0
 #: "in the morning light" opens even later than dawn (D-2026-60)
 NIGHT_MORNING_ELEVATION = 6.0
 #: weather states that put real sun on a facade
@@ -351,7 +358,8 @@ class ShadingController(DomainController):
         ``night_blind_position`` is the closing position for both paths;
         0 disables the whole blackout. Blinds-role covers keep the
         elevation-paired baseline (close at dusk or deep dusk per
-        ``night_blinds_at_dusk``, open at civil dawn — D-2026-21/38) that
+        ``night_blinds_at_dusk``, open as the morning twilight lifts the
+        closing condition again — D-2026-21/38/72) that
         the ``view.sleeping`` fact defers in the morning (D-2026-47).
         Every configured opening follows its own down/up trigger instead
         (D-2026-60): dusk, dark, the global night rest or an exact time
@@ -384,8 +392,9 @@ class ShadingController(DomainController):
 
         Close at deep dusk (``NIGHT_CLOSE_ELEVATION``), or already at
         civil twilight while ``night_blinds_at_dusk`` holds (D-2026-38),
-        hold through the twilight band, open again at civil dawn —
-        deferred while ``view.sleeping`` reports sleepers (D-2026-47).
+        and open again once the morning twilight climbs past the closing
+        line (D-2026-72) — deferred while ``view.sleeping`` reports
+        sleepers (D-2026-47).
         """
         covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         if not covers or house.elevation is None:
