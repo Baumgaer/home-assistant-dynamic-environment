@@ -143,37 +143,89 @@ button.de-text:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); 
 input[type=checkbox] { accent-color:var(--primary-color); }
 input[type=radio] { accent-color:var(--primary-color); }
 
-/* cards — HA's ha-card tokens: radius, surface and elevation as configured
-   by the theme, defaulting to the stock 12 px card */
-.de-card { background:var(--ha-card-background,var(--card-background-color));
-  border-radius:var(--ha-card-border-radius,12px);
-  margin-bottom:16px; overflow:visible;
-  box-shadow:var(--ha-card-box-shadow,0 2px 6px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.12)); }
-.de-cardHead { display:flex; align-items:center; gap:16px; padding:16px 20px;
-  min-height:64px; cursor:pointer; user-select:none;
-  border-radius:var(--ha-card-border-radius,12px); }
-.de-cardHead:hover { background:rgba(var(--primary-color-rgb,3,169,244),.04); }
-.de-cardHead .de-cardIcon { width:24px; height:24px; flex:none;
-  color:var(--secondary-text-color); }
-.de-cardHead h3 { margin:0; font-size:1.12em; font-weight:500; }
 /* disclosure carets: a real 24 px MDI chevron, pointing left while
    collapsed — the size native expand controls use */
 .de-caret { width:24px; height:24px; flex:none; color:var(--secondary-text-color);
   transition:transform .15s ease; transform:rotate(-90deg); }
 details[open] > summary .de-caret { transform:none; }
-.de-cardChevron { margin-left:auto; }
-.de-card:not(.de-cardCollapsed) .de-cardChevron { transform:none; }
-.de-cardCollapsed .de-cardChevron { transform:rotate(-90deg); }
-.de-cardHead:hover .de-cardChevron { color:var(--primary-text-color); }
-.de-cardBody { padding:4px 20px 18px; }
-.de-cardCollapsed .de-cardBody { display:none; }
-.de-cardSummary { font-size:.84em; color:var(--secondary-text-color);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.de-ghost { color:var(--error-color); font-size:.82em; }
+
+/* automation-style expandables (D-2026-80): caret left, animated body
+   behind an indent rule, power toggle and delete in the head — floors,
+   rooms, domain sections and person cards all share this one idiom */
+.de-exp { background:var(--card-background-color); border:1px solid var(--divider-color);
+  border-radius:var(--ha-card-border-radius,12px); margin:10px 0; }
+.de-expHead { display:flex; align-items:center; gap:10px; padding:13px 16px;
+  cursor:pointer; user-select:none; border-radius:inherit; }
+.de-expHead:hover { background:rgba(var(--primary-color-rgb,3,169,244),.04); }
+.de-expCaret { flex:none; width:24px; height:24px; color:var(--secondary-text-color);
+  transition:transform .16s ease; transform:rotate(-90deg); }
+.de-expOpen > .de-expHead .de-expCaret { transform:none; }
+.de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
+  color:var(--secondary-text-color); }
+.de-expTitle { margin:0; font-size:1.04em; font-weight:500; flex:none;
+  max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.de-expSummary { display:flex; align-items:center; gap:6px; flex:1; min-width:0;
+  font-size:.84em; color:var(--secondary-text-color); overflow:hidden;
+  white-space:nowrap; }
+.de-expPower { flex:none; border:none; background:transparent; cursor:pointer;
+  width:36px; height:36px; padding:0; border-radius:999px; display:inline-flex;
+  align-items:center; justify-content:center; color:var(--secondary-text-color); }
+.de-expPower.is-on { color:var(--primary-color); }
+.de-expPower:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); }
+.de-expDel { flex:none; }
+.de-expAnim { overflow:hidden; }
+.de-expBody { border-left:2px solid var(--divider-color); margin:2px 16px 12px 28px;
+  padding:2px 4px 6px 14px; }
+.de-expOff > .de-expHead { opacity:.62; }
+.de-expOff .de-expTitle { color:var(--secondary-text-color); }
+
+/* device rows inside a domain section (D-2026-78): the whole row opens
+   the settings sheet, only the checkbox opts the device out (D-2026-79) */
+.de-devRow { display:flex; align-items:center; gap:10px; padding:7px 8px;
+  border-radius:10px; cursor:pointer; }
+.de-devRow:hover { background:rgba(var(--primary-color-rgb,3,169,244),.05); }
+.de-devRow.de-entityOff { opacity:.55; cursor:default; }
+.de-devRow.de-entityOff:hover { background:transparent; }
+.de-devRow input[type="checkbox"] { flex:none; width:18px; height:18px; cursor:pointer; }
+.de-devRow .de-ent-icon { width:24px; height:24px; flex:none;
+  color:var(--secondary-text-color); }
+.de-devRow .de-ent-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; }
+.de-devRow .de-devChev { flex:none; color:var(--secondary-text-color); }
+
+/* device settings sheet (D-2026-79): right drawer on desktop, bottom
+   sheet with grabber on phones — the automation editor's editing popup */
+.de-sheetScrim { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:1200;
+  opacity:0; transition:opacity .18s ease; }
+.de-sheetScrim.is-in { opacity:1; }
+.de-sheet { position:fixed; z-index:1201; left:0; right:0; bottom:0; max-height:88vh;
+  background:var(--card-background-color); color:var(--primary-text-color);
+  border-radius:18px 18px 0 0; box-shadow:0 -6px 30px rgba(0,0,0,.35);
+  display:flex; flex-direction:column; transform:translateY(102%);
+  transition:transform .22s ease; }
+.de-sheet.is-in { transform:none; }
+.de-sheetGrab { flex:none; width:38px; height:4px; border-radius:2px;
+  margin:8px auto 2px; background:var(--divider-color); }
+.de-sheet .de-dialog-head { padding:8px 20px 6px; }
+.de-sheetScroll { overflow:auto; padding:4px 20px 10px; flex:1; }
+.de-sheet .de-dialog-footer { flex:none; }
+/* the sheet is narrow: stack the three-column field rows and let the
+   cover-mode row wrap instead of overflowing */
+.de-sheet .de-fieldRow { grid-template-columns:minmax(0,1fr); }
+.de-sheet .de-fieldRow > label { padding-top:2px; }
+.de-sheet .de-fieldRow .de-fieldHelp { padding-top:2px; }
+.de-sheet .de-openMode { flex-wrap:wrap; row-gap:8px; }
+.de-sheet .de-openCompass { flex-wrap:wrap; }
+@media (min-width:1024px) {
+  .de-sheet { top:0; right:0; bottom:0; left:auto; width:min(460px,92vw);
+    max-height:none; border-radius:18px 0 0 18px; transform:translateX(102%);
+    box-shadow:-8px 0 30px rgba(0,0,0,.28); }
+  .de-sheetGrab { display:none; }
+}
 
 /* sections inside a card */
 .de-section { padding:18px 0 12px; border-top:1px solid var(--divider-color); }
-.de-cardBody > .de-section:first-child { border-top:none; }
+.de-expBody > .de-section:first-child { border-top:none; }
 .de-sectionTitle { display:flex; align-items:center; gap:12px; font-weight:500;
   font-size:1.02em; margin-bottom:6px; }
 .de-sectionTitle .de-cardIcon { width:24px; height:24px; flex:none;
@@ -200,8 +252,8 @@ details[open] > summary .de-caret { transform:none; }
   .de-header { margin:-16px -10px 14px; padding:2px 10px 2px 4px; }
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
-  .de-cardHead { padding:14px 16px; min-height:56px; }
-  .de-cardBody { padding:2px 14px 14px; }
+  .de-expTitle { max-width:44%; }
+  .de-expBody { margin:2px 10px 10px 16px; padding-left:10px; }
 }
 .de-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-inputCell { display:flex; gap:6px; align-items:center; }
@@ -214,7 +266,7 @@ details[open] > summary .de-caret { transform:none; }
   padding:14px 16px; margin:12px 0; }
 .de-subHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-subHead strong { font-weight:500; }
-.de-subHead .de-iconButton, .de-personHead .de-iconButton,
+.de-subHead .de-iconButton,
 .de-row > .de-iconButton { margin-left:auto; }
 
 /* collapsible controller groups (comfort ranges) */
@@ -331,7 +383,6 @@ details[open] > summary .de-caret { transform:none; }
 .de-extrasBody { padding-top:8px; }
 
 /* people */
-.de-personHead { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
 
 /* footer */
 .de-addRow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0 20px; }
@@ -357,9 +408,14 @@ details[open] > summary .de-caret { transform:none; }
   display:flex; align-items:center; justify-content:center; padding:16px; }
 .de-dialog { background:var(--card-background-color); color:var(--primary-text-color);
   border-radius:16px; padding:18px 20px; max-width:760px; width:100%;
-  max-height:92vh; overflow:auto; box-shadow:0 12px 40px rgba(0,0,0,.4); }
+  max-height:92vh; overflow:auto; box-shadow:0 12px 40px rgba(0,0,0,.4);
+  position:relative; }
 .de-dialog-head h3 { margin:0 0 4px; }
 .de-dialog-head small { color:var(--secondary-text-color); }
+/* the close button belongs in the corner, not inline after the subtitle */
+.de-dialog-head { display:grid; grid-template-columns:1fr auto; align-items:start; }
+.de-dialog-head h3, .de-dialog-head small { grid-column:1; min-width:0; }
+.de-dialog-head > .de-iconButton { grid-column:2; grid-row:1; }
 .de-compass-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; }
 .de-compass { width:320px; height:320px; flex:0 0 auto; touch-action:none; cursor:crosshair; }
 .de-side { flex:1 1 260px; display:grid; gap:10px; align-content:start; }
@@ -388,24 +444,8 @@ details[open] > summary .de-caret { transform:none; }
   transition:transform .15s ease-out; }
 .de-phone-read { font-size:.85em; color:var(--secondary-text-color); }
 
-/* floors, devices and persons (round 24, D-2026-74/75/76) */
-.de-floorCard { background:var(--secondary-background-color); border-radius:14px;
-  padding:2px 14px 10px; margin:14px 0; }
-.de-floorCard > summary { cursor:pointer; display:flex; align-items:center;
-  gap:10px; padding:12px 2px; list-style:none; }
-.de-floorCard > summary::-webkit-details-marker { display:none; }
-.de-floorCard > summary h3 { margin:0; }
-.de-floorCard .de-card { background:var(--card-background-color); }
-.de-entityRow { display:flex; gap:10px; align-items:center; padding:5px 6px;
-  border-bottom:1px solid rgba(127,127,127,.14); }
-.de-entityRow > input[type=checkbox] { width:20px; height:20px; flex:none;
-  accent-color:var(--primary-color); cursor:pointer; }
-.de-entityRow .de-ent-icon { flex:none; width:20px; height:20px;
-  color:var(--secondary-text-color); }
-.de-entityRow .de-ent-label { flex:1 1 140px; }
-.de-entityRow .de-domainCount { margin-left:auto; }
+/* persons and the "no floor" shelf build on the one .de-exp expandable */
 .de-entityOff { opacity:.5; }
-.de-personCard { margin:12px 0; }
 `;
 if (!document.getElementById("de-editor-styleEl")) {
   const styleEl = document.createElement("style");
@@ -425,6 +465,18 @@ const DOMAIN_ICONS = {
   tasks: "mdi:broom",
   notifications: "mdi:bell-outline",
 };
+
+// which device domains live inside which controller section (D-2026-78);
+// anything not listed here is a fact provider and lands in "Sensors &
+// facts" — the same buckets the coordinator's auto-discovery fills
+const DEVICE_DOMAINS = {
+  lighting: ["light", "switch", "fan"],
+  shading: ["cover"],
+  heating: ["climate", "water_heater"],
+  tasks: ["vacuum"],
+  notifications: ["media_player", "notify"],
+};
+const DEVICE_DOMAIN_SET = new Set(Object.values(DEVICE_DOMAINS).flat());
 
 // ---------------------------------------------------------------------------
 // The panel element
@@ -529,6 +581,23 @@ class DynamicEnvironmentEditor extends HTMLElement {
     raw.global = raw.global || {};
     raw.graph = raw.graph || { edges: [] };
     this._state.cfg = resp.data;
+    // first impression of the tree (D-2026-80): floors and rooms open,
+    // the controller sections and facts start folded — only until the
+    // user's own toggling has persisted anything
+    let stored = null;
+    try {
+      stored = localStorage.getItem(COLLAPSE_KEY);
+    } catch {
+      stored = "[]"; // private mode — keep the seeded defaults in memory
+    }
+    if (!stored) {
+      const seed = new Set();
+      for (const a of resp.data.ha_areas || []) {
+        for (const d of resp.data.meta?.domains || []) seed.add(`domain:${a.id}:${d}`);
+        seed.add(`facts:${a.id}`);
+      }
+      this._state.collapsed = seed;
+    }
     this._render();
   }
 
@@ -589,18 +658,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._$dirty.textContent = z.cfgDirty ? this._t("editor.cfg_dirty", "· unsaved settings") : "";
   }
 
-  _toggleCollapsed(id) {
-    const z = this._state;
-    if (z.collapsed.has(id)) z.collapsed.delete(id);
-    else z.collapsed.add(id);
-    try {
-      localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...z.collapsed]));
-    } catch {
-      /* private mode — collapse just won't persist */
-    }
-    this._render();
-  }
-
   // collapsed state of the comfort-range groups (per room and controller)
   _groupCollapsed(id) {
     try {
@@ -655,7 +712,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ))
     );
     // floors group the rooms by their HA floor registry entry (D-2026-76);
-    // rooms without a floor wait in the "no floor" shelf below
+    // every registry area is a room by default (D-2026-77) — rooms
+    // without a floor wait in the "no floor" shelf below
+    for (const a of z.cfg.ha_areas || []) this._areaEntry(a.id);
     const areas = z.cfg.config.areas;
     const floorOfArea = {};
     for (const a of z.cfg.ha_areas || []) floorOfArea[a.id] = a.floor_id;
@@ -668,21 +727,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
     const rest = Object.keys(areas).filter((id) => !placed.has(id));
     if (rest.length) {
-      const shelf = document.createElement("details");
-      shelf.className = "de-floorCard";
-      shelf.open = true;
-      const sum = el("summary", {});
-      sum.append(
-        icon("mdi:map-marker-question-outline", "de-cardIcon"),
-        el("h3", { text: this._t("editor.floor_none", "Rooms without a floor") })
-      );
-      shelf.appendChild(sum);
-      const shelfBody = el("div", { class: "de-cardBody" });
-      for (const areaId of rest) shelfBody.appendChild(this._roomCard(areaId));
-      shelf.appendChild(shelfBody);
+      const shelf = this._expandable("shelf:nofloor", {
+        icon: "mdi:map-marker-question-outline",
+        title: this._t("editor.floor_none", "Rooms without a floor"),
+        build: (body) => {
+          for (const areaId of rest) body.appendChild(this._roomCard(areaId));
+        },
+      });
       content.appendChild(shelf);
     }
-    content.appendChild(this._addRoomRow());
     content.appendChild(this._personsSection());
   }
 
@@ -740,30 +793,147 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // ---------------------------------------------------------- collapsible --
-  _card(id, iconName, title, summaryEls = []) {
+  // the one expandable of the panel (D-2026-80) — built like the block
+  // cards of the automation editor: caret at the head's left, click
+  // anywhere to toggle with an animated height, body content indented
+  // behind a rule, and a power toggle plus delete at the head's right.
+  // Toggling never re-renders the panel; only power/delete actions do.
+  _expandable(id, opts = {}) {
     const z = this._state;
-    const card = document.createElement("div");
-    card.className = "de-card" + (z.collapsed.has(id) ? " de-cardCollapsed" : "");
-    const head = document.createElement("div");
-    head.className = "de-cardHead";
-    head.append(
-      icon(iconName, "de-cardIcon"),
-      el("h3", { text: title })
+    const collapsed = z.collapsed.has(id);
+    const off = !!opts.off;
+    const root = el(
+      "div",
+      {
+        class:
+          `de-exp ${opts.cls || ""}` +
+          (collapsed || off ? "" : " de-expOpen") +
+          (off ? " de-expOff" : ""),
+      }
     );
-    if (summaryEls.length) {
-      const summary = el("span", { class: "de-cardSummary" });
-      summary.append(...summaryEls);
-      head.appendChild(summary);
+    const head = el("div", { class: "de-expHead" });
+    head.appendChild(icon("mdi:chevron-down", "de-expCaret"));
+    if (opts.icon) head.appendChild(icon(opts.icon, "de-cardIcon"));
+    head.appendChild(el("h3", { class: "de-expTitle", text: opts.title || "" }));
+    const sums = (opts.summary || []).filter(Boolean);
+    if (sums.length) {
+      const s = el("span", { class: "de-expSummary" });
+      sums.forEach((x, i) => {
+        if (i) s.appendChild(document.createTextNode("·"));
+        s.appendChild(typeof x === "string" ? document.createTextNode(x) : x);
+      });
+      head.appendChild(s);
     }
-    head.appendChild(icon("mdi:chevron-down", "de-cardChevron de-caret"));
-    head.addEventListener("click", () => this._toggleCollapsed(id));
-    card.appendChild(head);
-    const body = document.createElement("div");
-    body.className = "de-cardBody";
-    card.appendChild(body);
-    card._body = body;
-    card._collapsed = z.collapsed.has(id);
-    return card;
+    if (opts.power) {
+      const p = el("button", {
+        class: "de-expPower" + (opts.power.on ? " is-on" : ""),
+        title: opts.power.title,
+      });
+      p.appendChild(icon("mdi:power"));
+      p.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        opts.power.onclick();
+      });
+      head.appendChild(p);
+    }
+    if (opts.remove) {
+      const d = iconButton("mdi:delete-outline", () => opts.remove.onclick(), opts.remove.title);
+      d.classList.add("de-expDel");
+      d.addEventListener("click", (ev) => ev.stopPropagation());
+      head.appendChild(d);
+    }
+    const anim = el("div", { class: "de-expAnim" });
+    const body = el("div", { class: "de-expBody" });
+    anim.appendChild(body);
+    root.append(head, anim);
+    root.body = body;
+    // bodies build lazily (the heavy ones carry timers and mini-compasses):
+    // a collapsed, switched-off block never builds its content
+    root._built = false;
+    const ensureBuilt = () => {
+      if (root._built) return;
+      root._built = true;
+      if (opts.build) opts.build(body);
+    };
+    const isOpen = () => root.classList.contains("de-expOpen");
+    const persist = () => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...z.collapsed]));
+      } catch {
+        /* private mode — collapse just won't persist */
+      }
+    };
+    const animate = (from, to, done) => {
+      if (typeof anim.animate !== "function") {
+        done();
+        return;
+      }
+      const a = anim.animate([{ height: from }, { height: to }], {
+        duration: 160,
+        easing: "ease",
+      });
+      if (a && a.finished) a.finished.then(done).catch(() => {});
+      else done();
+    };
+    root.setOpen = (open) => {
+      if (open) {
+        z.collapsed.delete(id);
+        root.classList.add("de-expOpen");
+        anim.style.display = "";
+        ensureBuilt();
+        const h = anim.scrollHeight || 400;
+        animate("0px", `${h}px`, () => {
+          if (anim.isConnected !== false) anim.style.height = "";
+        });
+      } else {
+        z.collapsed.add(id);
+        root.classList.remove("de-expOpen");
+        animate(`${anim.offsetHeight || anim.scrollHeight || 400}px`, "0px", () => {
+          if (anim.isConnected !== false) {
+            anim.style.display = "none";
+            anim.style.height = "";
+          }
+        });
+      }
+      persist();
+    };
+    head.addEventListener("click", () => {
+      // a switched-off block opens again through its power toggle alone
+      if (off) return;
+      root.setOpen(!isOpen());
+    });
+    if (collapsed || off) anim.style.display = "none";
+    else ensureBuilt();
+    return root;
+  }
+
+  // global-card shorthand: same block without power/delete affordances
+  _card(id, iconName, title, summaryEls = []) {
+    return this._expandable(id, { icon: iconName, title, summary: summaryEls });
+  }
+
+  // every HA area is a room (D-2026-77): the editor materialises the
+  // default room the moment anything in it is touched — every domain
+  // on, every device in; the room's power switch is the opt-out
+  _areaEntry(areaId) {
+    const raw = this._state.cfg.config;
+    if (!raw.areas[areaId]) {
+      const domains = {};
+      for (const d of this._state.cfg.meta.domains) domains[d] = true;
+      raw.areas[areaId] = {
+        class: "inhabited",
+        enabled: true,
+        domains,
+        membership: [],
+        roles: {},
+        windows: [],
+        entities: {},
+        opt_out: [],
+        bounds: {},
+      };
+    }
+    raw.areas[areaId].domains = raw.areas[areaId].domains || {};
+    return raw.areas[areaId];
   }
 
   _section(icon, title, help = "") {
@@ -821,8 +991,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       ]
     );
-    if (card._collapsed) return card;
-    const body = card._body;
+    const body = card.body;
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -888,8 +1057,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._t("editor.night_title", "Night & quiet"),
       [document.createTextNode(`${g.night_rest[0]}–${g.night_rest[1]}`)]
     );
-    if (card._collapsed) return card;
-    const body = card._body;
+    const body = card.body;
     const nightRow = document.createElement("div");
     nightRow.className = "de-fieldRow";
     nightRow.append(
@@ -1037,8 +1205,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       ]
     );
-    if (card._collapsed) return card;
-    card._body.appendChild(
+    card.body.appendChild(
       el("p", {
         class: "de-sectionHelp",
         text: this._t(
@@ -1047,7 +1214,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       })
     );
-    card._body.appendChild(
+    card.body.appendChild(
       numberField(
         this._t("editor.manual_release", "Hand-held devices return after (h)"),
         this._t("editor.manual_release_help"),
@@ -1082,8 +1249,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       ]
     );
-    if (card._collapsed) return card;
-    const body = card._body;
+    const body = card.body;
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -1168,8 +1334,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
       ]
     );
-    if (card._collapsed) return card;
-    const body = card._body;
+    const body = card.body;
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -1211,8 +1376,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           ]
         : []
     );
-    if (card._collapsed) return card;
-    const body = card._body;
+    const body = card.body;
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -1400,15 +1564,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // ------------------------------------------------------------ room card --
   _roomCard(areaId) {
     const z = this._state;
-    const area = z.cfg.config.areas[areaId];
+    const area = this._areaEntry(areaId);
     const meta = z.cfg.meta;
     const ha = (z.cfg.ha_areas || []).find((a) => a.id === areaId);
+    const enabled = area.enabled !== false;
     const cls = area.class || "inhabited";
     const summary = [];
     if (ha?.ghost) {
       summary.push(this._t("editor.not_in_area_registry", "area no longer exists"));
+    } else if (!enabled) {
+      summary.push(this._t("editor.deactivated", "deactivated"));
     } else {
-      const doms = meta.domains.filter((d) => area.domains?.[d]);
+      if (ha && ha.configured === false)
+        summary.push(this._t("editor.room_new", "new — take-over on save"));
+      const doms = meta.domains.filter((d) => area.domains?.[d] !== false);
       summary.push(
         this._t(`editor.class_names.${cls}`, cls) +
           (doms.length
@@ -1417,10 +1586,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             : "")
       );
     }
-    const card = this._card(`room:${areaId}`, "mdi:home-variant-outline", this._areaName(areaId), summary);
-    // the remove button lives in the head, right of the summary
-    const head = card.querySelector(".de-cardHead");
-    const remove = iconButton("mdi:delete-outline", () => {
+    const removeGhost = () => {
       const name = this._areaName(areaId);
       if (
         !window.confirm(
@@ -1444,21 +1610,49 @@ class DynamicEnvironmentEditor extends HTMLElement {
         text: this._t("editor.deleted_area", "Area removed — saving applies it."),
       });
       this._cfgDirty();
-    }, this._t("editor.remove_area", "Remove room"));
-    remove.style.marginLeft = "8px";
-    remove.addEventListener("click", (ev) => ev.stopPropagation());
-    head.insertBefore(remove, head.querySelector(".de-cardChevron"));
-
-    if (card._collapsed) return card;
-    const body = card._body;
-    body.appendChild(this._basicsSection(areaId, area));
-    // what lives in this room: everything HA put in its area takes part
-    // by default — the checkbox is the opt-out (D-2026-75)
-    if (cls !== "transit") body.appendChild(this._entitiesSection(areaId, area));
-    // everything the controllers own is grouped per controller
-    body.appendChild(this._domainSections(areaId, area, cls));
-    body.appendChild(this._advancedSection(areaId, area));
-    return card;
+      this._render();
+    };
+    return this._expandable(`room:${areaId}`, {
+      icon: "mdi:home-variant-outline",
+      title: this._areaName(areaId),
+      summary,
+      off: !enabled,
+      // the power switch is the room's opt-out (D-2026-77) — settings
+      // survive, the runtime lets go; the trash stays for ghost areas
+      power: ha?.ghost
+        ? null
+        : {
+            on: enabled,
+            title: enabled
+              ? this._t(
+                  "editor.room_power_on",
+                  "This room is managed — click to switch it off"
+                )
+              : this._t(
+                  "editor.room_power_off",
+                  "This room is switched off — click to manage it again"
+                ),
+            onclick: () => {
+              area.enabled = !enabled;
+              this._cfgDirty();
+              this._render();
+            },
+          },
+      remove: ha?.ghost
+        ? {
+            title: this._t("editor.remove_area", "Remove room"),
+            onclick: removeGhost,
+          }
+        : null,
+      build: (body) => {
+        body.appendChild(this._basicsSection(areaId, area));
+        // every device lives inside the controller that drives it
+        // (D-2026-78) — the room shows its devices domain by domain
+        body.appendChild(this._domainSections(areaId, area, cls));
+        body.appendChild(this._factsSection(areaId, area));
+        body.appendChild(this._advancedSection(areaId, area));
+      },
+    });
   }
 
   _basicsSection(areaId, area) {
@@ -1484,25 +1678,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       )
     );
-    // controllers sit below their heading (not beside it) and wrap freely
-    const domBlock = document.createElement("div");
-    domBlock.className = "de-blockField";
-    const domChips = document.createElement("div");
-    domChips.className = "de-chips";
-    for (const d of meta.domains) {
-      domChips.appendChild(
-        toggleChip(this._t(`editor.domain_names.${d}`, d), !!area.domains[d], (on) => {
-          area.domains[d] = on;
-          this._cfgDirty();
-        })
-      );
-    }
-    domBlock.append(
-      labelText(this._t("editor.domains", "Controllers")),
-      domChips,
-      el("div", { class: "de-fieldHelp", text: this._t("editor.domains_help") })
-    );
-    box.appendChild(domBlock);
+    // controllers are switched where they are read and folded open —
+    // every domain section head carries its own power switch (D-2026-78)
     if ((area.class || "") === "mixed") {
       box.appendChild(
         numberField(
@@ -1540,17 +1717,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const g = z.cfg.config.global;
     g.floors = g.floors || {};
     const conf = g.floors[floor.id] || {};
-    const summary = [];
-    summary.push(
-      this._tf("editor.count_rooms", { n: rooms.length }, `${rooms.length} rooms`)
-    );
+    const areas = z.cfg.config.areas;
+    // the floor power switch is a bulk operation over its rooms
+    // (D-2026-77) — the model knows no floor flag of its own
+    const on = rooms.length > 0 && rooms.every((id) => areas[id].enabled !== false);
+    const summary = [
+      this._tf("editor.count_rooms", { n: rooms.length }, `${rooms.length} rooms`),
+    ];
     if (conf.cleaner) summary.push(labelOf(this._hass, conf.cleaner) || conf.cleaner);
-    const card = this._card(
-      `floor:${floor.id}`,
-      "mdi:office-building",
-      floor.name,
-      summary
-    );
+    if (!on)
+      summary.push(this._t("editor.deactivated", "deactivated"));
     // floors are written lazily — a floor nobody configured for cleaning
     // never lands in entry.data
     const setFloor = (key, value) => {
@@ -1558,81 +1734,237 @@ class DynamicEnvironmentEditor extends HTMLElement {
       g.floors[floor.id] = { ...cur, [key]: value };
       this._cfgDirty();
     };
-    if (card._collapsed) return card;
-    const body = card._body;
-    body.appendChild(
-      this._fieldRow(
-        this._t("editor.floor_cleaner", "Vacuum for this floor"),        this._t(
-          "editor.floor_cleaner_help",
-          "One robot does the whole floor — every room on it is cleaned by this one. Without a setting here, the first vacuum found on the floor serves it."
-        ),
-        this._entityPicker({
-          value: conf.cleaner || "",
-          domains: ["vacuum"],
-          ph: "vacuum.roomba",
-          onChange: (v) => setFloor("cleaner", v || ""),
-        })
-      )
-    );
-    body.appendChild(
-      this._fieldRow(
-        this._t("editor.floor_calendar", "Cleaning calendar"),
-        this._t(
-          "editor.floor_calendar_help",
-          "While this calendar is on, the rooms of this floor get cleaned — unless a room has its own cleaning calendar."
-        ),
-        this._entityPicker({
-          value: conf.cleaning_calendar || "",
-          domains: ["calendar"],
-          ph: "calendar.cleaning",
-          onChange: (v) => setFloor("cleaning_calendar", v || ""),
-        })
-      )
-    );
-    if (!rooms.length) {
-      body.appendChild(
-        hint(
-          this._t(
-            "editor.floor_no_rooms",
-            "No configured room lives on this floor yet — assign areas to it under Settings → Areas."
+    return this._expandable(`floor:${floor.id}`, {
+      icon: "mdi:office-building",
+      title: floor.name,
+      summary,
+      off: !on && rooms.length > 0,
+      power: rooms.length
+        ? {
+            on,
+            title: on
+              ? this._t(
+                  "editor.floor_power_on",
+                  "Every room on this floor is switched on — click to switch the whole floor off"
+                )
+              : this._t(
+                  "editor.floor_power_off",
+                  "This floor is switched off — click to switch all its rooms back on"
+                ),
+            onclick: () => {
+              for (const id of rooms) areas[id].enabled = !on;
+              this._cfgDirty();
+              this._render();
+            },
+          }
+        : null,
+      build: (body) => {
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_cleaner", "Vacuum for this floor"),
+            this._t(
+              "editor.floor_cleaner_help",
+              "One robot does the whole floor — every room on it is cleaned by this one. Without a setting here, the first vacuum found on the floor serves it."
+            ),
+            this._entityPicker({
+              value: conf.cleaner || "",
+              domains: ["vacuum"],
+              ph: "vacuum.roomba",
+              onChange: (v) => setFloor("cleaner", v || ""),
+            })
           )
-        )
-      );
-    }
-    for (const areaId of rooms) body.appendChild(this._roomCard(areaId));
-    return card;
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_calendar", "Cleaning calendar"),
+            this._t(
+              "editor.floor_calendar_help",
+              "While this calendar is on, the rooms of this floor get cleaned — unless a room has its own cleaning calendar."
+            ),
+            this._entityPicker({
+              value: conf.cleaning_calendar || "",
+              domains: ["calendar"],
+              ph: "calendar.cleaning",
+              onChange: (v) => setFloor("cleaning_calendar", v || ""),
+            })
+          )
+        );
+        if (!rooms.length) {
+          body.appendChild(
+            hint(
+              this._t(
+                "editor.floor_no_rooms",
+                "No configured room lives on this floor yet — assign areas to it under Settings → Areas."
+              )
+            )
+          );
+        }
+        for (const areaId of rooms) body.appendChild(this._roomCard(areaId));
+      },
+    });
   }
 
   // --------------------------------------------------------------- devices --
-  // Round-24 feedback, the heart of the opt-out world: every device HA
-  // put in this room's area is listed and switched on by default; the
-  // checkbox opts out, the gear opens the type/zone/role settings dialog.
-  _entitiesSection(areaId, area) {
+  // D-2026-78: a device lives inside the controller section that drives
+  // it. The row's checkbox is the room's opt-out (D-2026-75); clicking
+  // the row opens the device's settings sheet (D-2026-79).
+  _deviceRow(areaId, area, ent, kind) {
     const z = this._state;
-    const box = this._section(
-      "mdi:devices",
-      this._t("editor.devices", "Devices"),
-      this._t(
-        "editor.devices_help",
-        "Everything in this room's Home Assistant area takes part by default. Uncheck what the house should never touch — open a device to choose its type, zone or role."
-      )
+    // kind "cover" participates through its entry in the openings list —
+    // one decision, no second checkbox (D-2026-78)
+    const row = el("div", { class: "de-devRow" });
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    const setOn = (on) => {
+      check.checked = on;
+      check.title = on
+        ? this._t("editor.entity_take_part", "This device takes part — uncheck to opt out")
+        : this._t("editor.entity_out", "The house does not touch this — tick to let it take part");
+      row.classList.toggle("de-entityOff", !on);
+    };
+    const isOn = () =>
+      kind === "cover"
+        ? (area.windows || []).some((w) => w.cover === ent.id) &&
+          !(area.opt_out || []).includes(ent.id)
+        : !(area.opt_out || []).includes(ent.id);
+    setOn(isOn());
+    check.addEventListener("click", (ev) => ev.stopPropagation());
+    check.addEventListener("change", () => {
+      area.opt_out = area.opt_out || [];
+      if (kind === "cover") {
+        area.windows = area.windows || [];
+        if (check.checked) {
+          area.opt_out = area.opt_out.filter((o) => o !== ent.id);
+          if (!area.windows.some((w) => w.cover === ent.id))
+            area.windows.push(this._newWindow(area, ent.id));
+        } else {
+          const i = area.windows.findIndex((w) => w.cover === ent.id);
+          if (i >= 0) area.windows.splice(i, 1);
+          if (!area.opt_out.includes(ent.id)) area.opt_out.push(ent.id);
+        }
+        this._cfgDirty();
+        this._render(); // window badges and the openings list follow
+        return;
+      }
+      if (check.checked) area.opt_out = area.opt_out.filter((o) => o !== ent.id);
+      else if (!area.opt_out.includes(ent.id)) area.opt_out.push(ent.id);
+      this._cfgDirty();
+      setOn(check.checked);
+    });
+    row.append(
+      check,
+      icon(
+        DEVCLASS_MDI[ent.device_class] || DOMAIN_MDI[ent.domain] || "mdi:devices",
+        "de-ent-icon"
+      ),
+      el("span", { class: "de-ent-label", text: ent.name }),
+      el("span", {
+        class: "de-domainCount",
+        text: this._entityBadge(area, ent),
+      })
     );
-    const listed = (z.cfg.area_entities || {})[areaId] || [];
-    if (!listed.length) {
-      box.appendChild(
-        hint(
-          this._t(
-            "editor.devices_none",
-            "No devices live in this room's Home Assistant area yet — pair them there and they appear here."
-          )
-        )
-      );
+    if (isOn()) {
+      row.appendChild(icon("mdi:chevron-right", "de-devChev"));
+      row.addEventListener("click", () => this._deviceSheet(areaId, area, ent));
+    } else {
+      row.classList.add("de-entityOff");
     }
-    for (const ent of listed) box.appendChild(this._entityRow(areaId, area, ent));
-    // entries the user once opted out or configured but whose device has
-    // moved out of the area — they linger in entry.data if nobody drops
-    // them, so offer a small shelf for exactly those
-    const inUse = new Set(listed.map((e) => e.id));
+    return row;
+  }
+
+  // the default opening a freshly switched-on cover gets (D-2026-51:
+  // blackout by default, sun shading on, direction to be edited)
+  _newWindow(area, cover) {
+    return {
+      id: autoWindowId(cover, area.windows || []),
+      cover,
+      kind: "window",
+      shading: true,
+      night: true,
+      contact: null,
+      azimuth: 180,
+      sector: 90,
+      position: null,
+      pos_min: 0,
+      pos_max: 100,
+      elev_min: null,
+      elev_max: null,
+    };
+  }
+
+  // the room's fact providers (D-2026-78): every entity no controller
+  // section owns — presence, lux, temperature, people — plus the shelf
+  // for entries whose device moved out of the area
+  _factsSection(areaId, area) {
+    const z = this._state;
+    const all = (z.cfg.area_entities || {})[areaId] || [];
+    const listed = all.filter((e) => !DEVICE_DOMAIN_SET.has(e.domain));
+    const gone = this._goneDevices(areaId, area, all);
+    if (!listed.length && !gone.length) return document.createDocumentFragment();
+    const summary = [];
+    if (listed.length)
+      summary.push(
+        this._tf("editor.count_entities", { n: listed.length }, `${listed.length} sensors`)
+      );
+    return this._expandable(`facts:${areaId}`, {
+      icon: "mdi:sensors",
+      title: this._t("editor.facts", "Sensors & facts"),
+      summary,
+      build: (body) => {
+        body.appendChild(
+          el("p", {
+            class: "de-sectionHelp",
+            text: this._t(
+              "editor.facts_help",
+              "Everything in this room that informs the house rather than being driven by it — open a sensor to give it an explicit role."
+            ),
+          })
+        );
+        for (const ent of listed) body.appendChild(this._deviceRow(areaId, area, ent, "fact"));
+        if (gone.length) {
+          const det = document.createElement("details");
+          det.className = "de-overrideGroup";
+          det.appendChild(
+            el("summary", {
+              text: this._tf(
+                "editor.gone_devices",
+                { n: gone.length },
+                `${gone.length} devices that moved away`
+              ),
+            })
+          );
+          det.appendChild(
+            el("p", {
+              class: "de-sectionHelp",
+              text: this._t(
+                "editor.gone_devices_help",
+                "These no longer live in the room's area. Drop their leftovers here or give the devices a new home in Home Assistant."
+              ),
+            })
+          );
+          for (const eid of gone) {
+            const row = el("div", { class: "de-row" });
+            row.append(
+              el("span", { class: "de-ent-label", text: labelOf(this._hass, eid) || eid }),
+              iconButton("mdi:delete-outline", () => {
+                area.opt_out = (area.opt_out || []).filter((o) => o !== eid);
+                delete (area.entities || {})[eid];
+                this._cfgDirty();
+                this._render();
+              }, this._t("editor.delete", "Delete"))
+            );
+            det.appendChild(row);
+          }
+          body.appendChild(det);
+        }
+      },
+    });
+  }
+
+  // configured-but-gone leftovers: referenced by opt_out or entity
+  // settings, owned by no opening and not living in the area any more
+  _goneDevices(areaId, area, all) {
+    const inUse = new Set((all || []).map((e) => e.id));
     const referenced = new Set([...(area.opt_out || [])]);
     for (const eid of Object.keys(area.entities || {})) referenced.add(eid);
     const kept = new Set();
@@ -1641,80 +1973,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (w.cover) kept.add(w.cover);
       if (w.contact) kept.add(w.contact);
     }
-    const gone = [...referenced].filter((e) => !inUse.has(e) && !kept.has(e));
-    if (gone.length) {
-      const det = document.createElement("details");
-      det.className = "de-overrideGroup";
-      det.appendChild(
-        el("summary", {
-          text: this._tf(
-            "editor.gone_devices",
-            { n: gone.length },
-            `${gone.length} devices that moved away`
-          ),
-        })
-      );
-      det.appendChild(
-        el("p", {
-          class: "de-sectionHelp",
-          text: this._t(
-            "editor.gone_devices_help",
-            "These no longer live in the room's area. Drop their leftovers here or give the devices a new home in Home Assistant."
-          ),
-        })
-      );
-      for (const eid of gone) {
-        const row = el("div", { class: "de-row" });
-        row.append(
-          el("span", { class: "de-ent-label", text: labelOf(this._hass, eid) || eid }),
-          iconButton("mdi:delete-outline", () => {
-            area.opt_out = (area.opt_out || []).filter((o) => o !== eid);
-            delete (area.entities || {})[eid];
-            this._cfgDirty();
-            this._render();
-          }, this._t("editor.delete", "Delete"))
-        );
-        det.appendChild(row);
-      }
-      box.appendChild(det);
-    }
-    return box;
-  }
-
-  _entityRow(areaId, area, ent) {
-    const z = this._state;
-    const row = document.createElement("div");
-    row.className = "de-entityRow";
-    const check = document.createElement("input");
-    check.type = "checkbox";
-    check.checked = !(area.opt_out || []).includes(ent.id);
-    check.title = this._t(
-      "editor.entity_take_part",
-      "This device takes part — uncheck to opt out"
-    );
-    check.addEventListener("change", () => {
-      area.opt_out = area.opt_out || [];
-      if (check.checked)
-        area.opt_out = area.opt_out.filter((o) => o !== ent.id);
-      else if (!area.opt_out.includes(ent.id)) area.opt_out.push(ent.id);
-      this._cfgDirty();
-      row.classList.toggle("de-entityOff", !check.checked);
-    });
-    const iconEl = icon(
-      DEVCLASS_MDI[ent.device_class] || DOMAIN_MDI[ent.domain] || "mdi:devices",
-      "de-ent-icon"
-    );
-    const name = el("span", { class: "de-ent-label", text: ent.name });
-    const badge = el("span", {
-      class: "de-domainCount",
-      text: this._entityBadge(area, ent),
-    });
-    const gear = iconButton("mdi:cog-outline", () => {
-      this._entityDialog(areaId, area, ent);
-    }, this._t("editor.entity_settings", "Settings"));
-    row.append(check, iconEl, name, badge, gear);
-    if ((area.opt_out || []).includes(ent.id)) row.classList.add("de-entityOff");
-    return row;
+    return [...referenced].filter((e) => !inUse.has(e) && !kept.has(e));
   }
 
   // short plain-language "what is this thing" for the row — mirrors what
@@ -1752,9 +2011,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
   }
 
-  // the edit popup for one device (round-24: a dialog instead of rows
-  // that sprawl the room card) — type, zone, role; light and cheap
-  _entityDialog(areaId, area, ent) {
+  // the settings sheet for one device (D-2026-79): a right drawer on
+  // desktop, a bottom sheet on phones — everything the device decides
+  _deviceSheet(areaId, area, ent) {
     const z = this._state;
     const meta = z.cfg.meta;
     const conf = this._entityConf(area, ent.id);
@@ -1811,26 +2070,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       );
     } else if (ent.domain === "cover") {
-      body.appendChild(
-        this._fieldRow(
-          this._t("editor.opening_kind", "This cover is a"),
-          this._t(
-            "editor.opening_kind_help",
-            "Windows close against sun and night; doors also switch heating off the moment they open. Fine-tune directions and times under Shading."
-          ),
-          selectBox(
-            [
-              { id: "window", label: this._t("editor.kind_window", "Window") },
-              { id: "door", label: this._t("editor.kind_door", "Door") },
-            ],
-            conf.kind || "window",
-            (v) => {
-              conf.kind = v;
-              this._cfgDirty();
-            }
-          )
-        )
-      );
+      // a cover's whole opening editor lives in the sheet (D-2026-79)
+      const w = (area.windows || []).find((x) => x.cover === ent.id);
+      if (w) body.append(...this._coverControls(areaId, area, w));
     } else if (ent.domain === "media_player") {
       body.appendChild(
         el("p", {
@@ -1848,6 +2090,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
           text: this._t(
             "editor.entity_vacuum_hint",
             "Vacuums are chosen per floor — set the floor's robot on the floor card."
+          ),
+        })
+      );
+    } else if (ent.domain === "climate") {
+      body.appendChild(
+        el("p", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.entity_climate_hint",
+            "Thermostats follow the room's heating mode — tune the modes themselves under Heating."
           ),
         })
       );
@@ -1876,7 +2128,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       );
     }
-    const close = this._dialog(
+    this._sheet(
       this._t("editor.entity_settings_title", "Device settings"),
       ent.name,
       body,
@@ -1895,6 +2147,60 @@ class DynamicEnvironmentEditor extends HTMLElement {
     conf.zone = conf.zone || "";
     conf.kind = conf.kind || "window";
     return conf;
+  }
+
+  // device settings sheet (D-2026-79): right drawer on desktop, bottom
+  // sheet with grabber on phones — scrim, Escape and Done all close it
+  _sheet(title, subtitle, bodyEl, onClose) {
+    const scrim = el("div", { class: "de-sheetScrim" });
+    const sheet = el("div", { class: "de-sheet", role: "dialog", "aria-modal": "true" });
+    sheet.appendChild(el("div", { class: "de-sheetGrab" }));
+    const head = el("div", { class: "de-dialog-head" });
+    head.append(
+      el("h3", { text: title }),
+      el("small", { text: subtitle })
+    );
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener("keydown", onKey);
+      scrim.classList.remove("is-in");
+      sheet.classList.remove("is-in");
+      const drop = () => {
+        scrim.remove();
+        sheet.remove();
+      };
+      if (typeof sheet.animate === "function") {
+        const a = sheet.animate([], { duration: 200 });
+        if (a && a.finished) a.finished.then(drop).catch(drop);
+        else setTimeout(drop, 220);
+      } else drop();
+      if (onClose) onClose();
+    };
+    const onKey = (ev) => {
+      if (ev.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    head.appendChild(iconButton("mdi:close", close, this._t("editor.close", "Close")));
+    const scroll = el("div", { class: "de-sheetScroll" }, bodyEl);
+    const footer = el("div", { class: "de-dialog-footer" });
+    footer.appendChild(
+      button(this._t("editor.done", "Done"), {
+        class: "de-primary",
+        onclick: close,
+      })
+    );
+    sheet.append(head, scroll, footer);
+    scrim.addEventListener("pointerdown", (ev) => {
+      if (ev.target === scrim) close();
+    });
+    document.body.append(scrim, sheet);
+    requestAnimationFrame(() => {
+      scrim.classList.add("is-in");
+      sheet.classList.add("is-in");
+    });
+    return { close, sheet };
   }
 
   // small generic popup in the compass dialogs' visual language
@@ -1949,43 +2255,34 @@ class DynamicEnvironmentEditor extends HTMLElement {
     ]);
   }
 
-  _shadingBody(areaId, area) {
-    // content of the 🪟 shading group — the room's covers and their sun setup
+  _shadingBody(areaId, area, stage) {
+    // the 🪟 shading group (D-2026-78): "head" is the help above the
+    // cover device rows, "tail" the coverless openings and the night-rest
+    // note below them — the rows themselves are the generic device rows,
+    // their opening editor lives in the cover's sheet (D-2026-79)
     const box = document.createDocumentFragment();
-    box.appendChild(
-      el("p", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.shading_help",
-          "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun, then set its direction (and, if you like, its sun-height band) with the compass."
-        ),
-      })
-    );
-    const byCover = new Map(area.windows.map((w) => [w.cover, w]));
-    const covers = this._areaCovers(areaId, area);
-    if (!covers.length) {
+    if (stage === "head") {
       box.appendChild(
         el("p", {
           class: "de-sectionHelp",
           text: this._t(
-            "editor.shading_none",
-            "No covers in this room yet — assign covers to the room in Home Assistant first."
+            "editor.shading_help",
+            "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun; open a cover for its direction, schedule and sun-height band."
           ),
         })
       );
-    }
-    for (const cover of covers) {
-      let row;
-      try {
-        row = this._coverRow(areaId, area, byCover, cover);
-      } catch (err) {
-        // one broken row must never swallow the whole room list
-        row = el("div", {
-          class: "de-coverRow de-errorNote",
-          text: `${cover}: ${err}`,
-        });
+      if (!this._areaCovers(areaId, area).length) {
+        box.appendChild(
+          el("p", {
+            class: "de-sectionHelp",
+            text: this._t(
+              "editor.shading_none",
+              "No covers in this room yet — assign covers to the room in Home Assistant first."
+            ),
+          })
+        );
       }
-      box.appendChild(row);
+      return box;
     }
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
     if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
@@ -2100,80 +2397,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return line;
   }
 
-  _coverRow(areaId, area, byCover, cover) {
-    const existing = byCover.get(cover);
-    const row = document.createElement("div");
-    row.className = "de-coverRow";
-
-    // the entity name IS the switch (D-2026-51): ticking it hands this
-    // cover to Dynamic Environment — what it then does is decided below
-    const toggle = document.createElement("label");
-    toggle.className = "de-coverToggle";
-    toggle.title = this._t(
-      "editor.cover_toggle_help",
-      "Checked = Dynamic Environment controls this cover. Untick to leave it to you."
-    );
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = !!existing;
-    box.addEventListener("change", () => {
-      if (box.checked) {
-        // a role override holding this cover yields to the window config —
-        // the model rejects a cover driven by both paths at once
-        for (const role of ["blinds", "window_contact"]) {
-          const list = area.roles?.[role];
-          if (list?.includes(cover)) {
-            const rest = list.filter((e) => e !== cover);
-            if (rest.length) area.roles[role] = rest;
-            else delete area.roles[role];
-            area.membership = dedupe(Object.values(area.roles || {}).flat()).sort();
-          }
-        }
-        area.windows.push({
-          id: autoWindowId(cover, area.windows),
-          cover,
-          kind: "window",
-          shading: true,
-          night: true,
-          contact: null,
-          azimuth: 180,
-          sector: 90,
-          position: null,
-          pos_min: 0,
-          pos_max: 100,
-          elev_min: null,
-          elev_max: null,
-        });
-      } else {
-        const i = area.windows.findIndex((x) => x.cover === cover);
-        if (i >= 0) area.windows.splice(i, 1);
-      }
-      this._cfgDirty();
-    });
-    toggle.append(
-      box,
-      el(
-        "span",
-        { class: "de-coverName" },
-        el("div", { text: labelOf(this._hass, cover) || cover }),
-        el("div", { class: "de-coverSub", text: cover })
-      )
-    );
-    row.append(toggle);
-    if (!existing) {
-      row.appendChild(
-        el("div", {
-          class: "de-coverRead",
-          text: this._t(
-            "editor.cover_inactive",
-            "Not controlled by Dynamic Environment — tick the name to change that."
-          ),
-        })
-      );
-      return row;
-    }
-
-    const w = existing;
+  // the whole opening editor for one window entry — everything that was
+  // the inline cover row, now as the body of the cover's sheet
+  // (D-2026-79). The participation checkbox lives on the device row.
+  _coverControls(areaId, area, w) {
+    const parts = [];
     w.kind = w.kind || "window";
     w.shading = w.shading ?? true;
     w.night = w.night ?? true;
@@ -2274,7 +2502,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       l.append(b, document.createTextNode(" " + this._t(key, fb)));
       return l;
     };
-    row.append(
+    parts.push(
       el(
         "div",
         { class: "de-openMode" },
@@ -2304,12 +2532,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       )
     );
-    row.appendChild(sched);
+    parts.push(sched);
 
     // position counting direction (D-2026-66): auto learns from the end
     // stops the cover reports; a legacy bridge that counts from the open
     // end (0 % = open) can be stated here outright
-    row.appendChild(
+    parts.push(
       el(
         "div",
         { class: "de-col" },
@@ -2354,10 +2582,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
     // the compass belongs to the opening itself (round 15): every
     // opening — window or door, shading or not — shows which way its
-    // face points, and it is editable right from the row. The sun
-    // reading and the sun-height band follow the shading checkbox,
-    // exactly like the backend, which shades any opening that opted
-    // in regardless of its kind (D-2026-51)
+    // face points, and it is editable right from here. The sun reading
+    // and the sun-height band follow the shading checkbox, exactly like
+    // the backend, which shades any opening that opted in regardless of
+    // its kind (D-2026-51)
     const shades = w.shading;
     const dirRead = el("span", {
       class: "de-coverRead",
@@ -2390,7 +2618,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }, 60000);
       compassCol.append(sunNow);
     }
-    row.append(
+    parts.push(
       el(
         "div",
         { class: "de-openCompass" },
@@ -2455,7 +2683,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
       }
-      row.append(
+      parts.push(
         this._fieldRow(
           this._t("editor.shade_band", "Sun hours"),
           this._t(
@@ -2468,7 +2696,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
 
     // the opening's own contact — a properly aligned field row (D-2026-51)
-    row.append(
+    parts.push(
       this._fieldRow(
         this._t("editor.opening_contact", "Contact sensor"),
         this._t(
@@ -2533,8 +2761,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
     extras.appendChild(extrasBody);
-    row.appendChild(extras);
-    return row;
+    parts.push(extras);
+    return parts;
   }
 
   // compass dialog shared by the inline dial and the Change button
@@ -2605,116 +2833,153 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // --------------------------------------------------------------- bounds --
   // One collapsible group per controller that this room switched on: what the
   // controller owns (zones, covers) plus the ranges it may move within.
+  // One expandable block per controller (D-2026-78): every domain shows,
+  // the header's power switch turns the controller on and off, and the
+  // devices it drives sit inside it. New rooms start with all domains on.
   _domainSections(areaId, area, cls) {
     const z = this._state;
     const meta = z.cfg.meta;
     const box = document.createDocumentFragment();
     area.bounds = area.bounds || {};
     const covers = cls === "transit" ? [] : this._areaCovers(areaId, area);
+    const listed = (z.cfg.area_entities || {})[areaId] || [];
     for (const d of meta.domains) {
-      if (!area.domains?.[d]) continue;
       const specs = Object.entries(meta.bounds).filter(
         ([, s]) => s.domain === d && s.ui !== false
       );
-      const group = document.createElement("details");
-      group.className = "de-domainGroup";
-      const gid = `domain:${areaId}:${d}`;
-      group.open = !this._groupCollapsed(gid);
-      group.addEventListener("toggle", () => this._setGroupCollapsed(gid, !group.open));
-      const summary = el("summary", {});
-      summary.appendChild(icon(DOMAIN_ICONS[d] || "mdi:cog-outline", "de-cardIcon"));
-      summary.appendChild(
-        el("span", { text: this._t(`editor.domain_names.${d}`, d) })
-      );
+      const devices = listed.filter((e) => DEVICE_DOMAINS[d]?.includes(e.domain));
+      const out = devices.filter((e) => (area.opt_out || []).includes(e.id)).length;
+      const on = area.domains[d] !== false;
       const groupRoles = this._domainRoles(d, area, meta);
       const roleOverridden = groupRoles.filter(
         ([role]) => (area.roles?.[role] || []).length
       ).length;
-      for (const badge of this._domainBadges(d, areaId, area, covers, specs)) {
-        summary.appendChild(el("span", { class: "de-domainCount", text: badge }));
-      }
+      const summary = [];
+      for (const badge of this._domainBadges(d, areaId, area, covers, specs))
+        summary.push(badge);
+      if (devices.length)
+        summary.push(
+          out
+            ? this._tf(
+                "editor.count_devices_off",
+                { on: devices.length - out, n: devices.length },
+                `${devices.length - out}/${devices.length} on`
+              )
+            : this._tf(
+                "editor.count_devices",
+                { n: devices.length },
+                `${devices.length} devices`
+              )
+        );
       if (roleOverridden === 1)
-        summary.appendChild(
-          el("span", {
-            class: "de-domainCount",
-            text: this._t("editor.count_roles_one", "1 overridden"),
-          })
-        );
+        summary.push(this._t("editor.count_roles_one", "1 overridden"));
       else if (roleOverridden)
-        summary.appendChild(
-          el("span", {
-            class: "de-domainCount",
-            text: this._tf("editor.count_roles", { n: roleOverridden }, `${roleOverridden} overridden`),
-          })
+        summary.push(
+          this._tf(
+            "editor.count_roles",
+            { n: roleOverridden },
+            `${roleOverridden} overridden`
+          )
         );
-      summary.prepend(icon("mdi:chevron-down", "de-caret"));
-      group.appendChild(summary);
-      if (d === "shading") group.appendChild(this._shadingBody(areaId, area));
-      // what this controller owns — the room's devices for this domain
-      // (D-2026-40: roles live with their domain, not in one advanced
-      // pile; D-2026-46: only first-class ones — pickers that duplicate
-      // the zones or the openings are hidden unless something overrides)
-      const groupAll = this._domainRoles(d, area, meta);
-      const roleEntries = groupAll.filter(([, spec]) => spec.ui);
-      if (roleEntries.length) {
-        group.appendChild(
-          el("div", {
-            class: "de-subLabel",
-            text: this._t("editor.roles_section", "Devices & roles"),
-          })
-        );
-        for (const [role, spec] of roleEntries)
-          group.appendChild(this._roleRow(areaId, area, role, spec));
-      }
-      const overrideEntries = groupAll.filter(
-        ([role, spec]) => !spec.ui && (area.roles?.[role] || []).length
+      box.appendChild(
+        this._expandable(`domain:${areaId}:${d}`, {
+          icon: DOMAIN_ICONS[d] || "mdi:cog-outline",
+          title: this._t(`editor.domain_names.${d}`, d),
+          summary,
+          off: !on,
+          power: {
+            on,
+            title: on
+              ? this._t(
+                  "editor.domain_power_on",
+                  "This controller is on — click to switch it off"
+                )
+              : this._t(
+                  "editor.domain_power_off",
+                  "This controller is off — click to switch it on"
+                ),
+            onclick: () => {
+              area.domains[d] = !on;
+              this._cfgDirty();
+              this._render();
+            },
+          },
+          build: (body) => {
+            // the devices this controller drives (D-2026-78) — shading
+            // frames them with help above and openings below
+            if (d === "shading") body.appendChild(this._shadingBody(areaId, area, "head"));
+            for (const ent of devices)
+              body.appendChild(
+                this._deviceRow(areaId, area, ent, d === "shading" ? "cover" : "device")
+              );
+            if (d === "shading") body.appendChild(this._shadingBody(areaId, area, "tail"));
+            if (d === "heating" && !area.domains?.shading) {
+              // no blind controller here — the heating still needs to
+              // know its windows and doors (D-2026-45)
+              area.windows = area.windows || [];
+              body.appendChild(
+                this._openingsBody(areaId, area, {
+                  heading: this._t("editor.openings_heading", "Windows & doors"),
+                })
+              );
+            }
+            // D-2026-40: roles live with their domain; D-2026-46: only
+            // first-class ones — pickers that duplicate the zones or the
+            // openings hide unless something overrides
+            const groupAll = this._domainRoles(d, area, meta);
+            const roleEntries = groupAll.filter(([, spec]) => spec.ui);
+            if (roleEntries.length) {
+              body.appendChild(
+                el("div", {
+                  class: "de-subLabel",
+                  text: this._t("editor.roles_section", "Devices & roles"),
+                })
+              );
+              for (const [role, spec] of roleEntries)
+                body.appendChild(this._roleRow(areaId, area, role, spec));
+            }
+            const overrideEntries = groupAll.filter(
+              ([role, spec]) => !spec.ui && (area.roles?.[role] || []).length
+            );
+            if (overrideEntries.length) {
+              const det = document.createElement("details");
+              det.className = "de-overrideGroup";
+              const ovrSum = el("summary", {
+                text: this._tf(
+                  "editor.overrides_section",
+                  { n: overrideEntries.length },
+                  `${overrideEntries.length} overrides`
+                ),
+              });
+              ovrSum.prepend(icon("mdi:chevron-down", "de-caret"));
+              det.appendChild(ovrSum);
+              det.appendChild(
+                el("p", {
+                  class: "de-sectionHelp",
+                  text: this._t(
+                    "editor.overrides_help",
+                    "These pickers are hidden because the settings above own the decision — the assignments stay in effect and can be removed here."
+                  ),
+                })
+              );
+              for (const [role, spec] of overrideEntries)
+                det.appendChild(this._roleRow(areaId, area, role, spec));
+              body.appendChild(det);
+            }
+            if (specs.length) {
+              if (d === "lighting" || d === "shading")
+                body.appendChild(
+                  el("div", {
+                    class: "de-subLabel",
+                    text: this._t("editor.bounds_section", "Comfort ranges"),
+                  })
+                );
+              for (const [name, spec] of specs)
+                body.appendChild(this._boundRow(area, name, spec));
+            }
+          },
+        })
       );
-      if (overrideEntries.length) {
-        const det = document.createElement("details");
-        det.className = "de-overrideGroup";
-        const ovrSum = el("summary", {
-          text: this._tf(
-            "editor.overrides_section",
-            { n: overrideEntries.length },
-            `${overrideEntries.length} overrides`
-          ),
-        });
-        ovrSum.prepend(icon("mdi:chevron-down", "de-caret"));
-        det.appendChild(ovrSum);
-        det.appendChild(
-          el("p", {
-            class: "de-sectionHelp",
-            text: this._t(
-              "editor.overrides_help",
-              "These pickers are hidden because the settings above own the decision — the assignments stay in effect and can be removed here."
-            ),
-          })
-        );
-        for (const [role, spec] of overrideEntries)
-          det.appendChild(this._roleRow(areaId, area, role, spec));
-        group.appendChild(det);
-      }
-      if (d === "heating" && !area.domains?.shading) {
-        // no blind controller here — the heating still needs to know its
-        // windows and doors (D-2026-45)
-        area.windows = area.windows || [];
-        group.appendChild(
-          this._openingsBody(areaId, area, {
-            heading: this._t("editor.openings_heading", "Windows & doors"),
-          })
-        );
-      }
-      if (specs.length) {
-        if (d === "lighting" || d === "shading")
-          group.appendChild(
-            el("div", {
-              class: "de-subLabel",
-              text: this._t("editor.bounds_section", "Comfort ranges"),
-            })
-          );
-        for (const [name, spec] of specs) group.appendChild(this._boundRow(area, name, spec));
-      }
-      box.appendChild(group);
     }
     return box;
   }
@@ -2839,49 +3104,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _personCard(p) {
     const z = this._state;
     const g = z.cfg.config.global;
-    const box = document.createElement("div");
-    box.className = "de-card de-personCard";
-    const head = document.createElement("div");
-    head.className = "de-cardHead de-personHead";
-    head.append(
-      icon("mdi:account-outline", "de-cardIcon"),
-      el("h3", { text: labelOf(this._hass, p.person) || p.person }),
-      iconButton("mdi:delete-outline", () => {
-        // the trash removes the whole person entry — no empty shell
-        // lingers; the person entity can be added again any time
-        g.persons.splice(g.persons.indexOf(p), 1);
-        this._cfgDirty();
-        this._render();
-      }, this._t("editor.delete_person", "Remove person"))
-    );
-    box.appendChild(head);
-    const body = document.createElement("div");
-    body.className = "de-cardBody";
-    box.appendChild(body);
-
-    body.appendChild(
-      this._fieldRow(
-        this._t("editor.sleeps_in", "Sleeps in"),
-        this._t(
-          "editor.sleeps_in_help",
-          "The room where this person sleeps — wake times hold the blinds there until the alarm."
-        ),
-        selectBox(
-          [
-            { id: "", label: this._t("editor.no_room_option", "no room") },
-            ...Object.keys(z.cfg.config.areas).map((a) => ({
-              id: a,
-              label: this._areaName(a),
-            })),
-          ],
-          p.bedroom || "",
-          (v) => {
-            p.bedroom = v;
-            this._cfgDirty();
-          }
-        )
-      )
-    );
+    return this._expandable(`person:${p.person}`, {
+      icon: "mdi:account-outline",
+      title: labelOf(this._hass, p.person) || p.person,
+      remove: {
+        title: this._t("editor.delete_person", "Remove person"),
+        onclick: () => {
+          // the trash removes the whole person entry — no empty shell
+          // lingers; the person entity can be added again any time
+          g.persons.splice(g.persons.indexOf(p), 1);
+          this._cfgDirty();
+          this._render();
+        },
+      },
+      build: (body) => {
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.sleeps_in", "Sleeps in"),
+            this._t(
+              "editor.sleeps_in_help",
+              "The room where this person sleeps — wake times hold the blinds there until the alarm."
+            ),
+            selectBox(
+              [
+                { id: "", label: this._t("editor.no_room_option", "no room") },
+                ...Object.keys(z.cfg.config.areas)
+                  .filter((a) => z.cfg.config.areas[a].enabled !== false)
+                  .map((a) => ({ id: a, label: this._areaName(a) })),
+              ],
+              p.bedroom || "",
+              (v) => {
+                p.bedroom = v;
+                this._cfgDirty();
+              }
+            )
+          )
+        );
 
     const timeRow = document.createElement("div");
     timeRow.className = "de-fieldRow";
@@ -2970,20 +3228,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
       body.appendChild(row);
     });
-    body.appendChild(
-      button("mdi:plus " + this._t("editor.add_bed_side", "Add bed side"), {
-        class: "de-text",
-        onclick: () => {
-          p.bed_sides.push({
-            name: `side_${p.bed_sides.length + 1}`,
-            side: p.bed_sides.length ? "right" : "left",
-            entity: "",
-          });
-          this._cfgDirty();
-        },
-      })
-    );
-    return box;
+        body.appendChild(
+          button("mdi:plus " + this._t("editor.add_bed_side", "Add bed side"), {
+            class: "de-text",
+            onclick: () => {
+              p.bed_sides.push({
+                name: `side_${p.bed_sides.length + 1}`,
+                side: p.bed_sides.length ? "right" : "left",
+                entity: "",
+              });
+              this._cfgDirty();
+            },
+          })
+        );
+      },
+    });
   }
 
   // ------------------------------------------------------- roles per domain
@@ -3064,62 +3323,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       details.appendChild(this._roleRow(areaId, area, role, spec));
     box.appendChild(details);
     return box;
-  }
-
-  // ------------------------------------------------------------- add room --
-  _addRoomRow() {
-    const z = this._state;
-    const raw = z.cfg.config;
-    const row = document.createElement("div");
-    row.className = "de-addRow de-addRoomRow";
-    const unconfigured = (z.cfg.ha_areas || []).filter((a) => !a.configured);
-    if (!unconfigured.length) {
-      row.appendChild(
-        hint(
-          this._t(
-            "editor.no_new_areas",
-            "Every HA area is configured. Create areas under Settings → Areas."
-          )
-        )
-      );
-      return row;
-    }
-    const sel = selectBox(
-      unconfigured.map((a) => ({ id: a.id, label: a.name })),
-      unconfigured[0].id,
-      () => {}
-    );
-    sel.style.minWidth = "200px";
-    row.append(
-      button("mdi:plus " + this._t("editor.add_room", "Add room"), {
-        class: "de-primary",
-        onclick: () => {
-          raw.areas[sel.value] = {
-            class: "inhabited",
-            domains: { lighting: true },
-            membership: [],
-            roles: {},
-            entities: {},
-            opt_out: [],
-            bounds: {},
-          };
-          this._showStatus({
-            kind: "ok",
-            text: this._t("editor.room_added", "Room added — configure it above, then save."),
-          });
-          this._cfgDirty();
-        },
-      }),
-      sel,
-      el("span", {
-        class: "de-coverRead",
-        text: this._t(
-          "editor.add_room_help",
-          "Rooms come from your Home Assistant areas."
-        ),
-      })
-    );
-    return row;
   }
 
   // ---------------------------------------------------------- field bits --

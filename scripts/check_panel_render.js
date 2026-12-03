@@ -160,6 +160,7 @@ global.localStorage = {
 };
 global.fetch = async () => ({ status: 200, json: async () => ({}) });
 global.matchMedia = global.window.matchMedia;
+global.requestAnimationFrame = (cb) => cb();
 
 const PANEL = path.join(
   __dirname,
@@ -193,8 +194,9 @@ view._hass = {
   },
 };
 
-// one cover row exactly as the room card renders it: an active opening
-// with the night schedule and the counting-direction select of D-2026-66
+// one cover's sheet body exactly as the device sheet renders it: an
+// active opening with the night schedule and the counting-direction
+// select of D-2026-66 (D-2026-79: the inline row moved into the sheet)
 const window_ = {
   id: "west",
   cover: "cover.kitchen_west",
@@ -228,9 +230,9 @@ const byCover = new Map([[window_.cover, window_]]);
 
 let row;
 try {
-  row = view._coverRow("kitchen", area, byCover, window_.cover);
+  row = { children: view._coverControls("kitchen", area, window_) };
 } catch (err) {
-  console.error("FAIL: _coverRow threw:", err);
+  console.error("FAIL: _coverControls threw:", err);
   process.exit(1);
 }
 function walk(node, out) {
@@ -377,14 +379,17 @@ try {
   process.exit(1);
 }
 // the redesign must actually be in the tree: floors card + global zones
-// card + person card
+// card + per-domain device rows (D-2026-78) + facts + person card +
+// an auto-listed new room (D-2026-77)
 const pageText = view._$content.textContent;
 for (const needle of [
   "Global configuration",
   "Ground",
   "Rooms without a floor",
   "Vacuum for this floor",
-  "Devices",
+  "Attic",
+  "lighting",
+  "Sensors & facts",
   "Sleeps in",
   "Kitchen West",
 ]) {
@@ -393,17 +398,17 @@ for (const needle of [
     process.exit(1);
   }
 }
-// the device dialog: light (type + zone), cover (window/door) and sensor
-// (role) all render without throwing
+// the device sheet: light (type + zone), cover (full opening editor)
+// and sensor (role) all render without throwing
 const kitchen = fullCfg.config.areas.kitchen;
 for (const ent of fullCfg.area_entities.kitchen) {
   try {
-    view._entityDialog("kitchen", kitchen, ent);
+    view._deviceSheet("kitchen", kitchen, ent);
   } catch (err) {
-    console.error(`FAIL: _entityDialog(${ent.id}) threw:`, err);
+    console.error(`FAIL: _deviceSheet(${ent.id}) threw:`, err);
     process.exit(1);
   }
 }
-console.log("PANEL RENDER OK: full page (floors, entities, zones, persons) + dialogs");
+console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets");
 // the panel code arms heartbeat timers — leave no dangling process
 process.exit(0);

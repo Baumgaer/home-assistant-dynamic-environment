@@ -370,10 +370,6 @@
     "save_config": "Save configuration",
     "saved_reloading": "Saved — the integration is reloading.",
     "cfg_dirty": "· unsaved settings",
-    "no_new_areas": "Every HA area is configured. Create areas under Settings → Areas.",
-    "add_room": "Add room",
-    "add_room_help": "Rooms come from your Home Assistant areas.",
-    "room_added": "Room added — configure it above, then save.",
     "remove_area": "Remove room",
     "remove_area_confirm": "Remove {area} from Dynamic Environment? Its entities disappear.",
     "deleted_area": "Room removed — saving applies it.",
@@ -414,8 +410,6 @@
       "mixed": "Mixed",
       "transit": "Transit"
     },
-    "domains": "Controllers",
-    "domains_help": "Which controllers run in this room. Every controller adds its comfort ranges below.",
     "domain_names": {
       "lighting": "Lighting",
       "shading": "Blinds",
@@ -481,11 +475,7 @@
       "task": "Task light",
       "night": "Night light"
     },
-    "devices": "Devices",
-    "devices_help": "Everything in this room's Home Assistant area takes part by default. Uncheck what the house should never touch — open a device to choose its type, zone or role.",
-    "devices_none": "No devices live in this room's Home Assistant area yet — pair them there and they appear here.",
     "entity_take_part": "This device takes part — uncheck to opt out",
-    "entity_settings": "Settings",
     "entity_settings_title": "Device settings",
     "entity_zone": "Zone",
     "entity_zone_help": "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration.",
@@ -495,7 +485,6 @@
     "role_auto": "auto (by sensor type)",
     "entity_speaker_hint": "Speakers announce notifications at the room's mode.",
     "entity_vacuum_hint": "Vacuums are chosen per floor — set the floor's robot on the floor card.",
-    "opening_kind_help": "Windows close against sun and night; doors also switch heating off the moment they open. Fine-tune directions and times under Shading.",
     "gone_devices": "{n} devices that moved away",
     "gone_devices_help": "These no longer live in the room's area. Drop their leftovers here or give the devices a new home in Home Assistant.",
     "badges": {
@@ -513,10 +502,8 @@
     "zone_sleep": "Sleep zone",
     "zone_sleep_help": "While occupied, someone sleeps here: the rest of the house stays considerate and the room counts as sleeping.",
     "add_zone": "Add zone",
-    "shading_help": "Every cover of this Home Assistant area appears here automatically — nothing to assign. Tick a cover to hand it to Dynamic Environment, then choose what it does: shade from the sun, close for the night, or both. The compass in the row shows which way the glass faces and whether the sun is on it right now.",
+    "shading_help": "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun; open a cover to choose its kind, direction, schedule and sun hours.",
     "shading_none": "No covers in this room yet — assign covers to the room in Home Assistant first.",
-    "cover_toggle_help": "Checked = Dynamic Environment controls this cover. Untick to leave it to you.",
-    "cover_inactive": "Not controlled by Dynamic Environment — tick the name to change that.",
     "shade_flag": "Sun shading",
     "night_flag": "Night rest",
     "sched_down": "Close",
@@ -825,7 +812,22 @@
         "label": "Announcements per hour",
         "help": "How often the automation may speak per hour; critical messages are exempt."
       }
-    }
+    },
+    "deactivated": "deactivated",
+    "room_new": "new",
+    "room_power_on": "This room is managed — click to switch it off",
+    "room_power_off": "This room is switched off — click to manage it again",
+    "floor_power_on": "Every room on this floor is switched on — click to switch the whole floor off",
+    "floor_power_off": "This floor is switched off — click to switch all its rooms back on",
+    "domain_power_on": "This controller is on — click to switch it off",
+    "domain_power_off": "This controller is off — click to switch it on",
+    "entity_out": "The house does not touch this — tick to let it take part",
+    "entity_climate_hint": "Thermostats follow the room's heating mode — tune the modes themselves under Heating.",
+    "facts": "Sensors & facts",
+    "facts_help": "Everything in this room that informs the house rather than being driven by it — open a sensor to give it an explicit role.",
+    "count_devices": "{n} devices",
+    "count_devices_off": "{on}/{n} on",
+    "count_entities": "{n} sensors"
   },
   "panel": {
     "title": "Environment editor",

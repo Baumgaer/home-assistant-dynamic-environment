@@ -370,10 +370,6 @@
     "save_config": "Konfiguration speichern",
     "saved_reloading": "Gespeichert — die Integration lädt neu.",
     "cfg_dirty": "· ungespeicherte Einstellungen",
-    "no_new_areas": "Alle HA-Bereiche sind konfiguriert. Neue Bereiche unter Einstellungen → Bereiche anlegen.",
-    "add_room": "Raum hinzufügen",
-    "add_room_help": "Räume kommen aus deinen Home-Assistant-Bereichen.",
-    "room_added": "Raum hinzugefügt — oben konfigurieren, dann speichern.",
     "remove_area": "Raum entfernen",
     "remove_area_confirm": "{area} aus Dynamic Environment entfernen? Die zugehörigen Entitäten verschwinden.",
     "deleted_area": "Raum entfernt — Speichern wendet es an.",
@@ -414,8 +410,6 @@
       "mixed": "Gemischt",
       "transit": "Transit"
     },
-    "domains": "Regler",
-    "domains_help": "Welche Regler hier laufen. Jeder Regler bringt unten eigene Komfortwerte mit.",
     "domain_names": {
       "lighting": "Beleuchtung",
       "shading": "Rollläden",
@@ -481,11 +475,7 @@
       "task": "Arbeitslicht",
       "night": "Nachtlicht"
     },
-    "devices": "Geräte",
-    "devices_help": "Alles im Home-Assistant-Bereich dieses Raums macht standardmäßig mit. Nimm alles heraus, das das Haus niemals anfassen soll — öffne ein Gerät für Typ, Zone oder Rolle.",
-    "devices_none": "Im Home-Assistant-Bereich dieses Raums wohnen noch keine Geräte — pair sie dort, dann erscheinen sie hier.",
     "entity_take_part": "Dieses Gerät macht mit — zum Ausschließen abwählen",
-    "entity_settings": "Einstellungen",
     "entity_settings_title": "Geräteeinstellungen",
     "entity_zone": "Zone",
     "entity_zone_help": "Lampen in belegten Zonen folgen dir; reine Raumlampen beleuchten nur den Raum als Ganzes. Zonen verwaltet man unter Globale Konfiguration.",
@@ -495,7 +485,6 @@
     "role_auto": "auto (nach Sensortyp)",
     "entity_speaker_hint": "Lautsprecher geben Benachrichtigungen im Modus des Raums durch.",
     "entity_vacuum_hint": "Saugroboter werden pro Etage gewählt — der Roboter der Etage steht auf der Etagenkarte.",
-    "opening_kind_help": "Fenster schließen gegen Sonne und Nacht; Türen stellen außerdem die Heizung ab, sobald sie aufgehen. Himmelsrichtung und Zeiten feinjustierst du unter Beschattung.",
     "gone_devices": "{n} Geräte, die umgezogen sind",
     "gone_devices_help": "Diese Geräte wohnen nicht mehr im Bereich des Raums. Wirf ihren Überrest hier raus oder gib den Geräten in Home Assistant ein neues Zuhause.",
     "badges": {
@@ -513,10 +502,8 @@
     "zone_sleep": "Schlafzone",
     "zone_sleep_help": "Belegt heißt: Hier schläft jemand — der Rest des Hauses nimmt Rücksicht, der Raum gilt als schlafend.",
     "add_zone": "Zone hinzufügen",
-    "shading_help": "Jeder Antrieb dieses Home-Assistant-Bereichs erscheint hier automatisch — nichts muss zugewiesen werden. Hake einen Antrieb an, damit Dynamic Environment ihn übernimmt, und wähle dann, was er tun soll: vor der Sonne schützen, nachts schließen oder beides. Der Kompass in der Zeile zeigt, wohin das Glas zeigt und ob die Sonne gerade daraufsteht.",
+    "shading_help": "Jede Abdeckung dieses Home-Assistant-Bereichs erscheint hier automatisch — nichts zuzuweisen. Schalten Sie an, was sich vor der Sonne schützen soll; öffnen Sie eine Abdeckung, um Art, Himmelsrichtung, Zeitplan und Sonnenstunden zu wählen.",
     "shading_none": "Noch keine Antriebe in diesem Raum — weise die Antriebe zuerst dem Raum in Home Assistant zu.",
-    "cover_toggle_help": "Angehakt = Dynamic Environment steuert diesen Antrieb. Ohne Haken bleibt er dir überlassen.",
-    "cover_inactive": "Wird nicht von Dynamic Environment gesteuert — den Namen anhaken, um das zu ändern.",
     "shade_flag": "Sonnenschutz",
     "night_flag": "Nachtruhe",
     "sched_down": "Schließen",
@@ -825,7 +812,22 @@
         "label": "Ansagen pro Stunde",
         "help": "Wie oft die Automation pro Stunde sprechen darf; kritische Meldungen sind ausgenommen."
       }
-    }
+    },
+    "deactivated": "deaktiviert",
+    "room_new": "neu",
+    "room_power_on": "Dieser Raum wird verwaltet — klicken zum Ausschalten",
+    "room_power_off": "Dieser Raum ist ausgeschaltet — klicken zur erneuten Verwaltung",
+    "floor_power_on": "Alle Räume dieser Etage sind eingeschaltet — klicken, um die ganze Etage auszuschalten",
+    "floor_power_off": "Diese Etage ist ausgeschaltet — klicken, um alle Räume wieder einzuschalten",
+    "domain_power_on": "Dieser Regler ist eingeschaltet — klicken zum Ausschalten",
+    "domain_power_off": "Dieser Regler ist ausgeschaltet — klicken zum Einschalten",
+    "entity_out": "Das Haus greift hier nicht — ankreuzen, damit es mitmacht",
+    "entity_climate_hint": "Thermostate folgen dem Heizungs-Modus des Raums — die Modi selbst einstellen Sie unter Heizung.",
+    "facts": "Sensoren & Fakten",
+    "facts_help": "Alles im Raum, das das Haus informiert, statt von ihm gesteuert zu werden — öffnen Sie einen Sensor für eine feste Rolle.",
+    "count_devices": "{n} Geräte",
+    "count_devices_off": "{on}/{n} an",
+    "count_entities": "{n} Sensoren"
   },
   "panel": {
     "title": "Umgebungs-Editor",
