@@ -17,6 +17,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceNotFound
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -32,6 +33,11 @@ from .const import (
     BOUNDS,
     CLASS_TRANSIT,
     DOMAIN,
+    DOMAIN_HEATING,
+    DOMAIN_LIGHTING,
+    DOMAIN_NOTIFICATIONS,
+    DOMAIN_SHADING,
+    DOMAIN_TASKS,
     FACT_AREA_AWAY_IN,
     FACT_AREA_CLASS,
     FACT_AREA_CONSIDERATION,
@@ -52,8 +58,16 @@ from .const import (
     MODE_DERIVE,
     MODE_FOLLOW,
     PERIODIC_TICK_MIN,
+    ROLE_AMBIENT_LIGHT,
+    ROLE_CLEANER,
+    ROLE_CLEANING_CALENDAR,
     ROLE_ILLUMINANCE,
+    ROLE_MAIN_LIGHT,
+    ROLE_NIGHT_LIGHT,
     ROLE_PRESENCE,
+    ROLE_REGISTRY,
+    ROLE_SPEAKER,
+    ROLE_TASK_LIGHT,
     ROLE_THERMOSTATS,
     TICK_DEBOUNCE_S,
 )
@@ -66,12 +80,39 @@ from .engine.rules import DictFacts
 from .engine.smoothing import median
 from .engine.timeutil import in_window, minutes_of, minutes_until, wake_time
 from .models import AreaConfig as AreaConfigT
-from .models import HouseConfig
+from .models import HouseConfig, WindowConfig, ZoneConfig, ZoneLight
 from .rules_runtime import Intent, RulesRuntime
 from .runtime import AreaRuntime, HouseRuntime
 from .store import ConfigStore
 
 _LOGGER = logging.getLogger(__name__)
+
+#: domains auto-discovery ever looks at (D-2026-75) — everything else in
+#: an area (person, weather, notify, …) is handled by explicit config
+_AUTO_DOMAINS = frozenset(
+    {
+        "binary_sensor",
+        "climate",
+        "cover",
+        "fan",
+        "light",
+        "media_player",
+        "sensor",
+        "switch",
+        "vacuum",
+    }
+)
+#: cover device classes that are no window blind — the night blackout
+#: never touches these through auto-discovery (D-2026-75). Curtains and
+#: shades are window coverings and stay in.
+_AUTO_COVER_EXCLUDED = frozenset({"awning", "damper", "door", "gate", "garage_door"})
+#: a lamp's light type decides which lighting role it auto-joins
+_LIGHT_TYPE_ROLE = {
+    "main": ROLE_MAIN_LIGHT,
+    "ambient": ROLE_AMBIENT_LIGHT,
+    "task": ROLE_TASK_LIGHT,
+    "night": ROLE_NIGHT_LIGHT,
+}
 
 AUF_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
@@ -136,6 +177,9 @@ class DynamicEnvironmentCoordinator:
         self._debounce_handle: Any = None
         self._ticking = False
         self._dirty = False
+        #: registry edits (new devices, area moves, new floors) ask the
+        #: next tick to re-run auto-discovery (D-2026-75)
+        self._auto_stale = False
         self._watched: frozenset[str] = frozenset()
         self._bed_areas: dict[str, str | None] = {}
         self._umschaltzeiten: dict[str, datetime] = {}  # area → last presence flip
@@ -199,6 +243,7 @@ class DynamicEnvironmentCoordinator:
         await self._tick()
 
     def _rebuild_runtime(self) -> None:
+        self._apply_auto()
         cfg = self.config
         new: dict[str, AreaRuntime] = {}
         for area_id, area in cfg.areas.items():
@@ -231,6 +276,174 @@ class DynamicEnvironmentCoordinator:
             if bed.entity not in cfg.global_.excluded_entities
         }
 
+    # ------------------------------------------------------------ auto roles
+    def _apply_auto(self) -> None:
+        """Fill the runtime auto-discovery views (D-2026-74/75/76).
+
+        Every entity whose Home Assistant area is a configured room takes
+        part in that room by default — the opt-out list is the only way
+        back, ``entities`` holds per-entity decisions (role, light type,
+        zone). Covers the openings never mention black out with the night
+        rest at their defaults; zones are synthesized per room from the
+        global definitions; a floor's robot serves all rooms on it.
+
+        Cheap enough for registry events and config changes: one pass over
+        the state machine, registry lookups only for entities of domains
+        the integration might want.
+        """
+        cfg = self.config
+        if not cfg.areas:
+            return
+        registry = er.async_get(self.hass)
+        devices = dr.async_get(self.hass)
+
+        def area_of(entity_id: str) -> str | None:
+            entry = registry.async_get(entity_id)
+            if entry is None:
+                return None
+            if entry.area_id:
+                return entry.area_id
+            if entry.device_id and (dev := devices.async_get(entry.device_id)):
+                return dev.area_id
+            return None
+
+        # floor per configured room (rooms without a floor keep their own)
+        areas_reg = ar.async_get(self.hass)
+        floor_of: dict[str, str | None] = {}
+        for area_id in cfg.areas:
+            reg_area = areas_reg.async_get_area(area_id)
+            if reg_area is not None:
+                floor_of[area_id] = getattr(reg_area, "floor_id", None)
+            else:
+                floor_of[area_id] = None
+
+        # bucket every entity whose area is a configured room, device
+        # class read from the live state (the registry is only the fallback)
+        members: dict[str, dict[str, str | None]] = {}
+        for state in self.hass.states.async_all():
+            entity_id = state.entity_id
+            if entity_id.split(".", 1)[0] not in _AUTO_DOMAINS:
+                continue
+            area_id = area_of(entity_id)
+            if area_id is None or area_id not in cfg.areas:
+                continue
+            # device class: the live state first (real sensors report it),
+            # then the registry override/original (test fakes, renamed
+            # classes) — the earlier of these that says something wins
+            devclass = state.attributes.get("device_class")
+            if not devclass:
+                reg_entry = registry.async_get(entity_id)
+                if reg_entry is not None:
+                    devclass = reg_entry.device_class or reg_entry.original_device_class
+            members.setdefault(area_id, {})[entity_id] = devclass
+
+        # one robot per floor (D-2026-76): the declared one wins, else the
+        # first vacuum found on that floor serves it
+        one_robot: dict[str, str] = {
+            fid: floor.cleaner
+            for fid, floor in cfg.global_.floors.items()
+            if floor.cleaner
+        }
+        for area_id, ents in members.items():
+            fid = floor_of.get(area_id)
+            if not fid or fid in one_robot:
+                continue
+            robot = next((e for e in sorted(ents) if e.startswith("vacuum.")), None)
+            if robot:
+                one_robot[fid] = robot
+
+        for area_id, area in cfg.areas.items():
+            ents = members.get(area_id, {})
+            enabled = set(cfg.enabled_domains(area_id))
+            buckets: dict[str, list[str]] = {}
+            windows: list[WindowConfig] = []
+            owned = {w.cover for w in area.windows if w.cover}
+            for entity_id, devclass in sorted(ents.items()):
+                if not area.participates(entity_id):
+                    continue
+                forced = area.entities.get(entity_id)
+                if forced is not None and forced.role:
+                    # the user moved this entity to a role of their choice
+                    buckets.setdefault(forced.role, []).append(entity_id)
+                    continue
+                domain = entity_id.split(".", 1)[0]
+                if domain == "light":
+                    if DOMAIN_LIGHTING in enabled:
+                        light_type = forced.light_type if forced else "main"
+                        buckets.setdefault(
+                            _LIGHT_TYPE_ROLE.get(light_type, ROLE_MAIN_LIGHT), []
+                        ).append(entity_id)
+                elif domain == "climate":
+                    if DOMAIN_HEATING in enabled:
+                        buckets.setdefault(ROLE_THERMOSTATS, []).append(entity_id)
+                elif domain == "cover":
+                    # blackout by default, sun shading at the stored
+                    # direction — explicit openings always outrank
+                    if (
+                        DOMAIN_SHADING in enabled
+                        and devclass not in _AUTO_COVER_EXCLUDED
+                        and entity_id not in owned
+                    ):
+                        windows.append(
+                            WindowConfig(
+                                id=f"auto_{entity_id.split('.', 1)[1]}",
+                                cover=entity_id,
+                                kind=forced.kind if forced else "window",
+                            )
+                        )
+                elif domain == "media_player":
+                    if DOMAIN_NOTIFICATIONS in enabled:
+                        buckets.setdefault(ROLE_SPEAKER, []).append(entity_id)
+                else:
+                    for role, spec in ROLE_REGISTRY.items():
+                        if (
+                            devclass
+                            and devclass in spec.device_classes
+                            and domain in spec.entity_prefixes
+                            and any(d in enabled for d in spec.domains)
+                        ):
+                            buckets.setdefault(role, []).append(entity_id)
+            # the floor's robot — an explicitly configured ``cleaner``
+            # role stays the override (role view lists it first)
+            if DOMAIN_TASKS in enabled:
+                robot = one_robot.get(floor_of.get(area_id) or "")
+                if robot is None:
+                    robot = next(
+                        (e for e in sorted(ents) if e.startswith("vacuum.")), None
+                    )
+                if robot is not None:
+                    buckets.setdefault(ROLE_CLEANER, []).append(robot)
+                # a floor calendar triggers the whole floor; the room's own
+                # calendar role entry always wins (D-2026-76)
+                floor = cfg.global_.floors.get(floor_of.get(area_id) or "")
+                if (
+                    floor is not None
+                    and floor.cleaning_calendar
+                    and not area.roles.get(ROLE_CLEANING_CALENDAR)
+                ):
+                    buckets.setdefault(ROLE_CLEANING_CALENDAR, []).append(
+                        floor.cleaning_calendar
+                    )
+            # zones: what the house's zone library says lives in this room
+            zones: dict[str, ZoneConfig] = {}
+            for name, gz in cfg.global_.zones.items():
+                if area_id not in gz.rooms:
+                    continue
+                zones[name] = ZoneConfig(
+                    presence=list(gz.presence),
+                    lights=[
+                        ZoneLight(entity=eid, type=conf.light_type)
+                        for eid, conf in sorted(area.entities.items())
+                        if conf.zone == name
+                        and area.participates(eid)
+                        and eid.split(".", 1)[0] in ("light", "switch", "fan")
+                    ],
+                    sleep=gz.sleep,
+                )
+            area.auto = buckets
+            area.auto_windows = windows
+            area.zones = zones
+
     # ------------------------------------------------------------ subscriptions
     def _compute_watched(self) -> frozenset[str]:
         cfg = self.config
@@ -251,7 +464,9 @@ class DynamicEnvironmentCoordinator:
         for area in cfg.areas.values():
             # global exceptions never register interest (D-2026-26)
             watched.update(e for e in area.membership if e not in excluded)
-            for name in area.roles:
+            # role view = explicit + auto-discovered (D-2026-75): every
+            # role with any member, from either layer, must be watched
+            for name in set(area.roles) | set(area.auto):
                 watched.update(area.role(name))
             for zone in area.zones.values():
                 watched.update(e for e in zone.presence if e not in excluded)
@@ -262,7 +477,7 @@ class DynamicEnvironmentCoordinator:
                 )
             # the openings' own devices — a hand on a window blind must
             # register even when the cover lives in no role (D-2026-53)
-            for window in area.windows:
+            for window in area.all_windows():
                 for ent in (window.cover, window.contact):
                     if ent and ent not in excluded:
                         watched.add(ent)
@@ -283,6 +498,35 @@ class DynamicEnvironmentCoordinator:
             )
         self._removals.append(
             async_track_state_added_domain(self.hass, ["light"], self._on_state_event)
+        )
+        # entities that get their *first* state only after setup — the
+        # normal boot order in a real house — must also be seen by
+        # auto-discovery (D-2026-75)
+        self._removals.append(
+            async_track_state_added_domain(
+                self.hass, sorted(_AUTO_DOMAINS), self._on_auto_state_added
+            )
+        )
+        # auto-discovery follows the registries: an entity assigned to a
+        # configured area, an area moved to a floor or a new floor must
+        # re-shape the auto views — the debounced tick then also re-
+        # subscribes if the watched set changed (D-2026-75)
+        from homeassistant.helpers import area_registry, floor_registry
+
+        self._removals.append(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._on_registry_event
+            )
+        )
+        self._removals.append(
+            self.hass.bus.async_listen(
+                area_registry.EVENT_AREA_REGISTRY_UPDATED, self._on_registry_event
+            )
+        )
+        self._removals.append(
+            self.hass.bus.async_listen(
+                floor_registry.EVENT_FLOOR_REGISTRY_UPDATED, self._on_registry_event
+            )
         )
         self._removals.append(
             async_track_time_interval(
@@ -319,6 +563,20 @@ class DynamicEnvironmentCoordinator:
     # ------------------------------------------------------------------ events
     @callback
     def _on_periodic(self, _now: datetime) -> None:
+        self._schedule_tick()
+
+    @callback
+    def _on_registry_event(self, _event: Event) -> None:
+        """Registry edits re-run auto-discovery on the debounced tick."""
+        if not self.config.areas:
+            return  # an unconfigured entry never needs auto views
+        self._auto_stale = True
+        self._schedule_tick()
+
+    @callback
+    def _on_auto_state_added(self, _event: Event) -> None:
+        """A first state is as good as a registry edit for discovery."""
+        self._auto_stale = True
         self._schedule_tick()
 
     @callback
@@ -397,6 +655,13 @@ class DynamicEnvironmentCoordinator:
             return
         self._ticking = True
         try:
+            if self._auto_stale:
+                # the registries moved — re-shape the auto views first and
+                # re-subscribe when the watched set changed with them
+                self._auto_stale = False
+                self._apply_auto()
+                if self._compute_watched() != self._watched:
+                    await self._async_subscribe()
             while True:
                 self._dirty = False
                 now = datetime.now()

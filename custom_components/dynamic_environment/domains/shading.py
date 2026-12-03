@@ -200,7 +200,7 @@ class ShadingController(DomainController):
         # cover → (most-closed wanted position, sun hits, could hit weather-
         # permitting, was sunlit via any window)
         targets: dict[str, tuple[int, bool, bool]] = {}
-        for window in area.windows:
+        for window in area.all_windows():
             if window.cover is None:
                 continue  # contact-only opening, nothing to move (D-2026-45)
             if not area.participates(window.cover):
@@ -473,7 +473,7 @@ class ShadingController(DomainController):
         now_min = minutes_of(house.now)
         report: dict[str, dict] = {}
         verdict = "schedule: holding"
-        for window in area.windows:
+        for window in area.all_windows():
             cover = window.cover
             if cover is None or not window.night or not area.participates(cover):
                 continue  # contact-only or opted out (D-2026-51)
@@ -575,7 +575,7 @@ class ShadingController(DomainController):
         covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         covers += [
             w.cover
-            for w in area.windows
+            for w in area.all_windows()
             if w.cover is not None
             and area.participates(w.cover)
             and (w.shading or w.night)

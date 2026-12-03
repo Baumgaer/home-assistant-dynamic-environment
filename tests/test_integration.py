@@ -26,6 +26,7 @@ from custom_components.dynamic_environment.const import (
     BOUNDS,
     DEFAULT_MANUAL_RELEASE_H,
     DOMAIN,
+    DOMAIN_LIGHTING,
     DOMAIN_SHADING,
     DOMAIN_TASKS,
 )
@@ -2865,3 +2866,169 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     await coord.force_recompute()
     kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
     assert "cover.kitchen_blind" not in kitchen.attributes["should"]
+
+
+# ------------------------------------------------- opt-out world (D-2026-74/75/76)
+def _seed_attic(hass: HomeAssistant, area_registry: ar.AreaRegistry) -> None:
+    """An HA area holding a blind, a motion sensor and a lamp — with
+    nothing configured beyond the room itself."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    area = area_registry.async_create("Attic")
+    registry = entity_registry.async_get(hass)
+    for domain, uid, devclass in [
+        ("cover", "attic-blind", None),
+        ("binary_sensor", "attic-motion", "motion"),
+        ("light", "attic-lamp", None),
+    ]:
+        entry = registry.async_get_or_create(
+            domain, "demo", uid, suggested_object_id=uid.replace("-", "_")
+        )
+        registry.async_update_entity(
+            entry.entity_id, area_id=area.id, device_class=devclass
+        )
+    hass.states.async_set("cover.attic_blind", "open")
+    hass.states.async_set("binary_sensor.attic_motion", "off")
+    hass.states.async_set("light.attic_lamp", "off")
+
+
+async def test_auto_entities_take_part_without_any_config(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-75: a room needs no roles and no ticks — whatever HA places
+    in the area takes part: auto presence lights the auto lamp, an auto
+    cover joins the night rest without ever being switched on."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    on = async_mock_service(hass, "light", "turn_on")
+    _seed_attic(hass, area_registry)
+    raw = raw_for_test_house()
+    raw["areas"]["attic"] = {
+        "class": "inhabited",
+        "domains": {DOMAIN_LIGHTING: True, DOMAIN_SHADING: True},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    area = coord.config.areas["attic"]
+    assert "light.attic_lamp" in area.role("main_light")
+    assert "binary_sensor.attic_motion" in area.role("presence")
+    assert [w.cover for w in area.all_windows()] == ["cover.attic_blind"]
+
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.attic_motion", "on")
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    assert on, "the auto lamp follows the auto presence"
+    assert any("cover.attic_blind" in _cover_targets(c) for c in moves), (
+        "the auto cover joins the night blackout"
+    )
+    occupied = hass.states.get("binary_sensor.dynamic_environment_attic_occupied")
+    assert occupied is not None and occupied.state == "on"
+
+
+async def test_opt_out_keeps_the_house_hands_off(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-75: unchecking an entity is the only switch — the opted-out
+    lamp stays dark and the opted-out blind stays out of the blackout."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    on = async_mock_service(hass, "light", "turn_on")
+    _seed_attic(hass, area_registry)
+    raw = raw_for_test_house()
+    raw["areas"]["attic"] = {
+        "class": "inhabited",
+        "domains": {DOMAIN_LIGHTING: True, DOMAIN_SHADING: True},
+        "opt_out": ["cover.attic_blind", "light.attic_lamp"],
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    area = coord.config.areas["attic"]
+    assert "light.attic_lamp" not in area.role("main_light")
+    assert area.all_windows() == []
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.attic_motion", "on")
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    attic_light = [c for c in on if "attic" in str(c.data.get("entity_id"))]
+    attic_cover = [c for c in moves if any("attic" in t for t in _cover_targets(c))]
+    assert not attic_light and not attic_cover, "opted-out entities stay untouched"
+
+
+async def test_floor_robot_serves_its_floor(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-76: one robot per floor — the room never names a cleaner,
+    the floor does, and the scheduler sends it."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area = area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    registry = entity_registry.async_get(hass)
+    cal = registry.async_get_or_create(
+        "calendar", "demo", "cellar-cal", suggested_object_id="cellar_cleaning"
+    )
+    registry.async_update_entity(cal.entity_id, area_id=area.id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    raw = {
+        "version": 1,
+        "global": {"floors": {floor.floor_id: {"cleaner": "vacuum.roomba"}}},
+        "areas": {
+            "cellar": {
+                "class": "inhabited",
+                "domains": {DOMAIN_TASKS: True},
+                "roles": {"cleaning_calendar": ["calendar.cellar_cleaning"]},
+            }
+        },
+        "graph": {"edges": []},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    assert coord.config.areas["cellar"].role("cleaner") == ["vacuum.roomba"]
+    hass.states.async_set("calendar.cellar_cleaning", "on")
+    await coord.force_recompute()
+    started = [
+        c
+        for c in start
+        if "vacuum.roomba"
+        in (
+            c.data["entity_id"]
+            if isinstance(c.data.get("entity_id"), list)
+            else [c.data.get("entity_id")]
+        )
+    ]
+    assert started, "the floor's robot starts while its calendar is on"
+
+
+async def test_global_zones_follow_their_rooms(hass: HomeAssistant) -> None:
+    """D-2026-74: zones are defined once for the house; a room sees a zone
+    as soon as the zone says the room belongs to it — its presence sensors
+    drive occupancy, its lamps carry type and zone in the entity settings."""
+    on = async_mock_service(hass, "light", "turn_on")
+    raw = raw_for_test_house()
+    raw["global"]["zones"] = {
+        "sofa": {
+            "presence": ["binary_sensor.zone_sofa"],
+            "rooms": ["living_room"],
+            "sleep": False,
+        }
+    }
+    raw["areas"]["living_room"]["entities"] = {
+        "light.lr_floor_lamp": {"light_type": "main", "zone": "sofa"},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    zone = coord.config.areas["living_room"].zones["sofa"]
+    assert [light.entity for light in zone.lights] == ["light.lr_floor_lamp"]
+    assert zone.lights[0].type == "main"
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.zone_sofa", "on")
+    await coord.force_recompute()
+    occupied = hass.states.get("binary_sensor.dynamic_environment_living_room_occupied")
+    assert occupied.state == "on", "the zone's presence sensor counts"
+    assert on

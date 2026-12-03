@@ -61,6 +61,10 @@ class FakeArea:
         self.bounds: dict[str, float] = {}
         self.zones = {}
         self.windows = []
+        self.auto_windows = []
+
+    def all_windows(self):
+        return [*self.windows, *self.auto_windows]
 
     def role(self, name: str) -> list[str]:
         return list(self._roles.get(name, []))
