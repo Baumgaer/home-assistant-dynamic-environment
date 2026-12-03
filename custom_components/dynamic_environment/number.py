@@ -20,7 +20,7 @@ async def async_setup_entry(
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[NumberEntity] = []
-    for area_id, area in coord.config.areas.items():
+    for area_id, area in coord.config.live_areas().items():
         for domain in (d for d in area.domains if area.domain_enabled(d)):
             for bound_name in BOUNDS_BY_DOMAIN.get(domain, ()):
                 entities.append(Bound(coord, area_id, bound_name))

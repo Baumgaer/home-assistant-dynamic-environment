@@ -20,7 +20,7 @@ async def async_setup_entry(
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities = [
         DomainSwitch(coord, area_id, domain)
-        for area_id in coord.config.areas
+        for area_id in coord.config.live_areas()
         for domain in V1_DOMAINS
     ]
     async_precreate(hass, entry, "switch", entities)

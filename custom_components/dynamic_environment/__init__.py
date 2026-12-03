@@ -50,7 +50,8 @@ def _prune_area_devices(
     from homeassistant.helpers import device_registry as dr
 
     devices = dr.async_get(hass)
-    keep = {(DOMAIN, f"area:{area_id}") for area_id in coord.config.areas}
+    # disabled rooms are not live (D-2026-77) — their device goes too
+    keep = {(DOMAIN, f"area:{area_id}") for area_id in coord.config.live_areas()}
     for dev in dr.async_entries_for_config_entry(devices, entry.entry_id):
         own_area_ids = any(
             kind == DOMAIN and key.startswith("area:") for kind, key in dev.identifiers
@@ -97,7 +98,7 @@ def _place_area_devices(
 
     devices = dr.async_get(hass)
     areas = area_registry.async_get(hass)
-    for area_id in coord.config.areas:
+    for area_id in coord.config.live_areas():
         if areas.async_get_area(area_id) is None:
             continue
         dev = devices.async_get_device_by_identifier(

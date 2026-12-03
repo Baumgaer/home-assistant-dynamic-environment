@@ -20,7 +20,7 @@ async def async_setup_entry(
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[SelectEntity] = [HouseModeSelect(coord)]
-    for area_id in coord.config.areas:
+    for area_id in coord.config.live_areas():
         entities.append(AreaModeSelect(coord, area_id))
     async_precreate(hass, entry, "select", entities)
     async_add_entities(entities)

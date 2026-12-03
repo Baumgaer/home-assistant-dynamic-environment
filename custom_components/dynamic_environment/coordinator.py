@@ -70,6 +70,7 @@ from .const import (
     ROLE_TASK_LIGHT,
     ROLE_THERMOSTATS,
     TICK_DEBOUNCE_S,
+    V1_DOMAINS,
 )
 from .domains import build_controllers
 from .domains.base import AreaView, DomainController, HouseView
@@ -203,7 +204,26 @@ class DynamicEnvironmentCoordinator:
     def config(self) -> HouseConfig:
         return self.store.config
 
+    def _materialize_areas(self) -> None:
+        """Every HA area is a managed room by default (D-2026-77).
+
+        Areas the user never configured get the editor's default room:
+        all controllers on, every device in — the opt-out is the room's
+        ``enabled`` flag, not the absence of an entry. Idempotent; runs
+        at setup and whenever the config changes so a freshly created
+        HA area acts after the next reload without a single click.
+        """
+        cfg = self.config
+        for ha_area in ar.async_get(self.hass).async_list_areas():
+            if ha_area.id in cfg.areas:
+                continue
+            cfg.areas[ha_area.id] = AreaConfigT(
+                area_id=ha_area.id,
+                domains=dict.fromkeys(V1_DOMAINS, True),
+            )
+
     async def async_setup(self) -> None:
+        self._materialize_areas()
         self._rebuild_runtime()
         await self._restore_manual()
         await self._restore_latches()
@@ -235,6 +255,7 @@ class DynamicEnvironmentCoordinator:
 
     def config_changed(self, _config: HouseConfig) -> None:
         """Store listener: config layout changed → rebuild + re-evaluate."""
+        self._materialize_areas()
         self._rebuild_runtime()
         self.hass.async_create_task(self._resubscribe_and_tick())
 
@@ -246,7 +267,7 @@ class DynamicEnvironmentCoordinator:
         self._apply_auto()
         cfg = self.config
         new: dict[str, AreaRuntime] = {}
-        for area_id, area in cfg.areas.items():
+        for area_id, area in cfg.live_areas().items():
             old = self.areas.get(area_id)
             rt = old or AreaRuntime(area_id)
             if rt.select_value == rt.mode and old is None:
@@ -352,7 +373,7 @@ class DynamicEnvironmentCoordinator:
             if robot:
                 one_robot[fid] = robot
 
-        for area_id, area in cfg.areas.items():
+        for area_id, area in cfg.live_areas().items():
             ents = members.get(area_id, {})
             enabled = set(cfg.enabled_domains(area_id))
             buckets: dict[str, list[str]] = {}
@@ -461,7 +482,7 @@ class DynamicEnvironmentCoordinator:
             watched.add(g.weather_entity)
         if g.security_entity:
             watched.add(g.security_entity)
-        for area in cfg.areas.values():
+        for area in cfg.live_areas().values():
             # global exceptions never register interest (D-2026-26)
             watched.update(e for e in area.membership if e not in excluded)
             # role view = explicit + auto-discovered (D-2026-75): every
@@ -614,7 +635,7 @@ class DynamicEnvironmentCoordinator:
             return
         if event.context.parent_id is not None:
             return  # automation-driven, not a human
-        for area_id, area in self.config.areas.items():
+        for area_id, area in self.config.live_areas().items():
             if (
                 area.controlled_by(entity_id)
                 and area.participates(entity_id)
@@ -1038,7 +1059,9 @@ class DynamicEnvironmentCoordinator:
 
     def _domain_enabled(self, domain: str, scope_key: str) -> bool:
         if scope_key == "":
-            return any(a.domain_enabled(domain) for a in self.config.areas.values())
+            return any(
+                a.domain_enabled(domain) for a in self.config.live_areas().values()
+            )
         area = self.config.areas.get(scope_key)
         return bool(area and area.domain_enabled(domain))
 
@@ -1225,7 +1248,7 @@ class DynamicEnvironmentCoordinator:
         the room should currently look like.
         """
         for entity_id in entities:
-            for area_id, area in self.config.areas.items():
+            for area_id, area in self.config.live_areas().items():
                 if area.controlled_by(entity_id) and area.participates(entity_id):
                     rt = self.areas.get(area_id)
                     if rt is not None:

@@ -26,7 +26,7 @@ async def async_setup_entry(
 ) -> None:
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[BinarySensorEntity] = []
-    for area_id in coord.config.areas:
+    for area_id in coord.config.live_areas():
         entities.extend(
             [
                 AreaOccupiedSensor(coord, area_id),

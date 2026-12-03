@@ -31,7 +31,7 @@ async def async_setup_entry(
         HouseSourceSensor(coord),
         HouseDiagnosticsSensor(coord),
     ]
-    for area_id, area in coord.config.areas.items():
+    for area_id, area in coord.config.live_areas().items():
         entities.extend(
             [
                 AreaLuxSensor(coord, area_id),
