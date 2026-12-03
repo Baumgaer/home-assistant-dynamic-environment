@@ -297,13 +297,16 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert meta["light_types"] == ["main", "ambient", "task", "night"]
     assert "living_room" in body["proposals"]
 
-    # add one area, drop another — the write reloads the entry
+    # add one area, switch another off — the write reloads the entry.
+    # since D-2026-77 a room opts out with `enabled: false` instead of
+    # being deleted: a registry area missing from the config would just
+    # be materialised as the default (all-on) room again
     raw["areas"]["study"] = {
         "class": "inhabited",
         "domains": {"lighting": True},
         "membership": [],
     }
-    del raw["areas"]["kitchen"]
+    raw["areas"]["kitchen"]["enabled"] = False
     raw["graph"]["edges"] = [
         e for e in raw["graph"]["edges"] if set(e["between"]) <= set(raw["areas"])
     ]
@@ -311,7 +314,10 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert resp.status == 200
     await hass.async_block_till_done()
     coord = test_integration.coord_of(hass)
-    assert "study" in coord.config.areas and "kitchen" not in coord.config.areas
+    assert "study" in coord.config.areas
+    assert "kitchen" in coord.config.areas  # settings survive the switch-off
+    assert not coord.config.areas["kitchen"].enabled
+    assert "kitchen" not in coord.config.live_areas()
     # the per-room controller devices follow the configuration (D-2026-27)
     from homeassistant.helpers import device_registry as dr
 

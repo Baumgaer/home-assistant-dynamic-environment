@@ -788,6 +788,9 @@ class ConfigView(_EditorView):
 
         ent_reg = ent_reg_mod.async_get(hass)
         dev_reg = dev_reg_mod.async_get(hass)
+        # every registry area counts (D-2026-77) — a room the user never
+        # opened still lists what auto-discovery would pick up
+        all_area_ids = {a["id"] for a in ha_areas}
         area_entities: dict[str, list[dict]] = {}
         for entry in ent_reg.entities.values():
             if entry.disabled_by or entry.hidden_by:
@@ -800,7 +803,7 @@ class ConfigView(_EditorView):
             if area_id is None and entry.device_id:
                 dev = dev_reg.async_get(entry.device_id)
                 area_id = dev.area_id if dev else None
-            if area_id not in configured:
+            if area_id not in all_area_ids:
                 continue
             state = hass.states.get(entity_id)
             devclass = (
