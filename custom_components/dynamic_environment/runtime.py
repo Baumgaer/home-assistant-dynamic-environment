@@ -50,6 +50,13 @@ class AreaRuntime:
     #: without presence sensorry holds at most until that horizon
     #: (D-2026-32, D-2026-53). Value: the last hand on the device.
     held: dict[str, datetime] = field(default_factory=dict)
+    #: holds the empty-release gate may end (D-2026-81): entities whose
+    #: room presence has been seen *occupied* at some point since the
+    #: hand — proof the holder was sensed and could leave. A holder no
+    #: sensor ever saw (motion-blind corner) is only given back by the
+    #: auto-release horizon or release_override, never by a mere
+    #: "empty" reading seconds after the touch.
+    held_seen: set[str] = field(default_factory=set)
     last_command: dict[str, Any] = field(default_factory=dict)  # dedup per controller
     #: latest decision per domain for the diagnostics sensors (D-2026-65) —
     #: domain → {verdict, at, …facts}; rebuilt from scratch on every tick

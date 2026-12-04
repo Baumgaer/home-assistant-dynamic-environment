@@ -650,6 +650,11 @@ class DynamicEnvironmentCoordinator:
                 # the auto-release timer counts from the last hand on the
                 # device, so repeated fiddling keeps it held (D-2026-62)
                 rt.held[entity_id] = datetime.now()
+                # a room already reading occupied proves where the
+                # operator stands — the hold is confirmed at once, so
+                # leaving right away still ends it (D-2026-81)
+                if rt.occupied:
+                    rt.held_seen.add(entity_id)
                 if is_new:
                     _LOGGER.debug("manual hold on %s (%s)", entity_id, area_id)
                     self._persist_manual()
@@ -786,17 +791,31 @@ class DynamicEnvironmentCoordinator:
             self._umschaltzeiten[rt.area_id] = now
             last_flip = now
         rt.occupied = occupied
-        # leaving the room releases every manual hold (D-2026-32) — but
-        # only where presence has actually *been seen* empty. A room
-        # without presence sensorry is never seen empty at all, and one
-        # whose sensors have not reported yet (restart warm-up) must not
-        # discard a freshly restored hold either (D-2026-53)
+        # a holder presence has seen is a holder that can leave: while
+        # the room reads occupied, every current hold is confirmed
+        # (D-2026-81)
+        if occupied and rt.held:
+            unseen = set(rt.held) - rt.held_seen
+            if unseen:
+                rt.held_seen.update(unseen)
+                _LOGGER.debug("presence confirms the holders in %s", rt.area_id)
+        # leaving the room releases every *confirmed* manual hold
+        # (D-2026-32) — but only where presence has actually *been seen*
+        # empty, and only for holds presence confirmed since the hand
+        # (D-2026-81): an operator the sensors never saw would otherwise
+        # be handed back to the house seconds after touching the switch.
+        # A room without presence sensorry is never seen empty at all,
+        # and one whose sensors have not reported yet (restart warm-up)
+        # must not discard a freshly restored hold either (D-2026-53)
         if not occupied and (auf_values or zone_seen) and rt.held:
-            released = sorted(rt.held)
-            rt.held.clear()
-            self._release_memory(rt.area_id, released)
-            self._persist_manual()
-            _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
+            released = sorted(e for e in rt.held if e in rt.held_seen)
+            if released:
+                for ent in released:
+                    rt.held.pop(ent, None)
+                    rt.held_seen.discard(ent)
+                self._release_memory(rt.area_id, released)
+                self._persist_manual()
+                _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
         # auto-release: after manual_release_h hours without a hand on it
         # the device goes back to the house — for a room without presence
         # sensorry this is the only release it ever sees (D-2026-62)
@@ -806,6 +825,7 @@ class DynamicEnvironmentCoordinator:
             stale = sorted(e for e, since in rt.held.items() if since <= horizon)
             for ent in stale:
                 rt.held.pop(ent, None)
+                rt.held_seen.discard(ent)
             if stale:
                 self._release_memory(rt.area_id, stale)
                 self._persist_manual()
@@ -1362,12 +1382,14 @@ class DynamicEnvironmentCoordinator:
             if entity_ids is None:
                 released_by_area[aid] = sorted(rt.held)
                 rt.held.clear()
+                rt.held_seen.clear()
                 if area_id is not None:
                     rt.override_bis = None
             else:
                 for ent in entity_ids:
                     if ent in rt.held:
                         rt.held.pop(ent)
+                        rt.held_seen.discard(ent)
                         released_by_area.setdefault(aid, []).append(ent)
         if released_by_area:
             for aid, ents in released_by_area.items():

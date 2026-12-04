@@ -465,7 +465,9 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     moved = {e for c in moves for e in _cover_targets(c)}
     assert "cover.kitchen_west" not in moved
 
-    # the release service gives it back → the next tick opens it
+    # the release service gives it back — and the house has nothing to
+    # demand right now (the sun sits in the east, and it never closed
+    # this blind itself), so the human position simply stands (D-2026-81)
     await hass.services.async_call(
         DOMAIN, "release_override", {"entity_id": "cover.kitchen_west"}, blocking=True
     )
@@ -474,7 +476,7 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     await coord.force_recompute()
     bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
     assert bs.attributes["held_entities"] == []
-    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
+    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
 
     # --- climate: a hand turns the thermostat up → held, eco must wait
     hass.states.async_set(
@@ -541,14 +543,15 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
     assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
 
-    # past the horizon the next tick takes the blind back: hold gone and
-    # the shading decision re-asserted (the sun is east, so it opens)
+    # past the horizon the next tick takes the blind back: hold gone —
+    # but the sun sits in the east and the house never closed this blind
+    # itself, so nothing is demanded and the position stands (D-2026-81)
     coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
         hours=7
     )
     await coord.force_recompute()
     assert coord.areas["kitchen"].held.keys() == set()
-    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
+    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
     bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
     assert bs is not None and bs.state == "off"
 
@@ -571,6 +574,55 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     )
     await coord.force_recompute()
     assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+
+async def test_hold_survives_a_presence_blind_corner(hass: HomeAssistant) -> None:
+    """D-2026-81: an operator the sensors never saw keeps the device.
+
+    The reported bug: a hand on the blinds in a room whose presence
+    sensor does not notice the operator — the empty-release fired on
+    the next tick and the shading engine immediately opened the blinds
+    the human had just closed, over and over. An "empty" reading says
+    nothing about someone the sensors never saw; only a hold presence
+    confirmed since the hand may end that way. Presence sensorry stays
+    entirely optional — unconfirmed holds still end with the
+    auto-release horizon, sensorless rooms included.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("binary_sensor.kitchen_motion", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    # the hand on the blind — presence never notices its operator
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # the room reads empty — yet the hold stands: the sensors never saw
+    # the operator, so nothing proves they left, and no shading engine
+    # may move the blind a human just set
+    moves.clear()
+    await coord.force_recompute()
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
+
+    # presence finally spots the operator …
+    hass.states.async_set("binary_sensor.kitchen_motion", "on")
+    await coord.force_recompute()
+    # … so going empty now legitimately ends the hold
+    hass.states.async_set("binary_sensor.kitchen_motion", "off")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == set()
 
 
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
@@ -2046,9 +2098,10 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     The user's living room has no sensorry at all. A hand on the lamp,
     the thermostat or a window blind must register and survive ticks
     and restarts — while sensors are unknown (restart warm-up) as well
-    as when absent; only a room *seen* empty releases automatically,
-    and ``release_override`` always gives devices back. Manually
-    selected modes persist the same way.
+    as when absent; only a room *seen* empty — after presence confirmed
+    the holder (D-2026-81) — releases automatically, and
+    ``release_override`` always gives devices back. Manually selected
+    modes persist the same way.
     """
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
@@ -2138,14 +2191,23 @@ async def test_manual_holds_survive_unmeasured_room(hass: HomeAssistant) -> None
     await hass.async_block_till_done()
     assert coord_of(hass).areas["living_room"].held.keys() == set()
 
-    # and once the room is *seen* empty, holds release automatically —
-    # presence off is a reading, absence of readings is not
+    # and a hold ends when presence saw the operator and then saw them
+    # go — a lone "off" reading says nothing about someone the sensors
+    # never noticed (D-2026-81; it used to release instantly, which is
+    # exactly what yanked the blinds back up seconds after a touch)
     hass.states.async_set("binary_sensor.presence_lr", "off")
     await hass.async_block_till_done()
     coord3 = coord_of(hass)
     hass.states.async_set("light.lr_floor_lamp", "on", {"brightness": 180})
     await hass.async_block_till_done()
     assert "light.lr_floor_lamp" in coord3.areas["living_room"].held
+    await coord3.force_recompute()
+    assert coord3.areas["living_room"].held.keys() == {"light.lr_floor_lamp"}
+    # presence finally spots the operator …
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    await coord3.force_recompute()
+    # … and the room seen empty after that gives the lamp back
+    hass.states.async_set("binary_sensor.presence_lr", "off")
     await coord3.force_recompute()
     assert coord3.areas["living_room"].held.keys() == set()
 
