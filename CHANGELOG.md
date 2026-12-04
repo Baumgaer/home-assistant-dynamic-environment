@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.2 — 2026-12-04
 
 ### Added
 - **The heating absence ladder is live (D-2026-87).** The two knobs
