@@ -2404,3 +2404,37 @@ fights a position it never asked to move, and a released night cover
 goes *down* — the trigger that closed it still speaks. Test doctrine
 flipped accordingly: release into darkness recloses, release without
 demand issues nothing, and an unconfirmed "empty" never ends a hold.
+
+## D-2026-82 · Handing a device back returns it to the rhythm
+
+**Context.** D-2026-81 had a release re-take a device only where the
+house *positively demanded* a position right now — "no demand, the
+human's position stands". The field trial showed that strands devices:
+a blind lowered at noon and released (or given back by the 12 h hand
+window after a long sleep) stayed down — with no sun on the glass the
+sun path demanded nothing, so "back into Auto" never happened. Fixing
+it by hand would mean driving the blind *and* releasing it *and*
+handing the house the domain back — the opposite of a house that
+works. Mode changes showed the same gap: switching `Sleep` → `Auto`
+left the bedroom blinds down.
+
+**Decision.** Release means *back into the automatic flow*: the house
+re-asserts its currently computed target, opening included — the
+baseline of a cover with no demand is open, and the position a human
+left does not survive the hand-back. The two fixes from D-2026-81
+stand and carry the original report on their own: an "empty" reading
+ends only a *confirmed* hold (presence must have noticed the holder
+since the touch; rooms without presence sensorry are untouched), and
+blackout ownership is decided by the latch alone — releasing into
+darkness re-arms the blackout, so the cover goes *down*, never up.
+Additionally, picking a mode on any select is itself a hand-back:
+every manual hold of the picked scope — one room, or the whole house
+on the house select — ends with it; `Manual` alone keeps holds
+standing, because there the house is told to keep its hands off.
+
+**Consequences.** While a hold stands, nothing moves the device; when
+it ends — by service, by horizon, by a confirmed empty room or by a
+mode pick — the house's rhythm takes over on the next tick. The fight
+from the report was the premature release plus the blackout bypass,
+both still fixed; re-asserting the Soll after a *real* release is
+what "Auto" means.

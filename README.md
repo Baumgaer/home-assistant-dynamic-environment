@@ -67,14 +67,21 @@ flowchart LR
 - **Manual operation** holds *the device you touched* — that lamp, that
   blind, that thermostat stays exactly as you left it, while the
   automation keeps driving everything else. In rooms that measure
-  presence the hold ends when the room empties; everywhere else a
-  global **Hand control** window (`manual_release_h`, default 12 h)
-  gives the device back to the house once no hand has been on it for
-  that long, so even a room with no presence sensor is never locked out
-  forever. You can always return it sooner with the `release_override`
-  service (the natural long-press action on a dashboard button), and
-  set the window to `0` to go back to hold-until-released — holds as
-  well as manually selected modes survive restarts. The room's **Manual
+  presence the hold ends when the room is *seen* empty — and only for
+  a holder the sensors actually noticed, never for someone they never
+  saw; everywhere else a global **Hand control** window
+  (`manual_release_h`, default 12 h) gives the device back to the
+  house once no hand has been on it for that long, so even a room with
+  no presence sensor is never locked out forever. You can always
+  return it sooner with the `release_override` service (the natural
+  long-press action on a dashboard button) — and any mode you pick by
+  hand does it too, house-wide or per room (`Manual` excepted: there
+  the house keeps its hands off). Handing a device back returns it to
+  the automatic rhythm: the house re-asserts its current target — a
+  blackout cover released into darkness closes again, a blind with no
+  demand rises. Set the window to `0` to go back to
+  hold-until-released — holds as well as manually selected modes
+  survive restarts. The room's **Manual
   Override** binary sensor tells your dashboard who is steering: on
   while a hold or a timed override
   runs, and its
