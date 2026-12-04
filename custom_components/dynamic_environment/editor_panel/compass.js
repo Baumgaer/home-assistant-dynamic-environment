@@ -111,8 +111,13 @@ export function el(name, attrs = {}, ...kids) {
 // Native HA icon: ha-icon renders Home Assistant's bundled MDI set (24 px,
 // currentColor) inside the panel's shadow DOM. Names that are not "mdi:…"
 // stay plain text, so call sites can pass either.
+// Any "<collection>:<name>" goes to <ha-icon>: MDI, the FontAwesome
+// webfonts and every icon set the frontend has registered — installed
+// packs like "phu:" render exactly as they do in HA's own cards.
+// Strings without a collection prefix stay plain text, which keeps
+// every call site that passes labels working unchanged.
 export function icon(name, cls) {
-  if (typeof name === "string" && name.startsWith("mdi:")) {
+  if (typeof name === "string" && /^[a-z][a-z0-9-]*:\S+$/i.test(name)) {
     const i = document.createElement("ha-icon");
     i.setAttribute("icon", name);
     i.className = cls || "de-icon";

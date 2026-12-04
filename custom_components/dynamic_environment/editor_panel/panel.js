@@ -17,11 +17,12 @@
 
 import { el, icon, sunDialog, miniCompass } from "./compass.js";
 
-// Native HA chrome wherever the frontend offers it: ha-icon ships Home
-// Assistant's own MDI icons (24 px, currentColor) and ha-menu-button is
-// the real sidebar opener — the editor uses these elements rather than
-// emoji or hand-drawn lookalikes, so every glyph ages with HA itself.
-// icon() (from compass.js) turns an "mdi:…" name into the element; anything
+// Native HA chrome wherever the frontend offers it: ha-icon renders every
+// icon set the frontend knows — MDI, the FontAwesome webfonts and installed
+// packs like "phu:" alike (24 px, currentColor) — and ha-menu-button is the
+// real sidebar opener. The editor uses these elements rather than emoji or
+// hand-drawn lookalikes, so every glyph ages with HA itself. icon() (from
+// compass.js) turns any "<collection>:<name>" into the element; anything
 // else stays plain text, which keeps every former call site working unchanged.
 
 // What the native entity rows show: the entity's own icon when it has
@@ -164,6 +165,9 @@ details[open] > summary .de-caret { transform:none; }
 .de-expOpen > .de-expHead .de-expCaret { transform:none; }
 .de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }
+/* a person's avatar in a head — same footprint as the card icons */
+.de-avatar { width:26px; height:26px; flex:none; border-radius:50%;
+  object-fit:cover; background:var(--secondary-container-color); }
 .de-expTitle { margin:0; font-size:1.04em; font-weight:500; flex:none;
   max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-expSummary { display:flex; align-items:center; gap:6px; flex:1; min-width:0;
@@ -834,7 +838,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     const head = el("div", { class: "de-expHead" });
     head.appendChild(icon("mdi:chevron-down", "de-expCaret"));
-    if (opts.icon) head.appendChild(icon(opts.icon, "de-cardIcon"));
+    // an iconNode (a person's avatar) wins over the plain icon name
+    if (opts.iconNode) head.appendChild(opts.iconNode);
+    else if (opts.icon) head.appendChild(icon(opts.icon, "de-cardIcon"));
     head.appendChild(el("h3", { class: "de-expTitle", text: opts.title || "" }));
     const sums = (opts.summary || []).filter(Boolean);
     // the summary always takes the flex space — power and delete sit
@@ -3228,10 +3234,25 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return frag;
   }
 
+  // the person's own avatar when HA has one (Settings → People → photo) —
+  // the person entity carries it as entity_picture, relative to the host
+  _personAvatar(entityId) {
+    const st = this._hass?.states?.[entityId];
+    const pic = st?.attributes?.entity_picture;
+    if (typeof pic !== "string" || !pic) return null;
+    const img = document.createElement("img");
+    img.className = "de-avatar";
+    img.src = pic.startsWith("/") ? `${location.origin}${pic}` : pic;
+    img.alt = "";
+    img.addEventListener("error", () => img.remove(), { once: true });
+    return img;
+  }
+
   _personCard(p) {
     const z = this._state;
     const g = z.cfg.config.global;
     return this._expandable(`person:${p.person}`, {
+      iconNode: this._personAvatar(p.person),
       icon: "mdi:account-outline",
       title: labelOf(this._hass, p.person) || p.person,
       remove: {
@@ -3682,14 +3703,15 @@ function dedupe(list) {
   return [...new Set(list.filter(Boolean))];
 }
 
-// registry icons (rooms, floors): ha-icon renders the bundled webfont
-// sets; anything exotic (uploaded SVGs, "fn:"/"local:") falls back to
-// the block's own default icon
+// Registry icons (rooms, floors): whatever the HA registry holds goes
+// straight to ha-icon — MDI, the FA webfonts, installed packs ("phu:")
+// and uploaded sets included. A bare name follows the HA convention of
+// meaning MDI; only a missing icon falls back to the block's default.
 function registryIcon(name) {
-  return typeof name === "string" &&
-    /^(mdi|mdi-light|fas|far|fab|fal|fad):/.test(name)
-    ? name
-    : null;
+  if (typeof name !== "string") return null;
+  const n = name.trim();
+  if (!n) return null;
+  return /^[a-z][a-z0-9-]*:/i.test(n) ? n : `mdi:${n}`;
 }
 
 function labelOf(hass, entityId) {
