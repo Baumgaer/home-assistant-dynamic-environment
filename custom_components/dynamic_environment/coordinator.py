@@ -1336,11 +1336,21 @@ class DynamicEnvironmentCoordinator:
 
     # ----------------------------------------------------------- write paths
     def async_set_select(self, area_id: str | None, value: str) -> None:
-        """Select entities write their value; re-resolve immediately."""
+        """Select entities write their value; re-resolve immediately.
+
+        Picking a mode by hand is the human handing the house back over
+        (D-2026-82): every manual hold in the picked scope — one area,
+        or the whole house on the house select — ends with it, so the
+        devices return to the automatic rhythm without a separate
+        ``release_override``. Only ``Manual`` keeps the holds standing:
+        there the house is told to keep its hands off.
+        """
         if area_id is None:
             self.house.select_value = value
         else:
             self.areas[area_id].select_value = value
+        if value != modes_engine.MODE_MANUAL:
+            self.release_holds(None, area_id)
         self._persist_manual()
         self._schedule_tick()
 

@@ -465,9 +465,9 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     moved = {e for c in moves for e in _cover_targets(c)}
     assert "cover.kitchen_west" not in moved
 
-    # the release service gives it back — and the house has nothing to
-    # demand right now (the sun sits in the east, and it never closed
-    # this blind itself), so the human position simply stands (D-2026-81)
+    # the release service gives it back — and "back" is the automatic
+    # rhythm (D-2026-82): the sun sits in the east, so the blind's
+    # baseline is open and the next tick re-asserts it
     await hass.services.async_call(
         DOMAIN, "release_override", {"entity_id": "cover.kitchen_west"}, blocking=True
     )
@@ -476,7 +476,7 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
     await coord.force_recompute()
     bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
     assert bs.attributes["held_entities"] == []
-    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
 
     # --- climate: a hand turns the thermostat up → held, eco must wait
     hass.states.async_set(
@@ -543,15 +543,15 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
     assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
 
-    # past the horizon the next tick takes the blind back: hold gone —
-    # but the sun sits in the east and the house never closed this blind
-    # itself, so nothing is demanded and the position stands (D-2026-81)
+    # past the horizon the next tick takes the blind back: hold gone and
+    # the automatic rhythm re-asserted — the sun sits in the east, so
+    # the blind opens (D-2026-82)
     coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
         hours=7
     )
     await coord.force_recompute()
     assert coord.areas["kitchen"].held.keys() == set()
-    assert "cover.kitchen_west" not in {e for c in moves for e in _cover_targets(c)}
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
     bs = hass.states.get("binary_sensor.dynamic_environment_kitchen_manual_override")
     assert bs is not None and bs.state == "off"
 
@@ -623,6 +623,48 @@ async def test_hold_survives_a_presence_blind_corner(hass: HomeAssistant) -> Non
     hass.states.async_set("binary_sensor.kitchen_motion", "off")
     await coord.force_recompute()
     assert coord.areas["kitchen"].held.keys() == set()
+
+
+async def test_mode_switch_hands_holds_back(hass: HomeAssistant) -> None:
+    """D-2026-82: picking a mode means "house, take over again".
+
+    A resident lowers the blind by hand, then switches the house mode —
+    the hold must not survive that pick: the blind returns to the
+    automatic rhythm without a separate ``release_override``. ``Manual``
+    is the exception: entering it the house is told to keep its hands
+    off, so the holds stand.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 90.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    # the hand on the blind
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # entering Manual keeps the respect — the house stays its hands off
+    coord.async_set_select(None, "Manual")
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # switching back to Auto is the hand-back: hold gone, and the next
+    # tick re-asserts the automatic position — the sun sits in the east,
+    # so the blind opens
+    coord.async_set_select(None, "Auto")
+    await hass.async_block_till_done()
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == set()
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
 
 
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
