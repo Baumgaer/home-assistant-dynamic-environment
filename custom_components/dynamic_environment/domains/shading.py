@@ -113,9 +113,8 @@ class _ShadeMove:
     target: int | None = None
     dark_since: datetime | None = None
     #: a manual hold just released — the next computed position is
-    #: asserted even when it is only holding (D-2026-32 lifecycle; an
-    #: opening is only ever asserted when the sun path closed the cover
-    #: itself — D-2026-81)
+    #: asserted even when it only holds, opening included (D-2026-32
+    #: lifecycle, D-2026-82); a blackout-owned cover never gets it
     assert_next: bool = False
 
 
@@ -180,19 +179,16 @@ class ShadingController(DomainController):
         await self._positions(covers, position)
 
     def release_entities(self, entity_ids: list[str], area_id: str) -> None:
-        """Devices came back from a manual hold (D-2026-32, D-2026-81).
+        """Devices came back from a manual hold (D-2026-32, D-2026-81/82).
 
-        The house re-takes a released device only where it *positively*
-        demands a position right now — a demand that was never made must
-        never open anything over the human's leftover position:
-
-        - a blackout still owning the cover re-arms its latch, so the
-          down trigger that is still true closes the device again on the
-          next schedule/baseline pass;
-        - a sun-path memory with a live shading demand re-asserts it
-          (``assert_next`` breaks through the holding gate);
-        - where nothing demands anything, the position the human left
-          simply stands.
+        Giving a device back means *back into the automatic flow*
+        (D-2026-82): the house re-asserts its currently computed target
+        — opening included, because a cover with no demand has open as
+        its baseline and the human's leftover position does not survive
+        the release. One exception: a blackout still owning the cover
+        re-arms its latch instead, so the blackout — not the sun path —
+        takes the device back: the down trigger that is still true
+        closes it again on the next schedule/baseline pass (D-2026-81).
         """
         super().release_entities(entity_ids, area_id)
         blinds = set(self.role(area_id, ROLE_BLINDS))
@@ -208,8 +204,9 @@ class ShadingController(DomainController):
                 self._shade.pop(cover, None)
                 continue
             mem = self._shade.get(cover)
-            if mem is not None:
-                mem.assert_next = True
+            if mem is None:
+                mem = self._shade[cover] = _ShadeMove()
+            mem.assert_next = True
 
     # ------------------------------------------------------------ auto path
     async def _auto_shade(self, view: AreaView) -> None:
@@ -280,15 +277,21 @@ class ShadingController(DomainController):
         fresh command, and because the sun path kept issuing "open" for a
         cover the night rest had just closed. The rules:
 
-        Opening is never a demand of its own (D-2026-81):
+        The rules (D-2026-58, D-2026-81/82):
 
         - While a blackout owns this cover, the sun path never moves it —
-          darkness outranks the sun, whatever its own memory says.
-        - Without a sun-driven close of its own the sun path never opens
-          a cover — the position a human left simply stands.
-        - The first observation after boot never opens blindly — the sun
-          path only releases what it closed itself (same respect as the
-          night rest has always had).
+          darkness outranks the sun, whatever its own memory says. This
+          is what makes a release into darkness close the cover again
+          instead of opening it (D-2026-81).
+        - Otherwise the computed target is the target: a release re-
+          asserts it, opening included (D-2026-82) — a cover with no
+          demand belongs fully open, and giving a device back means
+          returning to the house's rhythm, not parking it where the
+          human left it.
+        - Without an assertion the sun path only ever releases what it
+          closed itself — the first observation after boot commands
+          nothing, and a position no demand moved stays untouched (same
+          respect as the night rest has always had).
         - A cover still moving from the last command is left alone.
         - Re-targets inside the dead band never move hardware.
         - A *weather*-caused release (the sky only temporarily denies the
@@ -312,15 +315,10 @@ class ShadingController(DomainController):
             mem.assert_next = False
             gate("blackout owns this cover — darkness outranks the sun")
             return
-        if value == 0:
-            if current <= 0:
-                # the sun path never asked this cover to close — a
-                # "target" of 0 is silence, not an opening command
-                mem.target = 0
-                mem.assert_next = False
-                gate("no sun demand — the position stays as it is")
-                return
-        elif value == current and not mem.assert_next:
+        if value == current and not mem.assert_next:
+            # nothing moved the target and nothing demands a re-assert —
+            # a fresh memory (boot) sits at 0, so booting in daylight
+            # stays silent here too
             gate(f"holding {mem.target}")
             return
         state = self.coord.hass.states.get(cover)

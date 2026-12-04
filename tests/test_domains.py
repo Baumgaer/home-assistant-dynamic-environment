@@ -558,20 +558,22 @@ async def test_release_never_opens_a_cover_the_dark_owns() -> None:
     assert 0 in positions(controller)
 
 
-async def test_release_without_demand_leaves_the_position_alone() -> None:
-    """Noon, no sun on this glass: the sun path's "0" is silence.
+async def test_release_returns_the_cover_to_the_auto_flow() -> None:
+    """Noon, no sun on this glass: releasing hands the cover back.
 
-    With nothing demanded, a released device keeps the position the
-    human left — the house re-takes control without wresting the
-    position away (which is what yanked the blinds up six times).
+    A cover with no demand has *open* as its baseline, and giving a
+    device back means returning to the house's rhythm (D-2026-82) — so
+    the release re-asserts it and the blind rises. What the D-2026-81
+    fix keeps is the respect *while the hold stands* and the blackout's
+    claim over a release into darkness.
     """
     window = WindowConfig(id="w", cover="cover.w", night=False)  # shading only
     controller = schedule_controller(window, elevation=30.0, now=NOW.replace(hour=12))
-    await controller._auto_shade(view())  # first observation, no demand
+    await controller._auto_shade(view())  # first observation, nothing demanded
     controller.release_entities(["cover.w"], "bedroom")
     controller.coord.commands.clear()
     await controller._auto_shade(view())
-    assert controller.coord.commands == []
+    assert 100 in positions(controller)  # fully open — back in the flow
 
 
 async def test_schedule_night_rest_pair() -> None:
