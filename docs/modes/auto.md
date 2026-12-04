@@ -1,0 +1,61 @@
+# Auto — the full programme
+
+**What it is.** The normal state of a lived-in house: every controller
+follows sun, weather and presence with its complete logic. All other
+modes are variations on this.
+
+## Lighting
+
+- The room aims to stay inside its lux band: at or above `lux_max`
+  (100 lx) the lamps stay off, below `lux_min` (45 lx) they carry the
+  room, in between nothing changes.
+- Brightness and colour follow the **circadian curve** — roughly
+  1800 K / 60 % in the early morning, climbing to 6000 K / 100 % around
+  noon, gently sinking back through the evening. Main lamps lead,
+  ambient lamps stay `ambient_drop_pct` (45) points below the main
+  light, task lights keep a work-time boost.
+- **Zones** aim the light: lamps assigned to a zone only participate
+  while that corner is occupied.
+- An empty room goes dark after its presence demotion.
+- Transit rooms light *with* whoever walks through, at
+  `transit_dim_frac` (0.9) of normal brightness — regardless of lux.
+
+## Heating
+
+- Occupied → **comfort** (`comfort_temp`, default 21 °C, or the value
+  the house learned from your thermostat turning).
+- Empty for less than `eco_delay_min` (30) → the last preset *holds* —
+  who only visits the garden comes back into a warm room.
+- Empty longer → **eco** (`eco_delta` = 2 °C below comfort).
+- A return is expected (learned rhythm, `reheat_lead_min` 45 min plus
+  the learned ramp and `resume_buffer_min` 20) → the house pre-heats so
+  that it is warm *at* arrival.
+- Anti-thrash: `setback_hysteresis_k` 0.5 K, `preset_hold_min` 30,
+  `max_changes_per_day` 12, and nothing ever drops below `frost_min`
+  (5 °C).
+
+## Shading
+
+The full sun logic: a cover moves only when the sun geometrically hits
+its glass (elevation band + facing sector), the weather positively says
+sun, and the room is actually bright (`shade_lux_min` 2000 lx → 0
+demand, `shade_lux_max` 20000 lx → full demand). Target position
+`shade_position` (40 %), clamped per window. Open window → covers go to
+`vent_position` (20); open door → fully up. Each opening's own night
+schedule (close at dusk, open at dawn, or times) runs as configured.
+
+## Notifications
+
+Everything gets through, politely: pushes at `info`, speakers may
+announce (ducked, rate-limited, silent during night rest).
+
+## Fine points
+
+- **Bedroom morning:** blackout covers open at their `up_at` trigger —
+  default `dawn` (sun at −4°, i.e. during morning twilight). Bedrooms
+  usually set `morning` (+6°, later) and always respect the wake gate:
+  nobody is woken by a blind (see [sleep.md](sleep.md)).
+- **Consideration:** one person up while the partner still sleeps →
+  night lamps only at `consideration_dim_pct` (12 %), no main light,
+  heating stays at sleep level — as long as the consideration cap
+  (`consideration_max_min`, 120 min) hasn't run out.

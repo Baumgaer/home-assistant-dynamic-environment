@@ -1,0 +1,59 @@
+# Sleep — dark, quiet, cool
+
+**What it is.** The night programme. Reachable from the house select,
+from a time profile ("23:00–06:00"), from the alarm (`armed_home` /
+`armed_night`) — or per room. Everything in this mode is built around
+one promise: **nothing wakes anybody**.
+
+## Lighting
+
+- Only **night-type lamps** participate, and only when the room is both
+  occupied *and* dark — you get a faint path to the bathroom, not a
+  concert hall. Brightness cap: `night_dim_cap` (20 %).
+- Main, ambient and task lamps stay out. If you want light anyway,
+  touch it yourself — a manual hold is always stronger (see
+  [README](README.md#holds-when-you-touch-something-yourself)).
+
+## Heating
+
+- Occupied rooms go to the **sleep** preset: `sleep_delta` (2.5 °C)
+  below comfort — cool but comfortable under a duvet.
+- Bedrooms stay in sleep setback while the wake gate is on, even if the
+  house mode has already moved on — the room warms up *with* waking,
+  not before.
+
+## Shading — the morning is the hard part
+
+- Night blackout closes the openings that follow the night rest
+  (`night_blind_position`, default fully closed).
+- The morning opening waits for two things: the sun past the opening's
+  `up_at` trigger **and** the wake gate clear. The gate is open when —
+  the person's **alarm rang**, or the **wake window**
+  (`wake_window_min`, 60 min after `wake_time`) ran out, or the bed
+  sensor says the bed is empty. No alarm, no bed sensor: the window's
+  end decides.
+- Triggers to choose per opening: `dawn` (sun at −4°, opens *during*
+  morning twilight), `morning` (+6°, later and brighter), `night_rest`
+  (waits for Sleep mode to end), or a fixed time.
+
+## Notifications
+
+- Pushes at **critical** urgency only; speakers silent. The house saves
+  its opinions for the morning.
+
+## Consideration — one up, one asleep
+
+With two people in a bed and bed-side sensors, the house knows who is
+still lying there. While the other one is up and about
+(`consideration`), the sleeping room behaves like night: night lamps
+only at `consideration_dim_pct` (12 %), no main light, speakers off,
+heating stays at sleep level. Out of consideration is not forever:
+after `consideration_max_min` (120 min) the day starts regardless —
+one faulty bed sensor shouldn't darken the whole morning.
+
+## Sleep gate
+
+A `time`- or `alarm`-driven Sleep entry can be held back while its gate
+conditions hold (e.g. "bedroom speaker is playing" for 10 min) — the
+house waits and shows `gate` as mode source. Picking Sleep yourself
+skips the gate.

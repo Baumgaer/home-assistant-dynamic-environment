@@ -6,6 +6,25 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Every icon set, every face.** Room and floor cards render whatever
+  icon collection the Home Assistant registry holds — MDI, the
+  FontAwesome webfonts and installed packs like `phu:` alike — exactly
+  as HA's own cards do, and person cards show the person's avatar.
+- **Sheets that behave like the automation editor.** Closing a device
+  sheet *is* accepting — Done button, scrim, Escape or a downward swipe
+  on phones (the sheet follows the finger) all keep the live edits; a
+  discard button rewinds everything the sheet touched. Rooms, floors
+  and controllers got leaner power tooltips and tri-state floor power,
+  and the redundant section phrasing ("Dieser Raum") became "Basics".
+- **Releases are a tag push.** `.github/workflows/release.yml` verifies
+  tag ↔ `manifest.json`, runs the suite and publishes the HACS-ready
+  zip as a GitHub Release. Version **0.9.0** opens the beta.
+- **Modes, documented one by one.** `docs/modes/` explains every mode
+  (lighting, heating, shading, notifications, fine points) and the
+  machinery in front of them; the README walks a full day through the
+  defaults and lists the feature set.
+- A logo — sun path over the house, dusk in the window, blinds half
+  drawn.
 - **The editor grew floors — and the devices opt themselves in (D-2026-74/75/76).**
   Global configuration is a heading with one small card per topic
   (Environment sources, Night & quiet, Hand control, Mode scripts, Room
@@ -44,6 +63,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   serves.
 
 ### Removed
+- **The setup wizard is gone (D-2026-83).** Adding the integration is a
+  single confirmation that creates an empty house — the panel *is* the
+  onboarding, with discovery proposals and plain-language help where
+  the settings live. The wizard's window-supersedes-blinds bookkeeping
+  retired with it (covers are assigned directly now), and the smoke
+  test configures its demo house over the editor API instead.
 - The cleaning bounds `start_hour`, `end_hour` and `interval_hours` —
   the booked calendar and the once-a-day rule replaced them. Configs
   that still carry these keys (older config flows stored every bound)

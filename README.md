@@ -1,14 +1,18 @@
 <div align="center">
 
-# 🏠 Dynamic Environment
+<img src="docs/images/logo.svg" alt="Dynamic Environment" width="128" />
 
-**The rules engine for your whole house.** Lighting, shading, heating, cleaning
-and notifications for Home Assistant — driven by a world model of
-*facts → modes → rules → controllers* instead of a tree of template scripts.
+# Dynamic Environment
+
+**The house that watches the sky.** Lighting, shading, heating, cleaning
+and notifications for Home Assistant — one controller that knows your
+rooms, your people and the sun, instead of fifty YAML automations that
+don't know each other.
 
 [![CI][ci-shield]][ci-link]
+[![Release][rel-shield]][rel-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 110 passing][tests-shield]][tests-link]
+[![Tests: 170 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -16,650 +20,433 @@ and notifications for Home Assistant — driven by a world model of
 
 </div>
 
-> ⚠️ **Early development.** All functional phases P0–P6 of
-> [docs/PLAN.md](docs/PLAN.md) are implemented — 110 tests green, an
-> end-to-end smoke test against a live instance, and a point-for-point
-> [legacy cross-check](docs/LEGACY-PARITY.md). It has not run in a real
-> house yet; the HACS publication is still pending.
+> 🧪 **Beta (0.9.x).** Every feature is implemented, field-tested in a
+> real house and covered by 170 tests plus an end-to-end smoke test —
+> the feedback round before 1.0 has started. Breaking changes stay
+> possible until 1.0, but the config format has a migration path and the
+> [decision log](docs/decisions.md) explains every change.
 
 ---
 
+## Table of contents
+
+- [What you get](#what-you-get)
+- [Why another automation layer?](#why-another-automation-layer)
+- [A day with the house](#a-day-with-the-house)
+- [The modes](#the-modes)
+- [See it](#see-it)
+- [The Environment editor](#the-environment-editor)
+- [How it works](#how-it-works)
+- [Services and entities](#services-and-entities)
+- [Rules: when the defaults aren't yours](#rules-when-the-defaults-arent-yours)
+- [Install and setup](#install-and-setup)
+- [Diagnostics and troubleshooting](#diagnostics-and-troubleshooting)
+- [Development](#development)
+- [Road to 1.0](#road-to-10)
+- [Documentation map](#documentation-map)
+
+---
+
+## What you get
+
+**Presence-aware rooms.** Every Home Assistant area becomes a managed
+room with zero YAML. The room's own devices participate automatically —
+lights, motion sensors, covers, thermostats, vacuums, speakers — and you
+opt out what shouldn't belong. No entity ids to wire, no helpers to
+create.
+
+**Lighting that follows the day.** A circadian curve (≈1800 K / 60 % in
+the early morning to 6000 K / 100 % at noon, sinking through the
+evening) drives the room's lux band; **zones** aim the light at the
+corners people actually sit in — sofa, desk, counter — so lamps only
+burn where you are.
+
+**Sun-aware blinds.** Each window knows which way it faces (a phone
+compass dialog measures it), when the sun hits its glass and how far to
+drive down against the glare — scaled by how bright the room actually
+is. Night schedules close at dusk, open at dawn, and *wait for sleepers
+in the morning* — the wake gate holds the bedroom dark until the alarm
+rang or the wake window ran out. An open window pauses that window's
+shading; an open door sends every blind up.
+
+**Heating that learns.** Comfort while you're there, eco after a grace
+period when you're not, deep setback under Away, a sleep dip at night —
+and a *learned pre-heat* that has the room warm exactly when you come
+home, not two hours early.
+
+**One mode at a time.** `Auto`, `Eco`, `Away`, `Sleep`, plus the room
+moods `Focus`, `Ambience`, `Party` and the full-stop `Manual` — resolved
+house → room → hallway, from presence, your alarm panel, time profiles
+or a single tap in the UI.
+
+**A real editor panel.** The whole house configured in the browser —
+floors, rooms, devices, windows with a sun compass, zones, persons,
+passages — with plain-language help on every field, discovery proposals
+and instant apply. No YAML required for anything, and no wizard: adding
+the integration is one confirmation.
+
+**Quiet where it counts.** Night rest silences speakers, announcements
+duck the music and restore it, a per-hour budget keeps the house from
+chattering — while water alarms always get through.
+
+**Escape hatches, all the way down.** Touch any device yourself and the
+house holds *that device* and keeps its hands off the rest; every mode
+pick hands the room back to the rhythm. [Declarative YAML
+rules](docs/RULES.md) override any controller when you want your own
+business logic; diagnostics sensors show *why* the house does what it
+does.
+
 ## Why another automation layer?
 
-Because "50 YAML automations with global `input_*` helpers" stops scaling —
-yours or yours-in-ten-years. Dynamic Environment keeps the *behaviour* you
-know (presence lighting, circadian looks, shutter windows, eco heating) but
-moves the *knowledge* into one inspectable model of your house:
+Because "50 YAML automations with global `input_*` helpers" stops
+scaling — yours or yours-in-ten-years. Dynamic Environment keeps the
+*behaviour* you know (presence lighting, circadian looks, shutter
+windows, eco heating) but moves the *knowledge* into one inspectable
+model of your house:
 
 | Instead of…                                   | you get…                                        |
 | --------------------------------------------- | ----------------------------------------------- |
-| hard-wired entity ids scattered over YAML     | typed **roles** per room (`main_light`, `blinds`, `thermostats`, …) |
-| `input_boolean` note pads as state memory     | a **world model**: `occupied`, `lux`, modes, manual holds |
-| timers that *are* your business logic         | **modes** (`Auto`, `Eco`, `Away`, `Sleep`, …) resolved house → room → transit |
+| hard-wired entity ids scattered over YAML     | typed **roles** per room (`main_light`, `blinds`, `thermostats`, …) — or no roles at all: auto-discovery does the wiring |
+| `input_boolean` note pads as state memory     | a **world model**: `occupied`, `lux`, modes, manual holds — observable as sensors |
+| timers that *are* your business logic         | **modes** resolved house → room → transit, with hysteresis |
 | trigger spaghetti                             | **declarative rules** in validated YAML files    |
-| "which rule fired?" black boxes               | diagnostics, repairs entries and per-area fact sensors |
+| "which rule fired?" black boxes               | diagnostics, repairs entries and per-room fact sensors |
 
-## How it works
+## A day with the house
 
-```mermaid
-flowchart LR
-    E[(Entity states)] --> F["Facts<br/>per area + house"]
-    F --> M["Modes<br/>house → room → transit"]
-    F --> R["Rules<br/>when / then / release"]
-    M --> R
-    R --> C["Domain controllers<br/>lighting · shading · heating<br/>cleaning · notifications"]
-    M --> C
-    C --> S["Service calls<br/>with override awareness"]
+What the defaults actually do from midnight to midnight. (All numbers
+are tunable per room; defaults in parentheses.)
 
-    classDef fact fill:#e8f0fe,stroke:#4285f4,color:#1a1a1a
-    classDef mode fill:#fef7e0,stroke:#f9ab00,color:#1a1a1a
-    classDef rule fill:#fce8e6,stroke:#ea4335,color:#1a1a1a
-    classDef ctrl fill:#e6f4ea,stroke:#34a853,color:#1a1a1a
-    class F fact
-    class M mode
-    class R rule
-    class C ctrl
-```
+**Deep night.** The blackout has the windows closed (`night_blind_position`
+100 %, if the opening follows the night rest). Speakers are silent since
+the night rest window began (22:30), night lamps — and only they — carry
+a faint path at ≤20 % when someone crosses a dark room. Heating holds
+the sleep preset, 2.5 °C below comfort.
 
-- **Facts** — normalized room/global sensors are the only language rules read.
-- **Modes** are policy sets resolved on three levels; transit areas
-  (`hallway`) derive their mode automatically from the rooms they connect.
-- **Manual operation** holds *the device you touched* — that lamp, that
-  blind, that thermostat stays exactly as you left it, while the
-  automation keeps driving everything else. In rooms that measure
-  presence the hold ends when the room is *seen* empty — and only for
-  a holder the sensors actually noticed, never for someone they never
-  saw; everywhere else a global **Hand control** window
-  (`manual_release_h`, default 12 h) gives the device back to the
-  house once no hand has been on it for that long, so even a room with
-  no presence sensor is never locked out forever. You can always
-  return it sooner with the `release_override` service (the natural
-  long-press action on a dashboard button) — and any mode you pick by
-  hand does it too, house-wide or per room (`Manual` excepted: there
-  the house keeps its hands off). Handing a device back returns it to
-  the automatic rhythm: the house re-asserts its current target — a
-  blackout cover released into darkness closes again, a blind with no
-  demand rises. Set the window to `0` to go back to
-  hold-until-released — holds as well as manually selected modes
-  survive restarts. The room's **Manual
-  Override** binary sensor tells your dashboard who is steering: on
-  while a hold or a timed override
-  runs, and its
-  `held_entities` attribute names exactly which devices a hand is on —
-  e.g. a conditional badge on one blind's card via
-  `{{ 'cover.living_room_blind' in state_attr('binary_sensor.dynamic_environment_living_room_manual_override', 'held_entities') }}`.
-- **Domain controllers** know their mode, typed roles and the winning rule
-  intent — each ships a config-driven *baseline* (presence light, night rest,
-  reheat …) that user rules simply layer on top of.
-- **Why did it do that?** Every room's **Diagnostics** sensor states the
-  **Soll** it currently demands — "1 cover down · 2 lights off · heat
-  17°" — and attributes a `should` ledger pairing each wanted state with
-  what the device physically reports, next to the full reasoning:
-  per-cover schedule triggers and blackout latch, sun demand and
-  anti-thrash gates, the heating preset with its ladder reason, the
-  cleaner's waiting reason, and each manual hold with the exact moment
-  it returns to the house. **House Diagnostics** shows the raw sun, sky
-  and mode facts, and per room which mode `Auto` currently resolves to
-  with its Soll line. Quoting these two entities is all a bug report
-  needs (D-2026-65, D-2026-68).
+**Early morning, someone stirs.** A bed-side sensor reports one of two
+people awake. The rooms where someone is still sleeping switch to
+*consideration*: night lamps only at 12 %, no main light, heating stays
+at sleep level, speakers keep quiet — for at most 120 minutes, so one
+broken bed sensor can't darken the whole day. The early riser gets
+normal light in the kitchen; only the sleeping rooms stay in the dark.
 
-## House modes — one mode at a time, and how `Auto` decides
+**Dawn.** At sun elevation −4° the *dawn* trigger fires — everywhere
+except rooms whose openings wait for `morning` (+6°) or a fixed time.
+And even then the **wake gate** decides: in bedrooms, the blind stays
+down until the person's alarm entity rang, the bed reads empty, or the
+wake window (60 min after the wake time) runs out. The bedroom heats up
+toward the window's end — waking counts as arriving.
 
-The house always runs **exactly one mode**. A mode is not a scene — no
-fixed "evening lights on" script behind it. A mode changes *what the
-controllers read*: which sensor values matter, which limits apply, how
-far they may act. The same room at the same brightness looks different
-under `Auto` than under `Sleep` because the controllers ask different
-questions.
+**Morning.** The first motion in the bathroom lights it fully for a
+short visit; the kitchen — a *mixed* room — promotes to a full living
+space after 10 minutes of real presence, with the whole lighting and
+heating programme. Blinds rise with the gate released; the morning lift
+is the last opening of the night rhythm.
 
-### Who sets the mode
+**Away.** The last person leaves; presence (or the armed alarm) drops
+the house into `Away`. Lights stay dark even when the cat reports
+motion, heating steps down to the deep setback (comfort −5 °C) while
+the pre-heat learning already computes when to start warming for the
+usual return — ramp, plus a 20-minute safety buffer. Cleaning runs only
+on days booked by the cleaning calendar, once per room, and only while
+the room — and the passages to it — read free of people.
 
-Four sources may set the house mode, and only one of them is ever
-heard — the first active source wins, everything below it is not even
-consulted:
+**Sunny afternoon.** The west window reports sun: elevation inside its
+band, azimuth inside its sector, the weather entity positively sunny.
+The room measures 14 000 lx — between the demand floor (2 000 lx) and
+ceiling (20 000 lx) — so the blind glides to roughly half of its 40 %
+target. A cloud passes; nothing twitches (dead band + 15-minute settle).
+Somebody opens the window a minute later — the blind lifts to the vent
+position (20 %) and the room's heating thinks down after 5 minutes of
+truly open window. The hallway door stands open: every blind in that
+room goes fully up so no drive fights a draught — and the blackout
+latch clears so tonight's close still happens.
 
-1. **The house mode select** (`select.dynamic_environment_house_mode`).
-   As long as it reads `Auto`, control stays with the sources below.
-   Any other value *pins* the house: pick `Eco` and Eco runs until you
-   hand control back — even while the alarm is armed or it is the middle
-   of the night. The special value `Manual` pins the freeze mode itself
-   (see below).
-2. **The alarm panel.** If you connect one, arming sets the mode
-   directly: armed-away ⇒ `Away`, armed-home or armed-night ⇒ `Sleep`.
-   Disarming hands control back to the sources below.
-3. **Time profiles** (`time_profiles` on the house): entries of
-   *from → to → mode*, evaluated top to bottom, the first window that
-   contains "now" wins. This is how the evening hands the house to
-   `Ambience` or the night to `Sleep` without you touching anything —
-   e.g. `22:30 → 06:30 → Sleep`.
-4. **Presence**, the floor under everything: someone is home ⇒ `Auto`,
-   the house is empty ⇒ `Away`.
+**Dusk.** Openings with the default schedule close at −1° (bedrooms at
+−4°, or at dusk too if you ask). The circadian curve has long since
+descended; lamps take over as the lux band demands.
 
-So on a normal evening your mode walk is `Auto → (time) Ambience →
-(time) Sleep → (alarm, when you arm at night) Sleep` — and the
-`sensor.dynamic_environment_house_mode_source` tells you *which* of
-these four is currently driving, any time you wonder.
+**Evening, your hands on things.** You dim the dining lamp for dinner —
+the house holds *that lamp* and everything else keeps running. Hours
+later you pick `Auto` on the house select: the pick releases your holds
+and the lamp returns to the rhythm — with the current demand asserted,
+opening included. (Blackout outranks the sun: a cover released into
+darkness closes, never climbs.)
 
-Two house-level settings shape that walk further:
+**Night.** A time profile asks for `Sleep` at 22:45, but the sleep gate
+("bedroom speaker is playing") holds it — the house waits, shows `gate`
+as its mode source, and eases into Sleep when the music ends. Night
+falls; the cycle starts again.
 
-- **Mode scripts** (`mode_scripts`): bind a script or scene to a mode
-  and it runs whenever the house *enters* that mode — the source does
-  not matter, so Auto walking into `Sleep` at 22:30 fires the same
-  goodnight scene as picking it by hand. Leaving a mode never fires
-  anything; re-entering it later does.
-- **Sleep entry conditions** (`sleep_gate`): rows of *entity + state*
-  that must clear before the night begins. While one holds — e.g. the
-  bedroom speaker is still `playing` — a time- or alarm-driven switch
-  into `Sleep` is deferred (the source sensor reads `gate`); the moment
-  it clears, the house falls asleep normally. Choosing `Sleep` by hand
-  always works — the gate delays automation, never you.
+## The modes
 
-### Ranks — how rooms and hallways relate
+One mode rules the house; every room follows or states its own will.
+The full semantics — lighting, heating, shading, notifications per mode
+— live in [docs/modes/](docs/modes/README.md):
 
-Every mode has a **rank**: `Away` and `Sleep` at 0, `Eco` at 1, `Auto`
-at 2, `Focus` at 3, `Ambience` at 4, `Party` at 5. Ranks exist for one
-reason: **transit areas** (hallway, stairs) have no life of their own —
-they run the *strongest* mode among the inhabited rooms they connect,
-so the hallway is bright (`Auto`) while the living room parties, and
-drops to `Sleep` when every inhabited room sleeps. Ties prefer the
-house mode (no flickering between `Sleep` and `Away` at bedtime), and
-rooms pinned to `Manual` are invisible to the derivation — their will
-is opaque. Rooms themselves pick between `Follow house` (the default),
-an explicit mode, and `Manual`.
+| Mode | In one line | Reachable via |
+|---|---|---|
+| [Auto](docs/modes/auto.md) | the full programme: sun, presence, circadian | house select, presence |
+| [Eco](docs/modes/eco.md) | comfort while present, instant saving when not | house select, time profile, room |
+| [Away](docs/modes/away.md) | nothing burns, the night still happens | house select, presence, alarm |
+| [Sleep](docs/modes/sleep.md) | dark, quiet, cool — nothing wakes anybody | house select, time profile, alarm, room |
+| [Focus](docs/modes/focus.md) | 100 % / 4000 K working light | time profile, room |
+| [Ambience](docs/modes/ambience.md) | only soft indirect light, warm and low | time profile, room |
+| [Party](docs/modes/party.md) | ambient glow with a slow colour drift | time profile, room |
+| [Manual](docs/modes/manual.md) | the house keeps its hands off | house select, room |
 
-### `Auto` — the baseline, step by step
-
-`Auto` feels like magic because nobody programmed it. It is the mode
-where each controller simply looks at the room right now — presence,
-zones, brightness, the clock, who is asleep — and answers in order.
-Here is that order, exactly as the controllers run it, with the default
-bounds (every number is a per-room tunable in the editor):
-
-**Lighting under `Auto`** answers in this order:
-
-1. *Someone touched a light?* A hand on a switch **holds that lamp** —
-   it keeps exactly what you set, while the automation keeps driving
-   every other lamp in the room. The hold ends when the room empties or
-   when you release the lamp (`dynamic_environment.release_override`).
-2. *A user rule matches?* Rules are imperative and always win over the
-   baseline look.
-3. *Room empty* ⇒ everything off, immediately — and the next presence
-   starts fresh.
-4. *Consideration* — someone in a bed here has not had their wake time
-   yet ⇒ **night lights only**, at ≤ 12 % — and never the main lights,
-   whatever else is true.
-5. *Transit room* ⇒ light the way **regardless of lux**: passing
-   through always works, at 90 % of the circadian level.
-6. *The lux band decides how hard to act:* at or above 100 lx the room
-   is bright enough — stay off. Below 45 lx — go full circadian. In
-   between the two, **hold**: don't switch on, don't switch off. (That
-   dead band is why lights don't flicker around dusk.)
-7. *Your band wraps the result:* whatever the curve and the band
-   decide, the brightness lands between the **brightness floor** (30 %)
-   and the **brightness ceiling** (100 %) — the room never glows dimmer
-   or burns brighter than you allow.
-8. *Zones aim the light.* Only the lamps of **occupied zones** get the
-   circadian look; lamps in empty corners stay dark. Inactive lamps
-   that are typed `ambient` (or aren't main lights) glow
-   `ambient light distance` points **below the room's current level**,
-   night-typed ones at ≤ 20 %. A room without zones is one big zone.
-
-The circadian curve itself: from 06:00 to 12:00 brightness ramps 60 →
-100 % and colour 1800 → 6000 K, then descends symmetrically until
-21:30; before and after, the night floor 60 % @ 1800 K. `Auto` is also
-the mode where shading acts — see below.
-
-**Heating under `Auto`:** occupied ⇒ comfort — the **comfort
-temperature** you set (default 21.0 °C, also the ceiling the automation
-heats to; unset, it learns from your habits). Empty for less than
-`eco_delay_min` (30) ⇒ *hold* whatever preset was active — a quick trip
-to the shop costs nothing. Empty longer ⇒ `eco` preset (−2 K). And once
-a return is *expected* — the person model says someone is due back
-within the warm-up lead time — the room preheats back to comfort in
-time. The lead time is the house's own **learned heat-up rate** (K/h,
-measured from genuine eco→comfort ramps), floored at 45 min. A quick
-cross-ventilation never touches the setpoint at all — the heating
-waits `window_open_wait_min` before stepping back to eco and
-`window_resume_wait_min` after closing before it heats again; open
-doors count too. A manual thermostat action blocks the setback while
-it lasts — and a thermostat you touched stays yours until the room
-empties or you release it. In rooms where someone is sleeping, the
-setback runs 1 K gentler — and where the night ended only on paper, it
-holds on: while the bedroom's **wake-up window** still holds the blinds
-down, the setback holds with them, and the room warms back up the
-moment the alarm rings or the bed goes empty — waking up counts as
-coming home (D-2026-61).
-
-**Shading under `Auto`:** a cover moves only when the sun actually hits
-its glass — its compass sector, a positive sun elevation — **and** the
-weather positively reports sun (`sunny`/`partlycloudy`); an unknown or
-missing weather entity never shades (D-2026-50). How far it closes
-then scales with the *room's* brightness: open below 2000 lx, the
-target position (40 %) above 20000 lx, proportional between. Without
-an illuminance sensor only a plain `sunny` sky moves anything — a
-hedged `partlycloudy` is no evidence of need when nothing measures the
-room — and even then only to *half* the target: an unmeasured room is
-shaded moderately, never fully closed (D-2026-54). While a
-window is open every cover pins at the **ventilation position**
-instead of grinding against it — and while a door is open they all go
-fully open, because nobody gets shut in. All of that is decided in
-**closing degrees** (100 % = fully shut) and converted per cover on the
-way out (D-2026-66): Home Assistant covers count 0 % = closed, legacy
-bridges count 0 % = open — the direction is learned from the end stops
-a cover reports, stated per opening in the editor, or falls back to the
-Home Assistant standard, and the room diagnostics sensor shows which
-way each cover was read. Every opening then runs its
-own **night schedule** (D-2026-60): *when it closes* — at dusk, when
-it is properly dark, with the global night rest or at an exact time —
-and *what opens it again*: dawn, morning light, the night rest ending
-or an exact time; dusk → dawn are the defaults. "At dawn" is the
-morning twilight itself — the blind climbs as soon as the sky lightens
-(D-2026-72), not some minutes after sunrise; "morning light" waits for
-the sun above the horizon. In bedrooms every up
-rule defers to the sleepers: while an alarm could still ring or someone
-is still in bed, nothing opens — the **wake-up window** after the wake
-time (default 60 min; with no sensor at all its end decides) lifts the
-hold, and a fixed up-time after the wake-up simply wins. Note what that
-means for the two easy mix-ups: **consideration** dims lights, softens
-heating and quiets notifications — it never holds a blind; wake time
-plus wake-up window decide the bedroom morning (the window is the
-deadline: with no alarm or bed sensor the blinds open at its end, so
-"wake 08:30" with a 60-minute window opens at 09:30 unless the bed
-empties earlier). And the plain night blackout obeys that same gate —
-bedrooms sleep in even without any schedule configured (D-2026-73). A
-blind you
-moved by hand waits until the room empties, until your
-`release_override`, or until the global **Hand control** window lets the
-house take it back (D-2026-62). A restart never loses the night: once a
-blind closed for the night, that fact is saved, so the next morning
-opens it even after a reboot mid-twilight (D-2026-73) — only a cover
-that has genuinely never been closed waits for dusk first.
-
-**Notifications under `Auto`:** everything is allowed — pushes from
-`info` up, speakers from `info` up. Speakers duck to the **announce
-volume** for an announcement (capped by the **maximum announce
-volume**) and get their old volume back afterwards;
-**announcements per hour** keeps a chatty rule from spamming the house,
-though critical messages always pass. Every other mode tightens the
-grants (see below), and during night rest speakers go silent unless the
-message is `critical`.
-
-**Cleaning under `Auto`:** one house-wide lane — a single robot runs at
-a time, and the room waiting longest since its last finish goes first.
-Rooms that share one vacuum share their day: a whole-house pass counts
-for all of them, so two calendars that are on at once cannot buy two
-passes (D-2026-59). A room is cleaned when all of this holds:
-
-- **Its own calendar says so.** A room is only ever a candidate when it
-  has a `cleaning_calendar` of its own *and* that calendar currently
-  shows an event (D-2026-70). A room nobody booked is never cleaned on
-  its own — there is no hour-window fallback any more. A calendar that
-  closes mid-run does not interrupt the robot — it finishes what it
-  started (D-2026-59).
-- **Not cleaned today.** A room the robot already served today waits
-  until tomorrow (D-2026-70). An explicit dispatch — a rule intent
-  `an: true` — outranks both gates: that is the "send it out again,
-  now" that stays exempt from the once-a-day rule.
-- **Nobody is there.** An occupied room is never cleaned, and
-  *consideration* (a sleeper) pauses a running robot — it returns to
-  its dock and resumes once the room is quiet again.
-- **A passage is free.** If you maintain **Room transitions** (the
-  graph edges on the global card — doors and passages with a sensor),
-  the robot only drives where it doesn't cross people: every adjacent
-  room occupied, or the passage sensor blocked, and the run waits — or,
-  if it is already out, heads home. Rooms you never list stay freely
-  reachable.
-
-Only `Manual` stops the lane outright, and rule intents can stop
-(`an: false`) or force (`an: true`) a room's run. A robot sent out
-**elsewhere** — the custom_map dashboard button, a hand on the robot —
-is never fought: the scheduler watches the dock, joins in never, sends
-it home never, and simply defers its own starts until the robot comes
-back on its own.
-
-A robot that reports per-room support is steered with
-`vacuum.clean_area` straight into the booked room (D-2026-70) — exactly
-how a hand-built central-control automation drives it; robots without
-that feature (or without the room mapped on the vacuum entity's
-settings, which is how Home Assistant routes those orders) get the
-classic `vacuum.start`. While a room is
-*physically* being cleaned, its `…_<room>_cleaning` binary sensor is
-on (D-2026-71) — not queued, not scheduled: only what the robot is
-doing to that room right now.
-
-*A day in `Auto`:* 06:20, the bedroom zone wakes — soft 62 % warm light
-follows you to the bathroom (which lights its way at 90 % without being
-asked twice). 13:00, full-brightness neutral-white where you sit, the
-south blind 40 % closed while the room glares. 19:40, the living room
-zone follows you from desk to sofa, lamps dimming and reddening as the
-sun does, the kitchen fading out behind you. 23:50 you get water — the
-night lamp under the bed at 12 %, everything else dark because
-consideration has you covered. This is not a schedule; it is one mode,
-reading the house.
-
-### The other modes
-
-**`Manual`** is not a look — it is the integration stepping back: no
-controller touches lights or thermostats anywhere (house level) or in
-that room (room level); manual states stand, even across restarts.
-Notifications still flow (`warning` and up) so alarms don't go silent
-just because you took over. It has no rank and never leaks into
-transit derivation.
-
-**`Away`** (usually the alarm's doing): all lights off; heating drops
-to the deep setback (−5 K) — except: while someone *should* still be
-asleep, the sleeping side only drops to `eco`, and once your return
-becomes expected the learned ramp preheats the rooms before you're
-through the door. Speakers off, pushes allowed. A room that sensors
-find occupied despite the flag simply heats to comfort.
-
-**`Sleep`** (a time profile, or arming at night): night lights only —
-and only while the room is occupied *and* dark, at ≤ 20 %. Heating runs
-the sleep preset (−2.5 K); a room someone got up in switches to `eco`
-so they don't freeze at 3 a.m. Notifications must be `critical` to even
-ring a phone.
-
-**`Eco`** is `Auto` with the savings pedal down: heating goes to `eco`
-the moment a room empties (no 30-minute grace), occupied rooms stay
-comfort, speakers are off, and the lighting look drops the soft ambient
-fill — only the lamps of where you actually are, at the circadian
-level.
-
-**`Focus`** is work light: main and task lamps at 100 %, a steady
-4000 K, ambient mood lights stay out of it; heating behaves like
-`Auto`, and only `warning`-and-up notifications get through.
-
-**`Ambience`** is the evening host mode: only ambient-typed lamps are
-on, warm and low along the ambient curve (5–50 %, gently tinted),
-everything else off; heating like `Auto`, all notifications allowed.
-
-**`Party`** is `Ambience` at full tilt: the ambient lamps burn at 75 %
-and rotate through the hue wheel; heating still like `Auto`,
-everything may notify.
-
-### Night rest — the window that is not a mode
-
-Separate from all of the above, a *time window* (default 22:30–06:30)
-runs quietly in the background of **every** mode: speakers stay silent
-unless a message is `critical`, and every opening ticked for *Night
-rest* follows its own down and up schedule — whose *night rest start*
-and *night rest end* are two of the available triggers (configurable
-position; 0 disables it per room). It is purely clock-driven — which is
-why "the blinds closed even though we were in
-`Auto`" is not the mode's doing.
-
-## The five domains
-
-| Domain             | What it does out of the box                                                        |
-| ------------------ | ---------------------------------------------------------------------------------- |
-| 💡 `lighting`         | presence + illuminance → circadian brightness/colour; zones, night lights, dim caps and floor/ceiling band |
-| 🪟 `shading`   | sun-elevation rules, anti-glare, per-opening night schedules with a wake-up gate — with explicit release moves   |
-| 🔥 `heating`       | eco setback when empty, recovery heating via a **learned heat-up rate** (K/h), a settable comfort temperature |
-| 🧹 `cleaning`      | single-lane robot scheduler — booked calendar days only, one pass a room a day, passage-aware reachability, external runs left alone  |
-| 🔔 `notifications` | urgency × mode channel grants: push vs. speakers, night silence, announce volume and budget |
-
-## The rule DSL in six lines
-
-```yaml
-- id: evening_dusk
-  domain: lighting
-  scope: area
-  when:
-    area.occupied: true
-    area.lux: { below: 40 }
-    house.mode: !not [Manual]
-  then: { on: true, reason: dusk }
-```
-
-Operators are English (`below`, `above`, `between`), lists are ranges or set
-membership, `!not` negates, later rules win. User rulesets in
-`<config>/dynamic_environment/rulesets-user/` survive updates; a broken
-file shows up in **Settings → Repairs** and never takes the engine down.
-Most houses never need a single rule: every shipped behaviour is a
-configuration knob (see the editor below). Full reference:
-[docs/RULES.md](docs/RULES.md) ·
-copy-paste start: [docs/example-rules.yaml](docs/example-rules.yaml).
+Who sets the house mode, in priority order: **manual pick → alarm
+panel → time profile → presence** — and
+`sensor.dynamic_environment_house_mode_source` names the winner. The
+night rest (22:30–06:30) is not a mode; it's the evening frame around
+every mode.
 
 ## See it
 
-The bundled control dashboard (built-in cards only, no JavaScript) ships as
-[`dashboards/dynamic_environment.yaml`](dashboards/dynamic_environment.yaml) —
-one house view, one view per area:
+The house card — one glance, every room, its mode, its facts:
 
-<img src="docs/images/dashboard-house.png" alt="House dashboard: house mode select and per-area occupancy" width="720"/>
+![House dashboard](docs/images/dashboard-house.png)
 
-The room view exposes the live facts (`Occupied`, `Brightness`), a switch per
-domain and every threshold as a number you can tune while walking past:
+A room up close — presence, lux, heating step, what's held:
 
-<img src="docs/images/dashboard-living_room.png" alt="Room dashboard: facts, domain switches and tunable thresholds" width="720"/>
+![Living room](docs/images/dashboard-living_room.png)
 
-Every area exposes its modes, facts and thresholds as regular Home
-Assistant entities — greppable by design (`dynamic_environment_<area>_*`),
-220 of them for the five-room demo house shown here. Each room is also a
-*device* of the integration, placed in its HA area, so all of a room's
-controls sit together on one device page and on the room's own dashboard:
+Everything the integration created is an entity or a switch you can
+automate against — and a room device with its fact sensors:
 
-<img src="docs/images/integration-entities.png" alt="Entity registry filtered to dynamic_environment: every room's facts and thresholds as ordinary entities, grouped by device" width="720"/>
+![Integration entities](docs/images/integration-entities.png)
+![Room device](docs/images/integration-device.png)
 
-<img src="docs/images/integration-device.png" alt="Device page: the Living room room-environment controller with all its threshold and switch entities" width="720"/>
+Broken rule files don't take the house down; they surface as repairs
+issues and change nothing:
 
-And when a user ruleset is broken, the engine keeps running on the healthy
-files while a repairs card tells you exactly what failed to compile:
+![Repairs](docs/images/repairs.png)
 
-<img src="docs/images/repairs.png" alt="Settings → Repairs showing a 'Ruleset files are broken' issue raised by Dynamic Environment" width="720"/>
+## The Environment editor
 
-## Environment editor — the whole house, no YAML required
+The panel *is* the setup: rooms, devices, windows, zones, persons —
+configured where it's explained. Every field carries a plain-language
+description; nothing assumes you read this README.
 
-Everything the setup wizard asks — and everything it doesn't — lives in
-one admin panel, in your Home Assistant language. The panel is pure
-configuration (D-2026-26) in three movements: a **Global configuration**
-heading with one small collapsible card per topic, the **Floors** with
-their room cards underneath, and the **Persons** of the house at the
-bottom — rooms are added and removed right here, offered straight from
-the area registry.
+![Editor](docs/images/editor-main.png)
 
-<img src="docs/images/editor-main.png" alt="Environment editor: the Global configuration heading with its small collapsible cards — Environment sources, Night & quiet, Hand control, Mode scripts, Room transitions, Zones — above the Floors section with a floor card holding the floor's vacuum and its room cards" width="720"/>
+Rooms live under their Home Assistant **floors** (with a shared vacuum
+per floor and a shelf for floor-less rooms). Every room, floor and
+controller has a **power toggle** — off keeps all settings but drops
+the room from the runtime. Room and floor cards wear **your icon sets**:
+whatever the HA registry holds — MDI, the FontAwesome packs or custom
+collections like `phu:` — renders exactly like in HA's own cards.
 
-**Global configuration** groups everything house-wide into its own
-cards: *Environment sources* (weather entity, alarm panel with its
-armed-away state), *Night & quiet* (the night rest window, the **sleep
-entry conditions** that must clear before the night begins, the
-consideration cap), *Hand control* (how long hand-held devices stay
-yours), *Mode scripts* (scripts or scenes that run when the house enters
-a mode), *Room transitions* — doors and passages between rooms with a
-watching sensor, which the cleaning robot respects — and the house's
-**Zones** library (D-2026-74): a zone is a corner someone can be in
-(sofa, desk), defined once for the house and ticked into every room it
-spans; a zone flagged *sleep zone* tells the house someone sleeps there.
+Devices **participate by default**: a lamp in the room is the room's
+lamp. Open a device for its sheet: lamp type (main / ambient / task /
+night) and zone, sensor role, cover schedule. Editing is live — closing
+the sheet (button, scrim, Escape, or a downward swipe on phones) keeps
+it, and the discard button rewinds the sheet's changes.
 
-<img src="docs/images/editor-passages.png" alt="Room transitions card: two passage rows, each a sensor picker with Hallway, Kitchen and Living room chips marking the rooms it connects, and an Add transition button" width="720"/>
+![Room card](docs/images/editor-room.png)
+![Device sheet](docs/images/editor-device-dialog.png)
 
-<img src="docs/images/editor-zones.png" alt="Zones card: the sofa zone with its presence sensor chip and the Rooms chips — only Living room ticked — marking which rooms the corner spans" width="720"/>
+The **Blinds** section is where the sun logic gets personal: every
+opening gets its type (window/door), its shading and night-rest
+participation, its own contact sensor and a close/open schedule. The
+**sun compass** turns "which way does my glass face?" into a measurement —
+phone magnetometer included — and the elevation-band dialog decides
+*when* the sun counts as too much.
 
-**Floors follow Home Assistant** (D-2026-76): every room shows up under
-the floor its Home Assistant area is assigned to, rooms without a floor
-wait in their own shelf. The floor card is where cleaning scales: one
-**vacuum for the whole floor** and an optional **cleaning calendar**
-that triggers the floor's rooms — a room with its own calendar keeps
-it, and without any setting the first robot found on the floor serves
-it.
+![Openings and shading](docs/images/editor-blinds.png)
+![Sun compass](docs/images/editor-compass.png)
+![Elevation band](docs/images/editor-elevation.png)
 
-**Every room card starts with its devices** (D-2026-75): everything
-whose Home Assistant area is this room takes part **by default** —
-lamps, thermostats, blinds, motion sensors, speakers all appear in one
-list, each with its type spelled out (lamp, window, thermostat,
-speaker…). Unchecking a device is the only opt-out; the gear opens a
-small dialog where a lamp chooses its **light type** (main, ambient,
-task or night) and its **zone**, a cover says whether it is a *window*
-or a *door*, and a sensor can be given an explicit **role**. Below that
-live the controllers' collapsible groups: the room's openings under
-Blinds, comfort ranges under each group, with badges counting what is
-set. The area's covers appear automatically (nothing to assign): an
-unlisted cover already joins the **night rest** with sensible defaults;
-opening it as a full **opening** adds the *Sun shading* and *Night
-rest* decisions and the opening's **night schedule** — a **Close** and
-an **Open** trigger (dusk, dark, night rest or an exact time on each
-side, D-2026-60). Each opening declares itself a *window* or a *door*
-and can carry its own contact sensor — a door keeps its blind fully
-open while a window pins it to the ventilation position. Every opening
-gets its direction from the compass — a live inline dial showing today's
-sun arc, the glass wedge and, while shading is on, whether the sun is
-on it right now — and, while shading is on, a sun-height band. Only
-what a controller genuinely needs a decision on shows a picker; where
-the device list or the openings already own the decision the old role
-pickers hide, and anything you did configure there stays visible and
-removable under a collapsed “N overrides”. Entity pickers filter to the
-domain that makes sense — the light list of a zone offers only lights,
-preferring this room's. Only the lamps of **occupied zones** follow
-you; every lamp keeps its type, so circadian light aims exactly where
-you are. Every field explains itself inline, every value shows its
-default. Saving validates through the same gate as the wizard, reloads
-the integration and keeps you on screen.
+**Passages** teach the house how rooms connect: one door sensor per
+edge. That's what makes transit derivation, cleaning routes and
+consideration work across rooms. **Zones** are house-wide corners —
+sofa, desk, the counter that belongs to both kitchen and living room —
+ticked into rooms, lamps attached per room.
 
-<img src="docs/images/editor-room.png" alt="Living room card: room type and controllers, the Devices list with every lamp, blind and sensor of the area ticked in by default, then one collapsible group per controller — Lighting with its comfort ranges, Blinds, Heating with the comfort temperature, Cleaning" width="720"/>
+![Passages](docs/images/editor-passages.png)
+![Zones](docs/images/editor-zones.png)
 
-<img src="docs/images/editor-device-dialog.png" alt="Device settings dialog for a floor lamp: Light type set to Ambient light, Zone set to sofa, each with its inline help, Done in the corner" width="720"/>
+**Persons** carry wake times (weekday and weekend), an optional alarm
+entity, a bedroom — and **bed sides** with their own sensors, which is
+how the morning knows who is still lying there. People show their
+Home Assistant avatars. The whole house speaks your language: the panel
+follows HA's UI language.
 
-<img src="docs/images/editor-blinds.png" alt="Living room card, Blinds group: two windows, each with Sun shading and Night rest checkboxes and its Type, the night schedule with Close and Open trigger selects and the bedroom wake-up note, the live inline compass with its sun-now reading, an aligned contact-sensor row, above the comfort ranges including the Wake-up window" width="720"/>
+![Persons](docs/images/editor-persons.png)
+![Cleaning](docs/images/editor-cleaning.png)
 
-The 🧹 Cleaning group keeps a room's own **cleaning calendar** (its
-events open the cleaning window for that room — day by day, managed on
-the calendar itself) and can still name a dedicated robot; the robot
-and calendar of the **floor** cover whole floors by default. No event
-today, no cleaning; presence still pauses a running robot.
+## How it works
 
-<img src="docs/images/editor-cleaning.png" alt="Living room card, Cleaning group: cleaner picker, the cleaning calendar picker with its chip marking the bound calendar, and the comfort ranges — no cleaning while the calendar is on, day by day" width="720"/>
+One loop, every few seconds: **facts → mode → rules → controllers**.
 
-**Persons live under the floors** (round 24): one card per person with
-wake times (weekday and weekend), alarm-clock entity and bed sides —
-plus **Sleeps in**, the room whose night the person's wake time
-protects. Add a person right there from your `person.*` entities.
+1. **Facts.** A *world model* per room: `occupied`, smoothed `lux`,
+   window/door contacts, presence of each person, sun elevation and
+   azimuth, weather, night rest, manual holds. Most facts are also
+   sensors, so you can watch: `sensor.dynamic_environment_living_room_lux`,
+   `binary_sensor.dynamic_environment_kitchen_occupied`, …
+2. **Mode.** The house mode resolves (manual → alarm → time → presence,
+   sleep gate pending?), every room follows, overrides per room apply,
+   hallways derive from the rooms they connect, `mixed` rooms
+   promote/demote with hysteresis.
+3. **Rules.** Your [rulesets](docs/RULES.md) get the stage: a matching
+   rule's intent outranks the controllers — declarative YAML, validated
+   on write, unknown facts never match, broken files become repairs
+   issues. The integration ships zero rules; every default you see is
+   controller behaviour.
+4. **Controllers.** Five domains act, and only act: **lighting**
+   (circadian + zones), **shading** (sun path, night schedules, vent
+   guards), **heating** (comfort/eco/eco-deep/sleep ladder with learned
+   pre-heat), **tasks** (calendar-bound cleaning), **notifications**
+   (urgency, channel grants, ducking, budgets). Manual holds and
+   override windows are honoured everywhere.
 
-<img src="docs/images/editor-persons.png" alt="Persons section under the floors: Alex's card with Sleeps in set to Bedroom, weekday and weekend wake times, and the Alarm clock chip" width="720"/>
+Device wiring follows the same doctrine: **opt-out, not opt-in.**
+Every entity whose HA area is the room participates in the domains its
+domain fits; the room's power toggle and per-device opt-outs are the
+exceptions. The explicit `roles` map remains as an override layer for
+cross-area assignments.
 
-Sun direction is the one thing nobody fills in blind, so the direction
-field opens a **Sun compass**: drag a needle to the way your facade
-faces (or pick one of eight directions), and the dialog draws today's
-sun path for your latitude, shows the live sun, answers "direct sun
-roughly 12:10–15:30" — and writes the bearing and capture sector for
-you. Standing at the window with your phone is better still: **📱 Start
-compass** reads the real magnetometer, the needle follows the wall you
-point at, one tap adopts the bearing. The sun-height band works the
-same way — pick a preset (morning/evening sun, overhead sun) or set the
-band yourself: the blind shades only while the sun stands between those
-two heights.
+## Services and entities
 
-<img src="docs/images/editor-compass.png" alt="Sun compass dialog: labelled steps, draggable facade needle on a compass rose with today's sun path, the live sun position and the phone-compass row" width="720"/>
+| Service | What it does |
+|---|---|
+| `dynamic_environment.reload` | re-reads your **rulesets** (config changes go through the editor) |
+| `dynamic_environment.recompute` | forces one immediate controller tick |
+| `dynamic_environment.export` / `import` | YAML round-trip of the whole config + rulesets |
+| `dynamic_environment.notify` | routes a message through channel grants (`urgency: info/warning/critical`) |
+| `dynamic_environment.set_override` | timed manual-override window for one room (default 90 min) |
+| `dynamic_environment.release_override` | hands held devices back to the rhythm |
 
-<img src="docs/images/editor-elevation.png" alt="Sun height dialog: presets from low winter sun to overhead summer sun with a from/to band editor" width="720"/>
+Per room the integration creates: a mode **select**, domain **switches**
+(one per controller), comfort-range **numbers** (lux band, deltas, blind
+positions …), fact **sensors** (`lux`, `occupied_for`, `away_in`,
+`reheat_rate`, `diagnostics`) and state **binary sensors** (`occupied`,
+`consideration`, `sleeping`, `manual_override`, `cleaning`). The house
+gets the mode select, the source sensor and a house diagnostics sensor
+that packs the whole state into one entity.
 
-Rules still sit underneath everything — but as plain validated YAML
-files, not as editor screens: the panel stays on the configuration the
-controllers act on, and your rulesets remain yours (see above).
+## Rules: when the defaults aren't yours
 
-## Install
+Anything a controller does, a rule may outvote — validated YAML, per
+area or house-wide:
 
-**Requirements:** Home Assistant ≥ 2026.10, and a metric instance —
-temperature semantics (eco offsets, learned heat-up rates) are Celsius
-until a v2 unit-conversion pass ([D-2026-17](docs/decisions.md)).
+```yaml
+rules:
+  - id: movie-night
+    domain: lighting
+    scope: area
+    when:
+      media_player.living_room: playing
+      area.occupied: true
+    then:
+      on: true
+      brightness_pct: dim_min_pct   # bare bound names resolve per room
+```
+
+Conditions compare, match sets (`[a, b]`) and ranges (`[10, 45]`),
+negate with `!` and combine with `or`/`and`; unknown facts never match;
+the last match wins. The full grammar: [docs/RULES.md](docs/RULES.md),
+a copy-paste starter: [docs/example-rules.yaml](docs/example-rules.yaml).
+Files go into `<config>/dynamic_environment/rulesets-user/` and are
+reloaded by the `reload` service.
+
+## Install and setup
+
+**Home Assistant 2026.10+** is required.
 
 ### HACS
 
-[![Download with HACS][hacs-btn]][hacs-repo]
-
-> The repository is prepared for HACS (`hacs.json`, min. HA **2026.10.0**)
-> but **not yet published to the default repositories** — until then, use
-> HACS *"Custom repositories"* with this URL, or install manually.
+1. HACS → Integrations → **⋮** → *Custom repositories* → add this repo,
+   category **Integration**.
+2. *Download* **Dynamic Environment**, then restart Home Assistant.
 
 ### Manual
 
-1. Copy `custom_components/dynamic_environment/` into your Home Assistant
-   `custom_components/` folder.
-2. Restart Home Assistant.
-3. Add the integration:
+Copy `custom_components/dynamic_environment/` into your `config/`'s
+`custom_components/` folder and restart.
 
-[![Add integration][config-btn]][config-link]
+### Add it — that's the whole setup
 
-### The setup wizard
+Settings → Devices & Services → Add integration → **Dynamic Environment**
+→ confirm the one step. There is no wizard: adding the integration
+creates an empty, harmless house and every HA area is a managed room
+from the first tick. Open the **Dynamic Environment** panel from the
+sidebar and switch on what you want — devices are discovered, help texts
+explain every field, and *Save configuration* applies instantly.
 
-No YAML to start — the config flow walks through the house step by step.
-One entry controls it all, and the first screen picks the global sources:
-weather for the shading facts, optionally an alarm entity as a house-mode
-upstream:
+![One confirmation](docs/images/setup-confirm.png)
 
-<img src="docs/images/config-user.png" alt="Setup dialog: a single entry controls the whole house — next global sources, areas, roles and the passage graph" width="620"/>
+## Diagnostics and troubleshooting
 
-<img src="docs/images/config-global.png" alt="Setup step: global sources — weather entity for shading facts, optional security entity" width="620"/>
-
-Then pick the rooms you want:
-
-<img src="docs/images/config-areas.png" alt="Setup step: pick which rooms to manage, with every Home Assistant area offered" width="620"/>
-
-Per room, set its class — `inhabited` follows the house, `mixed` promotes
-on longer stays, `transit` derives its mode from the neighbouring rooms:
-
-<img src="docs/images/config-area_class.png" alt="Setup step: room class — inhabited, mixed or transit" width="620"/>
-
-Per room, every role arrives **pre-filled from discovery** — remove
-whatever does not belong, that is the whole job:
-
-<img src="docs/images/config-area_roles.png" alt="Setup step: roles per room with discovery proposals as removable chips" width="620"/>
-
-Switch on the domains the room should automate:
-
-<img src="docs/images/config-area_domains.png" alt="Setup step: domain switches per room — lighting, shading, heating, cleaning, notifications" width="620"/>
-
-Where shading is on, describe each window: which blind cover, which way
-the facade faces, how far to close:
-
-<img src="docs/images/config-area_windows.png" alt="Setup step: add a window with blind cover, facing azimuth slider and capture sector" width="620"/>
-
-Finally wire door/passage sensors between neighbouring rooms so the
-presence model knows where people can walk — then the hub is live:
-
-<img src="docs/images/config-graph.png" alt="Setup step: passages — pick a door sensor and the two rooms it connects" width="620"/>
-
-The finished hub looks like this:
-
-<img src="docs/images/integration-entry.png" alt="The configured integration: Dynamic Environment with one controller device per room" width="720"/>
-
-After that, add the bundled dashboard under Settings → Dashboards (paste the
-YAML file).
+- **`sensor.dynamic_environment_house_diagnostics`** — the whole house
+  in one entity: state shows sun and sky, attributes carry the mode and
+  its source, per-room Soll states, holds and world facts.
+- **`sensor.dynamic_environment_<room>_diagnostics`** — one room's
+  decided states next to the raw facts that produced them.
+- **`select` / `number` / `switch` entities** are live controls, not
+  display-only: changing one is supported and persists.
+- **Repairs** catches broken ruleset files and shows exactly which rule
+  failed and why.
+- **Config-entry diagnostics** (Settings → Devices & Services → ⋮ →
+  Download diagnostics) dump config, rulesets and runtime for bug
+  reports.
+- The editor shows the current state in its status line; *Save
+  configuration* reloads the entry, so a moment of `unavailable`
+  entities right after saving is by design.
 
 ## Development
 
 ```bash
-uv venv --python 3.14.2 .venv
-uv pip install homeassistant==2026.11.3 ruff pre-commit
-uv run pre-commit install --hook-type pre-commit --hook-type commit-msg
+git clone https://github.com/Baumgaer/home-assistant-dynamic-environment
+cd home-assistant-dynamic-environment
 
 # the test suite pins its own HA version — keep it in a second venv
-uv venv --python 3.14 .venv-test
-uv pip install --python .venv-test/bin/python pytest-homeassistant-custom-component
-.venv-test/bin/python -m pytest -q     # unit + integration tests (100)
-.venv/bin/ruff check .                 # lint
+uv venv .venv-test --python 3.14
+uv pip -p .venv-test install pytest pytest-homeassistant-custom-component==0.13.375
+.venv-test/bin/python -m pytest tests/ -q          # 170 tests, headless
 
-scripts/run_test_instance.sh           # throwaway HA on :8123 + mock house
-.venv/bin/python scripts/smoke_test.py # end-to-end: onboarding, config flow,
-                                       # services, lighting + manual holds,
-                                       # user rulesets, demo cover/climate/
-                                       # vacuum intents, diagnostics
-scripts/run_test_instance.sh clean     # remove the scratch instance
+# live instance with a mock house backend
+scripts/run_test_instance.sh                        # http://localhost:8123
+.venv/bin/python scripts/smoke_test.py              # end-to-end: setup, editor API,
+                                                    # services, lighting, shading, tasks
+
+# the panel renders headless (no browser needed)
+node scripts/check_panel_render.js
 ```
 
-Commit messages follow Conventional Commits; see
-[CONTRIBUTING.md](CONTRIBUTING.md).
+Pre-commit hooks (ruff, JSON/YAML sanity, Conventional Commits):
+`pre-commit install`. The panel is a dependency-free ES module — no
+build step, never build anything into `custom_components/`.
+
+**Releases are a tag push.** Bump `version` in `manifest.json`, tag it
+`v<version>` and push — [release.yml](.github/workflows/release.yml)
+verifies the pair, runs the suite and publishes a GitHub Release with
+the HACS-ready zip.
+
+## Road to 1.0
+
+Beta means: the doctrine is settled (see
+[D-2026-81/82/83](docs/decisions.md) for the latest), the editor covers
+every setting, and field reports shape the details. Open before 1.0:
+
+- wire or remove two dormant tuning knobs (`quick_trip_min`,
+  `eco_deep_min` — currently inert number entities; their jobs are done
+  by `eco_delay_min` and Away mode)
+- decide the `energy_price` fact (parsed, never sourced)
+- HACS listing beyond the custom-repository route
+- your bug report → [issues](https://github.com/Baumgaer/home-assistant-dynamic-environment/issues)
 
 ## Documentation map
 
-| Document                                                   | What it answers                       |
+| Document | What it answers |
 | ---------------------------------------------------------- | ------------------------------------- |
-| [docs/PLAN.md](docs/PLAN.md)                               | architecture, data model, phases      |
-| [docs/RULES.md](docs/RULES.md)                             | the rule DSL, normative               |
-| [docs/example-rules.yaml](docs/example-rules.yaml)         | copy-paste ruleset                    |
-| [docs/decisions.md](docs/decisions.md)                     | why it is the way it is (D-2026-*)    |
-| [docs/LEGACY-PARITY.md](docs/LEGACY-PARITY.md)             | cross-check vs. the system it replaces |
-| [CHANGELOG.md](CHANGELOG.md)                               | what changed                          |
+| [docs/modes/](docs/modes/README.md) | every mode, in detail |
+| [docs/PLAN.md](docs/PLAN.md) | architecture, data model, phases |
+| [docs/RULES.md](docs/RULES.md) | the rule DSL, normative |
+| [docs/example-rules.yaml](docs/example-rules.yaml) | copy-paste ruleset |
+| [docs/decisions.md](docs/decisions.md) | why it is the way it is (D-2026-*) |
+| [docs/LEGACY-PARITY.md](docs/LEGACY-PARITY.md) | cross-check vs. the system it replaces |
+| [CHANGELOG.md](CHANGELOG.md) | what changed |
 
 ## License
 
@@ -668,13 +455,15 @@ Commit messages follow Conventional Commits; see
 <!-- badge links -->
 [ci-shield]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml/badge.svg
 [ci-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml
+[rel-shield]: https://img.shields.io/github/v/tag/Baumgaer/home-assistant-dynamic-environment?label=release&color=blue
+[rel-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/releases
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-110%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-170%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE
 [hacs-btn]: https://img.shields.io/badge/Download%20with-HACS-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white
 [hacs-repo]: https://my.home-assistant.io/redirect/hacs_repository/?owner=Baumgaer&repository=home-assistant-dynamic-environment&category=integration
-[config-btn]: https://my.home-assistant.io/badges/config_flow_start.svg
+[config-btn]: https://img.shields.io/badge/Add%20integration-Dynamic%20Environment-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white
 [config-link]: https://my.home-assistant.io/redirect/config_flow_start/?domain=dynamic_environment

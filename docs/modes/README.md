@@ -1,0 +1,86 @@
+# Modes — how the house decides, and what each mode means
+
+The house always runs in exactly **one mode**, and every room follows it
+unless it has its own will. This folder explains each mode in detail;
+this file explains the machinery in front of them.
+
+## Who decides the mode
+
+The house mode is resolved from four sources — the first active one
+wins, and `sensor.dynamic_environment_house_mode_source` tells you which
+one it was:
+
+1. **`manual`** — anything other than `Auto` on the house mode select
+   pins that mode until you set it back.
+2. **`alarm`** — your alarm panel: the *armed-away* state maps to
+   `Away`, `armed_home`/`armed_night` map to `Sleep`.
+3. **`time`** — the first time profile whose window contains now.
+4. **`presence`** — somebody home ⇒ `Auto`, everybody gone ⇒ `Away`.
+
+**Sleep gate.** When `time` or `alarm` wants `Sleep` but a sleep-gate
+condition holds (e.g. “the bedroom speaker is still playing”), the house
+waits — the source reads `gate` and the mode stays what it was. Pick
+`Sleep` yourself on the select and the gate is skipped: a hand-picked
+mode never waits.
+
+**Mode scripts.** Entering any mode fires its script or scene (the mode
+scripts list) — including when the house slips into the mode by itself.
+
+## Room modes
+
+Every room has its own select on top of the house mode:
+
+- **Follow house** — do what the house mode says (the default).
+- one of the **seven real modes** — this room’s own will.
+- **Manual** — this room alone stops being controlled.
+
+Transit rooms (hallways, stairs) default to **Auto (derive)**: they take
+the *strongest* mode demanded by the inhabited rooms they connect —
+`Away`/`Sleep` outrank `Eco`, which outranks `Auto`, and `Focus`,
+`Ambience`, `Party` sit on top. A Manual room is invisible to the
+derivation. `mixed` rooms (kitchen, bathroom) promote to full living
+space after ~10 min of use and fall back after ~15 min of quiet.
+
+Note: `Focus`, `Ambience` and `Party` are **not offered on the house
+select** — they are reachable through time profiles and per-room
+selects.
+
+## Holds: when you touch something yourself
+
+The moment you operate a lamp, cover or thermostat yourself, the house
+holds *that device* and keeps its hands off — everything else continues
+as usual. A hold ends when
+
+- the room is **seen empty** again (only for rooms whose presence sensor
+  also noticed you there — a hold in a sensor-less room is never released
+  by an “empty” reading),
+- the **auto-release horizon** (`manual_release_h`, default 12 h) passes,
+- you call `dynamic_environment.release_override`, or
+- you **pick a mode** on the house or room select (Manual excepted) — a
+  mode pick is a deliberate hand-back.
+
+Release means *back into the automatic flow*: the house re-asserts its
+currently computed target, opening included. A blackout cover released
+into darkness closes again; a blind with no demand rises. Details:
+decisions D-2026-81/82.
+
+## The night rest
+
+The night rest (default **22:30 – 06:30**) is a clock window, not a mode:
+loudspeakers go silent for non-critical announcements and the whole
+evening programme gets its frame. The per-opening shading trigger
+`night_rest` is stricter: it waits for the actual **Sleep mode** — which
+the sleep gate can defer.
+
+## The modes
+
+| Mode | In one line | Detail |
+|---|---|---|
+| Auto | the full programme, following sun and presence | [auto.md](auto.md) |
+| Eco | comfort while you're there, saving while you're not | [eco.md](eco.md) |
+| Away | the house on watch — nothing burns, the night still happens | [away.md](away.md) |
+| Sleep | dark, quiet, cool — nothing wakes anybody | [sleep.md](sleep.md) |
+| Focus | bright, white working light | [focus.md](focus.md) |
+| Ambience | only soft indirect light, warm and low | [ambience.md](ambience.md) |
+| Party | warm ambient glow with a touch of colour | [party.md](party.md) |
+| Manual | the house keeps its hands off everything | [manual.md](manual.md) |
