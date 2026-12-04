@@ -128,11 +128,16 @@ Presets: `comfort` / `eco` / `eco_deep` / `sleep` / `frost`.
 
 | Situation | Action |
 |---|---|
-| away briefly (< `quick_trip_min` ~30) | nothing |
+| away briefly (< `quick_trip_min` ~30) | nothing — the pre-departure preset holds (D-2026-87) |
 | inhabited, empty > `eco_delay_min` | eco |
 | area class `transit` | frost (non-configurable) |
-| `house.mode = Away` | eco_deep (from `eco_deep_min`) |
+| `house.mode = Away`, < `eco_deep_min` (~60) | eco (D-2026-87) |
+| `house.mode = Away`, ≥ `eco_deep_min` | eco_deep |
 | `house.mode = Sleep` | sleep (moderate) |
+
+The Away minutes are the house's **continuous** Away duration
+(`house.away_since`, persisted with the night latches so a restart
+cannot reset a day trip into the quick-trip grace, D-2026-87).
 
 **Reheat:** `vorlauf_min = (comfort − ist) / aufheiz_rate * 60 + resume_buffer_min`.
 `aufheiz_rate` (K/h) is learned per room (ΔT/duration of genuine eco→comfort
@@ -268,9 +273,14 @@ Entry "Dynamic Environment"
 │        ├─ entities: { entity_id: { role, light_type, zone, kind } }
 │        ├─ opt_out: [entity_id]  (the room's only "never touch" switch)
 │        ├─ windows: [{ id, cover, kind, shading, night, contact, azimuth,
-│        │              sector, position, pos_min/max,
-│        │              down_at/down_time, up_at/up_time (D-2026-60),
+│        │              sector, position, pos_min/max (hard travel limits,
+│        │              D-2026-84), vent_position (D-2026-88),
+│        │              down_at/down_time, up_at/up_time (D-2026-60,
+│        │              default "follow" the room — D-2026-89),
 │        │              cover_position_mode (D-2026-66) }]
+│        ├─ night_down_at / night_up_at — the room's night rhythm
+│        │   (dusk|dark|night_rest / dawn|morning|night_rest, D-2026-89;
+│        │   replaces the retired night_blinds_at_dusk toggle)
 │        ├─ bounds: number entities (per active domain)
 │        └─ promote_after_min / demote_after_min (mixed hysteresis)
 └─ graph (own level, not per area)

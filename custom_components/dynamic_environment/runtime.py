@@ -92,3 +92,6 @@ class HouseRuntime:
     outdoor_temperature: float | None = None
     energy_price: float | None = None
     people_home: int = 0
+    #: when the house entered Away (D-2026-87) — persisted across
+    #: restarts so the heating absence ladder keeps counting
+    away_since: datetime | None = None

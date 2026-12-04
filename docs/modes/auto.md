@@ -41,8 +41,10 @@ its glass (elevation band + facing sector), the weather positively says
 sun, and the room is actually bright (`shade_lux_min` 2000 lx → 0
 demand, `shade_lux_max` 20000 lx → full demand). Target position
 `shade_position` (40 %), clamped per window. Open window → covers go to
-`vent_position` (20); open door → fully up. Each opening's own night
-schedule (close at dusk, open at dawn, or times) runs as configured.
+`vent_position` (20, or the opening's own pin); open door → fully up.
+Each opening follows the room's night rhythm (D-2026-89) or runs its
+own schedule — close at dusk, dark or the night rest, open at dawn,
+morning light or its end, or fixed times.
 
 ## Notifications
 
@@ -52,8 +54,9 @@ announce (ducked, rate-limited, silent during night rest).
 ## Fine points
 
 - **Bedroom morning:** blackout covers open at their `up_at` trigger —
-  default `dawn` (sun at −4°, i.e. during morning twilight). Bedrooms
-  usually set `morning` (+6°, later) and always respect the wake gate:
+  default `follow`, the room's rhythm, which itself defaults to `dawn`
+  (sun at −4°, i.e. during morning twilight). Bedrooms usually set
+  `morning` (+6°, later) and always respect the wake gate:
   nobody is woken by a blind (see [sleep.md](sleep.md)).
 - **Consideration:** one person up while the partner still sleeps →
   night lamps only at `consideration_dim_pct` (12 %), no main light,

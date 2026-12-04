@@ -55,6 +55,7 @@ from .const import (
     FACT_ENERGY_PRICE,
     FACT_HOUSE_MODE,
     FACT_SECURITY,
+    MODE_AWAY,
     MODE_DERIVE,
     MODE_FOLLOW,
     PERIODIC_TICK_MIN,
@@ -1003,6 +1004,16 @@ class DynamicEnvironmentCoordinator:
         if self._mode_davor is not None and self.house.mode != self._mode_davor:
             self._fire_mode_scripts(self.house.mode)
         self._mode_davor = self.house.mode
+        # house-level away timer (D-2026-87): the heating absence ladder
+        # counts continuous Away minutes, persisted so a restart cannot
+        # reset a day trip back into the quick-trip grace
+        away_now = self.house.mode == MODE_AWAY
+        if away_now and self.house.away_since is None:
+            self.house.away_since = now
+            self._persist_away_since()
+        elif not away_now and self.house.away_since is not None:
+            self.house.away_since = None
+            self._persist_away_since()
         area_states = []
         for area_id, rt in self.areas.items():
             area = cfg.areas[area_id]
@@ -1158,6 +1169,11 @@ class DynamicEnvironmentCoordinator:
             people_home=house.people_home,
             night_rest=in_window(minutes_of(now), *self.config.global_.night_rest),
             now=now,
+            away_min=(
+                (now - house.away_since).total_seconds() / 60
+                if house.away_since is not None
+                else None
+            ),
         )
 
     def area_view(self, area_id: str, now: datetime) -> AreaView:
@@ -1181,6 +1197,11 @@ class DynamicEnvironmentCoordinator:
             held=frozenset(rt.held),
             away_in_min=rt.away_in_min,
             reheat_rate=rt.reheat_rate,
+            away_min=(
+                (now - self.house.away_since).total_seconds() / 60
+                if self.house.away_since is not None
+                else None
+            ),
             zone_occupied=dict(rt.zone_occupied),
             bounds={name: self.bound(area_id, name) for name in BOUNDS},
             now=now,
@@ -1470,7 +1491,20 @@ class DynamicEnvironmentCoordinator:
             self.night_latches[key] = True
         else:
             self.night_latches.pop(key, None)
-        snap = {"latches": dict(sorted(self.night_latches.items()))}
+        self._save_runtime()
+
+    def _persist_away_since(self) -> None:
+        """Store the Away entry instant (D-2026-87) with the other bookkeeping."""
+        self._save_runtime()
+
+    def _save_runtime(self) -> None:
+        """Persist the runtime bookkeeping snapshot (latches + away timer)."""
+        snap = {
+            "latches": dict(sorted(self.night_latches.items())),
+            "away_since": (
+                self.house.away_since.timestamp() if self.house.away_since else None
+            ),
+        }
         if snap == self._latch_saved:
             return
         self._latch_saved = snap
@@ -1481,7 +1515,16 @@ class DynamicEnvironmentCoordinator:
         latches = saved.get("latches") or {}
         # only "closed" is ever restored — defensive against old files
         self.night_latches = {k: True for k, v in latches.items() if v}
-        self._latch_saved = {"latches": dict(self.night_latches)}
+        away = saved.get("away_since")
+        # an Away that started while HA slept keeps counting (D-2026-87);
+        # the first tick clears it again once someone is home
+        self.house.away_since = (
+            datetime.fromtimestamp(away) if isinstance(away, (int, float)) else None
+        )
+        self._latch_saved = {
+            "latches": dict(self.night_latches),
+            "away_since": away if isinstance(away, (int, float)) else None,
+        }
 
     async def _restore_manual(self) -> None:
         """Re-apply the saved manual state; stale entries fall away."""

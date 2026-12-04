@@ -203,13 +203,36 @@ class HeatingController(DomainController):
             if view.occupied:
                 grund[view.area_id] = "Away flag but occupied — comfort"
                 return PRESET_COMFORT  # someone is there despite the flag
-            # deep setback, but consideration keeps the sleeping side at eco
-            preset = PRESET_ECO if view.consideration else PRESET_ECO_TIEF
-            grund[view.area_id] = (
-                "Away — eco (consideration)"
-                if view.consideration
-                else "Away — deep setback"
-            )
+            # absence ladder (D-2026-87): a quick trip leaves the
+            # temperature alone, a longer one ecools, and only an
+            # absence past ``eco_deep_min`` really cools the house down
+            quick = view.bound("quick_trip_min")
+            deep = view.bound("eco_deep_min")
+            weg = view.away_min if view.away_min is not None else deep
+            if quick > 0 and weg < quick:
+                last = self._zuletzt.get(view.area_id, (None,))[0]
+                # "leave the temperature alone" — keep the pre-departure
+                # preset; a deep one never carries over, eco is the cap
+                preset = (
+                    last
+                    if last in (PRESET_COMFORT, PRESET_ECO, PRESET_SCHLAF)
+                    else PRESET_ECO
+                )
+                grund[view.area_id] = (
+                    f"away {weg:.0f} min < quick trip — holding {preset}"
+                )
+            elif deep > 0 and weg < deep:
+                preset = PRESET_ECO
+                grund[view.area_id] = f"away {weg:.0f} min < deep — eco"
+            else:
+                # deep setback, but consideration keeps the sleeping side
+                # at eco
+                preset = PRESET_ECO if view.consideration else PRESET_ECO_TIEF
+                grund[view.area_id] = (
+                    "Away — eco (consideration)"
+                    if view.consideration
+                    else f"Away {weg:.0f} min — deep setback"
+                )
         elif view.house_mode == MODE_SLEEP:
             preset = PRESET_SCHLAF if not view.occupied else PRESET_ECO
             grund[view.area_id] = (

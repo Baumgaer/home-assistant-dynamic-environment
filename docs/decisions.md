@@ -2528,3 +2528,66 @@ debug.
 **Consequences.** The default log level shows exactly the actions the
 house executed, one line each, greppable by `action:`. Debug lines
 remain for tick-level tracing when explicitly enabled.
+
+## D-2026-87 · The heating absence ladder gets wired
+
+**Context.** `quick_trip_min` and `eco_deep_min` shipped as number
+entities and PLAN §6 promised the ladder ("away briefly → nothing;
+away → eco_deep from `eco_deep_min`"), but no controller read them:
+every entry into Away commanded the deep setback immediately, so even
+the shopping trip cooled the house fully and the reheat logic had to
+warm it back.
+
+**Decision.** The Away branch of the ladder implements the promise:
+under `quick_trip_min` the pre-departure preset simply holds (a deep
+preset never carries over — eco is the cap), between the two bounds the
+room ecools, and only past `eco_deep_min` does it deepen (consideration
+still parks the sleeping side at eco). The Away minutes are the house's
+continuous Away duration — `house.away_since`, persisted with the night
+latches so a restart cannot reset a day trip back into the grace.
+
+**Consequences.** The two knobs are honest now; the dormant-knob flag
+from D-2026-83 clears. Default behaviour changes for every absence
+under an hour: eco instead of deep — that is the documented promise,
+and anyone who wants the old behaviour sets `quick_trip_min: 0` and
+`eco_deep_min: 0`.
+
+## D-2026-88 · Ventilation positions per opening
+
+**Context.** The room-level `vent_position` treated every window
+identically; the tall kitchen window that needs to stay wide for
+drafting and the small bathroom one that only needs a finger's width
+could not be told apart.
+
+**Decision.** `WindowConfig.vent_position` (default empty) pins one
+opening while its contact is open; the room's bound stays the fallback
+for every cover without an own value. The open-door pin (fully open)
+outranks all of it — crossing a doorway beats any pin.
+
+**Consequences.** The vent guard now commands per pin group instead of
+one command for all covers; the travel limits of D-2026-84 clamp every
+pin as always. The editor shows the field in the opening's Details.
+
+## D-2026-89 · The room picks its night rhythm; openings follow
+
+**Context.** "Close already at dusk" confused: it was a 0/1 comfort
+range that only affected the blinds-role baseline, while every window
+silently carried its own dusk/dawn defaults — five vocabulary sets for
+one question ("when is the night here?").
+
+**Decision.** Each room gets an explicit night rhythm: `night_down_at`
+(dusk | dark | night_rest) and `night_up_at` (dawn | morning |
+night_rest). Blinds-role covers obey it directly; every window trigger
+gains `follow` as the new default, so a room with one rhythm configures
+nothing per window — and a window that sets a trigger overrides the
+room for itself (exact clock times stay a per-opening precision). The
+`night_blinds_at_dusk` bound retires; the loader migrates it (1 →
+dusk, 0 → dark). The baseline keeps its pairing semantics — down
+outranks up, nothing opens blindly, sleepers and the wake gate defer
+the morning.
+
+**Consequences.** One place answers "when does this room sleep", and
+the wake-up-window help now says exactly when the morning gate opens
+(wake time → +`wake_window_min`, alarm/empty-bed release, end-of-window
+release) instead of hinting. The editor shows the two selects above the
+openings and "Follow the room" as the windows' first choice.

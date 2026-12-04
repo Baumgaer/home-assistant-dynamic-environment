@@ -428,9 +428,6 @@ Beta means: the doctrine is settled (see
 [D-2026-81/82/83](docs/decisions.md) for the latest), the editor covers
 every setting, and field reports shape the details. Open before 1.0:
 
-- wire or remove two dormant tuning knobs (`quick_trip_min`,
-  `eco_deep_min` — currently inert number entities; their jobs are done
-  by `eco_delay_min` and Away mode)
 - decide the `energy_price` fact (parsed, never sourced)
 - HACS listing beyond the custom-repository route
 - your bug report → [issues](https://github.com/Baumgaer/home-assistant-dynamic-environment/issues)

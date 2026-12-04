@@ -39,7 +39,9 @@ from .const import (
     CONF_MANUAL_RELEASE_H,
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
+    CONF_NIGHT_DOWN_AT,
     CONF_NIGHT_REST,
+    CONF_NIGHT_UP_AT,
     CONF_OPT_OUT,
     CONF_PERSONS,
     CONF_PROMOTE_AFTER_MIN,
@@ -63,6 +65,8 @@ from .const import (
     DEFAULT_SPEAKER_SERVICE,
     LIGHT_TYPES,
     MODE_REGISTRY,
+    NIGHT_DOWN_TRIGGERS,
+    NIGHT_UP_TRIGGERS,
     PERSON_CONF_ALARM,
     PERSON_CONF_BED_SIDES,
     PERSON_CONF_BEDROOM,
@@ -230,15 +234,17 @@ class WindowConfig:
     #: down/up schedule at all — the two triggers below decide when
     #: (D-2026-60)
     night: bool = True
-    #: when the cover closes: "dusk" | "dark" | "night_rest" | "time"
+    #: when the cover closes: "follow" (the room's rhythm, D-2026-89) |
+    #: "dusk" | "dark" | "night_rest" | "time"
     #: (D-2026-60; "time" reads ``down_time``)
-    down_at: str = "dusk"
+    down_at: str = "follow"
     #: HH:MM closing time, only used by ``down_at == "time"``
     down_time: str = "22:00"
-    #: when the cover opens again: "dawn" | "morning" | "night_rest" |
+    #: when the cover opens again: "follow" (the room's rhythm,
+    #: D-2026-89) | "dawn" | "morning" | "night_rest" |
     #: "time" (D-2026-60). In bedrooms the wake-up gate (D-2026-60) can
     #: defer any of them — nobody is woken by a blind.
-    up_at: str = "dawn"
+    up_at: str = "follow"
     #: HH:MM opening time, only used by ``up_at == "time"``
     up_time: str = "07:00"
     #: how this cover counts position (D-2026-66): "auto" learns from
@@ -256,6 +262,10 @@ class WindowConfig:
     position: float | None = None
     pos_min: float = 0.0
     pos_max: float = 100.0
+    #: this opening's own vent pin (D-2026-88): None = the room's
+    #: ``vent_position``; set it when one window should ventilate wider
+    #: or narrower than its roommates
+    vent_position: float | None = None
     elev_min: float | None = None
     elev_max: float | None = None
 
@@ -318,6 +328,12 @@ class AreaConfig:
     entities: dict[str, EntityConfig] = field(default_factory=dict)
     opt_out: list[str] = field(default_factory=list)
     bounds: dict[str, float] = field(default_factory=dict)
+    #: the room's night rhythm (D-2026-89): when covers with no schedule
+    #: of their own close and open — windows default to following it,
+    #: the blinds-role baseline always obeys it. Vocabulary: dusk/dark/
+    #: night_rest down, dawn/morning/night_rest up.
+    night_down_at: str = "dusk"
+    night_up_at: str = "dawn"
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -606,9 +622,9 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Optional("kind", default="window"): vol.In(("window", "door")),
         vol.Optional("shading", default=True): bool,
         vol.Optional("night", default=True): bool,
-        vol.Optional("down_at", default="dusk"): vol.In(SHADE_DOWN_TRIGGERS),
+        vol.Optional("down_at", default="follow"): vol.In(SHADE_DOWN_TRIGGERS),
         vol.Optional("down_time", default="22:00"): _HHMM,
-        vol.Optional("up_at", default="dawn"): vol.In(SHADE_UP_TRIGGERS),
+        vol.Optional("up_at", default="follow"): vol.In(SHADE_UP_TRIGGERS),
         vol.Optional("up_time", default="07:00"): _HHMM,
         vol.Optional("cover_position_mode", default="auto"): vol.In(
             SHADE_POSITION_MODES
@@ -630,6 +646,9 @@ _WINDOW_SCHEMA = vol.Schema(
         ),
         vol.Optional("pos_max", default=100.0): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=100)
+        ),
+        vol.Optional("vent_position"): vol.Any(
+            None, vol.All(vol.Coerce(float), vol.Range(min=0, max=100))
         ),
         vol.Optional("elev_min"): vol.Any(None, vol.Coerce(float)),
         vol.Optional("elev_max"): vol.Any(None, vol.Coerce(float)),
@@ -654,6 +673,8 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_LEARNED, default=dict): {str: vol.Coerce(float)},
         vol.Optional(CONF_PROMOTE_AFTER_MIN, default=DEFAULT_PROMOTE_AFTER_MIN): int,
         vol.Optional(CONF_DEMOTE_AFTER_MIN, default=DEFAULT_DEMOTE_AFTER_MIN): int,
+        vol.Optional(CONF_NIGHT_DOWN_AT, default="dusk"): vol.In(NIGHT_DOWN_TRIGGERS),
+        vol.Optional(CONF_NIGHT_UP_AT, default="dawn"): vol.In(NIGHT_UP_TRIGGERS),
     }
 )
 
@@ -766,6 +787,21 @@ def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
             migrated[area_id] = area
             continue
         bounds = area.get(CONF_BOUNDS)
+        if isinstance(bounds, dict) and "night_blinds_at_dusk" in bounds:
+            # D-2026-89: the dusk toggle became the room's night rhythm —
+            # 1 (close at civil twilight) is "dusk", 0 is "dark"
+            area = {
+                **area,
+                CONF_BOUNDS: {
+                    k: v for k, v in bounds.items() if k != "night_blinds_at_dusk"
+                },
+            }
+            if CONF_NIGHT_DOWN_AT not in area:
+                area[CONF_NIGHT_DOWN_AT] = (
+                    "dusk" if bounds["night_blinds_at_dusk"] else "dark"
+                )
+            bounds = area[CONF_BOUNDS]
+            dirty = True
         if isinstance(bounds, dict) and OBSOLETE_BOUNDS & bounds.keys():
             area = {
                 **area,
@@ -905,9 +941,9 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     kind=w.get("kind", "window"),
                     shading=bool(w.get("shading", True)),
                     night=bool(w.get("night", True)),
-                    down_at=str(w.get("down_at", "dusk")),
+                    down_at=str(w.get("down_at", "follow")),
                     down_time=str(w.get("down_time", "22:00")),
-                    up_at=str(w.get("up_at", "dawn")),
+                    up_at=str(w.get("up_at", "follow")),
                     up_time=str(w.get("up_time", "07:00")),
                     cover_position_mode=str(w.get("cover_position_mode", "auto")),
                     contact=w.get("contact"),
@@ -918,6 +954,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     ),
                     pos_min=float(w["pos_min"]),
                     pos_max=float(w["pos_max"]),
+                    vent_position=_opt_float(w.get("vent_position")),
                     elev_min=_opt_float(w.get("elev_min")),
                     elev_max=_opt_float(w.get("elev_max")),
                 )
@@ -937,6 +974,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             learned=dict(a[CONF_LEARNED]),
             promote_after_min=a[CONF_PROMOTE_AFTER_MIN],
             demote_after_min=a[CONF_DEMOTE_AFTER_MIN],
+            night_down_at=str(a[CONF_NIGHT_DOWN_AT]),
+            night_up_at=str(a[CONF_NIGHT_UP_AT]),
             excluded=excluded,
         )
 
@@ -1037,6 +1076,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "position": w.position,
                         "pos_min": w.pos_min,
                         "pos_max": w.pos_max,
+                        "vent_position": w.vent_position,
                         "elev_min": w.elev_min,
                         "elev_max": w.elev_max,
                     }
@@ -1056,6 +1096,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_LEARNED: dict(a.learned),
                 CONF_PROMOTE_AFTER_MIN: a.promote_after_min,
                 CONF_DEMOTE_AFTER_MIN: a.demote_after_min,
+                CONF_NIGHT_DOWN_AT: a.night_down_at,
+                CONF_NIGHT_UP_AT: a.night_up_at,
             }
             for area_id, a in config.areas.items()
         },

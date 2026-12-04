@@ -62,6 +62,10 @@ class FakeArea:
         self.zones = {}
         self.windows = []
         self.auto_windows = []
+        # the room's night rhythm (D-2026-89) — the default mirrors the
+        # old dusk-close pairing
+        self.night_down_at = "dusk"
+        self.night_up_at = "dawn"
 
     def all_windows(self):
         return [*self.windows, *self.auto_windows]
@@ -342,11 +346,15 @@ async def test_night_rest_non_bedroom_closes_at_dusk() -> None:
     assert positions(controller) == [0]
 
 
-async def test_night_rest_dusk_toggle_off() -> None:
-    """D-2026-38: the early close is a bound — 0 keeps the deep-dusk rule."""
+async def test_night_rhythm_dark_instead_of_dusk() -> None:
+    """D-2026-89: the room picks its night — "dark" keeps closing late."""
     controller = night_controller(-2.0)
-    await controller._night_rest(view(bounds={**DEFAULTS, "night_blinds_at_dusk": 0}))
-    assert positions(controller) == []
+    controller.coord.config.areas["bedroom"].night_down_at = "dark"
+    await controller._night_rest(view())
+    assert positions(controller) == []  # dark (-4°) not reached yet
+    controller._house = night_controller(-5.0)._house
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # past dark — closed
 
 
 async def test_night_rest_no_room_type_exceptions() -> None:

@@ -32,8 +32,9 @@ one promise: **nothing wakes anybody**.
   (`wake_window_min`, 60 min after `wake_time`) ran out, or the bed
   sensor says the bed is empty. No alarm, no bed sensor: the window's
   end decides.
-- Triggers to choose per opening: `dawn` (sun at −4°, opens *during*
-  morning twilight), `morning` (+6°, later and brighter), `night_rest`
+- Triggers to choose per opening: `follow` (the room's rhythm — the
+  default), or its own: `dawn` (sun at −4°, opens *during* morning
+  twilight), `morning` (+6°, later and brighter), `night_rest`
   (waits for Sleep mode to end), or a fixed time.
 
 ## Notifications

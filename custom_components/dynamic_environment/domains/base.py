@@ -37,6 +37,9 @@ class HouseView:
     people_home: int
     night_rest: bool
     now: datetime
+    #: minutes the house has been continuously Away (D-2026-87), None
+    #: while not Away — the heating absence ladder reads this
+    away_min: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,9 @@ class AreaView:
     override: bool
     away_in_min: float | None
     reheat_rate: float | None
+    #: minutes the house has been continuously Away (D-2026-87) — the
+    #: heating quick-trip / deep-eco ladder reads this
+    away_min: float | None = None
     #: someone sleeps here (D-2026-24); consideration stays the dimming cue
     sleeping: bool = False
     #: bedroom wake-up gate (D-2026-60): while true the night is not

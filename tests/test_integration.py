@@ -706,6 +706,51 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     assert coord.entry.data["areas"]["living_room"]["bounds"]["eco_delta"] == 3.0
 
 
+async def test_absence_ladder_holds_then_ecools_then_deepens(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-87: the absence ladder — a quick trip leaves the
+    temperature alone, past quick_trip_min it ecools, and only past
+    eco_deep_min the house really cools down."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    raw = raw_for_test_house()
+    # the ladder is what this tests — the anti-thrash hold is out of scope
+    raw["areas"]["living_room"]["bounds"]["preset_hold_min"] = 0
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await coord.force_recompute()
+    calls.clear()
+
+    # leaving the front door: mode Away, but inside the quick-trip
+    # window (30 min default) the setpoint stays exactly where it is
+    hass.states.async_set("person.rene", "not_home")
+    await coord.force_recompute()
+    assert coord.house.mode == "Away"
+    assert coord.house.away_since is not None
+    assert not calls, [c.data for c in calls]  # nobody wants a cold house
+
+    # past quick_trip_min → eco (comfort 21.0 - eco_delta 2.0)
+    coord.house.away_since = datetime.now() - timedelta(minutes=45)
+    await coord.force_recompute()
+    temps = [c.data.get("temperature") for c in calls]
+    assert temps == [19.0], temps
+
+    # past eco_deep_min (60) → the real cool-down (21.0 - 5.0)
+    calls.clear()
+    coord.house.away_since = datetime.now() - timedelta(minutes=90)
+    await coord.force_recompute()
+    temps = [c.data.get("temperature") for c in calls]
+    assert temps == [16.0], temps
+
+
 async def test_heating_window_buffers(hass: HomeAssistant) -> None:
     """Venting buffers (D-2026-36).
 
@@ -2688,6 +2733,74 @@ async def test_travel_limits_hold_every_shading_command(hass: HomeAssistant) -> 
     ] == [10]
 
 
+async def test_vent_position_per_opening(hass: HomeAssistant) -> None:
+    """D-2026-88: one window may ventilate on its own pin; the room's
+    ``vent_position`` stays the fallback for all the others."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    west = next(w for w in raw["areas"]["kitchen"]["windows"] if w["id"] == "west")
+    west["vent_position"] = 50.0
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    await coord.force_recompute()
+    moves.clear()
+
+    hass.states.async_set("binary_sensor.kitchen_window", "on")
+    await coord.force_recompute()
+    pinned: dict[str, int] = {}
+    for c in moves:
+        targets = c.data["entity_id"]
+        targets = targets if isinstance(targets, list) else [targets]
+        for t in targets:
+            pinned[t] = c.data["position"]
+    # west owns its pin: closing 50 → 50 on the HA wire …
+    assert pinned.get("cover.kitchen_west") == 50, pinned
+    # … the rest follows the room's bound 20 → 80 on the wire
+    assert pinned.get("cover.kitchen_south") == 80, pinned
+    assert pinned.get("cover.kitchen_blind") == 80, pinned
+
+
+async def test_night_rhythm_room_default_and_window_override(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-89: the room picks its night rhythm; openings follow it
+    (default) or override it with a trigger of their own."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["night_down_at"] = "dark"
+    west = next(w for w in raw["areas"]["kitchen"]["windows"] if w["id"] == "west")
+    west["down_at"] = "dusk"  # this one closes early on its own
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": elevation}
+        )
+
+    def moved() -> set[str]:
+        out: set[str] = set()
+        for c in moves:
+            targets = c.data["entity_id"]
+            out.update(targets if isinstance(targets, list) else [targets])
+        return out
+
+    # civil twilight (-2°, between dusk -1° and dark -4°): only the
+    # overriding west closes — the room rhythm says "dark"
+    sun(-2.0)
+    await coord.force_recompute()
+    assert moved() == {"cover.kitchen_west"}
+
+    # past dark: the room rhythm carries the blind baseline and the
+    # following south window too
+    moves.clear()
+    sun(-5.0)
+    await coord.force_recompute()
+    assert {"cover.kitchen_blind", "cover.kitchen_south"} <= moved()
+
+
 async def test_night_latch_survives_restart(hass: HomeAssistant) -> None:
     """D-2026-73: a restart mid-morning resumes the opening.
 
@@ -2849,9 +2962,9 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "kind": "window",
         "shading": True,
         "night": True,
-        "down_at": "dusk",
+        "down_at": "follow",
         "down_time": "22:00",
-        "up_at": "dawn",
+        "up_at": "follow",
         "up_time": "07:00",
         "cover_position_mode": "auto",
         "contact": None,
@@ -2860,6 +2973,7 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "position": None,
         "pos_min": 0.0,
         "pos_max": 100.0,
+        "vent_position": None,
         "elev_min": None,
         "elev_max": None,
     }
@@ -3030,7 +3144,7 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     decisions = kitchen.attributes["decisions"]
     assert "shading" in decisions
     assert decisions["shading"]["night"]["elevation"] == 30.0
-    assert decisions["shading"]["night"]["close_at"] is not None
+    assert decisions["shading"]["night"]["down"] == "dusk"  # the room's rhythm
     world = kitchen.attributes["world"]
     assert world["mode"] and "occupied" in world and "wake_held" in world
     assert kitchen.attributes["held"] == {}

@@ -16,9 +16,13 @@ or when you pick it on the house select.
 
 ## Heating
 
-- Unoccupied rooms drop to **eco_deep**: `eco_deep_delta` (5 °C) below
-  comfort — 16 °C at the defaults. A room where someone sleeps (a
-  consideration side) stays at plain eco so nobody freezes.
+- The **absence ladder** decides how deep it goes: the first
+  `quick_trip_min` (30) minutes of Away hold the temperature exactly
+  where it was — the shopping trip costs nothing. Then rooms ecool,
+  and only past `eco_deep_min` (60) do they drop to **eco_deep**:
+  `eco_deep_delta` (5 °C) below comfort — 16 °C at the defaults. A room
+  where someone sleeps (a consideration side) stays at plain eco so
+  nobody freezes. The Away minutes keep counting across restarts.
 - **Learned pre-heating is the way back warm:** the house learns when
   you usually return and starts early enough (`reheat_lead_min` 45,
   learned ramp in K/h, `resume_buffer_min` 20 on top) to be comfortable

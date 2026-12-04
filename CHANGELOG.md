@@ -5,6 +5,35 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **The heating absence ladder is live (D-2026-87).** The two knobs
+  that always promised it finally do their job: an absence shorter
+  than the **quick-trip window** leaves the temperature exactly where
+  it was, a longer one ecools the rooms, and only past **deep-eco
+  after** does the house really cool down. The Away minutes keep
+  counting across restarts, so an update mid-trip cannot trick the
+  heating into treating a day trip like a quick one. (Set both to 0 to
+  get the old immediate-deep behaviour back.)
+- **The room picks its night rhythm (D-2026-89).** Every room now has
+  an explicit **Close at night** / **Open at night** pick — dusk, dark
+  or the night rest; dawn, morning light or the night rest's end.
+  Every window's schedule defaults to **Follow the room**, and a window
+  that names a trigger itself overrides the room for exactly that
+  window. The old "Close at first dusk" 0/1 range retires (your setting
+  is migrated: it was the room's down pick all along).
+- **Ventilation position per window (D-2026-88).** An opening can pin
+  itself where *it* likes while the window is open — under Details.
+  Empty keeps following the room's value; an open door still throws
+  every cover fully up.
+
+### Changed
+- **One honest word for one thing.** A window's "target position" is
+  now called its **shading position** — the same word the room uses —
+  and the wake-up window help finally says *when* the bedroom morning
+  gate opens: from each sleeper's wake-up time (weekend times on
+  weekends), released early by a rung alarm or an empty bed, released
+  for good when the window runs out.
+
 ## 0.9.1 — 2026-12-04
 
 ### Added

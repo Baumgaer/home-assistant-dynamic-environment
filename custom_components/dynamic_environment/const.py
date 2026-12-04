@@ -143,6 +143,8 @@ DEFAULT_DEMOTE_AFTER_MIN: Final = 15
 
 CONF_PROMOTE_AFTER_MIN: Final = "promote_after_min"
 CONF_DEMOTE_AFTER_MIN: Final = "demote_after_min"
+CONF_NIGHT_DOWN_AT: Final = "night_down_at"  # the room's night rhythm (D-2026-89)
+CONF_NIGHT_UP_AT: Final = "night_up_at"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -201,9 +203,14 @@ LIGHT_TYPE_ROLE: Final = {
 #: per-opening blackout schedule triggers (D-2026-60): *down* when the
 #: sky reaches dusk or full dark, when the global night rest starts or at
 #: an exact time; *up* at dawn, in the morning light, when the night rest
-#: ends or at an exact time — all of them deferable by the wake-up gate
-SHADE_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest", "time")
-SHADE_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest", "time")
+#: ends or at an exact time — all of them deferable by the wake-up gate.
+#: "follow" (the default) inherits the room's night rhythm (D-2026-89);
+#: the room itself speaks the same vocabulary without "follow" and
+#: without "time" — exact clock times stay a per-opening precision
+SHADE_DOWN_TRIGGERS: Final = ("follow", "dusk", "dark", "night_rest", "time")
+SHADE_UP_TRIGGERS: Final = ("follow", "dawn", "morning", "night_rest", "time")
+NIGHT_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest")
+NIGHT_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest")
 #: per-cover position counting direction (D-2026-66): "auto" learns from
 #: the end stops the cover reports, "open_zero" is the legacy counting
 #: (0 % = fully open), "closed_zero" the Home Assistant standard
@@ -337,10 +344,9 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         BoundSpec(
             "night_blind_position", DOMAIN_SHADING, 100, 0, 100, unit="%"
         ),  # 0 disables night rest (D-2026-21)
-        BoundSpec(
-            "night_blinds_at_dusk", DOMAIN_SHADING, 1, 0, 1, step=1
-        ),  # non-bedroom rooms close at civil twilight, not deep dusk
-        # (D-2026-38); 0 = same deep-dusk trigger as bedrooms
+        # "night_blinds_at_dusk" retired with D-2026-89 — the room's
+        # night rhythm picks (night_down_at) replaced this toggle, and
+        # the loader migrates the old bound
         BoundSpec(
             "vent_position", DOMAIN_SHADING, 20, 0, 100, unit="%"
         ),  # blinds pin here while a window is venting (D-2026-37)

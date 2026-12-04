@@ -298,3 +298,23 @@ def test_removed_cleaning_bounds_migrate_away() -> None:
     typo["areas"]["living_room"].setdefault("bounds", {})["lux_min_min"] = 1.0
     with pytest.raises(ConfigError):
         parse(typo)
+
+
+def test_dusk_toggle_migrates_into_night_rhythm() -> None:
+    """D-2026-89: the retired night_blinds_at_dusk bound becomes the
+    room's down trigger — 1 was "dusk", 0 was the deep-dusk rule."""
+    from sample_config import raw_for_test_house
+
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"].setdefault("bounds", {})["night_blinds_at_dusk"] = 0
+    cfg = parse(raw)
+    assert cfg.areas["kitchen"].night_down_at == "dark"
+    assert "night_blinds_at_dusk" not in cfg.areas["kitchen"].bounds
+    assert dump(cfg)["areas"]["kitchen"]["night_down_at"] == "dark"
+    assert "night_blinds_at_dusk" not in dump(cfg)["areas"]["kitchen"]["bounds"]
+
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"].setdefault("bounds", {})["night_blinds_at_dusk"] = 1
+    assert parse(raw).areas["kitchen"].night_down_at == "dusk"
+    # untouched areas keep the plain default
+    assert parse(raw_for_test_house()).areas["living_room"].night_down_at == "dusk"

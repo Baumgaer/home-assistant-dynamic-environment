@@ -117,9 +117,6 @@
       "bound_wake_window_min": {
         "name": "Aufsteh-Fenster"
       },
-      "bound_night_blinds_at_dusk": {
-        "name": "Schon in der Dämmerung schließen"
-      },
       "bound_reheat_lead_min": {
         "name": "Vorheiz-Vorlauf"
       },
@@ -428,6 +425,7 @@
     "night_flag": "Nachtruhe",
     "sched_down": "Schließen",
     "sched_up": "Öffnen",
+    "sched_follow": "Dem Raum folgen",
     "sched_dusk": "Bei Dämmerung",
     "sched_dark": "Bei Dunkelheit",
     "sched_night_rest": "Beginn der Nachtruhe",
@@ -435,7 +433,13 @@
     "sched_morning": "Am Morgen (licht)",
     "sched_dawn": "Bei Morgengrauen",
     "sched_time": "Zur Uhrzeit",
-    "sched_wake_help": "Der Morgenschutz im Schlafzimmer: Der Rollladen bleibt unten, auch wenn es draußen schon hell ist — solange noch jemand schläft (vor der Weckzeit oder solange das Bett belegt ist). Erst wenn der Wecker durch ist oder das Bett leer, geht er hoch.",
+    "night_rhythm_heading": "Nachtrhythmus",
+    "night_rhythm_help": "Wann in diesem Raum Nacht ist — Behänge ohne eigenen Fahrplan folgen dem, und jedes Fenster kann es auch.",
+    "night_down": "Nachts schließen",
+    "night_up": "Nachts öffnen",
+    "night_down_help": "Bei Dämmerung schließt es schon beim ersten Zwielicht, bei Dunkelheit wartet es bis es wirklich dunkel ist, und die Nachtruhe schließt mit dem Schlafmodus des Hauses.",
+    "night_up_help": "Bei Morgengrauen öffnet es mit dem ersten Zwielicht, Am Morgen wartet es etwas länger, und die Nachtruhe öffnet mit dem Ende des Schlafmodus.",
+    "sched_wake_help": "Der Morgenschutz im Schlafzimmer: Das Aufsteh-Fenster beginnt zur Weckzeit des Schlafenden und läuft so lange, wie die Aufsteh-Fenster-Einstellung des Raums sagt. Vorher — und darin, solange ein Wecker noch klingeln könnte oder ein Bett belegt ist — öffnet nichts; wer früh aufsteht (leeres Bett), öffnet sofort, und was beim Fensterende noch schläft, wird freigegeben.",
     "cover_dir_label": "Position zählt",
     "cover_dir_auto": "Auto (erkannt)",
     "cover_dir_open": "0 % = offen (Altbridge)",
@@ -452,8 +456,10 @@
     "shade_change": "Ändern",
     "shade_anytime": "jede Sonnenhöhe",
     "shade_details": "Details",
-    "shade_pos": "Zielposition (%)",
+    "shade_pos": "Beschattungsposition (%)",
     "shade_pos_help": "Wie weit dieser Rollladen bei voller Sonne herunterfährt. Leer lassen, um den Wert des Raums zu benutzen.",
+    "shade_vent": "Lüftungsposition (%)",
+    "shade_vent_help": "Wo diese Öffnung wartet, solange das Fenster offen ist. Leer = Lüftungsposition des Raums.",
     "shade_min": "Nie offener als (%)",
     "shade_min_help": "Nie fährt es weiter auf als bis hierher — Sonne, Nachtruhe und Regeln halten sich daran.",
     "shade_max": "Nie geschlossener als (%)",
@@ -645,17 +651,13 @@
         "label": "Nachtposition Rollläden",
         "help": "Diese Stellung halten Rollläden über die Nacht: zum Beispiel 100 = ganz zu zum Schlafen. 0 = dieser Raum schläft nicht mit ein."
       },
-      "night_blinds_at_dusk": {
-        "label": "Schon in der Dämmerung schließen",
-        "help": "1 = die Rollläden fahren schon in der Dämmerung zu — im Winter wird es früh dunkel. 0 = erst wenn es richtig dunkel ist. Beim Öffnen am Morgen warten beide auf Schlafende."
-      },
       "vent_position": {
         "label": "Lüftungsposition",
-        "help": "Bei offenem Fenster geht der Rollladen auf diese Stellung hoch (oder bleibt oben) — damit Luft hereinkommt und der Antrieb nicht von der Sonne gebacken wird. Bei offener Tür gehen Rollläden immer ganz hoch."
+        "help": "Bei offenem Fenster geht der Rollladen auf diese Stellung hoch (oder bleibt oben) — damit Luft hereinkommt und der Antrieb nicht von der Sonne gebacken wird. Ein Fenster kann auch eine eigene Stellung setzen (Details). Bei offener Tür gehen Rollläden immer ganz hoch."
       },
       "wake_window_min": {
         "label": "Aufsteh-Fenster",
-        "help": "Wie viel Luft nach der Weckzeit: Manche schlafen länger, der Wecker kommt später — solange dieses Fenster läuft, bleibt das Schlafzimmer-Rollo unten, auch wenn die Sonne schon scheint. Erst als es ohne Aufwach-Meldung ausläuft, geht es hoch."
+        "help": "Ab wann das Schlafzimmer morgens wieder aufdarf: Das Fenster beginnt bei der Weckzeit des Schlafenden (samstags und sonntags die Wochenend-Weckzeit) und läuft so lange. Innerhalb davon hält noch alles zu, solange die Nacht weitergehen könnte — ein Wecker, der noch nicht klingelte, oder ein belegtes Bett halten das Rollo unten; wer früh aufsteht (leeres Bett) öffnet es sofort. Was dann noch schläft, lässt das Fenster los, wenn es ausläuft."
       },
       "eco_delta": {
         "label": "Eco-Absenkung",

@@ -117,9 +117,6 @@
       "bound_wake_window_min": {
         "name": "Wake-Up Window"
       },
-      "bound_night_blinds_at_dusk": {
-        "name": "Close at First Dusk"
-      },
       "bound_reheat_lead_min": {
         "name": "Reheat Lead Time"
       },
@@ -428,6 +425,7 @@
     "night_flag": "Night rest",
     "sched_down": "Close",
     "sched_up": "Open",
+    "sched_follow": "Follow the room",
     "sched_dusk": "At dusk",
     "sched_dark": "When dark",
     "sched_night_rest": "Night rest start",
@@ -435,7 +433,13 @@
     "sched_morning": "In the morning",
     "sched_dawn": "At dawn",
     "sched_time": "At time",
-    "sched_wake_help": "Morning protection in the bedroom: The roller shutter stays down even if it is already bright outside — as long as someone could still be sleeping (before the wake-up time or while the bed is still occupied). It only goes up when the alarm has gone off or the bed is empty.",
+    "night_rhythm_heading": "Night rhythm",
+    "night_rhythm_help": "When this room's night is — covers with no schedule of their own follow it, and every window can too.",
+    "night_down": "Close at night",
+    "night_up": "Open at night",
+    "night_down_help": "Dusk closes already at first twilight, dark waits until it is really dark, and the night rest closes with the house's Sleep mode.",
+    "night_up_help": "Dawn opens with the morning twilight, morning light waits a bit longer, and the night rest opens when Sleep mode ends.",
+    "sched_wake_help": "Morning protection in the bedroom: the wake-up window starts at each sleeper's wake-up time and lasts as long as the room's wake-up window setting. Before it begins — and inside it while an alarm could still ring or a bed is still occupied — nothing opens; getting up early (empty bed) opens right away, and whatever still sleeps is released when the window ends.",
     "cover_dir_label": "Position counts",
     "cover_dir_auto": "Auto (learned)",
     "cover_dir_open": "0 % = open (legacy)",
@@ -452,8 +456,10 @@
     "shade_change": "Change",
     "shade_anytime": "any sun height",
     "shade_details": "Details",
-    "shade_pos": "Closing target (%)",
+    "shade_pos": "Shading position (%)",
     "shade_pos_help": "How far this roller shutter drives down in full sun. Leave it empty to use the room's value.",
+    "shade_vent": "Ventilation position (%)",
+    "shade_vent_help": "Where this opening waits while the window is open. Empty = the room's ventilation position.",
     "shade_min": "Never more open than (%)",
     "shade_min_help": "Nothing ever drives it open past this — sun, night rest and rules all obey it.",
     "shade_max": "Never more closed than (%)",
@@ -645,17 +651,13 @@
         "label": "Night blind position",
         "help": "In this position roller shutters stay through the night: 100 = fully closed for sleeping, for example. 0 = this room does not sleep in."
       },
-      "night_blinds_at_dusk": {
-        "label": "Close at first dusk",
-        "help": "1 = roller shutters already close at twilight — in winter it gets dark early. 0 = only when it is really dark. In the morning both wait for whoever is still sleeping."
-      },
       "vent_position": {
         "label": "Ventilation position",
-        "help": "With an open window the roller shutter goes up to this position (or stays up) — so air comes in and the drive is not baked by the sun. At an open door roller shutters always go fully up."
+        "help": "With an open window the roller shutter goes up to this position (or stays up) — so air comes in and the drive is not baked by the sun. A window can set its own value under Details. At an open door roller shutters always go fully up."
       },
       "wake_window_min": {
         "label": "Wake-up window",
-        "help": "How much slack after the wake-up time: Some sleep longer, the alarm comes later — while this window runs, the bedroom shutter stays down even if the sun already shines. Only when the window runs out without a wake-up signal does it go up."
+        "help": "When the bedroom may open again in the morning: the window starts at each sleeper's wake-up time (weekend time on Saturdays and Sundays) and lasts this long. Inside it nothing moves while the night could still go on — an alarm that has not rung yet or an occupied bed holds the shutter down; getting up early (empty bed) opens it right away. Whatever still sleeps there is released when the window runs out."
       },
       "eco_delta": {
         "label": "Eco reduction",

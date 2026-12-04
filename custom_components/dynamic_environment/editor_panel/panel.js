@@ -2419,6 +2419,78 @@ class DynamicEnvironmentEditor extends HTMLElement {
     }
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
     if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
+    // the room's own night rhythm (D-2026-89): the pick every blinds-role
+    // cover obeys and every opening may follow
+    area.night_down_at = area.night_down_at || "dusk";
+    area.night_up_at = area.night_up_at || "dawn";
+    const rhythmRow = (label, opts, val, onCh) =>
+      el("div", { class: "de-row" }, labelText(label), selectBox(opts, val, onCh));
+    box.appendChild(
+      el(
+        "div",
+        { class: "de-col" },
+        el("div", {
+          class: "de-subLabel",
+          text: this._t("editor.night_rhythm_heading", "Night rhythm"),
+        }),
+        el("div", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.night_rhythm_help",
+            "When this room's night is — covers with no schedule of their own follow it, and every window can too."
+          ),
+        }),
+        rhythmRow(
+          this._t("editor.night_down", "Close at night"),
+          [
+            { id: "dusk", label: this._t("editor.sched_dusk", "At dusk") },
+            { id: "dark", label: this._t("editor.sched_dark", "When dark") },
+            {
+              id: "night_rest",
+              label: this._t("editor.sched_night_rest", "Night rest start"),
+            },
+          ],
+          area.night_down_at,
+          (v) => {
+            area.night_down_at = v;
+            this._cfgDirty();
+          }
+        ),
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.night_down_help",
+            "Dusk closes already at first twilight, dark waits until it is really dark, and the night rest closes with the house's Sleep mode."
+          ),
+        }),
+        rhythmRow(
+          this._t("editor.night_up", "Open at night"),
+          [
+            { id: "dawn", label: this._t("editor.sched_dawn", "At dawn") },
+            {
+              id: "morning",
+              label: this._t("editor.sched_morning", "In the morning"),
+            },
+            {
+              id: "night_rest",
+              label: this._t("editor.sched_night_rest_end", "Night rest end"),
+            },
+          ],
+          area.night_up_at,
+          (v) => {
+            area.night_up_at = v;
+            this._cfgDirty();
+          }
+        ),
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.night_up_help",
+            "Dawn opens with the morning twilight, morning light waits a bit longer, and the night rest opens when Sleep mode ends."
+          ),
+        })
+      )
+    );
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -2538,9 +2610,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     w.kind = w.kind || "window";
     w.shading = w.shading ?? true;
     w.night = w.night ?? true;
-    w.down_at = w.down_at || "dusk";
+    w.down_at = w.down_at || "follow";
     w.down_time = w.down_time || "22:00";
-    w.up_at = w.up_at || "dawn";
+    w.up_at = w.up_at || "follow";
     w.up_time = w.up_time || "07:00";
     w.cover_position_mode = w.cover_position_mode || "auto";
 
@@ -2556,6 +2628,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._cfgDirty();
     });
     const downOpts = () => [
+      { id: "follow", label: this._t("editor.sched_follow", "Follow the room") },
       { id: "dusk", label: this._t("editor.sched_dusk", "At dusk") },
       { id: "dark", label: this._t("editor.sched_dark", "When dark") },
       {
@@ -2565,6 +2638,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       { id: "time", label: this._t("editor.sched_time", "At time") },
     ];
     const upOpts = () => [
+      { id: "follow", label: this._t("editor.sched_follow", "Follow the room") },
       { id: "dawn", label: this._t("editor.sched_dawn", "At dawn") },
       { id: "morning", label: this._t("editor.sched_morning", "In the morning") },
       {
@@ -2861,10 +2935,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
     extrasBody.className = "de-extrasBody";
     extrasBody.append(
       this._fieldRow(
-        this._t("editor.shade_pos", "Closing target (%)"),
+        this._t("editor.shade_pos", "Shading position (%)"),
         this._t("editor.shade_pos_help", "Empty = the room's shade-position value."),
         optionalNumber(w.position, (v) => {
           w.position = v;
+          this._cfgEdited();
+        }, 0, 100, 5)
+      ),
+      this._fieldRow(
+        this._t("editor.shade_vent", "Ventilation position (%)"),
+        this._t(
+          "editor.shade_vent_help",
+          "Empty = the room's ventilation position."
+        ),
+        optionalNumber(w.vent_position, (v) => {
+          w.vent_position = v;
           this._cfgEdited();
         }, 0, 100, 5)
       ),
