@@ -528,14 +528,23 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   async _api(path, opts = {}) {
-    const resp = await fetch(`/api/dynamic_environment_editor/${path}`, {
+    // auth.asyncFetch attaches the *current* token and transparently
+    // refreshes an expired one — a raw fetch with a baked Bearer header
+    // 401s once the hour is old and the panel sat open (field report:
+    // "kein Login" on the editor)
+    const init = {
       ...opts,
-      headers: {
-        Authorization: `Bearer ${this._hass.auth.data.access_token}`,
-        "Content-Type": "application/json",
-        ...(opts.headers || {}),
-      },
-    });
+      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    };
+    let resp;
+    try {
+      resp = await this._hass.auth.asyncFetch(
+        `/api/dynamic_environment_editor/${path}`,
+        init
+      );
+    } catch {
+      return { ok: false, status: 0, data: { message: "Network error." } };
+    }
     let data = {};
     try {
       data = await resp.json();
@@ -543,7 +552,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       /* non-JSON error body */
     }
     if (resp.status === 401) {
-      data = { message: "Not signed in / not an admin." };
+      data = { message: "Session expired — reload the page to sign in again." };
+    } else if (resp.status === 403) {
+      data = { message: "Admin rights required for the editor." };
     }
     return { ok: resp.ok, status: resp.status, data };
   }

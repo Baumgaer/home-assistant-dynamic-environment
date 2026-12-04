@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from aiohttp import web
 from homeassistant.components.http import HomeAssistantView, StaticPathConfig
 from homeassistant.components.panel_custom import async_register_panel
 from homeassistant.config_entries import ConfigEntry
@@ -494,9 +495,16 @@ class _EditorView(HomeAssistantView):
     requires_auth = True
 
     def _guard(self, request) -> None:
+        # HA's auth middleware already answers 401 for anonymous or
+        # expired-token requests before any view runs — so a request
+        # that reaches here is signed in. A non-admin must not be
+        # reported as "not signed in": that is a 403 (field report
+        # conflated the two symptoms).
         user = request.get("hass_user")
-        if user is None or not user.is_admin:
+        if user is None:
             raise self.unauthorized()
+        if not user.is_admin:
+            raise web.HTTPForbidden(text="Admin rights required.")
 
     def _fail(self, message: str, status: int = 400) -> Any:
         return self.json_message(message, status_code=status)
