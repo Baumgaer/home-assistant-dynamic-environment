@@ -93,7 +93,12 @@ class NotificationsController(DomainController):
                 data = {"message": message}
                 if title:
                     data["title"] = title
-                await self.coord.async_issue("notify", target, data)
+                await self.coord.async_issue(
+                    "notify",
+                    target,
+                    data,
+                    reason=f"announce {urgency} (mode {house.mode})",
+                )
             used["push"] = targets
 
         speaker_min = URGENCY_LEVELS.get(grant.get("speaker", "off"), 99)
@@ -111,10 +116,13 @@ class NotificationsController(DomainController):
                     payload["target"] = speakers
                     payload["message"] = message
                     await self.coord.async_issue(
-                        domain or "notify", name or "alexa_media", payload
+                        domain or "notify",
+                        name or "alexa_media",
+                        payload,
+                        reason=f"announce {urgency} (mode {house.mode})",
                     )
                     used["speaker"] = speakers
-        _LOGGER.info("notify → %s (mode %s): %s", used, house.mode, message)
+        _LOGGER.debug("notify → %s (mode %s): %s", used, house.mode, message)
         return used
 
     # ---------------------------------------------------------------- volume
@@ -175,6 +183,7 @@ class NotificationsController(DomainController):
                     "media_player",
                     "set_volume_level",
                     {"entity_id": speaker, "volume_level": round(was, 2)},
+                    reason="announce settled — restore volume",
                 )
             )
 

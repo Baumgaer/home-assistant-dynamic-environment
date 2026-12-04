@@ -2465,3 +2465,66 @@ README's setup section shrinks to "add the integration, open the panel".
 `quick_trip_min` and `eco_deep_min` remain dormant knobs (flagged during
 this rewrite): they ship as number entities no controller reads — to be
 wired or removed before 1.0.
+
+## D-2026-84 · Travel limits are hard bounds on every commanded position
+
+**Context.** Users read "never more open than" / "never more closed than"
+as the cover's travel limits — valid always. The implementation only
+honoured them inside the sun pass, so the night rest drove a limited
+window fully shut and the vent pin, rule intents and releases ignored
+them entirely; worse, the two help texts described each other's field,
+which made even the working clamp look broken.
+
+**Decision.** `pos_min`/`pos_max` are hard bounds on every position the
+integration commands. The clamp lives in `ShadingController._positions`,
+the one door every shading command leaves through, so sun, night rest,
+vent pin, rule intents and releases obey it by construction. Several
+openings sharing one cover intersect their bounds (an impossible
+intersection keeps the more-open bound). The help texts now say in both
+languages what the fields really are, for both of them.
+
+**Consequences.** A door-open pin stops at a configured `pos_min`
+instead of forcing fully open — the user's bound outranks the pin. The
+sun path's own per-window clamp stays (its anti-thrash bookkeeping must
+compare the clamped target), and `_positions` clamping is then the
+safety net for every other path.
+
+## D-2026-85 · The cleaning day mark is earned at the dispatch
+
+**Context.** A kitchen cleaned twice directly in a row: the "already
+cleaned today" mark was only written when the robot docked, while the
+run itself lived in memory alone. Restarting Home Assistant mid-run
+(e.g. a deploy) erased both, and the still-open cleaning calendar sent
+the robot out a second time the same day.
+
+**Decision.** The day mark is written when the robot leaves the dock,
+not when it returns — mirrored to every area sharing the robot and
+persisted through the learned store as before. A run that ends early or
+badly consumed its day before as well, so this only moves the mark
+across restarts, not its meaning. An explicit dispatch still lifts the
+mark (D-2026-70 unchanged).
+
+**Consequences.** Rebooting mid-run can no longer double-clean a room.
+The note in the diagnostics says "cleaned today at HH:MM", now quoting
+the dispatch time.
+
+## D-2026-86 · One action, one INFO line — quiet otherwise
+
+**Context.** Debugging a live house meant raising the logger to debug
+and drowning in per-tick lines. The question "why did it do that?"
+deserved a single answer per executed action, and normal operation
+should log nothing at all.
+
+**Decision.** Every service call that really leaves the integration
+gets exactly one INFO line from `coordinator.async_issue`: the command,
+its targets and values, the deciding domain and area (from the dispatch
+context `_guarded` sets), and the why — the domain's latest verdict
+note, or an explicit `reason` where no note fits (mode scripts,
+announcements). Commands swallowed by dedup, ticks that change nothing
+and missing-target skips stay silent; the old per-call INFO lines
+(`house mode → …`, `notify → …`) fold into the action line or drop to
+debug.
+
+**Consequences.** The default log level shows exactly the actions the
+house executed, one line each, greppable by `action:`. Debug lines
+remain for tick-level tracing when explicitly enabled.

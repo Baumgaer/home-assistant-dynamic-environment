@@ -211,7 +211,9 @@ class WindowConfig:
     ``sector`` is how wide an azimuth band counts as "sun on this window"
     (90 = both sides of the wall). ``position`` overrides the area's
     ``shade_position`` bound for this window; the resulting closing is
-    always clamped to ``pos_min``..``pos_max``. ``elev_min``/``elev_max``
+    always clamped to ``pos_min``..``pos_max`` — hard travel limits every
+    commanded position obeys: sun shading, night rest, vent pin and rule
+    intents alike (D-2026-84). ``elev_min``/``elev_max``
     optionally narrow *when* the window shades to a sun-elevation band
     (D-2026-26, both set through the compass dialog).
     """

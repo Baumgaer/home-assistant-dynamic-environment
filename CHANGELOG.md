@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The action log: one line per executed action (D-2026-86).** Every
+  command the house really fires — a light, a cover, the robot, an
+  announcement, a mode script — now leaves exactly one INFO line
+  carrying everything about it: the command with its targets and
+  values, the domain and room that decided, and the *why* (the
+  domain's own verdict). Ticks that change nothing stay silent, so the
+  default log level answers "why did it do that?" without drowning in
+  tick noise; grep for `action:`.
 - **Every icon set, every face.** Room and floor cards render whatever
   icon collection the Home Assistant registry holds — MDI, the
   FontAwesome webfonts and installed packs like `phu:` alike — exactly
@@ -126,6 +134,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   that, and the editor now just assigns the calendar.
 
 ### Fixed
+- **"Never more open/closed than" now means never (D-2026-84).** The
+  two travel limits only held inside the sun pass — the night rest
+  drove limited windows fully shut and vent pins or rule positions
+  ignored them. They are hard bounds on every commanded position now,
+  clamped on the one path every shading command takes. And the two
+  help texts, which had each other's field swapped, finally describe
+  the right setting in both languages.
+- **No more cleaning a room twice in one day (D-2026-85).** The
+  "already cleaned today" mark was written at the dock while the run
+  itself lived only in memory — a restart mid-run (an update, say)
+  erased both and the open calendar sent the robot out again. The mark
+  is now earned when the robot leaves the dock, persisted like before,
+  so a reboot cannot make the kitchen clean twice; an explicit
+  dispatch still lifts it.
 - **A restart no longer loses the night (D-2026-73).** The blackout
   remembered "closed last night" in memory only — so after an update
   or reboot the blinds were not allowed to open again all day ("never

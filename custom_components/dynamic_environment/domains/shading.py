@@ -7,8 +7,10 @@ themselves from the sun: a window engages when the sun actually hits its
 glass (its azimuth sector, positive elevation) AND the weather positively
 reports sun (D-2026-50 — unknown or missing weather never shades), and
 the closing scales with room brightness between ``shade_lux_min`` (no
-shading needed → open) and ``shade_lux_max`` (full target), clamped to the
-window's ``pos_min``..``pos_max``. Without an illuminance sensor only a
+shading needed → open) and ``shade_lux_max`` (full target). The window's
+``pos_min``..``pos_max`` are hard travel limits: every position this
+integration commands — sun, night rest, vent pin, rules, releases — is
+clamped into them (D-2026-84). Without an illuminance sensor only a
 plain ``sunny`` sky may shade on the sun alone — "partlycloudy" is not
 evidence of need when nothing measures the room — and then at half
 demand, so an unmeasured room is shaded moderately, never fully closed
@@ -690,7 +692,7 @@ class ShadingController(DomainController):
 
     async def _positions(self, covers: list[str], position: int) -> bool:
         """One closing demand, each cover addressed in its own counting
-        direction (D-2026-66).
+        direction (D-2026-66) and inside its own travel limits (D-2026-84).
 
         The integration decides everywhere in closing degrees — 0 means
         fully open, 100 fully shut, and every configured percentage
@@ -704,7 +706,8 @@ class ShadingController(DomainController):
         """
         groups: dict[int, list[str]] = {}
         for cover in covers:
-            device = position if self._counts_from_open(cover) else 100 - position
+            limited = self._hard_limit(cover, position)
+            device = limited if self._counts_from_open(cover) else 100 - limited
             groups.setdefault(device, []).append(cover)
         delivered = True
         for device, group in groups.items():
@@ -716,6 +719,27 @@ class ShadingController(DomainController):
             ):
                 delivered = False
         return delivered
+
+    def _hard_limit(self, cover: str, position: int) -> int:
+        """Clamp a closing demand into the cover's travel limits (D-2026-84).
+
+        ``pos_min``/``pos_max`` ("never more open than", "never more closed
+        than") are hard bounds on *every* position the integration commands
+        for this cover — sun shading, night rest, vent pin, rule intents
+        and releases alike, not just the sun path. Several openings sharing
+        one cover intersect their bounds; an impossible intersection keeps
+        the more-open bound so the cover is never driven past the tighter
+        of the two ceilings.
+        """
+        lo, hi = 0, 100
+        for area in self.coord.config.areas.values():
+            for window in area.all_windows():
+                if window.cover == cover:
+                    lo = max(lo, int(window.pos_min))
+                    hi = min(hi, int(window.pos_max))
+        if lo > hi:
+            return hi
+        return max(lo, min(position, hi))
 
     def _counts_from_open(self, cover: str) -> bool:
         """Does this device count position from the open end (0 % = open)?

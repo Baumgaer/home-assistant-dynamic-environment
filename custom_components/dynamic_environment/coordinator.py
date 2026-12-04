@@ -174,6 +174,9 @@ class DynamicEnvironmentCoordinator:
         self.controllers: list[DomainController] = build_controllers(self)
         self._listeners: set[Callable[[], None]] = set()
         self._our_contexts: deque[str] = deque(maxlen=512)
+        #: (controller domain, area) of the dispatch currently running —
+        #: every service call issued under it is logged against it (D-2026-86)
+        self._action_ctx: tuple[str, str | None] | None = None
         self._removals: list[Callable[[], None]] = []
         self._debounce_handle: Any = None
         self._ticking = False
@@ -1067,11 +1070,18 @@ class DynamicEnvironmentCoordinator:
             svc_domain, _, service = ms.entity.partition(".")
             if not svc_domain or not service:
                 continue
-            _LOGGER.info("house mode → %s: running %s", mode, ms.entity)
             if not services.has_service(svc_domain, service):
                 _LOGGER.warning("mode script %s is not callable", ms.entity)
                 continue
-            self.hass.async_create_task(self.async_issue(svc_domain, service, {}))
+            # the action log quotes the mode as the why (D-2026-86)
+            self.hass.async_create_task(
+                self.async_issue(
+                    svc_domain,
+                    service,
+                    {},
+                    reason=f"house mode → {mode}: {ms.entity}",
+                )
+            )
 
     # ------------------------------------------------------------------ facts
     def bound(self, area_id: str, name: str) -> float:
@@ -1219,12 +1229,21 @@ class DynamicEnvironmentCoordinator:
                 )
 
     async def _guarded(self, fn, *args: Any) -> None:
-        """Run one controller call isolated: one bad area must not kill tick."""
+        """Run one controller call isolated: one bad area must not kill tick.
+
+        The dispatch context it runs under is what the action log quotes
+        (D-2026-86): service calls the controller issues carry its domain
+        and area into the one-line INFO entry.
+        """
         domain, area_id = args[-2], args[-1]
+        prev = self._action_ctx
+        self._action_ctx = (domain, None if area_id == "house" else area_id)
         try:
             await fn(*args[:-2])
         except Exception:  # one broken area must not stop the whole house
             _LOGGER.exception("controller %s/%s failed", domain, area_id)
+        finally:
+            self._action_ctx = prev
 
     def _controller_for(self, domain: str) -> DomainController | None:
         return next((c for c in self.controllers if c.domain == domain), None)
@@ -1512,9 +1531,20 @@ class DynamicEnvironmentCoordinator:
         self._persist_manual()  # self-heals entries the config outgrew
 
     async def async_issue(
-        self, domain: str, service: str, payload: dict[str, Any]
+        self,
+        domain: str,
+        service: str,
+        payload: dict[str, Any],
+        reason: str | None = None,
     ) -> Context | None:
-        """Fire a service call attributed to the integration (no override)."""
+        """Fire a service call attributed to the integration (no override).
+
+        Every command that really leaves the house gets exactly one INFO
+        line — the action log (D-2026-86): what fires at which entities
+        with which values, decided by which domain for which area, and
+        the domain's own verdict as the why. Ticks that change nothing
+        stay silent; so do commands dedup swallowed upstream.
+        """
         ctx = Context()
         self._our_contexts.append(ctx.id)
         try:
@@ -1525,7 +1555,43 @@ class DynamicEnvironmentCoordinator:
             # a whole domain gone (all lights removed) must not break the tick
             _LOGGER.debug("service %s.%s not available", domain, service)
             return None
+        _LOGGER.info("action: %s", self._action_line(domain, service, payload, reason))
         return ctx
+
+    def _action_line(
+        self, domain: str, service: str, payload: dict[str, Any], reason: str | None
+    ) -> str:
+        """Everything one executed action is, in one line (D-2026-86)."""
+        target = payload.get("entity_id")
+        entities = target if isinstance(target, list) else [target]
+        ents = ",".join(str(e) for e in entities if e is not None) or "-"
+        values = " ".join(
+            f"{key}={str(value)[:60]}"
+            for key, value in sorted(payload.items())
+            if key != "entity_id"
+        )
+        who, area_id = self._action_ctx or (None, None)
+        if self._action_ctx is not None and area_id is None:
+            area_id = self._action_area(entities)
+        why = reason
+        if why is None and who is not None and area_id is not None:
+            rt = self.areas.get(area_id)
+            if rt is not None:
+                why = rt.debug.get(who, {}).get("verdict")
+        who_part = f" [{who}/{area_id or 'house'}]" if who else ""
+        values_part = f" {values}" if values else ""
+        why_part = f" — {why}" if why else ""
+        return f"{domain}.{service} → {ents}{values_part}{who_part}{why_part}"
+
+    def _action_area(self, entities: list[Any]) -> str | None:
+        """The first configured area that commands one of these entities."""
+        for area_id, area in self.config.live_areas().items():
+            if any(
+                isinstance(e, str) and area.controlled_by(e) and area.participates(e)
+                for e in entities
+            ):
+                return area_id
+        return None
 
     async def async_reload_rules(self) -> list[str]:
         await self.hass.async_add_executor_job(

@@ -1281,6 +1281,45 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
     assert start, "empty area must be cleaned again after the mark cleared"
 
 
+async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
+    """D-2026-85: the day mark is earned at the dispatch, not at the dock.
+
+    The double-cleaned kitchen: Home Assistant restarted while the robot
+    was out — the in-memory run bookkeeping was gone and the calendar,
+    still showing its event, sent it out a second time the same day.
+    Since the mark goes in when the robot leaves the dock, a reboot
+    cannot make one room clean twice: only the persisted mark matters.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.cleaner", "docked")
+    hass.states.async_set("calendar.lr_cleaning", "on")
+    await coord.force_recompute()
+    assert start, "booked empty room starts the run"
+    start.clear()
+
+    tasks = next(c for c in coord.controllers if c.domain == DOMAIN_TASKS)
+    assert "living_room" in tasks._lauf, "the run is tracked"
+
+    # HA restarts mid-run: every memory is gone and the robot happened
+    # to dock while the server was down — the calendar still says "now"
+    tasks._lauf.clear()
+    tasks._zuletzt.clear()
+    tasks._last_commands.clear()
+    hass.states.async_set("vacuum.cleaner", "idle")
+    await coord.force_recompute()
+    assert not start, "the dispatch-time day mark blocks the retry"
+
+    # an explicit dispatch still lifts the mark (D-2026-70 unchanged)
+    tasks._erzwungen.add("living_room")
+    await coord.force_recompute()
+    assert start, "an explicit re-queue must still get through"
+
+
 async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> None:
     """D-2026-35/70: the cleaning_calendar entity owns the run window."""
     from sample_config import raw_for_test_house
@@ -2077,12 +2116,17 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     assert vented and all(c.data["position"] == 80 for c in vented), moves
 
     # an open door outranks the window: pin fully open — the automation
-    # never traps anyone (D-2026-37)
+    # never traps anyone (D-2026-37). Travel limits still hold: south's
+    # pos_min 10 keeps it one notch off fully open (D-2026-84)
     moves.clear()
     hass.states.async_set("binary_sensor.kitchen_door", "on")
     await coord.force_recompute()
     vented = [c for c in moves if "cover." in str(c.data["entity_id"])]
-    assert all(c.data["position"] == 100 for c in vented), moves
+    for c in vented:
+        targets = c.data["entity_id"]
+        targets = targets if isinstance(targets, list) else [targets]
+        want = 90 if "cover.kitchen_south" in targets else 100
+        assert c.data["position"] == want, (c, moves)
     hass.states.async_set("binary_sensor.kitchen_window", "off")
     hass.states.async_set("binary_sensor.kitchen_door", "off")
 
@@ -2541,6 +2585,109 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     assert blind_moves() == []
 
 
+async def test_action_log_one_line_per_executed_action(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """D-2026-86: every command that really leaves the house gets exactly
+    one INFO line — command, targets, values, deciding domain and area,
+    and the domain's own verdict as the why. Quiet ticks stay quiet."""
+    import logging
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("vacuum.cleaner", "docked")
+    hass.states.async_set("calendar.lr_cleaning", "off")
+    await coord.force_recompute()
+
+    logger = "custom_components.dynamic_environment.coordinator"
+
+    def action_lines() -> list[str]:
+        return [r.getMessage() for r in caplog.records if "action:" in r.getMessage()]
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=logger):
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+    lines = action_lines()
+    assert start and len(lines) == 1, lines
+    assert "vacuum.start" in lines[0]
+    assert "vacuum.cleaner" in lines[0]
+    assert "tasks/living_room" in lines[0]
+    assert "sending vacuum.cleaner" in lines[0]
+
+    # a run in flight commands nothing → the tick stays silent
+    start.clear()
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger=logger):
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+    assert action_lines() == []
+
+
+async def test_travel_limits_hold_every_shading_command(hass: HomeAssistant) -> None:
+    """D-2026-84: pos_min/pos_max are hard bounds on every commanded
+    position — night rest, vent pin and rule intents included, not only
+    the sun pass that used to be the one place they held."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    south = next(w for w in raw["areas"]["kitchen"]["windows"] if w["id"] == "south")
+    south["pos_min"] = 30.0
+    south["pos_max"] = 70.0
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def south_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_south" in _cover_targets(c)
+        ]
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon" if elevation > 0 else "below_horizon",
+            {"azimuth": 180.0, "elevation": elevation},
+        )
+
+    # deep dusk — the night schedule closes south at the area's night
+    # position (100 closing degrees), but pos_max 70 is the hard ceiling:
+    # the wire stops at 30 (Home Assistant counts 0 = closed)
+    sun(-10.0)
+    await coord.force_recompute()
+    assert south_moves() == [30]
+
+    # dawn commands fully open (closing 0) — pos_min 30 keeps it down
+    moves.clear()
+    sun(5.0)
+    await coord.force_recompute()
+    assert south_moves() == [70]
+
+    # every other path takes the same clamp, because they all leave
+    # through one door: a rule intent at 90 closes to 70 at most …
+    shading = coord._controller_for(DOMAIN_SHADING)
+    assert shading is not None
+    moves.clear()
+    await shading._positions(["cover.kitchen_south"], 90)
+    assert south_moves() == [30]
+    # … and at 5 opens to 30 at most
+    moves.clear()
+    await shading._positions(["cover.kitchen_south"], 5)
+    assert south_moves() == [70]
+
+    # an unconfigured cover has no bounds — the clamp is per opening
+    moves.clear()
+    await shading._positions(["cover.kitchen_blind"], 90)
+    assert [
+        c.data["position"] for c in moves if "cover.kitchen_blind" in _cover_targets(c)
+    ] == [10]
+
+
 async def test_night_latch_survives_restart(hass: HomeAssistant) -> None:
     """D-2026-73: a restart mid-morning resumes the opening.
 
@@ -2627,13 +2774,14 @@ async def test_cover_position_direction_counts_from_the_closed_end(
     # declared open_zero outranks the standard-looking report
     assert positions_of("cover.kitchen_south") == [100]
 
-    # civil dawn → fully open (closing degree 0) mirrored the same ways
+    # civil dawn → fully open (closing degree 0) mirrored the same ways —
+    # south only opens to its pos_min 10, the hard travel limit (D-2026-84)
     moves.clear()
     sun(5.0)
     await coord.force_recompute()
     assert positions_of("cover.kitchen_blind") == [100]
     assert positions_of("cover.kitchen_west") == [0]
-    assert positions_of("cover.kitchen_south") == [0]
+    assert positions_of("cover.kitchen_south") == [10]
 
 
 async def test_global_exceptions_take_entities_out_of_play(

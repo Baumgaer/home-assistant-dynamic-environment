@@ -2870,7 +2870,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ),
       this._fieldRow(
         this._t("editor.shade_min", "Never more open than (%)"),
-        this._t("editor.shade_min_help", "Lower bound for the sun-driven closing."),
+        this._t("editor.shade_min_help", "Never opens it past this — sun, night rest and rules obey it."),
         optionalNumber(w.pos_min, (v) => {
           w.pos_min = v ?? 0;
           this._cfgEdited();
@@ -2878,7 +2878,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ),
       this._fieldRow(
         this._t("editor.shade_max", "Never more closed than (%)"),
-        this._t("editor.shade_max_help", "Upper bound for the sun-driven closing."),
+        this._t("editor.shade_max_help", "Never closes it past this — sun, night rest and rules obey it."),
         optionalNumber(w.pos_max, (v) => {
           w.pos_max = v ?? 100;
           this._cfgEdited();

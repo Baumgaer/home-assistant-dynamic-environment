@@ -7,7 +7,8 @@ One house-wide scheduler, single lane (only one run at a time):
   currently shows an event (D-2026-70) — a room nobody booked is never
   auto-cleaned, there is no hour-window fallback any more; the room was
   not already cleaned today (once a day — an explicit re-queue lifts
-  that, D-2026-70); the area is unoccupied, no ``consideration`` is
+  that, D-2026-70; the mark is earned at the dispatch, not at the
+  return, D-2026-85); the area is unoccupied, no ``consideration`` is
   active, at least one graph passage into it is free (D-2026-48) and the
   cleaner role is configured.
   Rooms sharing one vacuum share the day mark (D-2026-59): the robot
@@ -33,11 +34,12 @@ One house-wide scheduler, single lane (only one run at a time):
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
 
-Run bookkeeping: the last *finished* run persists through the areas'
+Run bookkeeping: the last *started* run persists through the areas'
 learned stores (``vacuum_end``), mirrored to every area sharing the
 robot, so the day mark and the cooldown survive restarts (the legacy
-kept it in an ``input_datetime``). A run in flight does not — rebooting
-mid-run at most shifts the next one.
+kept it in an ``input_datetime``). Since D-2026-85 the mark goes in
+when the robot is sent out, not when it docks — rebooting mid-run can
+no longer make a booked room clean twice in one day.
 """
 
 from __future__ import annotations
@@ -209,6 +211,13 @@ class TasksController(DomainController):
             return
         self._erzwungen.discard(area_id)  # the dispatch is taken (D-2026-70)
         per_room = self._kann_raum(cleaner, area_id)
+        # say it before sending — the action log quotes this verdict as
+        # the why of the command (D-2026-86)
+        self.note(
+            area_id,
+            f"sending {cleaner} — " + ("this room" if per_room else "whole house"),
+            status="starting",
+        )
         if per_room:
             # steer the robot to this one room — the legacy central
             # control did exactly this; ``vacuum.start`` would let it
@@ -231,12 +240,18 @@ class TasksController(DomainController):
                 "cleaner": cleaner,
                 "per_room": per_room,
             }
-            _LOGGER.debug(
-                "cleaning run started in %s (%s, %s)",
-                area_id,
-                cleaner,
-                "one room" if per_room else "whole house",
+            # the day mark is earned at the dispatch, not at the return
+            # (D-2026-85): a restart mid-run used to erase the in-memory
+            # run bookkeeping while the still-open calendar then sent the
+            # robot out a second time — the double-cleaned kitchen. A run
+            # that ends early or badly consumed its day before as well,
+            # so this only moves the mark across restarts, not its meaning.
+            gebiete = (
+                [area_id] if per_room else self._geteilte_gebiete(cleaner, area_id)
             )
+            for gebiet in gebiete:
+                self._zuletzt[gebiet] = now
+                self.coord.note_learned(gebiet, "vacuum_end", now.timestamp())
 
     def _kann_raum(self, cleaner: str, area_id: str) -> bool:
         """Does this robot take per-room orders (``vacuum.clean_area``)?
