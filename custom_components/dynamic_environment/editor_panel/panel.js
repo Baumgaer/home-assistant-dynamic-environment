@@ -528,35 +528,40 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   async _api(path, opts = {}) {
-    // auth.asyncFetch attaches the *current* token and transparently
-    // refreshes an expired one — a raw fetch with a baked Bearer header
-    // 401s once the hour is old and the panel sat open (field report:
-    // "kein Login" on the editor)
-    const init = {
-      ...opts,
-      headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    };
-    let resp;
+    // hass.callApi is the supported frontend transport: it signs every
+    // request with a *current* token and refreshes it when needed. The
+    // old raw fetch baked one Bearer header in and 401ed once the
+    // token's hour passed (field report: "kein Login"); the first fix
+    // tried hass.auth.asyncFetch, which the 2026 frontend no longer
+    // exposes — it threw before any request went out ("Network error").
+    let payload;
+    if (typeof opts.body === "string") {
+      try {
+        payload = JSON.parse(opts.body);
+      } catch {
+        payload = undefined;
+      }
+    }
     try {
-      resp = await this._hass.auth.asyncFetch(
-        `/api/dynamic_environment_editor/${path}`,
-        init
+      const data = await this._hass.callApi(
+        opts.method || "GET",
+        `dynamic_environment_editor/${path}`,
+        payload
       );
-    } catch {
-      return { ok: false, status: 0, data: { message: "Network error." } };
+      return { ok: true, status: 200, data: data ?? {} };
+    } catch (e) {
+      const status = e?.statusCode ?? e?.status ?? 0;
+      const data =
+        e?.body && typeof e.body === "object" && e.body.message
+          ? { ...e.body }
+          : { message: e?.message || "Request failed." };
+      if (status === 401) {
+        data.message = "Session expired — reload the page to sign in again.";
+      } else if (status === 403) {
+        data.message = "Admin rights required for the editor.";
+      }
+      return { ok: false, status, data };
     }
-    let data = {};
-    try {
-      data = await resp.json();
-    } catch {
-      /* non-JSON error body */
-    }
-    if (resp.status === 401) {
-      data = { message: "Session expired — reload the page to sign in again." };
-    } else if (resp.status === 403) {
-      data = { message: "Admin rights required for the editor." };
-    }
-    return { ok: resp.ok, status: resp.status, data };
   }
 
   async _start() {
