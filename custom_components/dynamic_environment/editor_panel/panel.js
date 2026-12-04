@@ -178,7 +178,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-expAnim { overflow:hidden; }
 .de-expBody { border-left:2px solid var(--divider-color);
   border-bottom:2px solid var(--divider-color); border-bottom-left-radius:10px;
-  margin:2px 0 12px 22px; padding:2px 0 6px 12px; }
+  margin:2px 0 12px 16px; padding:2px 0 6px 10px; }
 .de-expOff > .de-expHead { opacity:.62; }
 .de-expOff .de-expTitle { color:var(--secondary-text-color); }
 
@@ -210,7 +210,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-sheetGrab { flex:none; width:38px; height:4px; border-radius:2px;
   margin:8px auto 2px; background:var(--divider-color); }
 .de-sheet .de-dialog-head { padding:8px 20px 6px; }
-.de-sheetScroll { overflow:auto; padding:4px 20px 10px; flex:1; }
+.de-sheetScroll { overflow:auto; overscroll-behavior:contain; padding:4px 20px 10px; flex:1; }
 .de-sheet .de-dialog-footer { flex:none; }
 /* the sheet is narrow: stack the three-column field rows and let the
    cover-mode row wrap instead of overflowing */
@@ -256,7 +256,7 @@ details[open] > summary .de-caret { transform:none; }
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
   .de-expTitle { max-width:44%; }
-  .de-expBody { margin:2px 0 10px 14px; padding-left:10px; }
+  .de-expBody { margin:2px 0 10px 12px; padding-left:8px; }
 }
 .de-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-inputCell { display:flex; gap:6px; align-items:center; }
@@ -421,6 +421,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-dialog-head { display:grid; grid-template-columns:1fr auto; align-items:start; }
 .de-dialog-head h3, .de-dialog-head small { grid-column:1; min-width:0; }
 .de-dialog-head > .de-iconButton { grid-column:2; grid-row:1; }
+.de-dialog-head > .de-headButtons { grid-column:2; grid-row:1; display:flex; gap:2px; }
 .de-compass-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; }
 .de-compass { width:320px; height:320px; flex:0 0 auto; touch-action:none; cursor:crosshair; }
 .de-side { flex:1 1 260px; display:grid; gap:10px; align-content:start; }
@@ -1645,13 +1646,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         : {
             on: enabled,
             title: enabled
-              ? this._t(
-                  "editor.room_power_on",
-                  "This room is managed — click to switch it off"
-                )
+              ? this._t("editor.room_power_on", "Managed — click to switch it off")
               : this._t(
                   "editor.room_power_off",
-                  "This room is switched off — click to manage it again"
+                  "Switched off — click to manage it again"
                 ),
             onclick: () => {
               area.enabled = !enabled;
@@ -1681,7 +1679,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const meta = z.cfg.meta;
     const box = this._section(
       "mdi:sofa-outline",
-      this._t("editor.basics", "This room"),
+      this._t("editor.basics", "Basics"),
       ""
     );
     area.domains = area.domains || {};
@@ -1786,7 +1784,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
               : allOff
                 ? this._t(
                     "editor.floor_power_off",
-                    "This floor is switched off — click to switch all its rooms back on"
+                    "Switched off — click to switch all its rooms back on"
                   )
                 : this._t(
                     "editor.floor_power_mixed",
@@ -2068,6 +2066,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const z = this._state;
     const meta = z.cfg.meta;
     const conf = this._entityConf(area, ent.id);
+    let win = null; // the cover's opening editor, if this device is one
     const body = document.createElement("div");
     body.appendChild(
       el("p", {
@@ -2122,8 +2121,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     } else if (ent.domain === "cover") {
       // a cover's whole opening editor lives in the sheet (D-2026-79)
-      const w = (area.windows || []).find((x) => x.cover === ent.id);
-      if (w) body.append(...this._coverControls(areaId, area, w));
+      win = (area.windows || []).find((x) => x.cover === ent.id) || null;
+      if (win) body.append(...this._coverControls(areaId, area, win));
     } else if (ent.domain === "media_player") {
       body.appendChild(
         el("p", {
@@ -2179,11 +2178,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       );
     }
+    // closing the sheet keeps everything (it edits live); the head's
+    // discard button rewinds the entity settings and the cover's
+    // opening to their state at open
+    const clone = (o) => JSON.parse(JSON.stringify(o));
+    const snapConf = clone(conf);
+    const snapWin = win ? clone(win) : null;
+    const rewind = (target, snapshot) => {
+      for (const k of Object.keys(target)) delete target[k];
+      Object.assign(target, snapshot);
+    };
     this._sheet(
       this._t("editor.entity_settings_title", "Device settings"),
       ent.name,
       body,
-      () => this._render()
+      () => this._render(),
+      {
+        onDiscard: () => {
+          rewind(conf, snapConf);
+          if (win && snapWin) rewind(win, snapWin);
+          this._cfgDirty();
+        },
+        discardTitle: this._t(
+          "editor.sheet_discard",
+          "Discard the changes made here"
+        ),
+      }
     );
   }
 
@@ -2201,8 +2221,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // device settings sheet (D-2026-79): right drawer on desktop, bottom
-  // sheet with grabber on phones — scrim, Escape and Done all close it
-  _sheet(title, subtitle, bodyEl, onClose) {
+  // sheet with grabber on phones. Editing is live (automation-editor
+  // doctrine): closing — Done, scrim, Escape or a downward swipe —
+  // keeps everything, and the head's discard button rewinds the sheet
+  // to its state at open before closing (opts.onDiscard)
+  _sheet(title, subtitle, bodyEl, onClose, opts = {}) {
     const scrim = el("div", { class: "de-sheetScrim" });
     const sheet = el("div", { class: "de-sheet", role: "dialog", "aria-modal": "true" });
     sheet.appendChild(el("div", { class: "de-sheetGrab" }));
@@ -2233,7 +2256,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (ev.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
-    head.appendChild(iconButton("mdi:close", close, this._t("editor.close", "Close")));
+    if (opts.onDiscard) {
+      const headButtons = el("div", { class: "de-headButtons" });
+      headButtons.appendChild(
+        iconButton(
+          "mdi:close-circle-outline",
+          () => {
+            opts.onDiscard();
+            close();
+          },
+          opts.discardTitle ||
+            this._t("editor.sheet_discard", "Discard the changes made here")
+        )
+      );
+      headButtons.appendChild(
+        iconButton("mdi:close", close, this._t("editor.close", "Close"))
+      );
+      head.appendChild(headButtons);
+    } else {
+      head.appendChild(iconButton("mdi:close", close, this._t("editor.close", "Close")));
+    }
     const scroll = el("div", { class: "de-sheetScroll" }, bodyEl);
     const footer = el("div", { class: "de-dialog-footer" });
     footer.appendChild(
@@ -2246,6 +2288,46 @@ class DynamicEnvironmentEditor extends HTMLElement {
     scrim.addEventListener("pointerdown", (ev) => {
       if (ev.target === scrim) close();
     });
+    // swipe down closes the bottom sheet once its content cannot
+    // scroll up any further — the phone muscle memory the desktop
+    // drawer does not need
+    let dragFrom = null;
+    let dragDy = 0;
+    sheet.addEventListener(
+      "touchstart",
+      (ev) => {
+        if (
+          window.matchMedia("(min-width:1024px)").matches ||
+          ev.touches.length !== 1 ||
+          scroll.scrollTop > 0
+        )
+          return;
+        dragFrom = ev.touches[0].clientY;
+        dragDy = 0;
+        sheet.style.transition = "none";
+      },
+      { passive: true }
+    );
+    sheet.addEventListener(
+      "touchmove",
+      (ev) => {
+        if (dragFrom === null) return;
+        dragDy = Math.max(0, ev.touches[0].clientY - dragFrom);
+        if (dragDy <= 0) return;
+        ev.preventDefault(); // no page rubber band under the sheet
+        sheet.style.transform = `translateY(${dragDy}px)`;
+      },
+      { passive: false }
+    );
+    const endDrag = () => {
+      if (dragFrom === null) return;
+      dragFrom = null;
+      sheet.style.transition = "";
+      sheet.style.transform = "";
+      if (dragDy > 96) close();
+    };
+    sheet.addEventListener("touchend", endDrag);
+    sheet.addEventListener("touchcancel", endDrag);
     document.body.append(scrim, sheet);
     requestAnimationFrame(() => {
       scrim.classList.add("is-in");
@@ -2943,11 +3025,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
             title: on
               ? this._t(
                   "editor.domain_power_on",
-                  "This controller is on — click to switch it off"
+                  "On — click to switch it off"
                 )
               : this._t(
                   "editor.domain_power_off",
-                  "This controller is off — click to switch it on"
+                  "Off — click to switch it on"
                 ),
             onclick: () => {
               area.domains[d] = !on;
