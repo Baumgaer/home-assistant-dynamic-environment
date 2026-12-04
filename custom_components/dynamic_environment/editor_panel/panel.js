@@ -176,8 +176,9 @@ details[open] > summary .de-caret { transform:none; }
 .de-expPower:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); }
 .de-expDel { flex:none; }
 .de-expAnim { overflow:hidden; }
-.de-expBody { border-left:2px solid var(--divider-color); margin:2px 0 12px 28px;
-  padding:2px 0 6px 14px; }
+.de-expBody { border-left:2px solid var(--divider-color);
+  border-bottom:2px solid var(--divider-color); border-bottom-left-radius:10px;
+  margin:2px 0 12px 22px; padding:2px 0 6px 12px; }
 .de-expOff > .de-expHead { opacity:.62; }
 .de-expOff .de-expTitle { color:var(--secondary-text-color); }
 
@@ -255,7 +256,7 @@ details[open] > summary .de-caret { transform:none; }
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
   .de-expTitle { max-width:44%; }
-  .de-expBody { margin:2px 0 10px 16px; padding-left:10px; }
+  .de-expBody { margin:2px 0 10px 14px; padding-left:10px; }
 }
 .de-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-inputCell { display:flex; gap:6px; align-items:center; }
@@ -836,14 +837,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (opts.icon) head.appendChild(icon(opts.icon, "de-cardIcon"));
     head.appendChild(el("h3", { class: "de-expTitle", text: opts.title || "" }));
     const sums = (opts.summary || []).filter(Boolean);
-    if (sums.length) {
-      const s = el("span", { class: "de-expSummary" });
-      sums.forEach((x, i) => {
-        if (i) s.appendChild(document.createTextNode("·"));
-        s.appendChild(typeof x === "string" ? document.createTextNode(x) : x);
-      });
-      head.appendChild(s);
-    }
+    // the summary always takes the flex space — power and delete sit
+    // hard right even on a head with nothing to summarise
+    const s = el("span", { class: "de-expSummary" });
+    sums.forEach((x, i) => {
+      if (i) s.appendChild(document.createTextNode("·"));
+      s.appendChild(typeof x === "string" ? document.createTextNode(x) : x);
+    });
+    head.appendChild(s);
     if (opts.power) {
       const p = el("button", {
         class: "de-expPower" + (opts.power.on ? " is-on" : ""),
@@ -1633,7 +1634,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._render();
     };
     return this._expandable(`room:${areaId}`, {
-      icon: "mdi:home-variant-outline",
+      icon: registryIcon(ha?.icon) || "mdi:home-variant-outline",
       title: this._areaName(areaId),
       summary,
       off: !enabled,
@@ -1768,7 +1769,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._cfgDirty();
     };
     return this._expandable(`floor:${floor.id}`, {
-      icon: "mdi:office-building",
+      icon: registryIcon(floor.icon) || "mdi:office-building",
       title: floor.name,
       summary,
       off: allOff,
@@ -3603,6 +3604,16 @@ function readCollapsed() {
 
 function dedupe(list) {
   return [...new Set(list.filter(Boolean))];
+}
+
+// registry icons (rooms, floors): ha-icon renders the bundled webfont
+// sets; anything exotic (uploaded SVGs, "fn:"/"local:") falls back to
+// the block's own default icon
+function registryIcon(name) {
+  return typeof name === "string" &&
+    /^(mdi|mdi-light|fas|far|fab|fal|fad):/.test(name)
+    ? name
+    : null;
 }
 
 function labelOf(hass, entityId) {

@@ -749,6 +749,7 @@ class ConfigView(_EditorView):
                 "id": area.id,
                 "name": area.name,
                 "floor_id": getattr(area, "floor_id", None),
+                "icon": getattr(area, "icon", None),
                 "configured": area.id in configured,
             }
             for area in sorted(
@@ -775,6 +776,7 @@ class ConfigView(_EditorView):
                 "id": floor.floor_id,
                 "name": floor.name,
                 "level": getattr(floor, "level", None),
+                "icon": getattr(floor, "icon", None),
             }
             for floor in sorted(
                 floor_registry.async_get(hass).async_list_floors(),
