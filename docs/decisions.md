@@ -2438,3 +2438,30 @@ mode pick — the house's rhythm takes over on the next tick. The fight
 from the report was the premature release plus the blackout bypass,
 both still fixed; re-asserting the Soll after a *real* release is
 what "Auto" means.
+
+## D-2026-83 · The panel is the onboarding — the wizard is gone
+
+**Context.** Adding the integration once walked the user through eight
+wizard steps (global sources, areas, class, roles, domains, windows,
+passages) before creating the entry. Since D-2026-75/77 the runtime
+decides all of that kindly by itself: every HA area is a managed room
+until switched off, every device participates until opted out, and the
+editor offers discovery proposals, icons and plain-language help *at the
+place where each setting lives*. The field trial confirmed what the
+decision log suspected — the wizard was clicked through without being
+read, and its pre-answers were then changed in the panel anyway.
+
+**Decision.** The config flow is a single confirmation step that creates
+an empty, parseable house (D-2026-83); the editor panel *is* the
+onboarding. `_discovery` stays in `config_flow.py` because the editor
+borrows it. The wizard's "window cover supersedes the blinds role" step
+retires with it — under the opt-out model the panel assigns covers
+directly and the roles map is only the explicit override layer. The
+smoke test now configures its demo house over the editor's `/config`
+API, the same path the panel uses.
+
+**Consequences.** One install path, one place to explain anything. The
+README's setup section shrinks to "add the integration, open the panel".
+`quick_trip_min` and `eco_deep_min` remain dormant knobs (flagged during
+this rewrite): they ship as number entities no controller reads — to be
+wired or removed before 1.0.

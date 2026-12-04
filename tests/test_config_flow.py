@@ -1,4 +1,10 @@
-"""Config-flow walkthrough: user wizard through entry creation."""
+"""Config flow: one confirmation creates the empty house (D-2026-83).
+
+The wizard is gone — rooms, roles and controllers are switched on in the
+editor panel afterwards, so the flow only has to prove it creates a
+parseable empty entry, stays single-instance, and that discovery (which
+the editor borrows from this module) still finds the right entities.
+"""
 
 import pytest
 from homeassistant import config_entries
@@ -6,11 +12,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er_get
 
-from custom_components.dynamic_environment.const import (
-    CONF_WEATHER_ENTITY,
-    DOMAIN,
-    ROLE_BLINDS,
-)
+from custom_components.dynamic_environment.const import DOMAIN
+from custom_components.dynamic_environment.models import parse
 
 
 @pytest.fixture
@@ -32,75 +35,23 @@ def house_areas(hass):
     return registry
 
 
-async def _to_windows_step(hass):
-    """Drive the wizard up to the windows step of the kitchen."""
+async def test_user_step_creates_empty_entry(
+    hass, enable_custom_integrations, house_areas
+):
+    """Confirm → entry with an empty, parseable house; the panel takes it
+    from there — nothing else is asked."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
+    assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "global"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_WEATHER_ENTITY: "weather.home"}
-    )
-    assert result["step_id"] == "areas"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"areas": ["kitchen"]}
-    )
-    assert result["step_id"] == "area_class"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"class": "inhabited"}
-    )
-    assert result["step_id"] == "area_roles"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {
-            "role_presence": ["binary_sensor.presence_kt"],
-            "role_blinds": ["cover.kt_blind"],
-        },
-    )
-    assert result["step_id"] == "area_domains"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {
-            "dom_lighting": True,
-            "dom_heating": True,
-            "dom_shading": True,
-        },
-    )
-    return result
-
-
-async def test_window_supersedes_blinds_role(
-    hass, enable_custom_integrations, house_areas
-):
-    """A window cover must not stay in the blinds role (D-2026-20).
-
-    Discovery pre-fills the blinds role; the windows step is the later,
-    authoritative decision and silently wins instead of failing at create.
-    """
-    result = await _to_windows_step(hass)
-    assert result["step_id"] == "area_windows"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"cover": "cover.kt_blind", "azimuth": 270}
-    )
-    assert result["step_id"] == "area_windows"  # repeat for the next window
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "graph"
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["type"] is FlowResultType.MENU
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"next_step_id": "create"}
-    )
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
-    kitchen = result["data"]["areas"]["kitchen"]
-    assert ROLE_BLINDS not in kitchen["roles"]
-    assert kitchen["windows"][0]["cover"] == "cover.kt_blind"
-    assert kitchen["windows"][0]["id"] == "window_1"
-    # the cover stays watched through membership
-    assert "cover.kt_blind" in kitchen["membership"]
-    assert "binary_sensor.presence_kt" in kitchen["membership"]
+    assert result["title"] == "Dynamic Environment"
+    config = parse(result["data"])  # the gate must accept the empty house
+    assert config.areas == {}
+    assert config.edges == []
 
 
 async def test_single_entry_allowed(hass, enable_custom_integrations, house_areas):

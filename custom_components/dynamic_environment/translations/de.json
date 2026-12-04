@@ -3,91 +3,11 @@
     "step": {
       "user": {
         "title": "Dynamic Environment einrichten",
-        "description": "Ein Eintrag steuert das ganze Haus. Weiter: globale Quellen, Bereiche, Rollen und das Durchgangs-Graph."
-      },
-      "global": {
-        "title": "Globale Quellen",
-        "description": "Wetter (Beschattungs-Fakten) und optional eine Sicherheits-/Alarmquelle als Hausmodus-Upstream.",
-        "data": {
-          "weather_entity": "Wetter-Entität",
-          "security_entity": "Sicherheits-Entität (optional)"
-        }
-      },
-      "areas": {
-        "title": "Bereiche",
-        "description": "Welche HA-Bereiche soll Dynamic Environment übernehmen?",
-        "data": {
-          "areas": "Bereiche"
-        }
-      },
-      "area_class": {
-        "title": "Klasse: {area}",
-        "description": "inhabited folgt dem Haus, mixed promoet bei längerem Aufenthalt, transit wird abgeleitet.",
-        "data": {
-          "class": "Klasse"
-        }
-      },
-      "area_roles": {
-        "title": "Rollen: {area}",
-        "description": "Vorschläge aus der Discovery — entferne, was nicht dazugehört (Opt-out).",
-        "data": {
-          "role_main_light": "Hauptlicht",
-          "role_ambient_light": "Stimmungslicht",
-          "role_task_light": "Arbeitslicht",
-          "role_night_light": "Nachtlicht",
-          "role_presence": "Präsenz",
-          "role_illuminance": "Helligkeit",
-          "role_blinds": "Rolladen",
-          "role_window_contact": "Fensterkontakte",
-          "role_thermostats": "Thermostate",
-          "role_cleaner": "Saugroboter",
-          "role_power_sensor": "Leistungssensor",
-          "role_contact": "Kontakt",
-          "role_speaker": "Smart Speaker",
-          "role_push_target": "Push-Ziel"
-        }
-      },
-      "area_domains": {
-        "title": "Domains: {area}",
-        "description": "Welchen Domains gehört dieser Bereich an?",
-        "data": {
-          "dom_lighting": "Beleuchtung",
-          "dom_shading": "Beschattung",
-          "dom_heating": "Heizung",
-          "dom_tasks": "Reinigung",
-          "dom_notifications": "Benachrichtigungen"
-        }
-      },
-      "area_windows": {
-        "title": "Fenster: {area}",
-        "description": "Auto-Beschattung: Ein Fenster greift, wenn die Sonne auf seine Scheibe trifft. Rolladen-Cover und Himmelsrichtung (0 = Nord, im Uhrzeigersinn) nötig; leer lassen zum Abschluss. Bisher: {count} Fenster.",
-        "data": {
-          "cover": "Rolladen (Cover)",
-          "azimuth": "Zuwendung (Azimut °)",
-          "sector": "Erfassungssektor",
-          "position": "Schließziel % (optional)"
-        }
-      },
-      "graph": {
-        "title": "Durchgänge",
-        "description": "Kante: Tür-/Durchgangssensor zwischen mindestens zwei Bereichen. Bisher: {edges} Kanten. Inseln: {isolated}. Leer lassen zum Abschluss.",
-        "data": {
-          "sensor": "Sensor",
-          "between": "Zwischen Bereichen"
-        },
-        "menu_options": {
-          "graph": "Weitere Kante hinzufügen",
-          "create": "Abschließen"
-        }
+        "description": "Dein Zuhause richtest du danach komplett im Panel Dynamic Environment ein: Räume einschalten, das Haus schlägt Geräte vor und alles wird erklärt, wo man es einstellt. Hier fragt nichts — bestätige und öffne danach das Panel."
       }
     },
-    "error": {
-      "invalid_edge": "Jede Kante braucht einen Sensor und mindestens zwei Bereiche.",
-      "invalid_window": "Das Fenster braucht ein Cover und einen Azimut; Sektor 45–180."
-    },
     "abort": {
-      "single_entry_allowed": "Es kann nur ein Dynamic-Environment-Eintrag angelegt werden.",
-      "invalid_config": "Die Konfiguration war ungültig."
+      "single_entry_allowed": "Dynamic Environment ist schon eingerichtet — ein Panel regiert das ganze Haus."
     }
   },
   "entity": {

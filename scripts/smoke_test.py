@@ -2,8 +2,9 @@
 """End-to-end smoke test against a running local test instance.
 
 Drives the integration the way a user would, over REST/WebSocket only:
-onboards (first run), creates areas, runs the full config flow, checks
-that all entities appear, calls every service, imports a configured
+onboards (first run), creates areas, confirms the single config-flow step
+(D-2026-83), configures the house through the editor API, checks that all
+entities appear, calls every service, imports a configured
 house and verifies the lighting behavior end to end (presence → light
 on, empty room → light off, override lifecycle).
 
@@ -248,6 +249,7 @@ def create_mock_house() -> None:
 
 
 def run_config_flow() -> None:
+    """The flow is a single confirmation since D-2026-83 — confirm, done."""
     status, out = req(
         "POST", "/api/config/config_entries/flow", {"handler": "dynamic_environment"}
     )
@@ -255,57 +257,85 @@ def run_config_flow() -> None:
     if out.get("type") == "abort":
         print("flow: entry already configured — skipping creation")
         return
-    flow = out["flow_id"]
-    print("flow started:", out.get("step_id"))
+    assert out.get("step_id") == "user", out
+    status, out = req("POST", f"/api/config/config_entries/flow/{out['flow_id']}", {})
+    assert status == 200 and out.get("type") == "create_entry", (status, out)
+    print("entry created:", out["result"])
 
-    def submit(payload: dict) -> dict:
-        nonlocal flow
-        status, out = req("POST", f"/api/config/config_entries/flow/{flow}", payload)
-        assert status == 200, (status, out)
-        if out.get("flow_id"):
-            flow = out["flow_id"]
-        return out
 
-    out = submit({})  # user step
-    assert out["step_id"] == "global", out
-    out = submit({})  # global (no weather/security)
-    assert out["step_id"] == "areas", out
-    out = submit({"areas": ["living_room", "kitchen", "hallway"]})
-    assert out["step_id"] == "area_class", out
-    for i, area_class in enumerate(("inhabited", "mixed", "transit")):
-        assert submit({"class": area_class})["step_id"] == "area_roles"
-        submit({})  # accept discovery defaults
-        out = submit({"dom_lighting": True, "dom_heating": i == 0, "dom_shading": True})
-        assert out["step_id"] == "area_windows", out
-        if i == 1:  # kitchen: the west window of the auto-shading check
-            submit(
-                {
-                    "cover": "cover.kitchen_west_blind",
-                    "azimuth": 270,
-                    "sector": "90",
-                }
-            )
-        out = submit({})  # no further windows
-        if i < 2:
-            assert out["step_id"] == "area_class", out
-    assert out["step_id"] == "graph", out
-    submit(
+def configure_house() -> None:
+    """Switch the three rooms on the way the editor panel does (D-2026-83).
+
+    The wizard steps are gone; the editor's ``/config`` API is the only
+    way a house takes shape — the smoke test walks exactly that path:
+    GET the normalised tree, enable rooms with the discovery proposals
+    the view itself offers, add the kitchen's west window and the two
+    passages, POST it back through ``parse``.
+    """
+    base = "/api/dynamic_environment_editor"
+    view = None
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        status, out = req("GET", f"{base}/config")
+        if status == 200:
+            view = out
+            break
+        time.sleep(1)
+    assert view is not None, "editor API never answered with a config"
+
+    meta = view["meta"]
+    proposals = view.get("proposals", {})
+    cfg = view["config"]
+    plan = [
+        ("living_room", "inhabited", True),
+        ("kitchen", "mixed", False),
+        ("hallway", "transit", False),
+    ]
+    for area_id, cls, heating in plan:
+        domains = {
+            d: d in ("lighting", "notifications", "shading")
+            or (d == "heating" and heating)
+            for d in meta["domains"]
+        }
+        roles = {r: list(v) for r, v in (proposals.get(area_id) or {}).items() if v}
+        membership = sorted({e for v in roles.values() for e in v})
+        bounds = {
+            name: spec["default"]
+            for name, spec in meta["bounds"].items()
+            if domains.get(spec["domain"])
+        }
+        cfg["areas"][area_id] = {
+            "class": cls,
+            "domains": domains,
+            "membership": membership,
+            "roles": roles,
+            "bounds": bounds,
+        }
+    # the west window of the auto-shading check (D-2026-20 defaults:
+    # shading + night rest on)
+    kitchen = cfg["areas"]["kitchen"]
+    kitchen["windows"] = [
+        {
+            "id": "kitchen_west",
+            "cover": "cover.kitchen_west_blind",
+            "azimuth": 270,
+            "sector": 90,
+        }
+    ]
+    kitchen["membership"] = sorted({*kitchen["membership"], "cover.kitchen_west_blind"})
+    cfg["graph"]["edges"] = [
         {
             "sensor": "binary_sensor.door_hallway_kitchen",
             "between": ["hallway", "kitchen"],
-        }
-    )
-    submit(
+        },
         {
             "sensor": "binary_sensor.door_hallway_lr",
             "between": ["hallway", "living_room"],
-        }
-    )
-    out = submit({})  # finish edges → menu
-    assert out.get("type") == "menu", out
-    out = submit({"next_step_id": "create"})
-    assert out["type"] == "create_entry", out
-    print("entry created:", out["result"])
+        },
+    ]
+    status, out = req("POST", f"{base}/config", cfg)
+    assert status == 200, (status, out)
+    print("house configured through the editor api")
 
 
 def check_entities() -> None:
@@ -1007,6 +1037,7 @@ def main() -> int:
     onboard_and_login()
     create_mock_house()
     run_config_flow()
+    configure_house()
     check_entities()
     check_services()
     import_full_config()

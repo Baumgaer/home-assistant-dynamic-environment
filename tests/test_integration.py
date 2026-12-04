@@ -1198,70 +1198,29 @@ async def test_export_import_roundtrip(hass: HomeAssistant) -> None:
 
 
 async def test_config_flow_end_to_end(hass: HomeAssistant) -> None:
+    """Confirm the one step (D-2026-83) → the empty house loads.
+
+    The flow only creates the entry now; auto-materialisation
+    (D-2026-77) still turns every HA area into a managed room, so the
+    house works before the panel has been opened even once.
+    """
     area_registry = ar.async_get(hass)
     for name in ("living_room", "kitchen", "hallway"):
         area_registry.async_create(name)
-    hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
     assert result["step_id"] == "user"
-
-    async def submit(flow_id: str, data: dict) -> dict:
-        return await hass.config_entries.flow.async_configure(flow_id, data)
-
-    result = await submit(result["flow_id"], {})
-    assert result["step_id"] == "global"
-    result = await submit(result["flow_id"], {})
-    assert result["step_id"] == "areas"
-    result = await submit(result["flow_id"], {"areas": ["living_room", "hallway"]})
-    assert result["step_id"] == "area_class"
-
-    classes = iter(["inhabited", "transit"])
-    first_area = True
-    while True:
-        assert result["step_id"] == "area_class"
-        result = await submit(result["flow_id"], {"class": next(classes)})
-        assert result["step_id"] == "area_roles"
-        result = await submit(result["flow_id"], {})  # accept (empty) proposals
-        assert result["step_id"] == "area_domains"
-        result = await submit(
-            result["flow_id"], {"dom_lighting": True, "dom_shading": first_area}
-        )
-        if first_area:
-            assert result["step_id"] == "area_windows"
-            result = await submit(
-                result["flow_id"],
-                {"cover": "cover.lr_blind", "azimuth": 180, "sector": "90"},
-            )
-            assert result["step_id"] == "area_windows"  # add another window…
-            result = await submit(result["flow_id"], {})  # …or finish empty
-            first_area = False
-        if result["step_id"] == "graph":
-            break
-    assert result["step_id"] == "graph"
-    assert result["step_id"] == "graph"
-    result = await submit(
-        result["flow_id"],
-        {
-            "sensor": "binary_sensor.door_hallway_kitchen",
-            "between": ["hallway", "living_room"],
-        },
-    )
-    assert result["step_id"] == "graph"
-    result = await submit(result["flow_id"], {})  # no more edges → menu
-    assert result["type"] == "menu"
-    result = await submit(result["flow_id"], {"next_step_id": "create"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
 
     await hass.async_block_till_done()
     assert hass.states.get("select.dynamic_environment_house_mode") is not None
     entry = hass.config_entries.async_entries(DOMAIN)[0]
-    windows = entry.data["areas"]["living_room"]["windows"]
-    assert [w["id"] for w in windows] == ["window_1"]
-    assert windows[0]["cover"] == "cover.lr_blind"
-    assert windows[0]["azimuth"] == 180.0
+    assert entry.data["areas"] == {}  # empty by design — the panel fills it
+    # every HA area is managed from the first tick (D-2026-77)
+    assert hass.states.get("select.dynamic_environment_living_room_mode") is not None
 
     # single entry: a second flow aborts
     result = await hass.config_entries.flow.async_init(

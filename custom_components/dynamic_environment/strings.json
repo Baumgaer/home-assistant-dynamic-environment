@@ -3,91 +3,11 @@
     "step": {
       "user": {
         "title": "Set up Dynamic Environment",
-        "description": "A single entry controls the whole house. Next: global sources, areas, roles and the passage graph."
-      },
-      "global": {
-        "title": "Global sources",
-        "description": "Weather (shading facts) and an optional security/alarm source as house-mode upstream.",
-        "data": {
-          "weather_entity": "Weather entity",
-          "security_entity": "Security entity (optional)"
-        }
-      },
-      "areas": {
-        "title": "Areas",
-        "description": "Which HA areas should Dynamic Environment take over?",
-        "data": {
-          "areas": "Areas"
-        }
-      },
-      "area_class": {
-        "title": "Class: {area}",
-        "description": "inhabited follows the house, mixed promotes on longer stays, transit is derived.",
-        "data": {
-          "class": "Class"
-        }
-      },
-      "area_roles": {
-        "title": "Roles: {area}",
-        "description": "Discovery proposals - remove whatever does not belong (opt-out).",
-        "data": {
-          "role_main_light": "Main lights",
-          "role_ambient_light": "Ambient lights",
-          "role_task_light": "Task lights",
-          "role_night_light": "Night lights",
-          "role_presence": "Presence",
-          "role_illuminance": "Illuminance",
-          "role_blinds": "Blinds",
-          "role_window_contact": "Window contacts",
-          "role_thermostats": "Thermostats",
-          "role_cleaner": "Robot vacuum",
-          "role_power_sensor": "Power sensor",
-          "role_contact": "Contact",
-          "role_speaker": "Smart speakers",
-          "role_push_target": "Push targets"
-        }
-      },
-      "area_domains": {
-        "title": "Domains: {area}",
-        "description": "Which domains does this area belong to?",
-        "data": {
-          "dom_lighting": "Lighting",
-          "dom_shading": "Shading",
-          "dom_heating": "Heating",
-          "dom_tasks": "Cleaning",
-          "dom_notifications": "Notifications"
-        }
-      },
-      "area_windows": {
-        "title": "Windows: {area}",
-        "description": "Auto shading: a window engages when the sun hits its glass. Blind cover and facing direction (0 = north, clockwise) are required; leave empty to finish. So far: {count} windows.",
-        "data": {
-          "cover": "Blind cover",
-          "azimuth": "Faces (azimuth °)",
-          "sector": "Capture sector",
-          "position": "Closing target % (optional)"
-        }
-      },
-      "graph": {
-        "title": "Passages",
-        "description": "Edge: door/passage sensor between at least two areas. So far: {edges} edges. Isolated: {isolated}. Leave empty to finish.",
-        "data": {
-          "sensor": "Sensor",
-          "between": "Between areas"
-        },
-        "menu_options": {
-          "graph": "Add another edge",
-          "create": "Finish"
-        }
+        "description": "Your home is then configured entirely in the Dynamic Environment panel: switch rooms on, the house suggests devices and everything is explained right where you set it up. Nothing is asked here — confirm and open the panel afterwards."
       }
     },
-    "error": {
-      "invalid_edge": "Each edge needs a sensor and at least two areas.",
-      "invalid_window": "The window needs a cover entity and an azimuth; sector 45–180."
-    },
     "abort": {
-      "single_entry_allowed": "Only one Dynamic Environment entry can be created.",
-      "invalid_config": "The configuration was invalid."
+      "single_entry_allowed": "Dynamic Environment is already set up — one panel governs the whole house."
     }
   },
   "entity": {
