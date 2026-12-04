@@ -211,7 +211,6 @@ details[open] > summary .de-caret { transform:none; }
   margin:8px auto 2px; background:var(--divider-color); }
 .de-sheet .de-dialog-head { padding:8px 20px 6px; }
 .de-sheetScroll { overflow:auto; overscroll-behavior:contain; padding:4px 20px 10px; flex:1; }
-.de-sheet .de-dialog-footer { flex:none; }
 /* the sheet is narrow: stack the three-column field rows and let the
    cover-mode row wrap instead of overflowing */
 .de-sheet .de-fieldRow { grid-template-columns:minmax(0,1fr); }
@@ -2277,14 +2276,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       head.appendChild(iconButton("mdi:close", close, this._t("editor.close", "Close")));
     }
     const scroll = el("div", { class: "de-sheetScroll" }, bodyEl);
-    const footer = el("div", { class: "de-dialog-footer" });
-    footer.appendChild(
-      button(this._t("editor.done", "Done"), {
-        class: "de-primary",
-        onclick: close,
-      })
-    );
-    sheet.append(head, scroll, footer);
+    // no footer: closing (X, scrim, Escape, swipe) is the accepting
+    // gesture — the head's discard button is the way back
+    sheet.append(head, scroll);
     scrim.addEventListener("pointerdown", (ev) => {
       if (ev.target === scrim) close();
     });
