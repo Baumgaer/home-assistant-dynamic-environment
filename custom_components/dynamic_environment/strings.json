@@ -819,6 +819,8 @@
     "room_power_off": "This room is switched off — click to manage it again",
     "floor_power_on": "Every room on this floor is switched on — click to switch the whole floor off",
     "floor_power_off": "This floor is switched off — click to switch all its rooms back on",
+    "floor_power_mixed": "Some rooms on this floor are switched off — click to switch them all on",
+    "floor_rooms_off": "{n} switched off",
     "domain_power_on": "This controller is on — click to switch it off",
     "domain_power_off": "This controller is off — click to switch it on",
     "entity_out": "The house does not touch this — tick to let it take part",

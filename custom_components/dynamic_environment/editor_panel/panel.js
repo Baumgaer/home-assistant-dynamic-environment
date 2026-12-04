@@ -149,13 +149,15 @@ input[type=radio] { accent-color:var(--primary-color); }
   transition:transform .15s ease; transform:rotate(-90deg); }
 details[open] > summary .de-caret { transform:none; }
 
-/* automation-style expandables (D-2026-80): caret left, animated body
-   behind an indent rule, power toggle and delete in the head — floors,
-   rooms, domain sections and person cards all share this one idiom */
-.de-exp { background:var(--card-background-color); border:1px solid var(--divider-color);
-  border-radius:var(--ha-card-border-radius,12px); margin:10px 0; }
+/* automation-style expandables (D-2026-80): caret at the head's left,
+   animated body behind an indent rule, power toggle and delete in the
+   head — floors, rooms, domain sections and person cards all share
+   this one idiom. Only the head is a visible card (border and fill);
+   the body hangs under it from the left rule alone, flush right */
+.de-exp { margin:10px 0; }
 .de-expHead { display:flex; align-items:center; gap:10px; padding:13px 16px;
-  cursor:pointer; user-select:none; border-radius:inherit; }
+  cursor:pointer; user-select:none; background:var(--card-background-color);
+  border:1px solid var(--divider-color); border-radius:var(--ha-card-border-radius,12px); }
 .de-expHead:hover { background:rgba(var(--primary-color-rgb,3,169,244),.04); }
 .de-expCaret { flex:none; width:24px; height:24px; color:var(--secondary-text-color);
   transition:transform .16s ease; transform:rotate(-90deg); }
@@ -174,8 +176,8 @@ details[open] > summary .de-caret { transform:none; }
 .de-expPower:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); }
 .de-expDel { flex:none; }
 .de-expAnim { overflow:hidden; }
-.de-expBody { border-left:2px solid var(--divider-color); margin:2px 16px 12px 28px;
-  padding:2px 4px 6px 14px; }
+.de-expBody { border-left:2px solid var(--divider-color); margin:2px 0 12px 28px;
+  padding:2px 0 6px 14px; }
 .de-expOff > .de-expHead { opacity:.62; }
 .de-expOff .de-expTitle { color:var(--secondary-text-color); }
 
@@ -253,7 +255,7 @@ details[open] > summary .de-caret { transform:none; }
   .de-fieldRow { grid-template-columns:1fr; gap:2px; }
   .de-fieldRow > label { padding-top:0; }
   .de-expTitle { max-width:44%; }
-  .de-expBody { margin:2px 10px 10px 16px; padding-left:10px; }
+  .de-expBody { margin:2px 0 10px 16px; padding-left:10px; }
 }
 .de-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .de-inputCell { display:flex; gap:6px; align-items:center; }
@@ -404,7 +406,9 @@ details[open] > summary .de-caret { transform:none; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
 
 /* dialogs (compass) */
-.de-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:1000;
+/* dialogs stack above the device sheet (1200/1201) — the compass and
+   the sun-height picker open from inside a sheet and must be visible */
+.de-overlay { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:1300;
   display:flex; align-items:center; justify-content:center; padding:16px; }
 .de-dialog { background:var(--card-background-color); color:var(--primary-text-color);
   border-radius:16px; padding:18px 20px; max-width:760px; width:100%;
@@ -1735,14 +1739,27 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const conf = g.floors[floor.id] || {};
     const areas = z.cfg.config.areas;
     // the floor power switch is a bulk operation over its rooms
-    // (D-2026-77) — the model knows no floor flag of its own
-    const on = rooms.length > 0 && rooms.every((id) => areas[id].enabled !== false);
+    // (D-2026-77) — the model knows no floor flag of its own. The floor
+    // counts three states though: every room on, some on, all off — a
+    // single switched-off room must not make the whole floor read as
+    // deactivated (field report), and rooms that are only an HA area
+    // (no entry yet) default to managed
+    const offCount = rooms.filter((id) => areas[id]?.enabled === false).length;
+    const on = rooms.length > 0 && offCount === 0;
+    const allOff = rooms.length > 0 && offCount === rooms.length;
     const summary = [
       this._tf("editor.count_rooms", { n: rooms.length }, `${rooms.length} rooms`),
     ];
     if (conf.cleaner) summary.push(labelOf(this._hass, conf.cleaner) || conf.cleaner);
-    if (!on)
-      summary.push(this._t("editor.deactivated", "deactivated"));
+    if (allOff) summary.push(this._t("editor.deactivated", "deactivated"));
+    else if (offCount)
+      summary.push(
+        this._tf(
+          "editor.floor_rooms_off",
+          { n: offCount },
+          `${offCount} switched off`
+        )
+      );
     // floors are written lazily — a floor nobody configured for cleaning
     // never lands in entry.data
     const setFloor = (key, value) => {
@@ -1754,21 +1771,38 @@ class DynamicEnvironmentEditor extends HTMLElement {
       icon: "mdi:office-building",
       title: floor.name,
       summary,
-      off: !on && rooms.length > 0,
+      off: allOff,
       power: rooms.length
         ? {
-            on,
+            // a mixed floor still *works* — the icon stays lit, only a
+            // fully deactivated floor goes grey
+            on: !allOff,
             title: on
               ? this._t(
                   "editor.floor_power_on",
                   "Every room on this floor is switched on — click to switch the whole floor off"
                 )
-              : this._t(
-                  "editor.floor_power_off",
-                  "This floor is switched off — click to switch all its rooms back on"
-                ),
+              : allOff
+                ? this._t(
+                    "editor.floor_power_off",
+                    "This floor is switched off — click to switch all its rooms back on"
+                  )
+                : this._t(
+                    "editor.floor_power_mixed",
+                    "Some rooms on this floor are switched off — click to switch them all on"
+                  ),
             onclick: () => {
-              for (const id of rooms) areas[id].enabled = !on;
+              for (const id of rooms) {
+                if (on) {
+                  // switching off — rooms that are only an HA area get a
+                  // real entry, or the decision would not persist
+                  this._areaEntry(id).enabled = false;
+                } else if (areas[id]) {
+                  // back on — a ghost room is managed by default and
+                  // needs no entry of its own
+                  areas[id].enabled = true;
+                }
+              }
               this._cfgDirty();
               this._render();
             },

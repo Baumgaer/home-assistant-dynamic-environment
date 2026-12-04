@@ -819,6 +819,8 @@
     "room_power_off": "Dieser Raum ist ausgeschaltet — klicken zur erneuten Verwaltung",
     "floor_power_on": "Alle Räume dieser Etage sind eingeschaltet — klicken, um die ganze Etage auszuschalten",
     "floor_power_off": "Diese Etage ist ausgeschaltet — klicken, um alle Räume wieder einzuschalten",
+    "floor_power_mixed": "Einige Räume dieser Etage sind ausgeschaltet — klicken, um alle einzuschalten",
+    "floor_rooms_off": "{n} ausgeschaltet",
     "domain_power_on": "Dieser Regler ist eingeschaltet — klicken zum Ausschalten",
     "domain_power_off": "Dieser Regler ist ausgeschaltet — klicken zum Einschalten",
     "entity_out": "Das Haus greift hier nicht — ankreuzen, damit es mitmacht",
