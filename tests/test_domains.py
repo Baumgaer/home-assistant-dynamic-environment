@@ -519,6 +519,61 @@ async def test_schedule_zero_width_time_pair_never_closes() -> None:
     assert note["schedule"]["cover.k"]["idle"] == "never closed yet"
 
 
+# ------------------------------------------------- manual release (D-2026-81)
+async def test_release_into_darkness_recloses_not_opens() -> None:
+    """A released blackout cover goes back DOWN, never up.
+
+    The reported bug: raising blinds during the night blackout, then
+    giving them back — the house opened them fully instead of closing
+    them again. The blackout's down trigger is still true, so releasing
+    re-arms the latch and the next pass closes the cover.
+    """
+    controller = night_controller(-10.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # dusk: the blackout closes it
+    # the human raises it, stops, and gives it back
+    controller.release_entities(["cover.bed_blind"], "bedroom")
+    controller.coord.commands.clear()
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # the re-armed latch closes it
+
+
+async def test_release_never_opens_a_cover_the_dark_owns() -> None:
+    """The sun path may not talk a blackout-owned cover upward.
+
+    The old gate only consulted the sun path's *own* memory — a cover
+    whose memory had been popped by the blackout's assert sailed past it
+    and received a full opening into the night (the wife's and the
+    tester's exact scenario, seconds after release).
+    """
+    window = WindowConfig(id="w", cover="cover.w", down_at="dusk", up_at="dawn")
+    controller = schedule_controller(window, elevation=-10.0)
+    await controller._night_rest(view())
+    assert positions(controller) == [0]  # the schedule closes for the night
+    controller.release_entities(["cover.w"], "bedroom")
+    controller.coord.commands.clear()
+    await controller._auto_shade(view())  # sun pass takes the released device
+    assert 100 not in positions(controller)  # never an opening into darkness
+    await controller._night_rest(view())  # the re-armed schedule closes it
+    assert 0 in positions(controller)
+
+
+async def test_release_without_demand_leaves_the_position_alone() -> None:
+    """Noon, no sun on this glass: the sun path's "0" is silence.
+
+    With nothing demanded, a released device keeps the position the
+    human left — the house re-takes control without wresting the
+    position away (which is what yanked the blinds up six times).
+    """
+    window = WindowConfig(id="w", cover="cover.w", night=False)  # shading only
+    controller = schedule_controller(window, elevation=30.0, now=NOW.replace(hour=12))
+    await controller._auto_shade(view())  # first observation, no demand
+    controller.release_entities(["cover.w"], "bedroom")
+    controller.coord.commands.clear()
+    await controller._auto_shade(view())
+    assert controller.coord.commands == []
+
+
 async def test_schedule_night_rest_pair() -> None:
     window = WindowConfig(
         id="k", cover="cover.k", down_at="night_rest", up_at="night_rest"

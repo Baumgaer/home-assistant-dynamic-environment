@@ -113,7 +113,9 @@ class _ShadeMove:
     target: int | None = None
     dark_since: datetime | None = None
     #: a manual hold just released — the next computed position is
-    #: asserted even when it is only an opening (D-2026-32 lifecycle)
+    #: asserted even when it is only holding (D-2026-32 lifecycle; an
+    #: opening is only ever asserted when the sun path closed the cover
+    #: itself — D-2026-81)
     assert_next: bool = False
 
 
@@ -178,15 +180,36 @@ class ShadingController(DomainController):
         await self._positions(covers, position)
 
     def release_entities(self, entity_ids: list[str], area_id: str) -> None:
-        """Devices came back from a manual hold — the sun path must
-        re-assert the correct position on the next tick, opening included
-        (D-2026-32), so the memory is not dropped but flagged to assert."""
+        """Devices came back from a manual hold (D-2026-32, D-2026-81).
+
+        The house re-takes a released device only where it *positively*
+        demands a position right now — a demand that was never made must
+        never open anything over the human's leftover position:
+
+        - a blackout still owning the cover re-arms its latch, so the
+          down trigger that is still true closes the device again on the
+          next schedule/baseline pass;
+        - a sun-path memory with a live shading demand re-asserts it
+          (``assert_next`` breaks through the holding gate);
+        - where nothing demands anything, the position the human left
+          simply stands.
+        """
         super().release_entities(entity_ids, area_id)
+        blinds = set(self.role(area_id, ROLE_BLINDS))
         for cover in entity_ids:
+            if self.remember(area_id, f"nacht:{cover}") is True or (
+                cover in blinds and self.remember(area_id, "nacht") is True
+            ):
+                # the dark still owns this cover — re-arm the latch so
+                # the blackout, not the sun path, takes the device back
+                self.forget(area_id, f"nacht:{cover}")
+                if cover in blinds:
+                    self.forget(area_id, "nacht")
+                self._shade.pop(cover, None)
+                continue
             mem = self._shade.get(cover)
-            if mem is None:
-                mem = self._shade[cover] = _ShadeMove()
-            mem.assert_next = True
+            if mem is not None:
+                mem.assert_next = True
 
     # ------------------------------------------------------------ auto path
     async def _auto_shade(self, view: AreaView) -> None:
@@ -257,11 +280,15 @@ class ShadingController(DomainController):
         fresh command, and because the sun path kept issuing "open" for a
         cover the night rest had just closed. The rules:
 
+        Opening is never a demand of its own (D-2026-81):
+
+        - While a blackout owns this cover, the sun path never moves it —
+          darkness outranks the sun, whatever its own memory says.
+        - Without a sun-driven close of its own the sun path never opens
+          a cover — the position a human left simply stands.
         - The first observation after boot never opens blindly — the sun
           path only releases what it closed itself (same respect as the
           night rest has always had).
-        - While the night rest holds this cover down, the sun path never
-        opens it; darkness outranks the sun.
         - A cover still moving from the last command is left alone.
         - Re-targets inside the dead band never move hardware.
         - A *weather*-caused release (the sky only temporarily denies the
@@ -279,27 +306,29 @@ class ShadingController(DomainController):
 
         if hit:
             mem.dark_since = None
-        if mem.target is None:
-            if value <= 0 and not mem.assert_next:
-                mem.target = 0  # booting in daylight — nothing to assert
-                gate("booting in daylight — nothing to assert")
+        current = mem.target or 0
+        if self._blackout_owns(view, cover):
+            mem.target = 0
+            mem.assert_next = False
+            gate("blackout owns this cover — darkness outranks the sun")
+            return
+        if value == 0:
+            if current <= 0:
+                # the sun path never asked this cover to close — a
+                # "target" of 0 is silence, not an opening command
+                mem.target = 0
+                mem.assert_next = False
+                gate("no sun demand — the position stays as it is")
                 return
-        elif value == mem.target and not mem.assert_next:
+        elif value == current and not mem.assert_next:
             gate(f"holding {mem.target}")
             return
-        current = mem.target or 0
         state = self.coord.hass.states.get(cover)
         if state is not None and state.state in COVER_MOVING:
             gate("cover still moving — decide when it stops")
             return  # commanded move still running — decide when it stops
-        if value == 0 and current > 0:
-            if self.remember(view.area_id, f"nacht:{cover}") is True or (
-                self.remember(view.area_id, "nacht") is True
-                and cover in self.role(view.area_id, ROLE_BLINDS)
-            ):
-                gate("blackout owns this cover — darkness outranks the sun")
-                return  # the blackout owns this cover now — darkness
-            # overrides what the sun path did before (D-2026-58/60)
+        if value == 0:
+            # the sun path releases a close it made itself (D-2026-58/60)
             now = view.now or house.now
             if geo and not hit and not mem.assert_next and now is not None:
                 # only the sky denies the sun — the release must persist
@@ -319,6 +348,18 @@ class ShadingController(DomainController):
             mem.target = value
             mem.dark_since = None
             mem.assert_next = False
+
+    def _blackout_owns(self, view: AreaView, cover: str) -> bool:
+        """Does a blackout decision still hold this cover down? (D-2026-81)
+
+        The latch alone decides — independent of what the sun path's own
+        memory says, so a release can never talk the sun path into
+        opening a cover the dark has claimed.
+        """
+        return self.remember(view.area_id, f"nacht:{cover}") is True or (
+            self.remember(view.area_id, "nacht") is True
+            and cover in self.role(view.area_id, ROLE_BLINDS)
+        )
 
     def _brightness_factor(self, view: AreaView, house: HouseView) -> float:
         """0…1 closing demand from room brightness (D-2026-20 coupling).
