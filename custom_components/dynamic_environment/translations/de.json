@@ -374,37 +374,37 @@
     "remove_area_confirm": "{area} aus Dynamic Environment entfernen? Die zugehörigen Entitäten verschwinden.",
     "deleted_area": "Raum entfernt — Speichern wendet es an.",
     "floors": "Etagen",
-    "floors_help": "Räume hängen an ihrer Home-Assistant-Etage — Etagen dort zuweisen. Jede Etage bekommt ihren Saugroboter für die ganze Etage; öffne eine Etage, um ihre Räume zu konfigurieren.",
+    "floors_help": "Hier ordnest du deine Räume nach Etagen. Die Etagen selbst legst du in Home Assistant an (Einstellungen → Bereiche & Personen). Öffne eine Etage, um ihren gemeinsamen Saugroboter, ihr Putzkalender und ihre Räume einzurichten.",
     "floor_none": "Räume ohne Etage",
     "floor_cleaner": "Saugroboter für diese Etage",
-    "floor_cleaner_help": "Ein Roboter macht die ganze Etage — jeder Raum auf ihr wird von diesem geputzt. Ohne Angabe hier springt der erste Sauger ein, den die Etage hergibt.",
+    "floor_cleaner_help": "Ein Roboter putzt die ganze Etage — er fährt alle Räume nacheinander ab. Bleibt das leer, nimmt das Haus automatisch den Roboter, der in dieser Etage gefunden wird.",
     "floor_calendar": "Putzkalender",
-    "floor_calendar_help": "Ist dieser Kalender an, werden die Räume dieser Etage geputzt — außer ein Raum hat seinen eigenen Putzkalender.",
+    "floor_calendar_help": "Ein Kalender bestimmt, wann geputzt werden darf: Läuft dort ein Termin, wird in den Räumen dieser Etage gesaugt. Hat ein Raum einen eigenen Kalender, gilt dort seiner.",
     "floor_no_rooms": "Auf dieser Etage liegt noch kein konfigurierter Raum — weise Bereiche dort unter Einstellungen → Bereiche zu.",
     "loading": "Konfiguration wird geladen …",
     "not_in_area_registry": "dieser Bereich existiert nicht mehr in Home Assistant — zum Aufräumen entfernen",
     "global_title": "Globale Konfiguration",
-    "global_help": "Gilt für alle Räume",
+    "global_help": "Diese Einstellungen gelten im ganzen Haus — außer ein Raum setzt etwas Eigenes dagegen.",
     "sources": "Umgebungsquellen",
-    "sources_help": "Worauf das ganze Haus schaut: der Himmel für Sonne und Wetter, die Alarmanlage für „Haus leer“.",
+    "sources_help": "Das sind die festen Ankerpunkte, auf die das ganze Haus schaut: Sonne und Himmel (damit Beschattung nur bei echter Sonne passiert) und — falls vorhanden — die Alarmanlage: Sobald sie scharf ist, gilt das Haus als leer.",
     "night_title": "Nacht & Ruhe",
-    "sources_help_short": "Sonne, Wetter, Alarm",
+    "sources_help_short": "Sonne, Wetter, Alarmanlage",
     "passages": "Raumübergänge",
-    "passages_help": "Türen und Durchgänge zwischen Räumen, je einer mit Sensor. Beim Reinigen zählt das: Ein Roboter startet nur, wo ein Übergang frei von Personen ist — Räume, die du hier nie nennst, bleiben frei erreichbar.",
+    "passages_help": "Türen und Durchgänge zwischen den Räumen — jeder von einem Sensor beobachtet. Das Haus weiß dann, wo gerade jemand steht, und der Saugroboter startet nur, wenn sein Weg frei ist. Räume, die du hier nicht einträgst, gelten immer als erreichbar.",
     "passages_none_short": "alle frei erreichbar",
     "passages_add": "Übergang hinzufügen",
     "passages_remove": "Übergang entfernen",
     "passages_incomplete": "Sensor wählen und mindestens zwei Räume ankreuzen.",
     "persons": "Personen",
-    "persons_help": "Aufstehzeiten, Wecker und Bettseiten pro Person — das Schlafzimmer sagt dem Haus, wo jemand schläft.",
+    "persons_help": "Wer wohnt hier? Für jeden Menschen stellst du ein, wann er aufsteht, ob das Haus ihn sanft wecken soll und welche Bettseite ihm gehört. Das Haus macht daraus die Rollläden am Morgen, das Vorheizen des Schlafzimmers und leises Verhalten, solange der andere noch schläft.",
     "persons_none": "Noch keine Personen eingerichtet.",
     "add_person": "Person hinzufügen",
-    "sleeps_in_help": "Der Raum, in dem diese Person schläft — die Aufstehzeiten halten dort die Rollläden bis zum Wecker oben.",
+    "sleeps_in_help": "In welchem Raum schläft diese Person? Bis zu ihrer Weckzeit bleiben hier die Rollläden unten; danach heizt sich der Raum langsam auf.",
     "sleeps_in": "Schläft in",
     "no_room_option": "kein Raum",
     "basics": "Grundlagen",
     "class": "Raumtyp",
-    "class_help": "Bewohnt = Raum zum Leben. Gemischt = Küche oder Bad, zählt nur bei Nutzung. Transit = Flur — Licht folgt dem Durchgang.",
+    "class_help": "Was ist das für ein Raum? Wohnen = Raum zum Drin-Sein (Wohnzimmer, Schlafzimmer, Büro) — volles Programm. Gemischt = Raum für den kurzen Besuch (Küche, Bad) — er zählt nur, solange er benutzt wird. Durchgang = Flur, Treppe — hier folgt nur das Licht den Gehenden.",
     "class_names": {
       "inhabited": "Bewohnt",
       "mixed": "Gemischt",
@@ -418,7 +418,7 @@
       "notifications": "Benachrichtigungen"
     },
     "advanced": "Geräte deaktivierter Controller",
-    "advanced_help": "Diese Geräte gehören zu einem Controller, der in diesem Raum ausgeschaltet ist — sie bleiben konfiguriert, bis du sie entfernst.",
+    "advanced_help": "Diese Geräte gehören zu einem Regler, den du für diesen Raum ausgeschaltet hast (zum Beispiel die Heizung). Deine Einstellungen bleiben erhalten, sind aber ausgesetzt — entferne die Einträge, wenn du sie nicht mehr brauchst.",
     "pick_generic_ph": "Entitäten suchen…",
     "picker_this_room": "Nur dieser Raum",
     "picker_none": "Nichts gefunden — eine Entität-ID kannst du trotzdem eintippen.",
@@ -441,34 +441,34 @@
       "push_target": "Push-Ziel"
     },
     "role_helps": {
-      "main_light": "Das wichtigste Licht des Raums — der automatische Look steuert es zuerst.",
-      "ambient_light": "Indirektes Licht (Lichtvouten, LED-Bänder), das den Raum weich anhebt.",
-      "task_light": "Schreibtisch- oder Arbeitslicht — folgt dem Tageslichtziel strenger.",
-      "night_light": "Weiches Licht nachts, bei Rücksicht und im Schlafmodus.",
-      "presence": "Bewegungs-/Belegungsmelder — entscheiden, ob der Raum genutzt wird.",
-      "illuminance": "Helligkeitssensoren — die gemessenen Lux, die die Regler anstreben.",
-      "blinds": "Rollläden oder Rollos, die bei Sonne und zur Nachtruhe schließen.",
-      "window_contact": "Übersteuerung: Offene Fenster pausieren die Rollläden — den Melder besser oben bei der Öffnung zuweisen.",
-      "door_contact": "Übersteuerung: Offene Türen lassen alle Rollläden ganz offen — den Melder besser oben bei der Öffnung zuweisen.",
-      "thermostats": "Die Klima-Entitäten, die der Heizungsregler bedient.",
-      "cleaner": "Saugroboter — wird ins Reinigungsfenster eingeplant.",
-      "cleaning_calendar": "Optionaler Kalender — die Reinigung läuft, solange einer seiner Termine läuft; das Stundenfenster gilt dann nicht.",
-      "power_sensor": "Altrolle: liest nichts mehr — kannst du entfernen, wenn du magst.",
-      "contact": "Altrolle: liest nichts mehr — kannst du entfernen, wenn du magst.",
-      "speaker": "Lautsprecher, die für Ansagen leiser werden.",
-      "push_target": "Benachrichtigungsziele (Handy, Uhr …) für Pushes."
+      "main_light": "Die Hauptlampe im Raum — diejenige, die wirklich Licht macht. Die automatische Helligkeit beginnt hier; fehlt sie, springen andere Lampen ein.",
+      "ambient_light": "Indirektes Licht — Lichtleiste, LED-Band, Stehlampe zur Decke. Es hellt weich auf, ohne zu blenden, und bleibt immer etwas dunkler als das Hauptlicht.",
+      "task_light": "Licht zum Arbeiten — Schreibtischlampe, Leselampe, Arbeitsplatte. Die hält das Haus tagsüber etwas heller als den Rest des Raums.",
+      "night_light": "Das kleine Nachtlicht — es geht nur an, wenn es dunkel ist und wirklich jemand da ist; immer schwach genug, damit niemand richtig wach wird.",
+      "presence": "Bewegungs- oder Präsenzmelder. Das Haus liest daraus: Raum belegt → Licht, Heizung und Rollläden tun etwas; Raum leer → alles fährt herunter. Ohne diesen Sensor bemerkt der Raum Personen nur über Zonen.",
+      "illuminance": "Helligkeitsmesser im Raum. Das Haus vergleicht den gemessenen Wert mit deinen Zielen und regelt danach Lampen und Rollläden — ohne diesen Sensor kann es nur raten, wie hell es drinnen ist.",
+      "blinds": "Rollläden oder Jalousien, die das Haus bedient: gegen die Sonne herunter, nachts oder in der Dämmerung zu.",
+      "window_contact": "Normalerweise hängst du einen Fenstersensor direkt an sein Fenster (oben beim Fenster eintragen). Diese Rolle ist nur der Notnagel: Vergibst du sie trotzdem hier, pausiert die Sonnen-Beschattung in diesem Raum, solange ein Fenster offen ist.",
+      "door_contact": "Wie beim Fenstersensor: Normalerweise direkt an der Tür eintragen (Liste der Öffnungen). Hier vergeben bedeutet: Bei offener Tür gehen alle Rollläden des Raums ganz hoch — damit niemand ausgesperrt wird.",
+      "thermostats": "Die Thermostate, auf die die Heizung des Raums hört — das Haus schickt sie in Komfort-, Eco- oder Nachttemperatur.",
+      "cleaner": "Der Saugroboter für diesen Raum — er startet im eingestellten Putzzeitfenster.",
+      "cleaning_calendar": "Optional: Ein Kalender entscheidet den Start — läuft dort ein Termin, wird gesaugt, egal wie das Zeitfenster steht. Bleibt er leer, entscheidet nur das Zeitfenster.",
+      "power_sensor": "Überbleibsel aus einer alten Version — das Haus liest daraus nichts mehr. Entferne den Eintrag, wenn du ihn nicht mehr brauchst.",
+      "contact": "Überbleibsel aus einer alten Version — das Haus liest daraus nichts mehr. Entferne den Eintrag, wenn du ihn nicht mehr brauchst.",
+      "speaker": "Ein Lautsprecher, den das Haus ansprechen darf: Er geht für Ansagen leiser und spricht Mitteilungen.",
+      "push_target": "Wohin das Haus Meldungen schickt — Handy, Uhr, Tablet."
     },
     "zones_title": "Zonen",
-    "zones_global_help": "Zonen sind Ecken im Haus, in denen jemand sein kann — Sofaecke, Schreibtisch. Einmal definieren und die Räume ankreuzen, die dazugehören. Lampen kommen über die Geräteeinstellungen des Raums dazu: nur Lampen belegter Zonen folgen dir.",
+    "zones_global_help": "Eine Zone ist eine Ecke im Raum, in der man länger sitzt: Sofaecke, Schreibtisch, Esstisch. Hier legst du eine Zone einmal an und trägst ein, welche Räume sie berührt. Lampen, die du einer Zone gibst, folgen dir danach — sie leuchten nur dort, wo du bist. Die Zonen verwaltest du hier; die Lampen trägst du in den Geräte-Einstellungen eines Raums ein.",
     "zone_name": "Name",
     "zone_name_ph": "sofa_ecke",
     "zone_presence": "Präsenz",
-    "zone_presence_help": "Melder, die sagen, dass jemand in dieser Ecke ist.",
+    "zone_presence_help": "Sensoren, die melden: Hier in der Ecke sitzt jemand — zum Beispiel eine Druckmatte auf dem Stuhl oder ein Bewegungsmelder auf die Sofaecke.",
     "pick_presence_ph": "Bewegungs- oder Belegungsmelder…",
     "zone_rooms": "Räume",
-    "zone_rooms_help": "In welchen Räumen diese Zone reicht — in jedem davon taucht sie auf.",
+    "zone_rooms_help": "Zu welchen Räumen die Zone gehört — sie taucht dann in jedem davon auf (wie der Tresen, der zu Küche und Wohnzimmer gehört).",
     "zone_light_type": "Lichttyp",
-    "light_type_help": "Haupt = zirkadianes Raumlicht · Ambiente = weiche Grundlage · Arbeit = Arbeitslicht · Nacht = nur nachts.",
+    "light_type_help": "Was für eine Lampe das ist: Haupt = normales Raumlicht · Indirekt = weiches Umweltlicht · Arbeit = Licht zum Arbeiten · Nacht = kleines Nachtlicht. Aus dieser Art weiß das Haus, welche Lampe es wann und wie hell machen darf.",
     "light_types": {
       "main": "Hauptlicht",
       "ambient": "Ambientelicht",
@@ -478,15 +478,15 @@
     "entity_take_part": "Dieses Gerät macht mit — zum Ausschließen abwählen",
     "entity_settings_title": "Geräteeinstellungen",
     "entity_zone": "Zone",
-    "entity_zone_help": "Lampen in belegten Zonen folgen dir; reine Raumlampen beleuchten nur den Raum als Ganzes. Zonen verwaltet man unter Globale Konfiguration.",
+    "entity_zone_help": "Gehört diese Lampe zu einer Ecke im Raum (Sofa, Schreibtisch)? Dann wähle hier die Zone: Die Lampe leuchtet nur, wenn du in der Ecke bist. Bleibt die Auswahl leer, ist die Lampe eine normale Raumlampe und macht den ganzen Raum hell.",
     "entity_zone_none": "keine Zone — Raumlicht",
     "entity_role": "Rolle",
-    "entity_role_help": "Was dieser Sensor für den Raum bedeutet — auto liest es vom Sensortyp ab.",
+    "entity_role_help": "Was bedeutet dieser Sensor für den Raum? Auto erkennt es von selbst am Sensortyp (Bewegungsmelder → Präsenz, Helligkeitssensor → Helligkeit). Wähle nur dann etwas anderes, wenn der Typ täuscht — zum Beispiel ein Bewegungsmelder im Flur, der das Licht melden soll.",
     "role_auto": "auto (nach Sensortyp)",
-    "entity_speaker_hint": "Lautsprecher geben Benachrichtigungen im Modus des Raums durch.",
-    "entity_vacuum_hint": "Saugroboter werden pro Etage gewählt — der Roboter der Etage steht auf der Etagenkarte.",
+    "entity_speaker_hint": "Dieser Lautsprecher geht für Ansagen leiser und spricht Mitteilungen, die für diesen Raum ankommen.",
+    "entity_vacuum_hint": "Saugroboter laufen über die Etage — stell sie oben auf der Etagen-Karte ein, nicht hier.",
     "gone_devices": "{n} Geräte, die umgezogen sind",
-    "gone_devices_help": "Diese Geräte wohnen nicht mehr im Bereich des Raums. Wirf ihren Überrest hier raus oder gib den Geräten in Home Assistant ein neues Zuhause.",
+    "gone_devices_help": "Diese Geräte wohnen nicht mehr in diesem Raum — in Home Assistant wurden sie einem anderen Bereich gegeben. Hier sind sie noch eingerichtet: Entferne sie, wenn das stimmt, oder gib ihnen in Home Assistant den alten Bereich zurück.",
     "badges": {
       "lamp": "Lampe",
       "lamp_zone": "Zonenlampe",
@@ -500,9 +500,9 @@
       "sensor": "Sensor"
     },
     "zone_sleep": "Schlafzone",
-    "zone_sleep_help": "Belegt heißt: Hier schläft jemand — der Rest des Hauses nimmt Rücksicht, der Raum gilt als schlafend.",
+    "zone_sleep_help": "Hier schläft jemand (zum Beispiel Schlafsofa). Solange die Zone belegt ist, verhält sich der Rest des Hauses ruhig und gedimmt wie nachts.",
     "add_zone": "Zone hinzufügen",
-    "shading_help": "Jede Abdeckung dieses Home-Assistant-Bereichs erscheint hier automatisch — nichts zuzuweisen. Schalten Sie an, was sich vor der Sonne schützen soll; öffnen Sie eine Abdeckung, um Art, Himmelsrichtung, Zeitplan und Sonnenstunden zu wählen.",
+    "shading_help": "Alle Rollläden dieses Raums erscheinen hier von selbst. Schalte Sonnenschutz an bei denen, die sich gegen die Sonne herunterfahren sollen; Nachtverschluss fährt sie abends zu. Öffne einen Rollladen, um sein Fenster, seine Himmelsrichtung und seine Öffnungszeiten einzustellen.",
     "shading_none": "Noch keine Antriebe in diesem Raum — weise die Antriebe zuerst dem Raum in Home Assistant zu.",
     "shade_flag": "Sonnenschutz",
     "night_flag": "Nachtruhe",
@@ -515,31 +515,31 @@
     "sched_morning": "Am Morgen (licht)",
     "sched_dawn": "Bei Morgengrauen",
     "sched_time": "Zur Uhrzeit",
-    "sched_wake_help": "Schlafzimmer-Morgen bleiben zu: Solange noch ein Wecker klingeln könnte oder jemand im Bett liegt, öffnet nichts — das Aufsteh-Fenster beendet das.",
+    "sched_wake_help": "Der Morgenschutz im Schlafzimmer: Der Rollladen bleibt unten, auch wenn es draußen schon hell ist — solange noch jemand schläft (vor der Weckzeit oder solange das Bett belegt ist). Erst wenn der Wecker durch ist oder das Bett leer, geht er hoch.",
     "cover_dir_label": "Position zählt",
     "cover_dir_auto": "Auto (erkannt)",
     "cover_dir_open": "0 % = offen (Altbridge)",
     "cover_dir_closed": "0 % = geschlossen (Home Assistant)",
-    "cover_dir_help": "Wenn der Rollladen beim Beschatten in die falsche Richtung fährt, hier angeben, wo sein 0%-Endpunkt liegt. Auto erkennt die Richtung aus gemeldeten Endlagen; Home-Assistant-Standard ist 0 % = geschlossen.",
+    "cover_dir_help": "Manche Rollläden zählen ihre Position andersherum. Wenn das Haus deinen genau verkehrtherum fährt, stelle hier ein, wo bei ihm null Prozent sind. Auto erkennt das aus den Meldungen des Antriebs — lass es dabei, wenn du unsicher bist. (Home Assistant selbst zählt meist: 0 % = ganz zu.)",
     "sun_none": "Kein Sonnenstand bekannt",
     "sun_down": "Sonne unter dem Horizont",
     "sun_az": "Az",
     "sun_here": "scheint auf dieses Glas",
     "sun_away": "scheint nicht auf dieses Glas",
     "shade_band": "Sonnenzeit",
-    "shade_band_help": "Nur beschatten, solange die Sonne so hoch steht.",
+    "shade_band_help": "Nicht jede Sonne ist zu viel Sonne: Beschattung greift nur, wenn die Sonne hoch genug steht, um durchs Fenster zu blenden. Die Grenzen setzt du hier — die Voreinstellungen tragen bewährte Werte.",
     "shade_set": "Kompass…",
     "shade_change": "Ändern",
     "shade_anytime": "jede Sonnenhöhe",
     "shade_details": "Details",
     "shade_pos": "Zielposition (%)",
-    "shade_pos_help": "Leer = der Beschattungswert des Raums.",
+    "shade_pos_help": "Wie weit dieser Rollladen bei voller Sonne herunterfährt. Leer lassen, um den Wert des Raums zu benutzen.",
     "shade_min": "Nie offener als (%)",
-    "shade_min_help": "Untergrenze der sonnengetriebenen Position.",
+    "shade_min_help": "So weit darf es auch in der grellsten Sonne höchstens herunter.",
     "shade_max": "Nie geschlossener als (%)",
-    "shade_max_help": "Obergrenze der sonnengetriebenen Position.",
+    "shade_max_help": "Mindestens so weit fährt es herunter, damit genug Tageslicht drinnen bleibt.",
     "shade_id": "Fenster-ID",
-    "shade_id_help": "Interner Name dieses Fensters.",
+    "shade_id_help": "Der technische Name dieses Fensters (zum Beispiel für Automationen). Normalerweise änderst du hier nichts.",
     "shade_rest_note": "Nachts folgt jeder Antrieb, der für die Nachtruhe angehakt ist, seinem eigenen Down-/Up-Plan — auch ohne Sonnenschutz. Schlafzimmer-Morgen warten auf die Schlafenden.",
     "bounds_custom": "{n} angepasst",
     "count_zone_one": "1 Zone",
@@ -551,33 +551,33 @@
     "shading_none_short": "keine Beschattung aktiviert",
     "default_hint": "Standard: {value}",
     "promote_after": "Zählt als belebt nach (Min.)",
-    "promote_after_help": "Wie lange ein gemischter Raum belegt sein muss, bevor er wie ein bewohnter zählt.",
+    "promote_after_help": "Wie lange jemand in einem Gemischt-Raum (Küche, Bad) bleiben muss, damit das Haus ihn wie einen Wohnraum behandelt — mit vollem Licht- und Heizprogramm.",
     "demote_after": "Zurückfallen nach (Min.)",
-    "demote_after_help": "Wie lange nach der letzten Bewegung der Raum nicht mehr zählt.",
+    "demote_after_help": "Wie lange nach der letzten Bewegung der Raum zurück auf leer fällt — und das Licht ausgeht.",
     "weather": "Wetter-Entität",
-    "weather_help": "Himmelszustände steuern Beschattung (Sonne hinter Wolken blendet nicht) und Wetterregeln.",
+    "weather_help": "Das Haus muss den Himmel kennen: Ein Rollladen soll nicht herunterfahren, wenn die Sonne hinter Wolken versteckt ist. Das Wetterentität, das du hier einträgst, liefert die Info (findest du unter Einstellungen → Geräte & Dienste).",
     "security": "Alarmanlage",
-    "security_help": "Optional: ein scharfer Alarmzustand bildet direkt Abwesenheit oder den Schlaf-Modus ab.",
+    "security_help": "Du hast eine Alarmanlage? Dann sag dem Haus ihren Status: Sobald sie scharf ist, verhält sich das Haus, als wäre niemand da oder alle schlafen — auch ohne Präsenzmelder.",
     "security_armed": "Scharf-Status (weg)",
-    "security_armed_help": "Der Anlagen-Status, der „das Haus ist leer“ bedeutet — er löst den Abwesenheitsmodus aus.",
+    "security_armed_help": "Der Zustand der Alarmanlage, der bedeutet: Das Haus ist verschlossen, keiner da — meist „armed_away“ oder „armed_home“. Ist dieser Zustand aktiv, geht das Haus in Abwesend- oder Schlafmodus.",
     "night_rest": "Nachtruhe",
-    "night_rest_help": "Von abends bis morgens: Lautsprecher leise, Rollläden zu, Benachrichtigungen sanft.",
+    "night_rest_help": "Das Abendprogramm des Hauses: Von der Abenddämmerung bis zum Morgen werden Lautsprecher leise, Rollläden fahren zu und Mitteilungen kommen sanft an. Die genauen Zeiten stellst du pro Fenster ein; hier ist der Hauptschalter.",
     "sleep_gate": "Einschlaf-Bedingungen",
-    "sleep_gate_help": "Solange eine dieser Bedingungen gilt — z. B. der Schlafzimmer-Lautsprecher noch spielt — startet Schlaf später. Schlafs manuell zu wählen geht immer.",
+    "sleep_gate_help": "Bedingungen, mit denen das Haus warten muss, bevor es in die Nacht gehen darf: Steht hier zum Beispiel „Schlafzimmer-Lautsprecher = spielt“, wartet der Schlafmodus, bis die Musik aus ist. Wählst du Schlafen selbst, startet er sofort.",
     "sleep_gate_add": "Bedingung hinzufügen",
     "sleep_gate_when": "wenn",
     "sleep_gate_since": "seit",
     "sleep_gate_min": "Min.",
-    "sleep_gate_for_help": "Der Zustand muss so lange anliegen, bevor Schlaf zurückgestellt wird — 0 stellt sofort zurück",
+    "sleep_gate_for_help": "Wie lange der Zustand anhalten muss, damit das Haus wartet — 0 = sofort warten.",
     "mode_scripts": "Modus-Skripte",
-    "mode_scripts_help": "Szenen oder Skripte, die laufen, sobald das Haus in einen Modus wechselt — auch wenn Auto von selbst hineinläuft.",
+    "mode_scripts_help": "Ein Skript oder eine Szene, die läuft, sobald das Haus in einen Modus geht — zum Beispiel die „Gute Nacht“-Szene beim Start des Schlafmodus. Sie läuft auch, wenn das Haus von allein in den Modus rutscht.",
     "mode_scripts_add": "Skript hinzufügen",
     "consideration_max": "Rücksicht-Obergrenze (Min.)",
-    "consideration_max_help": "Längste Phase rücksichtsvoller Dimmung — auch wenn niemand aufsteht.",
+    "consideration_max_help": "Wie lange das Haus aus Rücksicht auf Schlafende höchstens leise und gedimmt bleiben darf — danach wird es auch wieder normal, wenn noch niemand aufgestanden ist (sonst verdunkelt ein kaputter Sensor den ganzen Tag).",
     "manual_title": "Handbedienung",
-    "manual_help": "Ein Gerät, das du von Hand bewegt hast, bleibt eine Weile dir überlassen — im ganzen Haus gleich.",
+    "manual_help": "Sobald du selbst eine Lampe, ein Thermostat oder einen Rollladen anfasst, lässt das Haus die Finger davon — wie lange, stellst du direkt darunter ein. Um den Rest kümmert es sich weiter wie bisher.",
     "manual_release": "Handbediente Geräte zurück nach (h)",
-    "manual_release_help": "Stunden, bis ein von dir von Hand bedientes Gerät ans Haus zurückgeht; Räume mit Präsenzmeldern geben es schon frei, sobald sie sich leeren. 0 behält es, bis du es freigibst.",
+    "manual_release_help": "Wie viele Stunden ein Gerät, das du von Hand bedient hast, deins bleibt. Räume mit Präsenzmelder geben eher zurück: Sobald der Raum nach dem Belegtsein wieder leer wird. 0 = niemals von selbst — du musst das Gerät zurückgeben (Knopf oder Dienst).",
     "done": "Fertig",
     "close": "Schließen",
     "sheet_discard": "Hier vorgenommene Änderungen verwerfen",
@@ -587,14 +587,14 @@
     "count_passages": "{n} Übergänge",
     "delete_person": "Person entfernen",
     "wake": "Aufstehzeit",
-    "wake_help": "Wann die Nacht endet (werktags). Vorheizen und Morgenroutine richten sich danach.",
+    "wake_help": "Die Uhrzeit, zu der du werktags normalerweise aufstehst. Das Haus richtet sich danach: Das Schlafzimmer heizt so vor, dass es dann behaglich ist, und die Rollläden öffnen nach — nie vor — dieser Zeit.",
     "wake_weekend": "Aufstehzeit (Wochenende)",
     "wake_weekend_help": "Dasselbe für Samstag und Sonntag.",
     "alarm": "Wecker",
-    "alarm_help": "Optional: Solange diese Entität an ist, ist die Person wach — die Nacht endet sofort, das Schlafzimmer heizt vor.",
+    "alarm_help": "Wenn dein Wecker ein Entität in Home Assistant ist (zum Beispiel ein Wecker in der App), trage ihn hier ein: Sobald er klingelt, endet die Nacht — Rollläden hoch, Heizung hoch.",
     "pick_alarm_ph": "Wecker-Melder…",
     "bed_sides": "Bettseiten",
-    "bed_sides_help": "Bettenmelder steuern die Rücksicht: eine Seite schläft noch, die andere bewegt sich → das Haus nimmt Rücksicht.",
+    "bed_sides_help": "Für jede Bettseite ein eigener Sensor (zum Beispiel unter der Decke). Das Haus liest daraus, wer noch schläft: Ist eine Person schon unterwegs, passiert für die noch Liegende alles leise und gedimmt.",
     "add_bed_side": "Bettseite hinzufügen",
     "pick_bed_ph": "Bett-Belegungsmelder…",
     "bed_name_ph": "links",
@@ -608,19 +608,19 @@
     "bounds_section": "Komfortwerte",
     "roles_section": "Geräte & Rollen",
     "overrides_section": "{n} Übersteuerungen",
-    "overrides_help": "Diese Auswahlfelder sind ausgeblendet, weil die Einstellungen oben die Entscheidung treffen — die Zuweisungen bleiben wirksam und lassen sich hier entfernen.",
+    "overrides_help": "Diese Entscheidungen fallen weiter oben (bei der Person oder am Fenster zum Beispiel) — die Auswahlfelder hier sind deshalb ausgeblendet. Die alte Zuweisung gilt weiter; du kannst sie hier entfernen, um die Entscheidung wieder freizugeben.",
     "openings_heading": "Fenster & Türen",
     "opening_kind": "Art",
     "kind_window": "Fenster",
     "kind_door": "Tür",
     "opening_contact": "Kontakt-Sensor",
-    "opening_contact_help": "Meldet, ob diese Öffnung offen ist — Rollläden schließen dann früher, die Heizung pausiert.",
+    "opening_contact_help": "Der Fenster- oder Türsensor zu diesem Fenster: Meldet er offen, pausiert die Beschattung dieses Fensters und die Heizung im Raum fährt herunter.",
     "opening_contact_ph": "Melder dieser Öffnung…",
     "opening_cover_ph": "ihr Rollladen…",
     "opening_add": "Öffnung hinzufügen",
     "elev_title": "Sonnenstand · Höhe",
     "elev_sub": "Ein Kurzweg für Blend- und Beschattungsregeln",
-    "elev_help": "Beschattet wird nur, wenn die Sonne zwischen diesen beiden Höhen steht — nimm eine Vorlage oder stelle das Band selbst ein.",
+    "elev_help": "Beschattung nur, wenn die Sonne zwischen diesen beiden Höhen steht: Die hohe Sommersonne blendet durchs Fenster, die tiefe Abendsonne meist nicht. Wähle eine Voreinstellung oder trage die Grenzen selbst ein.",
     "elev_presets": "Vorlagen:",
     "elev_from": "von (°)",
     "elev_to": "bis (°)",
@@ -653,7 +653,7 @@
       "hint": "Die Sonne wandert im Uhrzeigersinn über den Kompass: Osten rechts, Süden unten, Westen links. Ein Sektor über Nord wird automatisch als ODER-Bedingung geschrieben (at_least/at_most).",
       "step_direction": "1 · Wohin zeigt diese Wand?",
       "capture": "2 · Wie viel der Wand zählt als Sonne am Glas:",
-      "capture_help": "Schräge oder breite Verglasung: „beide Wandseiten“ wählen.",
+      "capture_help": "Für breite oder schiefe Fenster: Wähle „beide Wandseiten“, damit die Richtung der ganzen Glasfläche getroffen wird.",
       "legend": "Gestrichelte Bahn: Sonnenverlauf heute · Punkt: die Sonne jetzt · gelber Keil: das gewählte Glas (Norden oben).",
       "main_side": "nur Hauptseite (±45°)",
       "both_sides": "beide Wandseiten (±90°)",
@@ -665,7 +665,7 @@
       "phone_start": "Kompass starten",
       "phone_stop": "Stopp",
       "phone_use": "Richtung übernehmen",
-      "phone_hint": "Handyoberkante zur Scheibe richten.",
+      "phone_hint": "Halte das Handy mit der Oberkante ans Glas, als wolltest du das Fenster fotografieren.",
       "phone_waiting": "Warte auf Ausrichtungsdaten — Handy flach halten …",
       "phone_facing": "Zeigt {az}° · {dir}",
       "phone_denied": "Bewegung & Ausrichtung nicht erlaubt.",
@@ -675,143 +675,143 @@
     "bounds": {
       "comfort_temp": {
         "label": "Komforttemperatur",
-        "help": "Sollwert, auf den die Automatik bei belegtem Raum heizt — zugleich ihre Obergrenze."
+        "help": "Wie warm du den Raum hast, wenn du darin bist. Diese Zahl lernt das Haus selbst aus deinem Thermostat-Drehen — hier kannst du sie berichtigen."
       },
       "lux_min": {
         "label": "Mindesthelligkeit",
-        "help": "Wie weit der automatische Look dimmen darf, wenn es dunkel bleiben könnte."
+        "help": "Wie dunkel der Raum bei automatischer Beleuchtung bleiben darf, wenn wenig Licht genügt (abends, Fernsehen). In Lux — 50 ist gemütliche Dämmerung, 300 ein Raum mit Licht."
       },
       "lux_max": {
         "label": "Maximale Helligkeit",
-        "help": "Der hellste Look bei viel Tageslicht draußen."
+        "help": "Wie hell der Raum an einem grauen Tag mindestens sein soll, damit er sich wie ein heller Tag anfühlt (in Lux). 1000 ist ein heller Raum."
       },
       "night_dim_cap": {
         "label": "Nächtliche Dimmgrenze",
-        "help": "Harte Obergrenze für jede Beleuchtung nachts, in Prozent."
+        "help": "Nachts wird keine Lampe heller als diesen Wert (in Prozent) — egal, was sonst eingestellt ist."
       },
       "dim_min_pct": {
         "label": "Helligkeits-Untergrenze",
-        "help": "Niedrigste Helligkeit, die die Automatik hält, solange der Raum beleuchtet ist — in Prozent."
+        "help": "Bis auf so viel Prozent regelt die Automatik herunter, wenn es draußen dunkel ist — ganz dunkel soll der Raum aber nicht werden."
       },
       "dim_max_pct": {
         "label": "Helligkeits-Obergrenze",
-        "help": "Höchste Helligkeit, die die Automatik nutzen darf — in Prozent."
+        "help": "Höchstens so viel Prozent — gegen Blendeln am Abend oder zum Stromsparen."
       },
       "ambient_drop_pct": {
         "label": "Ambientlicht-Abstand",
-        "help": "Wie viele Prozentpunkte dunkler Ambientlicht unter der aktuellen Raumhelligkeit liegt."
+        "help": "Indirektes Licht (LED-Band, Lichtleiste) bleibt so viele Prozentpunkte unter der Hauptlampe — damit der Raum weich hell bleibt statt grell."
       },
       "consideration_dim_pct": {
         "label": "Rücksicht-Helligkeit",
-        "help": "Helligkeit in Prozent während der Rücksicht — jemand schläft noch."
+        "help": "Helligkeit im Rücksicht-Modus: Jemand schläft noch, deshalb bleiben die Lampen bei dir auf so viel Prozent."
       },
       "transit_dim_frac": {
         "label": "Durchgangs-Lichtpegel",
-        "help": "Anteil des Tageslicht-Looks, den Flure zeigen, solange jemand durchgeht."
+        "help": "Wie viel vom normalen Flurlicht du bekommst, wenn du durchgehst — 0,4 sind 40 %. Der Flur geht nur so hell wie zum Gehen nötig und danach wieder aus."
       },
       "shade_position": {
         "label": "Beschattungsposition",
-        "help": "Wie weit Rollläden bei starker Sonne schließen (0 = offen, 100 = zu)."
+        "help": "Wie weit Rollläden gegen die Sonne herunterfahren: 0 = oben bleiben, 100 = ganz runter. Zwischen 20 und 60 passt oft — man sieht noch raus und die Blendung ist weg."
       },
       "shade_lux_min": {
         "label": "Beschattung ab",
-        "help": "Unter dieser Raumhelligkeit (Lux) braucht die Sonne keinen Schutz."
+        "help": "Unter dieser Raumhelligkeit braucht es keine Sonnen-Beschattung (in Lux)."
       },
       "shade_lux_max": {
         "label": "Beschattung voll ab",
-        "help": "Oberhalb dieser Raumhelligkeit (Lux) schließen die Läden ganz — dazwischen skaliert es."
+        "help": "Über dieser Raumhelligkeit fährt der Rollladen ganz auf die eingestellte Stellung — dazwischen anteilig (in Lux)."
       },
       "night_blind_position": {
         "label": "Nachtposition Rollläden",
-        "help": "Position während der Nachtruhe (0 = keine Nachtruhe hier)."
+        "help": "Diese Stellung halten Rollläden über die Nacht: zum Beispiel 100 = ganz zu zum Schlafen. 0 = dieser Raum schläft nicht mit ein."
       },
       "night_blinds_at_dusk": {
         "label": "Schon in der Dämmerung schließen",
-        "help": "1 = Rollläden aller Räume fahren schon bei bürgerlicher Dämmerung zu — im Winter ist es früh dunkel. 0 = bis zur vollständigen Dunkelheit warten. Solange jemand schläft, wartet das Öffnen am Morgen bis zum Aufwachen."
+        "help": "1 = die Rollläden fahren schon in der Dämmerung zu — im Winter wird es früh dunkel. 0 = erst wenn es richtig dunkel ist. Beim Öffnen am Morgen warten beide auf Schlafende."
       },
       "vent_position": {
         "label": "Lüftungsposition",
-        "help": "Wo Rollos bei offenem Fenster stehen bleiben; offene Türen fahren immer ganz hoch."
+        "help": "Bei offenem Fenster geht der Rollladen auf diese Stellung hoch (oder bleibt oben) — damit Luft hereinkommt und der Antrieb nicht von der Sonne gebacken wird. Bei offener Tür gehen Rollläden immer ganz hoch."
       },
       "wake_window_min": {
         "label": "Aufsteh-Fenster",
-        "help": "Minuten nach der Weckzeit, in denen noch ein Wecker klingeln könnte — im Schlafzimmer bleiben die Rollos so lange unten. Ohne Wecker und ohne Bettsensor öffnet es erst am Ende des Fensters."
+        "help": "Wie viel Luft nach der Weckzeit: Manche schlafen länger, der Wecker kommt später — solange dieses Fenster läuft, bleibt das Schlafzimmer-Rollo unten, auch wenn die Sonne schon scheint. Erst als es ohne Aufwach-Meldung ausläuft, geht es hoch."
       },
       "eco_delta": {
         "label": "Eco-Absenkung",
-        "help": "Grad, die den Sollwert im Eco-Modus heruntergehen."
+        "help": "Wie viele Grad niedriger die Temperatur im Eco-Modus liegt als im Komfort."
       },
       "eco_deep_delta": {
         "label": "Eco-Tief-Absenkung",
-        "help": "Grad bei längerer Abwesenheit des Haushalts."
+        "help": "Wie viele Grad tiefer, wenn du länger weg bist (Tagesausflug) — dann kühlt das Haus richtig aus."
       },
       "sleep_delta": {
         "label": "Nachtabsenkung",
-        "help": "Grad im Schlafmodus."
+        "help": "Wie viele Grad niedriger im Schlafmodus — kühl, aber gut zum Schlafen."
       },
       "eco_deep_min": {
         "label": "Eco-Tief nach",
-        "help": "Minuten Abwesenheit, bis die tiefere Absenkung greift."
+        "help": "Ab wie vielen Minuten „weg“ das Haus ins richtige Auskühlen geht."
       },
       "quick_trip_min": {
         "label": "Kurz-Weg-Fenster",
-        "help": "So kurze Abwesenheiten halten die Temperatur — niemand will nach dem Einkaufen eine kalte Wohnung."
+        "help": "Abwesenheiten unter dieser Dauer lässt das Haus die Temperatur — niemand will nach dem Einkaufen ein kaltes Haus."
       },
       "resume_buffer_min": {
         "label": "Wiederaufheiz-Puffer",
-        "help": "Sicherheitsminuten auf die gelernte Aufheizkurve vor der erwarteten Rückkehr."
+        "help": "Sicherheitsminuten obendrauf auf die gelernte Vorheizzeit, damit beim Heimkommen wirklich warm ist."
       },
       "preset_hold_min": {
         "label": "Preset-Haltezeit",
-        "help": "Minuten, die eine Preset-Änderung Bestand hat — schont die Technik."
+        "help": "Wie lange eine Umstellung steht, bevor die nächste kommen darf — Relais und Ventile mögen kein Dauerumschalten."
       },
       "setback_hysteresis_k": {
         "label": "Absenk-Hysterese",
-        "help": "Wie weit unter die Komforttemperatur es fallen muss, bevor wieder geheizt wird."
+        "help": "Wie viel kälter als das Ziel es werden muss, bevor die Heizung wieder anspringt. Groß = die Heizung startet seltener, aber die Temperatur schwankt mehr."
       },
       "max_changes_per_day": {
         "label": "Max. Preset-Wechsel/Tag",
-        "help": "Obergrenze der Preset-Änderungen pro Tag und Raum."
+        "help": "Wie oft pro Tag und Raum höchstens umgestellt wird."
       },
       "frost_min": {
         "label": "Frostschutz",
-        "help": "Die Temperatur, die die Heizung immer verteidigt — auch komplett abwesend."
+        "help": "Diese Temperatur hält die Heizung immer — auch im langen Urlaub darf nichts einfrieren."
       },
       "consideration_delta": {
         "label": "Rücksicht-Absenkung",
-        "help": "Grad wärmer als reines Eco, solange jemand im Raum schläft."
+        "help": "Wie viele Grad wärmer als Eco, wenn jemand im Raum schläft — damit niemand friert."
       },
       "window_open_wait_min": {
         "label": "Lüften-Abwartezeit",
-        "help": "Minuten, die ein Fenster offen sein muss, bevor die Heizung zurückfährt."
+        "help": "Erst wenn das Fenster so lange offen ist, fährt die Heizung herunter — kurzes Querlüften soll nichts auslösen."
       },
       "window_resume_wait_min": {
         "label": "Lüften-Heizstart",
-        "help": "Minuten, die die Heizung nach dem Schließen wartet, bevor sie wieder heizt."
+        "help": "Wie lange die Heizung nach dem Schließen des Fensters wartet, bevor sie wieder heizt — die kalte Luft muss sich erst setzen."
       },
       "eco_delay_min": {
         "label": "Eco-Verzögerung",
-        "help": "Minuten Abwesenheit bis zur ersten Absenkung."
+        "help": "Wie viele Minuten nach dem Verlassen des Hauses vergehen müssen, bevor die Heizung herunterfährt — wer nur in den Garten geht, kommt in einen warmen Raum."
       },
       "reheat_lead_min": {
         "label": "Vorheiz-Vorlauf",
-        "help": "Mindestens so viele Minuten vor der erwarteten Rückkehr wird vorgeheizt (0 = nur der Lernkurve trauen)."
+        "help": "Frühestens wie viele Minuten vor der erwarteten Rückkehr das Vorheizen beginnt (0 = nur dem gelernten Rhythmus vertrauen). Lernt das Haus eine Stunde, hilft dieser Wert auf die Sprünge."
       },
       "max_runtime": {
         "label": "Max. Laufzeit",
-        "help": "Wie lange ein Task-Lauf (Saugroboter …) höchstens dauert, in Minuten."
+        "help": "Wie viele Minuten ein Lauf höchstens dauern darf (zum Beispiel der Saugroboter) — danach gilt er dem Haus als abgebrochen."
       },
       "ducking_level": {
         "label": "Ansage-Lautstärke",
-        "help": "Lautstärke in Prozent, die Lautsprecher bei Ansagen bekommen; ihre vorherige wird danach wiederhergestellt."
+        "help": "Auf so viel Prozent Lautstärke gehen die Lautsprecher, während das Haus etwas sagt — danach bekommen sie ihre alte Lautstärke zurück."
       },
       "notify_volume_max_pct": {
         "label": "Max. Ansage-Lautstärke",
-        "help": "Harte Obergrenze in Prozent — Ansagen werden nie lauter, auch wenn die Ansage-Lautstärke höher liegt."
+        "help": "Lauter als dieser Wert wird keine Ansage — auch wenn der Wert darüber liegt. Schützt nachts die Ohren."
       },
       "max_announce_per_hour": {
         "label": "Ansagen pro Stunde",
-        "help": "Wie oft die Automation pro Stunde sprechen darf; kritische Meldungen sind ausgenommen."
+        "help": "Wie oft pro Stunde das Haus sprechen darf; kritische Meldungen (Wasseralarm zum Beispiel) kommen immer durch."
       }
     },
     "deactivated": "deaktiviert",
@@ -825,9 +825,9 @@
     "domain_power_on": "Eingeschaltet — klicken zum Ausschalten",
     "domain_power_off": "Ausgeschaltet — klicken zum Einschalten",
     "entity_out": "Das Haus greift hier nicht — ankreuzen, damit es mitmacht",
-    "entity_climate_hint": "Thermostate folgen dem Heizungs-Modus des Raums — die Modi selbst einstellen Sie unter Heizung.",
+    "entity_climate_hint": "Die Thermostate in diesem Raum folgen der Raumheizung — die Temperaturen selbst stellst du unter Heizung des Raums ein.",
     "facts": "Sensoren & Fakten",
-    "facts_help": "Alles im Raum, das das Haus informiert, statt von ihm gesteuert zu werden — öffnen Sie einen Sensor für eine feste Rolle.",
+    "facts_help": "Sensoren sind Augen und Ohren des Hauses — sie erzählen ihm etwas, statt von ihm gesteuert zu werden: Bewegung, Helligkeit, Temperatur, Fenster auf/zu. Hier siehst du, welcher Sensor wofür angemeldet ist; öffne einen Sensor und gib ihm eine andere Rolle, wenn das ihn missversteht.",
     "count_devices": "{n} Geräte",
     "count_devices_off": "{on}/{n} an",
     "count_entities": "{n} Sensoren"

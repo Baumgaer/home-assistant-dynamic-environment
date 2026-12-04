@@ -374,37 +374,37 @@
     "remove_area_confirm": "Remove {area} from Dynamic Environment? Its entities disappear.",
     "deleted_area": "Room removed — saving applies it.",
     "floors": "Floors",
-    "floors_help": "Rooms live under their Home Assistant floor — assign floors there. Each floor gets its vacuum for the whole floor; open a floor to configure its rooms.",
+    "floors_help": "Organise your rooms by storey. The storeys themselves are created in Home Assistant (Settings → Areas & People). Open a storey to set up its shared vacuum cleaner and cleaning calendar, and to reach its rooms.",
     "floor_none": "Rooms without a floor",
     "floor_cleaner": "Vacuum for this floor",
-    "floor_cleaner_help": "One robot does the whole floor — every room on it is cleaned by this one. Without a setting here, the first vacuum found on the floor serves it.",
+    "floor_cleaner_help": "One robot cleans the whole storey — it drives through every room on it one after the other. If you leave this empty, the robot found on the storey is used automatically.",
     "floor_calendar": "Cleaning calendar",
-    "floor_calendar_help": "While this calendar is on, the rooms of this floor get cleaned — unless a room has its own cleaning calendar.",
+    "floor_calendar_help": "A calendar decides when cleaning is allowed: As soon as an event is running there, the rooms on this floor are vacuumed — a room that has its own calendar follows it instead.",
     "floor_no_rooms": "No configured room lives on this floor yet — assign areas to it under Settings → Areas.",
     "loading": "Loading configuration …",
     "not_in_area_registry": "this area no longer exists in Home Assistant — remove it to clean up",
     "global_title": "Global configuration",
-    "global_help": "Applies to every room",
+    "global_help": "These settings apply throughout the house — unless a room sets its own value against them.",
     "sources": "Environment sources",
-    "sources_help": "What the whole house looks at: the sky for sun and weather, the alarm panel for “house empty”.",
+    "sources_help": "These are the fixed anchors that the whole house observes: sun and sky (so shading only happens when it really shines) and, if you have one, the alarm system: As long as it is armed, the house counts as empty.",
     "night_title": "Night & quiet",
-    "sources_help_short": "Sun, weather, alarm panel",
+    "sources_help_short": "Sun, weather, alarm system",
     "passages": "Room transitions",
-    "passages_help": "Doors and passages between rooms, each watched by one sensor. Cleaning respects them: a robot only starts where a passage is free of people — rooms you never list here stay freely reachable.",
+    "passages_help": "Doorways and passages between rooms — each watched by a sensor. The house then knows where someone is standing, and a vacuum robot only starts when its route is clear. Rooms that you do not list here always count as reachable.",
     "passages_none_short": "all freely reachable",
     "passages_add": "Add transition",
     "passages_remove": "Remove transition",
     "passages_incomplete": "Pick a sensor and at least two rooms.",
     "persons": "Persons",
-    "persons_help": "Wake times, alarm clock and bed sides per person — the bedroom tells the house where someone sleeps.",
+    "persons_help": "Who lives here? For each person you set when they get up, whether the house should wake them gently, and which bed side belongs to them. The house derives from this the morning roller shutters, preheating the bedroom and staying quiet while the other is still asleep.",
     "persons_none": "No people configured yet.",
     "add_person": "Add person",
-    "sleeps_in_help": "The room where this person sleeps — wake times hold the blinds there until the alarm.",
+    "sleeps_in_help": "In which room does this person sleep? Until their wake-up time, the roller shutters in this room stay down; afterwards the room slowly heats up.",
     "sleeps_in": "Sleeps in",
     "no_room_option": "no room",
     "basics": "Basics",
     "class": "Room type",
-    "class_help": "Inhabited = a room you live in. Mixed = kitchen or bathroom that only counts while used. Transit = hallway — light follows passage.",
+    "class_help": "What kind of room is it? Live-in = a room for longer stays (living room, bedroom, office) — the full programme. Mixed = a room for a short visit (kitchen, bathroom) — it only counts while it is used. Passage = hallway, stairs — here only the light follows people walking through.",
     "class_names": {
       "inhabited": "Inhabited",
       "mixed": "Mixed",
@@ -418,7 +418,7 @@
       "notifications": "Notifications"
     },
     "advanced": "Devices of disabled controllers",
-    "advanced_help": "These devices belong to a controller that is switched off in this room — they stay configured until you remove them.",
+    "advanced_help": "These devices belong to a controller that you switched off for this room (heating off, for example). Your settings are kept but suspended — delete the entries when you no longer need them.",
     "pick_generic_ph": "search entities…",
     "picker_this_room": "This room only",
     "picker_none": "Nothing found — you can still type an entity id.",
@@ -441,34 +441,34 @@
       "push_target": "Push target"
     },
     "role_helps": {
-      "main_light": "The room's key light — the automatic brightness look drives this first.",
-      "ambient_light": "Indirect light (cove, LED strip) that softens the room without lighting it up.",
-      "task_light": "Desk or work light — follows the daylight target more strictly.",
-      "night_light": "Soft light used at night, during consideration and Sleep mode.",
-      "presence": "Motion or occupancy sensors — they decide whether the room is used.",
-      "illuminance": "Brightness sensors — the measured lux the controllers steer towards.",
-      "blinds": "Roller shutters or blinds that close against sun and for night rest.",
-      "window_contact": "Override: open windows pause the blinds — assign the sensor to its opening above instead.",
-      "door_contact": "Override: open doors keep every blind fully open — assign the sensor to its opening above instead.",
-      "thermostats": "The climate entities the heating controller operates.",
-      "cleaner": "Vacuum robot — scheduled into the cleaning window.",
-      "cleaning_calendar": "Optional calendar — cleaning runs while one of its events is running; the hour window then does not apply.",
-      "power_sensor": "Legacy role: nothing reads this any more — remove it when convenient.",
-      "contact": "Legacy role: nothing reads this any more — remove it when convenient.",
-      "speaker": "Speakers that duck volume or speak notifications.",
-      "push_target": "Notification targets (phone, watch …) for pushes."
+      "main_light": "The main lamp of the room — the one that really lights it. The automatic brightness starts here; if this lamp is missing, other lamps fill in.",
+      "ambient_light": "Indirect light — cove lighting, LED strips, a floor lamp pointing at the ceiling. It brightens gently without dazzling and always stays a little dimmer than the main light.",
+      "task_light": "Light for working — desk lamp, reading light, worktop. The house keeps it somewhat brighter during the day than the rest of the room.",
+      "night_light": "The small night light — it only goes on when it is dark and someone is actually there, always dim enough that nobody gets properly awake.",
+      "presence": "Motion or occupancy sensor. The house reads from it: room occupied → light, heating and roller shutters do something; room empty → everything calms down. Without this sensor the room only notices people through zones or persons.",
+      "illuminance": "Brightness meter in the room. The house compares the measured value with your target values and controls lamps and roller shutters accordingly — without it, it can only guess how bright it is inside.",
+      "blinds": "Roller shutters or blinds that the house operates: lowered against the sun, closed at night or at dusk.",
+      "window_contact": "Normally you attach a window sensor directly to its window (set it up at the window above). This role is the emergency fallback only: If you do assign it here, sun shading pauses in this room while the window is open.",
+      "door_contact": "Same as the window sensor: normally entered at the door itself in the openings list. Assigned here, all roller shutters of the room go fully up while the door is open — so nobody gets locked out.",
+      "thermostats": "The thermostats that the room's heating listens to — the house sends them to comfort, eco or night temperature.",
+      "cleaner": "The vacuum robot for this room — it starts within the cleaning window you set.",
+      "cleaning_calendar": "Optional: A calendar decides on the start — when an appointment is running there, it cleans, regardless of the time window. Left empty, only the time window decides.",
+      "power_sensor": "Leftover from an old version — the house no longer reads anything from it. Delete the entry when you no longer need it.",
+      "contact": "Leftover from an old version — the house no longer reads anything from it. Delete the entry when you no longer need it.",
+      "speaker": "A loudspeaker that the house may address: It turns down for announcements and reads out messages.",
+      "push_target": "Where the house sends messages — phone, watch, tablet."
     },
     "zones_title": "Zones",
-    "zones_global_help": "Zones are corners of the house someone can be in — sofa corner, desk. Define one once, tick the rooms it spans. Lamps join through the room's device settings: only the lamps of occupied zones follow you.",
+    "zones_global_help": "A zone is a corner of a room where you stay longer: the sofa corner, the desk, the dining table. You create a zone once here and enter which rooms it touches. Lamps that you give to a zone then follow you — they only light where you are. Zones are managed here; you assign lamps in the device settings of a room.",
     "zone_name": "Name",
     "zone_name_ph": "sofa_corner",
     "zone_presence": "Presence",
-    "zone_presence_help": "Sensors that say someone is in this corner.",
+    "zone_presence_help": "Sensors that report: Someone is in this corner — for example a pressure mat on the chair or a motion sensor aimed at the sofa.",
     "pick_presence_ph": "motion or occupancy sensor…",
     "zone_rooms": "Rooms",
-    "zone_rooms_help": "Which rooms this zone reaches — the zone shows up in each of them.",
+    "zone_rooms_help": "To which rooms the zone belongs — it then appears in each of them (such as the counter that belongs to both kitchen and living room).",
     "zone_light_type": "Light type",
-    "light_type_help": "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night.",
+    "light_type_help": "What kind of lamp this is: Main = normal room light · Ambient = soft indirect light · Task = light for working · Night = small night light. From this type the house knows which lamp it may switch when and how brightly.",
     "light_types": {
       "main": "Main light",
       "ambient": "Ambient light",
@@ -478,15 +478,15 @@
     "entity_take_part": "This device takes part — uncheck to opt out",
     "entity_settings_title": "Device settings",
     "entity_zone": "Zone",
-    "entity_zone_help": "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration.",
+    "entity_zone_help": "Does this lamp belong to a corner of the room (sofa, desk)? Then choose the zone here: The lamp only lights when you are in that corner. Left empty, the lamp is a normal room lamp and makes the whole room bright.",
     "entity_zone_none": "no zone — room light",
     "entity_role": "Role",
-    "entity_role_help": "What this sensor means for the room — auto reads it from the sensor type.",
+    "entity_role_help": "What does this sensor mean for the room? Auto recognises it from the sensor type by itself (motion sensor → occupancy, brightness sensor → brightness). Choose something else only when the type misleads — for example a motion sensor in the hallway that should report light.",
     "role_auto": "auto (by sensor type)",
-    "entity_speaker_hint": "Speakers announce notifications at the room's mode.",
-    "entity_vacuum_hint": "Vacuums are chosen per floor — set the floor's robot on the floor card.",
+    "entity_speaker_hint": "This loudspeaker turns down for announcements and speaks messages that arrive for this room.",
+    "entity_vacuum_hint": "Vacuum robots are managed per storey — set them up on the storey card above, not here.",
     "gone_devices": "{n} devices that moved away",
-    "gone_devices_help": "These no longer live in the room's area. Drop their leftovers here or give the devices a new home in Home Assistant.",
+    "gone_devices_help": "These devices no longer live in this room — in Home Assistant they were assigned to another area. They are still configured here: Delete them when that is right, or give them their old area back in Home Assistant.",
     "badges": {
       "lamp": "lamp",
       "lamp_zone": "zone lamp",
@@ -500,9 +500,9 @@
       "sensor": "sensor"
     },
     "zone_sleep": "Sleep zone",
-    "zone_sleep_help": "While occupied, someone sleeps here: the rest of the house stays considerate and the room counts as sleeping.",
+    "zone_sleep_help": "Someone sleeps here (sofa bed, for example). As long as the zone is occupied, the rest of the house behaves quietly and dimmed, as it does at night.",
     "add_zone": "Add zone",
-    "shading_help": "Every cover of this Home Assistant area appears here automatically — nothing to assign. Switch on what should shade itself from the sun; open a cover to choose its kind, direction, schedule and sun hours.",
+    "shading_help": "All roller shutters of this room appear here by themselves. Switch on sun protection for those that should drive down against the sun; night closure closes them in the evening. Open a roller shutter to set its window, its compass direction and its times for opening and closing.",
     "shading_none": "No covers in this room yet — assign covers to the room in Home Assistant first.",
     "shade_flag": "Sun shading",
     "night_flag": "Night rest",
@@ -515,31 +515,31 @@
     "sched_morning": "In the morning",
     "sched_dawn": "At dawn",
     "sched_time": "At time",
-    "sched_wake_help": "Bedroom mornings hold: while an alarm could still ring or someone is still in bed, nothing opens — the wake-up window ends that.",
+    "sched_wake_help": "Morning protection in the bedroom: The roller shutter stays down even if it is already bright outside — as long as someone could still be sleeping (before the wake-up time or while the bed is still occupied). It only goes up when the alarm has gone off or the bed is empty.",
     "cover_dir_label": "Position counts",
     "cover_dir_auto": "Auto (learned)",
     "cover_dir_open": "0 % = open (legacy)",
     "cover_dir_closed": "0 % = closed (Home Assistant)",
-    "cover_dir_help": "If the cover runs the wrong way when shading, say here where its 0 % is. Auto reads the end stops a reported position reveals; the Home Assistant standard is 0 % = closed.",
+    "cover_dir_help": "Some roller shutters count their position the other way round. If the house drives yours exactly the wrong way, set here where its zero percent is. Auto recognises this from the reports of the drive — leave it there if you are unsure. (Home Assistant itself usually counts: 0 % = fully closed.)",
     "sun_none": "No sun position known",
     "sun_down": "Sun below the horizon",
     "sun_az": "az",
     "sun_here": "shines on this glass",
     "sun_away": "not shining on this glass",
     "shade_band": "Sun hours",
-    "shade_band_help": "Only shade while the sun stands this high.",
+    "shade_band_help": "Not every sun is too much sun: Shading only steps in when the sun stands high enough to glare through the window. The limits are set here — the presets carry proven values.",
     "shade_set": "Compass…",
     "shade_change": "Change",
     "shade_anytime": "any sun height",
     "shade_details": "Details",
     "shade_pos": "Closing target (%)",
-    "shade_pos_help": "Empty = the room's shade-position value.",
+    "shade_pos_help": "How far this roller shutter drives down in full sun. Leave it empty to use the room's value.",
     "shade_min": "Never more open than (%)",
-    "shade_min_help": "Lower bound for the sun-driven closing.",
+    "shade_min_help": "Even in the harshest sun it drives down no further than this.",
     "shade_max": "Never more closed than (%)",
-    "shade_max_help": "Upper bound for the sun-driven closing.",
+    "shade_max_help": "At least it drives this far down, so that enough daylight stays in.",
     "shade_id": "Window id",
-    "shade_id_help": "Internal name of this window.",
+    "shade_id_help": "The technical name of this window (for automations, for example). You normally change nothing here.",
     "shade_rest_note": "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake.",
     "bounds_custom": "{n} adjusted",
     "count_zone_one": "1 zone",
@@ -551,33 +551,33 @@
     "shading_none_short": "no shading switched on",
     "default_hint": "default: {value}",
     "promote_after": "Count as live after (min)",
-    "promote_after_help": "How long a mixed room must be occupied before it counts like a living room.",
+    "promote_after_help": "How long someone has to stay in a mixed room (kitchen, bathroom) before the house treats it like a living room — with the full light and heating programme.",
     "demote_after": "Fall back after (min)",
-    "demote_after_help": "How long after the last movement the mixed room stops counting.",
+    "demote_after_help": "How long after the last movement the room falls back to empty — and the light goes out.",
     "weather": "Weather entity",
-    "weather_help": "Sky conditions steer shading (sun behind clouds does not blind) and weather rules.",
+    "weather_help": "The house has to know the sky: A roller shutter should not drive down when the sun is hidden behind clouds. The weather entity you enter here delivers that information (found under Settings → Devices & Services).",
     "security": "Alarm panel",
-    "security_help": "Optional: an armed alarm maps directly to Away or Sleep house modes.",
+    "security_help": "Do you have an alarm system? Then tell the house its status: As soon as it is armed, the house behaves as if nobody is there or everyone is asleep — even without presence sensors.",
     "security_armed": "Armed-away state",
-    "security_armed_help": "The panel state that means “the house is empty” — it drives Away mode.",
+    "security_armed_help": "The state of the alarm system that means: The house is locked, nobody is there — usually called armed_away or armed_home. While this is active, the house goes into Away or Sleep mode.",
     "night_rest": "Night rest",
-    "night_rest_help": "From evening to morning: speakers quiet, blinds close, notifications stay gentle.",
+    "night_rest_help": "The evening programme of the house: From evening twilight until morning, loudspeakers become quiet, roller shutters close and messages arrive gently. The exact times you set per window; here is the master switch.",
     "sleep_gate": "Sleep entry conditions",
-    "sleep_gate_help": "While one of these holds — e.g. the bedroom speaker is still playing — Sleep starts later. Choosing Sleep by hand always works.",
+    "sleep_gate_help": "Conditions under which the house must wait before it may go into the night: If 'bedroom loudspeaker = playing' stands here, sleep mode waits until the music is over. When you choose Sleep yourself, it starts immediately.",
     "sleep_gate_add": "Add condition",
     "sleep_gate_when": "when",
     "sleep_gate_since": "for",
     "sleep_gate_min": "min",
-    "sleep_gate_for_help": "the state must hold this long before Sleep is deferred — 0 defers immediately",
+    "sleep_gate_for_help": "How long that state has to hold before the house waits — 0 = wait immediately.",
     "mode_scripts": "Mode scripts",
-    "mode_scripts_help": "Scripts or scenes that run whenever the house enters a mode — also when Auto walks into it on its own.",
+    "mode_scripts_help": "A script or scene that runs whenever the house enters a mode — for example the 'Good night' scene when sleep mode starts. It also runs when the house slips into the mode on its own.",
     "mode_scripts_add": "Add script",
     "consideration_max": "Consideration cap (min)",
-    "consideration_max_help": "Longest stretch of considerate dimming — even if nobody gets up.",
+    "consideration_max_help": "How long the house may stay quiet and dimmed at most out of consideration for someone sleeping — afterwards it returns to normal even if nobody got up (otherwise one faulty sensor would darken the whole day).",
     "manual_title": "Hand control",
-    "manual_help": "A device you moved by hand stays yours for a while — everywhere in the house alike.",
+    "manual_help": "As soon as you touch a lamp, a thermostat or a roller shutter yourself, the house keeps its hands off it — for as long as you set directly below. Everything else it continues to look after as usual.",
     "manual_release": "Hand-held devices return after (h)",
-    "manual_release_help": "Hours until a device you operated by hand goes back to the house; rooms that measure presence release theirs as soon as they empty. 0 keeps it until you release it.",
+    "manual_release_help": "How many hours a device you operated by hand stays yours. Rooms with a presence sensor give back sooner: as soon as the room turns empty again after being occupied. 0 = never on its own — you have to hand the device back (button or service).",
     "done": "Done",
     "close": "Close",
     "sheet_discard": "Discard the changes made here",
@@ -587,14 +587,14 @@
     "count_passages": "{n} transitions",
     "delete_person": "Remove person",
     "wake": "Wake time",
-    "wake_help": "When the night ends (weekday). Reheating and morning routines aim for this.",
+    "wake_help": "The time you usually get up on weekdays. The house orients itself on it: The bedroom heats up so that it is comfortable by then, and roller shutters open after — never before — this time.",
     "wake_weekend": "Wake time (weekend)",
-    "wake_weekend_help": "Same for Saturdays and Sundays.",
+    "wake_weekend_help": "The same for Saturday and Sunday.",
     "alarm": "Alarm clock",
-    "alarm_help": "Optional: while this entity is on, the person is up — the night ends immediately and the bedroom reheats.",
+    "alarm_help": "If your alarm clock is an entity in Home Assistant (an alarm in the app, for example), enter it here: As soon as it rings, the night ends — roller shutters go up, heating goes up.",
     "pick_alarm_ph": "alarm sensor…",
     "bed_sides": "Bed sides",
-    "bed_sides_help": "Bed occupancy sensors drive consideration: one side still asleep while the other moves → the house is considerate.",
+    "bed_sides_help": "One sensor each for each bed half (under the cover, for example). The house reads from it who is still sleeping: When one person is already up and about, everything happens quietly and dimmed for the one still lying there.",
     "add_bed_side": "Add bed side",
     "pick_bed_ph": "bed occupancy sensor…",
     "bed_name_ph": "left",
@@ -608,19 +608,19 @@
     "bounds_section": "Comfort ranges",
     "roles_section": "Devices & roles",
     "overrides_section": "{n} overrides",
-    "overrides_help": "These pickers are hidden because the settings above own the decision — the assignments stay in effect and can be removed here.",
+    "overrides_help": "These decisions are made above (at the person or at the window, for example) — the selection fields here are hidden for that reason. The old assignment still applies; you can remove it here to free the decision again.",
     "openings_heading": "Windows & doors",
     "opening_kind": "Type",
     "kind_window": "Window",
     "kind_door": "Door",
     "opening_contact": "Contact sensor",
-    "opening_contact_help": "Reports whether this opening is open — shades close early and heating pauses while it is.",
+    "opening_contact_help": "The window or door sensor belonging to this window: As long as it reports open, the shading of this window pauses and the heating in the room steps back.",
     "opening_contact_ph": "this opening's sensor…",
     "opening_cover_ph": "its blind…",
     "opening_add": "Add opening",
     "elev_title": "Sun position · elevation",
     "elev_sub": "A shortcut for glare and shading rules",
-    "elev_help": "Shading is active only while the sun stands between these two heights — pick a preset or set the band yourself.",
+    "elev_help": "Shading only when the sun stands between these two heights: The high summer sun glares through the window, the low evening sun usually does not. Choose a preset or enter the limits yourself.",
     "elev_presets": "Presets:",
     "elev_from": "from (°)",
     "elev_to": "to (°)",
@@ -653,7 +653,7 @@
       "hint": "The sun travels clockwise over the compass rose: east on the right, south below, west on the left. A sector that crosses north is written automatically as an OR condition (at_least/at_most).",
       "step_direction": "1 · Which way does this wall face?",
       "capture": "2 · How much of the wall counts as sun on the glass:",
-      "capture_help": "Wide or angled glazing: choose “both wall sides”.",
+      "capture_help": "For a wide or slanted window: choose 'both wall sides' so that the direction of the whole glass surface is hit.",
       "legend": "Dashed arc: the sun's path today · dot: the sun right now · yellow wedge: the glass you chose (north is up).",
       "main_side": "main side only (±45°)",
       "both_sides": "both wall sides (±90°)",
@@ -665,7 +665,7 @@
       "phone_start": "Start compass",
       "phone_stop": "Stop",
       "phone_use": "Use direction",
-      "phone_hint": "Point the top of the phone at the glass.",
+      "phone_hint": "Hold the phone with its top edge to the glass, as if you wanted to photograph the window.",
       "phone_waiting": "Waiting for orientation data — hold the phone flat…",
       "phone_facing": "Facing {az}° · {dir}",
       "phone_denied": "Motion & orientation permission denied.",
@@ -675,143 +675,143 @@
     "bounds": {
       "comfort_temp": {
         "label": "Comfort temperature",
-        "help": "Setpoint the automation heats up to when the room is occupied — its ceiling as well."
+        "help": "How warm you like the room when you are in it. The house learns this figure itself from your thermostat turning — you can correct it here."
       },
       "lux_min": {
         "label": "Minimum brightness",
-        "help": "How far the automatic look may dim the room when it could stay dark."
+        "help": "How dark the room may stay in automatic lighting when little light is enough (evening, television). In lux — 50 is cosy twilight, 300 is a room with light on."
       },
       "lux_max": {
         "label": "Maximum brightness",
-        "help": "The brightest look when there is plenty of daylight outside."
+        "help": "How bright the room should be at least on a grey day, so that it feels like a bright day (in lux). 1000 is a bright room."
       },
       "night_dim_cap": {
         "label": "Night dim ceiling",
-        "help": "Hard ceiling for any light level at night, in percent."
+        "help": "At night no lamp becomes brighter than this value (in percent) — no matter what else is configured."
       },
       "dim_min_pct": {
         "label": "Brightness floor",
-        "help": "Lowest brightness the automatic look dims to while the room stays lit, in percent."
+        "help": "Down to this percent the automation dims when it is dark outside — but the room should not become completely dark."
       },
       "dim_max_pct": {
         "label": "Brightness ceiling",
-        "help": "Highest brightness the automatic look may use, in percent."
+        "help": "At most this percent — against glare in the evening or to save electricity."
       },
       "ambient_drop_pct": {
         "label": "Ambient light distance",
-        "help": "How many percentage points dimmer ambient light sits below the room's current brightness."
+        "help": "Indirect light (LED strip, cove lighting) stays this many percentage points below the main lamp — so that the room stays softly bright instead of harsh."
       },
       "consideration_dim_pct": {
         "label": "Consideration light level",
-        "help": "Percent brightness while consideration is active — someone nearby is still asleep."
+        "help": "Brightness in consideration mode: Someone is still sleeping, so lamps where you are stay at this percent."
       },
       "transit_dim_frac": {
         "label": "Passage light level",
-        "help": "Fraction of the full daylight look that hallways show while someone passes through."
+        "help": "How much of the normal hallway light you get when you walk through — 0.4 is 40 %. The hallway lights up only as far as you need to walk and then goes out again."
       },
       "shade_position": {
         "label": "Shading position",
-        "help": "How far blinds close on strong sun (0 = open, 100 = closed)."
+        "help": "How far roller shutters drive down against the sun: 0 = stay up, 100 = fully down. Between 20 and 60 is often right — you can still look outside and the glare is gone."
       },
       "shade_lux_min": {
         "label": "Shading from",
-        "help": "Below this room brightness (lux) the sun needs no shading."
+        "help": "Under this room brightness no sun shading is needed (in lux)."
       },
       "shade_lux_max": {
         "label": "Shading full at",
-        "help": "Above this room brightness (lux) shading closes fully — scales between the two."
+        "help": "Above this room brightness the roller shutter drives fully into the set position — in between proportionally (in lux)."
       },
       "night_blind_position": {
         "label": "Night blind position",
-        "help": "Position blinds keep through the night-rest window (0 = no night rest here)."
+        "help": "In this position roller shutters stay through the night: 100 = fully closed for sleeping, for example. 0 = this room does not sleep in."
       },
       "night_blinds_at_dusk": {
         "label": "Close at first dusk",
-        "help": "1 = every room’s blinds already close at civil twilight — in winter it is dark early. 0 = wait until fully dark. While someone sleeps, the morning opening waits for them to wake."
+        "help": "1 = roller shutters already close at twilight — in winter it gets dark early. 0 = only when it is really dark. In the morning both wait for whoever is still sleeping."
       },
       "vent_position": {
         "label": "Ventilation position",
-        "help": "Where blinds stay while a window is open; open doors always go fully open."
+        "help": "With an open window the roller shutter goes up to this position (or stays up) — so air comes in and the drive is not baked by the sun. At an open door roller shutters always go fully up."
       },
       "wake_window_min": {
         "label": "Wake-up window",
-        "help": "Minutes after the wake time during which an alarm could still ring — bedroom blinds stay down through it. Without an alarm or bed sensor the window's end decides when they open."
+        "help": "How much slack after the wake-up time: Some sleep longer, the alarm comes later — while this window runs, the bedroom shutter stays down even if the sun already shines. Only when the window runs out without a wake-up signal does it go up."
       },
       "eco_delta": {
         "label": "Eco reduction",
-        "help": "Degrees the setpoint drops in Eco mode."
+        "help": "How many degrees lower the temperature sits in Eco mode than in comfort mode."
       },
       "eco_deep_delta": {
         "label": "Deep-eco reduction",
-        "help": "Degrees it drops while the house is away for longer."
+        "help": "How many degrees lower when you are away for longer (day trip) — then the house really cools down."
       },
       "sleep_delta": {
         "label": "Sleep reduction",
-        "help": "Degrees it drops during Sleep mode."
+        "help": "How many degrees lower in Sleep mode — cool but good for sleeping."
       },
       "eco_deep_min": {
         "label": "Deep-eco after",
-        "help": "Minutes away before the deeper setback kicks in."
+        "help": "From how many minutes away the house goes to the deep cool-down."
       },
       "quick_trip_min": {
         "label": "Quick-trip window",
-        "help": "Absences this short keep the temperature — nobody wants a cold house after shopping."
+        "help": "Absences shorter than this leave the temperature alone — nobody wants a cold house after shopping."
       },
       "resume_buffer_min": {
         "label": "Reheat buffer",
-        "help": "Safety minutes on top of the learned warm-up ramp before the expected return."
+        "help": "Safety minutes on top of the learned preheating time, so that it is really warm at the moment of coming home."
       },
       "preset_hold_min": {
         "label": "Preset hold",
-        "help": "Minutes a preset change stands before the next one may follow — protects the hardware."
+        "help": "How long a changeover stands before the next one may follow — relays and valves do not like constant switching."
       },
       "setback_hysteresis_k": {
         "label": "Setback hysteresis",
-        "help": "How far below the comfort temperature it must get before heating steps back up."
+        "help": "How much colder it has to get than the target before the heating starts again. Large = the heating starts less often, but the temperature fluctuates more."
       },
       "max_changes_per_day": {
         "label": "Max preset changes per day",
-        "help": "Upper bound of preset changes per day and room."
+        "help": "How often at most is switched over per day and room."
       },
       "frost_min": {
         "label": "Frost guard",
-        "help": "The temperature heating always defends, even fully away."
+        "help": "This temperature the heating always keeps — even in long holidays nothing may freeze."
       },
       "consideration_delta": {
         "label": "Consideration easing",
-        "help": "Degrees warmer than plain Eco while someone sleeps in the room."
+        "help": "How many degrees warmer than Eco when someone sleeps in the room — so that nobody freezes."
       },
       "eco_delay_min": {
         "label": "Eco delay",
-        "help": "Minutes of absence before the first setback."
+        "help": "How many minutes after leaving the house must pass before the heating steps back — who only goes into the garden comes into a warm room."
       },
       "window_open_wait_min": {
         "label": "Ventilation wait",
-        "help": "Minutes a window must stay open before the heating steps back."
+        "help": "Only when the window is open this long does the heating think down — short cross-ventilation should not trigger anything."
       },
       "window_resume_wait_min": {
         "label": "Ventilation resume",
-        "help": "Minutes the heating waits after the window closes before it heats up again."
+        "help": "How long the heating waits after the window closes before it heats up again — the cold air has to settle first."
       },
       "reheat_lead_min": {
         "label": "Reheat lead floor",
-        "help": "Minimum minutes before the expected return that reheating starts (0 = trust the learned ramp only)."
+        "help": "At the earliest how many minutes before the expected return preheating starts (0 = rely only on the learned rhythm). If the house learns one hour, this value pushes it up."
       },
       "max_runtime": {
         "label": "Max runtime",
-        "help": "Longest a task run (cleaner robot …) may take, in minutes."
+        "help": "How many minutes at most one run may take (the vacuum robot, for example) — afterwards the house treats it as aborted."
       },
       "ducking_level": {
         "label": "Announce volume",
-        "help": "Volume in percent speakers are set to for announcements; their previous level is restored afterwards."
+        "help": "To this percent of volume the loudspeakers go while the house says something — afterwards they get their old volume back."
       },
       "notify_volume_max_pct": {
         "label": "Maximum announce volume",
-        "help": "Hard ceiling in percent — announcements never get louder than this, even if the ducking volume is higher."
+        "help": "No announcement becomes louder than this value — even if the value above lies higher. Protects the ears at night."
       },
       "max_announce_per_hour": {
         "label": "Announcements per hour",
-        "help": "How often the automation may speak per hour; critical messages are exempt."
+        "help": "How often per hour the house may speak; critical messages (water alarm, for example) always get through."
       }
     },
     "deactivated": "deactivated",
@@ -825,9 +825,9 @@
     "domain_power_on": "On — click to switch it off",
     "domain_power_off": "Off — click to switch it on",
     "entity_out": "The house does not touch this — tick to let it take part",
-    "entity_climate_hint": "Thermostats follow the room's heating mode — tune the modes themselves under Heating.",
+    "entity_climate_hint": "The thermostats in this room follow the room heating — you set the temperatures themselves under Heating of the room.",
     "facts": "Sensors & facts",
-    "facts_help": "Everything in this room that informs the house rather than being driven by it — open a sensor to give it an explicit role.",
+    "facts_help": "Sensors are the eyes and ears of the house — they tell it something instead of being controlled by it: motion, brightness, temperature, window open/closed. Here you see which sensor is registered for what; open a sensor to give it another role when the house misunderstands it.",
     "count_devices": "{n} devices",
     "count_devices_off": "{on}/{n} on",
     "count_entities": "{n} sensors"
