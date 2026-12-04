@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Dynamic Environment einrichten",
-        "description": "Dein Zuhause richtest du danach komplett im Panel Dynamic Environment ein: Räume einschalten, das Haus schlägt Geräte vor und alles wird erklärt, wo man es einstellt. Hier fragt nichts — bestätige und öffne danach das Panel."
+        "description": "Dein Zuhause richtest du komplett im Panel Dynamic Environment ein: Räume einschalten, das Haus schlägt Geräte vor und alles wird erklärt, wo man es einstellt. Hier fragt nichts — bestätige und öffne danach das Panel."
       }
     },
     "abort": {

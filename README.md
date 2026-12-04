@@ -331,16 +331,15 @@ Anything a controller does, a rule may outvote — validated YAML, per
 area or house-wide:
 
 ```yaml
-rules:
-  - id: movie-night
-    domain: lighting
-    scope: area
-    when:
-      media_player.living_room: playing
-      area.occupied: true
-    then:
-      on: true
-      brightness_pct: dim_min_pct   # bare bound names resolve per room
+- id: movie-night
+  domain: lighting
+  scope: area
+  when:
+    media_player.living_room: playing
+    area.occupied: true
+  then:
+    on: true
+    brightness_pct: dim_min_pct   # bare bound names resolve per room
 ```
 
 Conditions compare, match sets (`[a, b]`) and ranges (`[10, 45]`),

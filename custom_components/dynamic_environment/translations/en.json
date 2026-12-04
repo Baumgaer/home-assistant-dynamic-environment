@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Dynamic Environment",
-        "description": "Your home is then configured entirely in the Dynamic Environment panel: switch rooms on, the house suggests devices and everything is explained right where you set it up. Nothing is asked here — confirm and open the panel afterwards."
+        "description": "Your home is configured entirely in the Dynamic Environment panel: switch rooms on, the house suggests devices and everything is explained right where you set it up. Nothing is asked here — confirm and open the panel afterwards."
       }
     },
     "abort": {

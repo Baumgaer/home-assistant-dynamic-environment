@@ -24,7 +24,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   machinery in front of them; the README walks a full day through the
   defaults and lists the feature set.
 - A logo — sun path over the house, dusk in the window, blinds half
-  drawn.
+  drawn. Since Home Assistant 2026.3 integrations ship their own brand
+  images, so `brand/icon.png` and `brand/logo.png` now show that logo
+  on the integration page, in Repairs and wherever else the UI names
+  the integration.
+- **Screenshots for the beta.** Every image in the README and the mode
+  docs comes from a live demo house — floors, zones, passages, persons
+  with their avatars, the compass and elevation dialogs, a repair in
+  place and the single honest setup step included.
 - **The editor grew floors — and the devices opt themselves in (D-2026-74/75/76).**
   Global configuration is a heading with one small card per topic
   (Environment sources, Night & quiet, Hand control, Mode scripts, Room
@@ -109,6 +116,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   restores the old hold-until-released behavior.
 
 ### Changed
+- **One honest sentence at setup.** The config flow's confirmation text
+  no longer points at the retired onboarding wizard, and the README's
+  teaser rule finally shows the DSL's real shape — a top-level list,
+  which is exactly the format the repair message insists on.
 - **Cleaning days live in the calendar, not the editor (D-2026-63).**
   The week agenda that listed and edited the cleaning calendar's events
   inside the room card is gone — Home Assistant's own calendar view does
