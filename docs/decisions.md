@@ -2364,3 +2364,43 @@ localStorage as before; toggling no longer re-renders the whole panel.
 **Consequences.** The panel reads as one nested block tree, matching
 what users already know from automations; the old mixed idiom of
 `details` groups plus chevron-right cards disappears.
+
+## D-2026-81 · A release only asserts what the house demands now
+
+**Context.** Field report: at noon a resident lowered the blinds at the
+wall switch — seconds later they rose again, five or six times in a
+row. In the evening, after dusk had closed them, raising and stopping a
+blind made it climb fully open seconds later; giving it back through
+`release_override` opened it instead of closing it again. Two defects
+met: the empty-room hold release fired on the next tick even though
+presence had never seen the operator (an "off" reading said nothing
+about the person at the switch), and the sun path's release re-assert
+treated its *own* memory as the only ownership test — a blackout-owned
+cover whose memory had been popped sailed past the "darkness outranks
+the sun" gate (which was conditioned on `current > 0`) and received a
+full opening. The old doctrine "a release re-asserts the computed
+position, opening included" meant a sun path with nothing to ask
+commanded position 0 — open — over whatever the human had just set.
+
+**Decision.** Releasing a manual hold re-takes the device only where
+the house *positively demands* a position right now: a blackout whose
+latch is still closed re-arms (the down trigger, still true, closes the
+released cover again on the next pass); a sun path with a live shading
+demand re-asserts it; where nothing demands anything, the human's
+position simply stands — the sun path's "0" is silence, never an
+opening command. Blackout ownership is decided by the latch alone
+(`_blackout_owns`), independent of the sun path's memory, and it blocks
+every sun-path move on that cover while it holds. The empty-room
+release ends only a *confirmed* hold: presence must have been seen
+occupied at some point since the hand (a room reading occupied at the
+moment of the touch confirms instantly); holds in rooms whose presence
+never noticed the operator — or with no presence sensorry at all — end
+only via `manual_release_h` or `release_override`. Presence stays
+entirely optional; only sun, weather and time drive the shading
+decision itself.
+
+**Consequences.** Manual operations finally stick: the house never
+fights a position it never asked to move, and a released night cover
+goes *down* — the trigger that closed it still speaks. Test doctrine
+flipped accordingly: release into darkness recloses, release without
+demand issues nothing, and an unconfirmed "empty" never ends a hold.
