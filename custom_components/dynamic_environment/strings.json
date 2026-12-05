@@ -114,9 +114,6 @@
       "bound_vent_position": {
         "name": "Ventilation Position"
       },
-      "bound_wake_window_min": {
-        "name": "Wake-Up Window"
-      },
       "bound_reheat_lead_min": {
         "name": "Reheat Lead Time"
       },
@@ -435,11 +432,10 @@
     "sched_time": "At time",
     "night_rhythm_heading": "Night rhythm",
     "night_rhythm_help": "When this room's night is — covers with no schedule of their own follow it, and every window can too.",
-    "night_down": "Close at night",
-    "night_up": "Open at night",
-    "night_down_help": "Dusk closes already at first twilight, dark waits until it is really dark, and the night rest closes with the house's Sleep mode.",
-    "night_up_help": "Dawn opens with the morning twilight, morning light waits a bit longer, and the night rest opens when Sleep mode ends.",
-    "sched_wake_help": "Morning protection in the bedroom: the wake-up window starts at each sleeper's wake-up time and lasts as long as the room's wake-up window setting. Before it begins — and inside it while an alarm could still ring or a bed is still occupied — nothing opens; getting up early (empty bed) opens right away, and whatever still sleeps is released when the window ends.",
+    "night_down_help": "Dusk closes already at first twilight, dark as the last light fades, the night rest with the house's Sleep mode — and \"At time\" at the clock time set beside it.",
+    "night_up_help": "Dawn opens with the first grey light, morning light waits for real daylight, the night rest opens when Sleep mode ends — and \"At time\" at the clock time set beside it.",
+    "sched_down_help": "When the night closes this opening. \"Follow the room\" obeys the room's rhythm; \"At time\" closes at the time next to it.",
+    "sched_wake_help": "Bedroom mornings hold: while an alarm could still ring or a bed is still occupied, nothing opens — the alarm, an empty bed, or the end of the sleeper's wake time releases it.",
     "cover_dir_label": "Position counts",
     "cover_dir_auto": "Auto (learned)",
     "cover_dir_open": "0 % = open (legacy)",
@@ -512,10 +508,10 @@
     "count_scripts": "{n} scripts",
     "count_passages": "{n} transitions",
     "delete_person": "Remove person",
-    "wake": "Wake time",
-    "wake_help": "The time you usually get up on weekdays. The house orients itself on it: The bedroom heats up so that it is comfortable by then, and roller shutters open after — never before — this time.",
-    "wake_weekend": "Wake time (weekend)",
-    "wake_weekend_help": "The same for Saturday and Sunday.",
+    "wake_times": "Wake times",
+    "wake_times_help": "When this person's night ends — one entry per weekday group, each with a from–to span. Until the from time the night still rules; an alarm that rang or an empty bed release earlier; by the to time the night is over for good, and the room heats towards it.",
+    "wake_add": "Add wake time",
+    "wake_remove": "Remove wake time",
     "alarm": "Alarm clock",
     "alarm_help": "If your alarm clock is an entity in Home Assistant (an alarm in the app, for example), enter it here: As soon as it rings, the night ends — roller shutters go up, heating goes up.",
     "pick_alarm_ph": "alarm sensor…",
@@ -654,10 +650,6 @@
       "vent_position": {
         "label": "Ventilation position",
         "help": "With an open window the roller shutter goes up to this position (or stays up) — so air comes in and the drive is not baked by the sun. A window can set its own value under Details. At an open door roller shutters always go fully up."
-      },
-      "wake_window_min": {
-        "label": "Wake-up window",
-        "help": "When the bedroom may open again in the morning: the window starts at each sleeper's wake-up time (weekend time on Saturdays and Sundays) and lasts this long. Inside it nothing moves while the night could still go on — an alarm that has not rung yet or an occupied bed holds the shutter down; getting up early (empty bed) opens it right away. Whatever still sleeps there is released when the window runs out."
       },
       "eco_delta": {
         "label": "Eco reduction",

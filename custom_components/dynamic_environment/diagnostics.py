@@ -29,8 +29,10 @@ async def async_get_config_entry_diagnostics(
             "persons": [
                 {
                     "person": p.person,
-                    "wake_time": p.wake_time,
-                    "wake_time_weekend": p.wake_time_weekend,
+                    "wake_times": [
+                        {"days": list(w.days), "start": w.start, "end": w.end}
+                        for w in p.wake_times
+                    ],
                     "bed_sides": [
                         {"name": b.name, "side": b.side, "entity": b.entity}
                         for b in p.bed_sides

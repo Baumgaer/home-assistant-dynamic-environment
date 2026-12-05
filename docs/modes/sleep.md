@@ -27,14 +27,16 @@ one promise: **nothing wakes anybody**.
 - Night blackout closes the openings that follow the night rest
   (`night_blind_position`, default fully closed).
 - The morning opening waits for two things: the sun past the opening's
-  `up_at` trigger **and** the wake gate clear. The gate is open when —
-  the person's **alarm rang**, or the **wake window**
-  (`wake_window_min`, 60 min after `wake_time`) ran out, or the bed
-  sensor says the bed is empty. No alarm, no bed sensor: the window's
-  end decides.
+  `up_at` trigger **and** the wake gate clear. The gate follows each
+  sleeper's **wake times** — bands of weekdays with a from–to span
+  (D-2026-90). Until the *from* the night still rules; an alarm that
+  **rang** or a bed sensor saying **empty** releases earlier; by the
+  *to* the night is over for good, whatever still lies there. No band
+  for the day and no bed sensor: nothing holds.
 - Triggers to choose per opening: `follow` (the room's rhythm — the
-  default), or its own: `dawn` (sun at −4°, opens *during* morning
-  twilight), `morning` (+6°, later and brighter), `night_rest`
+  default), or its own: `dawn` (sun at −6°, opens at the first grey
+  light while the sun climbs, D-2026-91), `morning` (+6°, later and
+  brighter), `night_rest`
   (waits for Sleep mode to end), or a fixed time.
 
 ## Notifications

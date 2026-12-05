@@ -114,9 +114,6 @@
       "bound_vent_position": {
         "name": "Lüftungsposition"
       },
-      "bound_wake_window_min": {
-        "name": "Aufsteh-Fenster"
-      },
       "bound_reheat_lead_min": {
         "name": "Vorheiz-Vorlauf"
       },
@@ -435,11 +432,10 @@
     "sched_time": "Zur Uhrzeit",
     "night_rhythm_heading": "Nachtrhythmus",
     "night_rhythm_help": "Wann in diesem Raum Nacht ist — Behänge ohne eigenen Fahrplan folgen dem, und jedes Fenster kann es auch.",
-    "night_down": "Nachts schließen",
-    "night_up": "Nachts öffnen",
-    "night_down_help": "Bei Dämmerung schließt es schon beim ersten Zwielicht, bei Dunkelheit wartet es bis es wirklich dunkel ist, und die Nachtruhe schließt mit dem Schlafmodus des Hauses.",
-    "night_up_help": "Bei Morgengrauen öffnet es mit dem ersten Zwielicht, Am Morgen wartet es etwas länger, und die Nachtruhe öffnet mit dem Ende des Schlafmodus.",
-    "sched_wake_help": "Der Morgenschutz im Schlafzimmer: Das Aufsteh-Fenster beginnt zur Weckzeit des Schlafenden und läuft so lange, wie die Aufsteh-Fenster-Einstellung des Raums sagt. Vorher — und darin, solange ein Wecker noch klingeln könnte oder ein Bett belegt ist — öffnet nichts; wer früh aufsteht (leeres Bett), öffnet sofort, und was beim Fensterende noch schläft, wird freigegeben.",
+    "night_down_help": "Bei Dämmerung schließt es schon beim ersten Zwielicht, bei Dunkelheit mit dem letzten Rest Tageslicht, die Nachtruhe mit dem Schlafmodus des Hauses — und „Zur Uhrzeit“ zur Zeit daneben.",
+    "night_up_help": "Bei Morgengrauen öffnet es mit dem ersten grauen Licht, Am Morgen wartet es auf echtes Tageslicht, die Nachtruhe öffnet mit dem Ende des Schlafmodus — und „Zur Uhrzeit“ zur Zeit daneben.",
+    "sched_down_help": "Wann die Nacht diese Öffnung schließt. „Dem Raum folgen“ gehorcht dem Nachtrhythmus; „Zur Uhrzeit“ schließt zur Zeit daneben.",
+    "sched_wake_help": "Morgenschutz im Schlafzimmer: Solange ein Wecker noch klingeln könnte oder ein Bett belegt ist, öffnet nichts — der Wecker, ein leeres Bett oder das Ende der Weckzeit des Schlafenden geben frei.",
     "cover_dir_label": "Position zählt",
     "cover_dir_auto": "Auto (erkannt)",
     "cover_dir_open": "0 % = offen (Altbridge)",
@@ -512,10 +508,10 @@
     "count_scripts": "{n} Skripte",
     "count_passages": "{n} Übergänge",
     "delete_person": "Person entfernen",
-    "wake": "Aufstehzeit",
-    "wake_help": "Die Uhrzeit, zu der du werktags normalerweise aufstehst. Das Haus richtet sich danach: Das Schlafzimmer heizt so vor, dass es dann behaglich ist, und die Rollläden öffnen nach — nie vor — dieser Zeit.",
-    "wake_weekend": "Aufstehzeit (Wochenende)",
-    "wake_weekend_help": "Dasselbe für Samstag und Sonntag.",
+    "wake_times": "Weckzeiten",
+    "wake_times_help": "Wann die Nacht dieser Person endet — ein Eintrag pro Wochentagsgruppe, jeweils mit Von–Bis-Spanne. Bis zum Von gilt noch die Nacht; ein durchgegangener Wecker oder ein leeres Bett geben früher frei; beim Bis ist die Nacht endgültig vorbei, und die Heizung heizt darauf hin.",
+    "wake_add": "Weckzeit hinzufügen",
+    "wake_remove": "Weckzeit entfernen",
     "alarm": "Wecker",
     "alarm_help": "Wenn dein Wecker ein Entität in Home Assistant ist (zum Beispiel ein Wecker in der App), trage ihn hier ein: Sobald er klingelt, endet die Nacht — Rollläden hoch, Heizung hoch.",
     "pick_alarm_ph": "Wecker-Melder…",
@@ -654,10 +650,6 @@
       "vent_position": {
         "label": "Lüftungsposition",
         "help": "Bei offenem Fenster geht der Rollladen auf diese Stellung hoch (oder bleibt oben) — damit Luft hereinkommt und der Antrieb nicht von der Sonne gebacken wird. Ein Fenster kann auch eine eigene Stellung setzen (Details). Bei offener Tür gehen Rollläden immer ganz hoch."
-      },
-      "wake_window_min": {
-        "label": "Aufsteh-Fenster",
-        "help": "Ab wann das Schlafzimmer morgens wieder aufdarf: Das Fenster beginnt bei der Weckzeit des Schlafenden (samstags und sonntags die Wochenend-Weckzeit) und läuft so lange. Innerhalb davon hält noch alles zu, solange die Nacht weitergehen könnte — ein Wecker, der noch nicht klingelte, oder ein belegtes Bett halten das Rollo unten; wer früh aufsteht (leeres Bett) öffnet es sofort. Was dann noch schläft, lässt das Fenster los, wenn es ausläuft."
       },
       "eco_delta": {
         "label": "Eco-Absenkung",

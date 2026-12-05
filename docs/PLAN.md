@@ -249,7 +249,9 @@ Entry "Dynamic Environment"
 │  ├─ night_rest: [start, end] · consideration_max_min
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ time_profiles: [{ start, end, mode }]
-│  ├─ persons: [{ person, wake_time, wake_time_weekend,
+│  ├─ persons: [{ person, wake_times: [{ days: [0–6], start, end }]
+│  │              (the person's wake bands — from–to per weekday group,
+│  │              D-2026-90; replaces wake_time/wake_time_weekend),
 │  │              alarm (alarm-clock entity, ends the night — D-2026-24),
 │  │              bedroom (area id — night-end applies there),
 │  │              bed_sides: [{ name, side: left|right, entity }] }]
@@ -279,7 +281,8 @@ Entry "Dynamic Environment"
 │        │              default "follow" the room — D-2026-89),
 │        │              cover_position_mode (D-2026-66) }]
 │        ├─ night_down_at / night_up_at — the room's night rhythm
-│        │   (dusk|dark|night_rest / dawn|morning|night_rest, D-2026-89;
+│        │   (dusk|dark|night_rest|time / dawn|morning|night_rest|time,
+│        │   D-2026-89/91/92; time reads night_down_time/night_up_time;
 │        │   replaces the retired night_blinds_at_dusk toggle)
 │        ├─ bounds: number entities (per active domain)
 │        └─ promote_after_min / demote_after_min (mixed hysteresis)
@@ -414,7 +417,7 @@ green from a fresh instance boot, docs examples compile against the real DSL.
    the warm-up (`heating._verunreinigt`).
 4. **person_awake detection**: check reliability of bed-side sensors, otherwise fall
    back to motion + time window. The fallback *is* the implementation (motion +
-   wake_time window confirm the bed sensor); only long-term sensor reliability in
+   wake bands confirm the bed sensor); only long-term sensor reliability in
    the real house remains to be seen.
 5. ~~i18n: German first, EN strings for the marketplace only in P6~~ — done in P6;
     corrected to HA convention (English `strings.json`/`en.json`, German

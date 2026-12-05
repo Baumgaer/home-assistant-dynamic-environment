@@ -350,7 +350,9 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     # cards edit through here; D-2026-74: zones are house-wide and lamps
     # join them via the room's entity settings)
     again = (await (await client.get(f"{base}/config")).json())["config"]
-    again["global"]["persons"][0]["wake_time"] = "05:45"
+    again["global"]["persons"][0]["wake_times"] = [
+        {"days": [0, 1, 2, 3, 4], "start": "05:45", "end": "06:30"}
+    ]
     again["global"]["zones"] = {
         "sofa_corner": {
             "presence": ["binary_sensor.hall_presence"],
@@ -364,7 +366,7 @@ async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> 
     assert resp.status == 200
     await hass.async_block_till_done()
     coord = test_integration.coord_of(hass)
-    assert coord.config.global_.persons[0].wake_time == "05:45"
+    assert coord.config.global_.persons[0].wake_times[0].start == "05:45"
     assert "sofa_corner" in coord.config.global_.zones
     assert "sofa_corner" in coord.config.areas["living_room"].zones
 

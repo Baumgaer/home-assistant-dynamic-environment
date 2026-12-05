@@ -55,7 +55,8 @@ announce (ducked, rate-limited, silent during night rest).
 
 - **Bedroom morning:** blackout covers open at their `up_at` trigger —
   default `follow`, the room's rhythm, which itself defaults to `dawn`
-  (sun at −4°, i.e. during morning twilight). Bedrooms usually set
+  (sun at −6°, the first grey light — and it only has the say while the
+  sun climbs, D-2026-91). Bedrooms usually set
   `morning` (+6°, later) and always respect the wake gate:
   nobody is woken by a blind (see [sleep.md](sleep.md)).
 - **Consideration:** one person up while the partner still sleeps →

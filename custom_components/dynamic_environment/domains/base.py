@@ -166,7 +166,7 @@ class DomainController(ABC):
 
     def forget(self, area_id: str, kind: str) -> None:
         if kind.startswith("nacht"):
-            self.coord.set_night_latch(f"{area_id}::{kind}", False)
+            self.coord.forget_night_latch(f"{area_id}::{kind}")
             return
         self._last_commands.pop((area_id, kind), None)
 

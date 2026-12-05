@@ -318,3 +318,46 @@ def test_dusk_toggle_migrates_into_night_rhythm() -> None:
     assert parse(raw).areas["kitchen"].night_down_at == "dusk"
     # untouched areas keep the plain default
     assert parse(raw_for_test_house()).areas["living_room"].night_down_at == "dusk"
+
+
+def test_wake_pair_migrates_into_bands() -> None:
+    """D-2026-90: the retired wake_time pair becomes two explicit
+    bands — weekday and weekend, each with the window's hour of grace."""
+    from sample_config import raw_for_test_house
+
+    raw = raw_for_test_house()
+    p = raw["global"]["persons"][0]
+    assert "wake_times" in p  # the sample already carries bands
+    cfg = parse(raw)
+    assert cfg.global_.persons[0].wake_times[0].start == "06:30"
+    assert cfg.global_.persons[0].wake_times[1].days == [5, 6]
+
+    legacy = raw_for_test_house()
+    lp = legacy["global"]["persons"][0]
+    del lp["wake_times"]
+    lp["wake_time"] = "06:15"
+    lp["wake_time_weekend"] = "08:45"
+    migrated = parse(legacy).global_.persons[0]
+    assert [(w.days, w.start, w.end) for w in migrated.wake_times] == [
+        ([0, 1, 2, 3, 4], "06:15", "07:15"),
+        ([5, 6], "08:45", "09:45"),
+    ]
+    dumped = dump(parse(legacy))["global"]["persons"][0]
+    assert "wake_time" not in dumped and "wake_time_weekend" not in dumped
+
+
+def test_wake_band_validation() -> None:
+    """A band needs days and must not cross itself (D-2026-90)."""
+    from sample_config import raw_for_test_house
+
+    raw = raw_for_test_house()
+    raw["global"]["persons"][0]["wake_times"] = [
+        {"days": [0], "start": "07:30", "end": "07:00"}
+    ]
+    with pytest.raises(ConfigError, match="before"):
+        parse(raw)
+
+    raw = raw_for_test_house()
+    raw["global"]["persons"][0]["wake_times"] = [{"days": [], "start": "07:00"}]
+    with pytest.raises(ConfigError):
+        parse(raw)

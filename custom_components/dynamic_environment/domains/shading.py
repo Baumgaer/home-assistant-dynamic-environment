@@ -69,18 +69,20 @@ SHADE_OPEN_SETTLE = timedelta(minutes=15)  # sunless must persist before opening
 #: cover states that mean "a commanded move is still running"
 COVER_MOVING = ("opening", "closing")
 #: night rest (D-2026-21): blinds close once the sun sinks below …
-NIGHT_CLOSE_ELEVATION = -4.0
+#: D-2026-91: "when dark" is the *start* of true darkness — the moment
+#: the last light of civil twilight fades, i.e. the sun a full 6° down.
+NIGHT_CLOSE_ELEVATION = -6.0
 #: … non-bedroom rooms already close at civil twilight (D-2026-38) …
 NIGHT_DUSK_ELEVATION = -1.0
 #: … and stay closed until the sun rises back to this in the morning.
-#: D-2026-72 lowered it from +2° (which waited for ~15 min *after*
-#: sunrise — the user's living room sat through the whole morning
-#: twilight still down) to -4°, the floor of civil/nautical dawn. The
-#: evening close dominates, so with the default room rhythm (down at
-#: dusk, -1°) the blinds actually lift as dawn passes -1°; with a
-#: deep-dusk close they lift at -4°. Either way the blind now climbs during the
-#: morning twilight, not some minutes after sunrise.
-NIGHT_OPEN_ELEVATION = -4.0
+#: "At dawn" means the *start* of dawn (D-2026-91): the first grey
+#: light is the sun at -6°, the mirror of the dark line — the sun's
+#: direction decides which of the two a given crossing means (a
+#: climbing sun opens, a sinking one closes), so a room mixing dusk-
+#: close with dawn-open lifts at first light instead of waiting for
+#: the evening's dusk line to clear — the lesson of one December
+#: morning report (D-2026-72 had already moved this off +2°).
+NIGHT_OPEN_ELEVATION = -6.0
 #: "in the morning light" opens even later than dawn (D-2026-60)
 NIGHT_MORNING_ELEVATION = 6.0
 #: weather states that put real sun on a facade
@@ -93,18 +95,30 @@ NO_LUX_SKY = "sunny"
 NO_LUX_FACTOR = 0.5
 
 
-def _schedule_window(window: WindowConfig, now_min: int) -> bool:
-    """The ``time`` blackout window of an opening (D-2026-64).
+def _time_state(start: str, end: str, now_min: int) -> bool | None:
+    """Where *now* sits inside a time pair (D-2026-64/92).
 
+    ``True`` inside, ``False`` outside, ``None`` for a zero-width pair.
     ``in_window`` reads ``start == end`` as *all day* — right for mode
-    profiles, fatal for an opening schedule: a half-filled time pair
-    (down_time == up_time) would then close the cover every hour of the
-    day. A zero-width window therefore never fires: neither down nor up,
-    and the opening simply behaves as if on its other trigger.
+    profiles, fatal for a blackout schedule: a half-filled pair would
+    then close the cover every hour of the day. A zero-width pair
+    therefore never fires at all — neither down nor up — and the
+    opening simply behaves as if on its other trigger.
     """
-    if window.down_time == window.up_time:
-        return False
-    return in_window(now_min, window.down_time, window.up_time)
+    if start == end:
+        return None
+    return in_window(now_min, start, end)
+
+
+def _schedule_window(window: WindowConfig, now_min: int) -> bool | None:
+    """The ``time`` blackout state of an opening (D-2026-64)."""
+    return _time_state(window.down_time, window.up_time, now_min)
+
+
+def _area_time_window(area, now_min: int) -> bool | None:
+    """The room rhythm's own night hours (D-2026-92) — same zero-width
+    guard as an opening's pair."""
+    return _time_state(area.night_down_time, area.night_up_time, now_min)
 
 
 @dataclass(slots=True)
@@ -136,6 +150,44 @@ class ShadingController(DomainController):
         self._vent: dict[str, list[str]] = {}
         # sun-path anti-thrash memory (D-2026-58): cover → _ShadeMove
         self._shade: dict[str, _ShadeMove] = {}
+        # the sun's trend (D-2026-91): last notable elevation + whether
+        # it is climbing — the night rhythm's direction of decision
+        self._prev_elev: float | None = None
+        self._rising: bool = False
+
+    def _sun_rising(self, house: HouseView) -> bool:
+        """Is the sun climbing? (D-2026-91)
+
+        The night rhythm reads elevation *pairs* (close at dusk, open
+        at dawn) — without a direction the lines collide at every
+        twilight. A trend of 0.03° filters the sun entity's jitter.
+        The first reading after boot asks the sun entity itself: its
+        next rising instant lying before its next setting one means
+        the sun is on its way up — a boot in morning twilight opens,
+        an evening boot holds, no tick of waiting required.
+        """
+        elev = house.elevation
+        if elev is None:
+            return False
+        if self._prev_elev is None:
+            self._prev_elev = elev
+            sun = self.coord.hass.states.get("sun.sun")
+            attrs = getattr(sun, "attributes", None) or {}
+            rising, setting = attrs.get("next_rising"), attrs.get("next_setting")
+            try:
+                self._rising = bool(
+                    rising
+                    and setting
+                    and datetime.fromisoformat(str(rising))
+                    < datetime.fromisoformat(str(setting))
+                )
+            except ValueError:  # a sun entity that speaks its own format
+                self._rising = False
+            return self._rising
+        if abs(elev - self._prev_elev) >= 0.03:
+            self._rising = elev > self._prev_elev
+            self._prev_elev = elev
+        return self._rising
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         # stash for the per-area auto pass; ``tick`` runs after this in
@@ -412,10 +464,13 @@ class ShadingController(DomainController):
         rest's end or an exact time open it — and in bedrooms the
         wake-up gate defers every one of those opens: while an alarm
         could still ring or someone is still in bed, the opening stays
-        closed. The down trigger always outranks the up trigger — the
-        moment the dark condition is true the privacy decision wins. An
-        open window or door overrides both paths independently via the
-        vent guard (D-2026-37).
+        closed. Which trigger wins is the sun's direction (D-2026-91):
+        while it sinks or rests the down trigger rules — the moment
+        the dark condition is true the privacy decision wins — and
+        while it climbs the up trigger rules on its own line, so a
+        room that closes at dusk still opens at the first grey light.
+        An open window or door overrides both paths independently via
+        the vent guard (D-2026-37).
         """
         house = self._house
         if house is None or house.elevation is None:
@@ -437,26 +492,31 @@ class ShadingController(DomainController):
         """The room's night rhythm over blinds-role covers (D-2026-21).
 
         The room itself decides when the night is: ``night_down_at``
-        (dusk, dark, the global night rest) closes, ``night_up_at``
-        (dawn, morning light, the night rest's end) opens — D-2026-89
-        turned the old elevation pairing and its ``night_blinds_at_dusk``
-        toggle into this explicit pick. The down condition always wins,
-        and the morning opening stays deferred while ``view.sleeping``
-        reports sleepers (D-2026-47) or ``view.wake_held`` holds this
-        bedroom's morning (D-2026-73).
+        (dusk, dark, the global night rest, an exact time) closes,
+        ``night_up_at`` (dawn, morning light, the night rest's end, an
+        exact time) opens — D-2026-89 turned the old elevation pairing
+        and its ``night_blinds_at_dusk`` toggle into this explicit pick
+        and D-2026-91/92 made it directional and given a clock. While
+        the sun sinks the down condition wins, while it climbs the up
+        condition does; the morning opening stays deferred while
+        ``view.sleeping`` reports sleepers (D-2026-47) or
+        ``view.wake_held`` holds this bedroom's morning (D-2026-73).
         """
         covers = [c for c in self.role(view.area_id, ROLE_BLINDS) if c not in view.held]
         if not covers:
             return
         area = self.coord.config.areas[view.area_id]
-        down = self._down_word(area.night_down_at, house, None, 0)
-        up = self._up_word(area.night_up_at, house, None, 0)
+        time_holds = _area_time_window(area, minutes_of(house.now))
+        down = self._down_word(area.night_down_at, house, time_holds)
+        up = self._up_word(area.night_up_at, house, time_holds)
+        rising = self._sun_rising(house)
         closed = self.remember(view.area_id, "nacht")
         facts = {
             "night": {
                 "elevation": (
                     round(house.elevation, 1) if house.elevation is not None else None
                 ),
+                "rising": rising,
                 "down": area.night_down_at,
                 "up": area.night_up_at,
                 "down_now": down,
@@ -465,10 +525,15 @@ class ShadingController(DomainController):
                 "covers": covers,
             }
         }
-        if down:
+        if down and not (up and rising):
+            # while the sun sinks or rests, the privacy decision rules —
+            # otherwise every evening close would open again an hour
+            # later at the dawn line (D-2026-91)
             want = True
             why = f"night: {area.night_down_at} holds — closing"
         elif up:
+            # the sun climbs (or the down condition simply lapsed):
+            # the up trigger's own line has spoken — dawn means dawn
             if view.sleeping:
                 self.note(
                     view.area_id,
@@ -498,13 +563,6 @@ class ShadingController(DomainController):
         if closed is want:
             self.note(view.area_id, f"{why} — unchanged, idle", **facts)
             return
-        if closed is None and not want:
-            self.note(
-                view.area_id,
-                f"{why} — never closed since boot, won't open blindly",
-                **facts,
-            )
-            return  # no down decision yet → never open blindly
         if await self._positions(covers, position if want else 0):
             self.note(view.area_id, f"{why} → {position if want else 0}", **facts)
             self.mark(view.area_id, "nacht", want)
@@ -516,13 +574,16 @@ class ShadingController(DomainController):
     ) -> None:
         """One down/up latch per configured opening (D-2026-60).
 
-        The latch lives under ``nacht:<cover>``. Down conditions win
-        whenever they hold; an up condition only opens once the wake-up
-        gate has released this area. Without a decision yet the opening
-        simply keeps its last position — nothing opens blindly.
+        The latch lives under ``nacht:<cover>``. While the sun sinks
+        the down condition wins whenever it holds, while it climbs the
+        up condition has the say (D-2026-91); an up condition only
+        opens once the wake-up gate has released this area, and a due
+        up condition opens even without any earlier close decision —
+        the permission is the trigger, not the memory of a move.
         """
         area = self.coord.config.areas[view.area_id]
         now_min = minutes_of(house.now)
+        rising = self._sun_rising(house)
         report: dict[str, dict] = {}
         verdict = "schedule: holding"
         for window in area.all_windows():
@@ -555,7 +616,8 @@ class ShadingController(DomainController):
             up = self._up_now(view, window, house, now_min)
             entry["down_now"] = down
             entry["up_now"] = up and not view.wake_held
-            if down:
+            if down and not (up and rising):
+                # the sun's direction decides the winner (D-2026-91)
                 want: bool = True
                 verdict = f"schedule: {cover} closing — {down_trig}"
             elif up and not view.wake_held:
@@ -566,10 +628,9 @@ class ShadingController(DomainController):
                     entry["wake_held"] = True
                     verdict = f"schedule: {cover} up due — wake-up gate defers"
                 continue  # neither trigger speaks — hold
-            if closed is want or (closed is None and not want):
-                entry["idle"] = "unchanged" if closed is want else "never closed yet"
-                continue  # unchanged, or no down decision yet — never
-            # open an opening that has not been proven closed (D-2026-60)
+            if closed is want:
+                entry["idle"] = "unchanged"
+                continue  # the latch already knows this decision
             if await self._positions([cover], position if want else 0):
                 entry["acted"] = position if want else 0
                 self.note(
@@ -589,31 +650,39 @@ class ShadingController(DomainController):
     ) -> bool:
         """Does this opening's down trigger hold right now? (D-2026-60)
 
-        ``follow`` inherits the room's night rhythm (D-2026-89)."""
+        ``follow`` inherits the room's night rhythm — its trigger word
+        *and*, when that word is ``time``, the room's night hours
+        (D-2026-89/92)."""
+        area = self.coord.config.areas[view.area_id]
         trig = window.down_at
         if trig == "follow":
-            trig = self.coord.config.areas[view.area_id].night_down_at
-        return self._down_word(trig, house, window, now_min)
+            trig = area.night_down_at
+            time_holds = _area_time_window(area, now_min)
+        else:
+            time_holds = _schedule_window(window, now_min)
+        return self._down_word(trig, house, time_holds)
 
     def _up_now(
         self, view: AreaView, window: WindowConfig, house: HouseView, now_min: int
     ) -> bool:
         """Does this opening's up trigger hold right now? (D-2026-60)
 
-        ``follow`` inherits the room's night rhythm (D-2026-89); the
+        ``follow`` inherits the room's night rhythm (D-2026-89/92); the
         wake-up gate is applied by the caller — it defers every
         flavour of up trigger alike.
         """
+        area = self.coord.config.areas[view.area_id]
         trig = window.up_at
         if trig == "follow":
-            trig = self.coord.config.areas[view.area_id].night_up_at
-        return self._up_word(trig, house, window, now_min)
+            trig = area.night_up_at
+            time_holds = _area_time_window(area, now_min)
+        else:
+            time_holds = _schedule_window(window, now_min)
+        return self._up_word(trig, house, time_holds)
 
     @staticmethod
-    def _down_word(
-        trig: str, house: HouseView, window: WindowConfig | None, now_min: int
-    ) -> bool:
-        """One down trigger evaluated; "time" needs its opening (D-2026-60)."""
+    def _down_word(trig: str, house: HouseView, time_holds: bool | None) -> bool:
+        """One down trigger evaluated; "time" reads its own night hours."""
         if trig == "dusk":
             return house.elevation is not None and (
                 house.elevation <= NIGHT_DUSK_ELEVATION
@@ -626,13 +695,11 @@ class ShadingController(DomainController):
             # the *real* global night rest — Sleep mode, whose entry the
             # sleep gates (D-2026-42) can defer, not just its time window
             return house.mode == MODE_SLEEP
-        return window is not None and _schedule_window(window, now_min)
+        return time_holds is True
 
     @staticmethod
-    def _up_word(
-        trig: str, house: HouseView, window: WindowConfig | None, now_min: int
-    ) -> bool:
-        """One up trigger evaluated; "time" needs its opening (D-2026-60)."""
+    def _up_word(trig: str, house: HouseView, time_holds: bool | None) -> bool:
+        """One up trigger evaluated; "time" reads its own night hours."""
         if trig == "dawn":
             return house.elevation is not None and (
                 house.elevation >= NIGHT_OPEN_ELEVATION
@@ -643,7 +710,7 @@ class ShadingController(DomainController):
             )
         if trig == "night_rest":
             return house.mode != MODE_SLEEP
-        return window is not None and not _schedule_window(window, now_min)
+        return time_holds is False
 
     # ---------------------------------------------------------- vent guard
     def _shade_covers(self, view: AreaView) -> list[str]:

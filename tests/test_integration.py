@@ -294,21 +294,85 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
     assert awake.awake is False or awake.movements  # fed with motion=True
     hass.states.async_set("binary_sensor.alex_alarm", "off")
     await coord.force_recompute()
-    # alarm off again — now the wake-up window decides (D-2026-60): inside
+    # alarm off again — now the wake band decides (D-2026-60/90): inside
     # it the occupied bed keeps holding (future minutes), past its end the
     # night counts as over no matter what
     from custom_components.dynamic_environment.engine.timeutil import (
         minutes_of,
-        wake_time,
+        wake_band,
     )
 
     jetzt = datetime.now()
-    fenster_ende = (wake_time("06:30", "08:00", jetzt.date()) + 60) % (24 * 60)
+    band_ende = wake_band(
+        coord_of(hass).config.global_.persons[0].wake_times, jetzt.date()
+    )[1]
     away = coord.areas["living_room"].away_in_min
-    if minutes_of(jetzt) >= fenster_ende:
-        assert away == 0.0, "the window elapsed — the night is over either way"
+    if minutes_of(jetzt) >= band_ende:
+        assert away == 0.0, "the band elapsed — the night is over either way"
     else:
-        assert away > 0, "inside the window the occupied bed still holds"
+        assert away > 0, "inside the band the occupied bed still holds"
+
+
+async def test_wake_bands_drive_the_morning_gate(hass: HomeAssistant) -> None:
+    """D-2026-90: the band answers for the morning — no band and no
+    sensor holds nothing, an occupied bed holds without a clock, and a
+    band whose end passed releases even the bed."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    from custom_components.dynamic_environment.engine.timeutil import minutes_of
+    from custom_components.dynamic_environment.models import WakeTime
+
+    raw = raw_for_test_house()
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    today = datetime.now().weekday()
+    # a band deliberately *not* covering today
+    person["wake_times"] = [
+        {"days": [(today + 1) % 7], "start": "06:30", "end": "07:30"}
+    ]
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.bed_left", "off")
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    lr = coord.areas["living_room"]
+
+    # no band for this weekday, no sensor speaking — nothing holds
+    assert lr.wake_held is False
+
+    # the occupied bed becomes the only authority without a band
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    await coord.force_recompute()
+    assert lr.wake_held is True
+
+    # a band whose end has passed (midnight) releases even the bed —
+    # the snooze grace ran out, whatever still lies there
+    band = coord.config.global_.persons[0].wake_times
+    band[:] = [WakeTime(days=list(range(7)), start="00:00", end="00:00")]
+    await coord.force_recompute()
+    assert lr.wake_held is False
+
+    # inside a live band the occupied bed holds again …
+    band[:] = [WakeTime(days=list(range(7)), start="23:00", end="23:59")]
+    await coord.force_recompute()
+    if minutes_of(datetime.now()) < 23 * 60 + 59:
+        assert lr.wake_held is True
+
+    # … and an empty bed releases at any time of the band
+    hass.states.async_set("binary_sensor.bed_left", "off")
+    await coord.force_recompute()
+    assert lr.wake_held is False
 
 
 async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
@@ -2116,13 +2180,15 @@ async def test_auto_shading_window_sectors(hass: HomeAssistant) -> None:
     # west window (270°±45) gets the 275° sun at full brightness demand:
     # shade_position bound 40 closing degrees → 60 on the wire (the cover
     # is unknown, so the Home Assistant standard counts here, D-2026-66).
-    # South (180°±45) misses → the sun path never opens a cover it has
-    # not closed itself (D-2026-58), so it gets no command at all.
+    # The night rhythm opens every free cover first — a due up trigger is
+    # the permission (D-2026-91) — and south, whose pos_min 10 says "never
+    # more open than that" (D-2026-84), stops at 90 on the wire. The sun
+    # path still shades nothing it is not asked to.
     sun(275.0)
     await coord.force_recompute()
     moved = moved_map()
     assert moved.get("cover.kitchen_west") == 60, moved
-    assert "cover.kitchen_south" not in moved, moved
+    assert moved.get("cover.kitchen_south") == 90, moved
 
     # sun in the east → west releases to open; south is already open and
     # an unchanged position is never re-sent (dedup)
@@ -2391,10 +2457,11 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
             if "cover.kitchen_west" in _cover_targets(c)
         ]
 
-    # full sun demand → exactly one close
+    # full sun demand → the rhythm opens the free blind first (a due up
+    # trigger is the permission, D-2026-91), then one close follows
     hass.states.async_set("weather.test_sky", "sunny")
     await coord.force_recompute()
-    assert west_moves() == [60]
+    assert west_moves() == [100, 60]
 
     # a cloud minute must not lift the blind — the release has to persist
     moves.clear()
@@ -2558,8 +2625,9 @@ def _cover_targets(call) -> list[str]:
 
 
 async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
-    """D-2026-21 baseline: blinds-role covers close at deep dusk, open at
-    civil dawn — hysteresis held in the twilight band, no rule involved."""
+    """D-2026-21 baseline: blinds-role covers close at the dusk line and
+    open again at the dawn line while the sun climbs (D-2026-91) — the
+    direction decides which line means what, no rule involved."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     await setup_de(hass)
     coord = coord_of(hass)
@@ -2589,14 +2657,36 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     assert blind_moves() == []
 
-    # just above the dusk close (-1°, the default): close dominates,
-    # nothing moves (D-2026-72 removed the old -4…+2 hold band)
+    # still deep night, far below the dawn line: the close rules,
+    # nothing moves
+    moves.clear()
+    sun(-8.0)
+    await coord.force_recompute()
+    assert blind_moves() == []
+
+    # nautical dawn (D-2026-72) while climbing (D-2026-91): the morning
+    # twilight alone lifts them — the evening dusk line (-1°) would
+    # technically still hold, but the rising sun gives the up trigger
+    # the say
+    moves.clear()
+    sun(-5.0)
+    await coord.force_recompute()
+    assert blind_moves() == [100]
+
+    # past the dusk line with the sun still climbing: stays up, the
+    # down trigger no longer recloses a rising morning
     moves.clear()
     sun(-1.0)
     await coord.force_recompute()
     assert blind_moves() == []
 
-    # nautical dawn (D-2026-72): the morning twilight alone lifts them
+    # and sinking again past the dusk line: the down trigger takes over
+    moves.clear()
+    sun(-2.0)
+    await coord.force_recompute()
+    assert blind_moves() == [0]
+
+    # the next morning (D-2026-72): the morning twilight alone lifts them
     moves.clear()
     sun(-0.5)
     await coord.force_recompute()
@@ -2761,6 +2851,54 @@ async def test_vent_position_per_opening(hass: HomeAssistant) -> None:
     assert pinned.get("cover.kitchen_blind") == 80, pinned
 
 
+async def test_morning_boot_in_twilight_opens(hass: HomeAssistant) -> None:
+    """D-2026-91: booting inside the overlap band (dusk closes at -1°,
+    dawn opens from -6°) asks the sun entity which way it travels — a
+    morning boot opens on the very first tick, no trend waiting."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "sun.sun",
+        "below_horizon",
+        {
+            "azimuth": 180.0,
+            "elevation": -3.0,
+            "next_rising": "2026-12-05T08:05:00+01:00",
+            "next_setting": "2026-12-05T16:05:00+01:00",
+        },
+    )
+    await coord.force_recompute()
+    blind = [
+        c.data["position"] for c in moves if "cover.kitchen_blind" in _cover_targets(c)
+    ]
+    assert blind == [100]
+
+
+async def test_evening_boot_in_twilight_closes(hass: HomeAssistant) -> None:
+    """The mirror case: the sun heading down closes at the first tick."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "sun.sun",
+        "below_horizon",
+        {
+            "azimuth": 180.0,
+            "elevation": -3.0,
+            "next_rising": "2026-12-06T08:05:00+01:00",
+            "next_setting": "2026-12-05T16:05:00+01:00",
+        },
+    )
+    await coord.force_recompute()
+    blind = [
+        c.data["position"] for c in moves if "cover.kitchen_blind" in _cover_targets(c)
+    ]
+    assert blind == [0]
+
+
 async def test_night_rhythm_room_default_and_window_override(
     hass: HomeAssistant,
 ) -> None:
@@ -2787,16 +2925,23 @@ async def test_night_rhythm_room_default_and_window_override(
             out.update(targets if isinstance(targets, list) else [targets])
         return out
 
-    # civil twilight (-2°, between dusk -1° and dark -4°): only the
-    # overriding west closes — the room rhythm says "dark"
+    # civil twilight (-2°, between dusk -1° and dark -6°): the overriding
+    # west closes on its own dusk line; the room's rhythm ("dark") does
+    # not demand night yet, so its dawn line rules and the freshly booted
+    # baseline and follower open — up-only means day (D-2026-91), south
+    # only as far as its pos_min allows
     sun(-2.0)
     await coord.force_recompute()
-    assert moved() == {"cover.kitchen_west"}
+    assert moved() == {
+        "cover.kitchen_west",
+        "cover.kitchen_blind",
+        "cover.kitchen_south",
+    }
 
-    # past dark: the room rhythm carries the blind baseline and the
-    # following south window too
+    # past dark: the room rhythm closes the baseline and the following
+    # south window too
     moves.clear()
-    sun(-5.0)
+    sun(-7.0)
     await coord.force_recompute()
     assert {"cover.kitchen_blind", "cover.kitchen_south"} <= moved()
 

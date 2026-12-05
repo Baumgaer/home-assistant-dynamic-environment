@@ -80,7 +80,7 @@ from .engine.graph import Graph, GraphEdge
 from .engine.persons import BedInfo, PersonAwakeState
 from .engine.rules import DictFacts
 from .engine.smoothing import median
-from .engine.timeutil import in_window, minutes_of, minutes_until, wake_time
+from .engine.timeutil import in_window, minutes_of, minutes_until, wake_band
 from .models import AreaConfig as AreaConfigT
 from .models import HouseConfig, WindowConfig, ZoneConfig, ZoneLight
 from .rules_runtime import Intent, RulesRuntime
@@ -925,19 +925,18 @@ class DynamicEnvironmentCoordinator:
             schlaefrige.append(info)
             if not belongs_here:
                 continue
-            # the wake-up window is the "coming home" horizon (D-2026-61):
-            # waking counts as arriving, so the room preheats towards the
-            # window's end and goes comfort the moment the night is over
-            ziel = wake_time(person.wake_time, person.wake_time_weekend, now.date())
-            fenster_ende = (ziel + int(self.bound(rt.area_id, "wake_window_min"))) % (
-                24 * 60
-            )
+            # the person's wake band is the "coming home" horizon
+            # (D-2026-61/90): waking counts as arriving, so the room
+            # preheats towards the band's end and goes comfort the
+            # moment the night is over
+            band = wake_band(person.wake_times, now.date())
             if not info["zu_haus"]:
-                away_candidates.append(minutes_until(ziel, now))  # absent
-            elif self._wach(info, now_min, fenster_ende):
+                if band is not None:
+                    away_candidates.append(minutes_until(band[0], now))  # absent
+            elif self._wach(info, now_min, band):
                 away_candidates.append(0.0)  # night over — they are up
-            else:
-                away_candidates.append(minutes_until(fenster_ende, now))
+            elif band is not None:
+                away_candidates.append(minutes_until(band[1], now))
         # wake-up gate (D-2026-60): a bedroom morning holds the blackout
         # closed while any sleeper's night could still go on. Persons not
         # bound to this area fall back to the household — most homes
@@ -951,12 +950,8 @@ class DynamicEnvironmentCoordinator:
             if not personen and any(i["zu_haus"] for i in schlaefrige):
                 personen = [i for i in schlaefrige if i["zu_haus"]]
             for info in personen:
-                person = info["person"]
-                ziel = wake_time(person.wake_time, person.wake_time_weekend, now.date())
-                fenster_ende = (
-                    ziel + int(self.bound(rt.area_id, "wake_window_min"))
-                ) % (24 * 60)
-                if not self._wach(info, now_min, fenster_ende):
+                band = wake_band(info["person"].wake_times, now.date())
+                if not self._wach(info, now_min, band):
                     wake_held = True
                     break
         rt.wake_held = wake_held
@@ -1028,24 +1023,25 @@ class DynamicEnvironmentCoordinator:
                 rt.mode = derived
 
     @staticmethod
-    def _wach(info: dict, now_min: int, fenster_ende: int) -> bool:
-        """Is this sleeper's night provably over? (D-2026-60)
+    def _wach(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
+        """Is this sleeper's night provably over? (D-2026-60/90)
 
         - the alarm rang → up.
-        - the wake-up window elapsed → released, whatever still sleeps
-          there — otherwise a skipped alarm or a long Sunday would hold
-          the blinds shut all day.
-        - inside the window with a bed sensor → watch the bed: occupied
-          means the night is not over.
-        - no alarm, no bed sensor → the window's end is the decision.
+        - there is a bed sensor and the bed is empty → up, whenever
+          that happens — rising early is never punished.
+        - past the wake band's end → released, whatever still sleeps
+          there: the snooze grace has run out and a long Sunday or a
+          skipped alarm must not hold the blinds shut all day.
+        - no band for this weekday and no bed sensor → nothing can
+          prove a running night, so nothing holds.
         """
         if info["alarm_an"]:
             return True
-        if now_min >= fenster_ende:
+        if info["bett_sensor"] and not info["im_bett"]:
             return True
-        if info["bett_sensor"]:
-            return not info["im_bett"]
-        return False
+        if band is None:
+            return not info["bett_sensor"]
+        return now_min >= band[1]
 
     def _sleep_gate_active(self, now: datetime) -> bool:
         """True while any configured sleep-gate condition holds (D-2026-42).
@@ -1478,19 +1474,20 @@ class DynamicEnvironmentCoordinator:
         self.hass.async_create_task(self._store_manual.async_save(snap))
 
     def set_night_latch(self, key: str, closed: bool) -> None:
-        """Persist a night latch across restarts (D-2026-73).
+        """Persist a night latch across restarts (D-2026-73/91).
 
-        Only the *closed* state is worth saving: the morning opening
-        clears the latch again, so a restored store can only ever say
-        "this was closed for the night and has not opened yet". Without
-        that, every restart during the night or on a bright winter
-        morning erased the decision and the blinds stayed down all day
-        — "never open blindly" held them shut until the next dusk.
+        Both decisions are worth saving: *closed* so a restart at dawn
+        resumes the morning opening, and *open* so the rhythm does not
+        re-command a cover it opened on every later tick. Absence means
+        "no decision yet" — the state a fresh boot starts in, where a
+        due trigger (not a memory) is what grants the move.
         """
-        if closed:
-            self.night_latches[key] = True
-        else:
-            self.night_latches.pop(key, None)
+        self.night_latches[key] = bool(closed)
+        self._save_runtime()
+
+    def forget_night_latch(self, key: str) -> None:
+        """Drop the decision entirely — a human or rule owns the cover."""
+        self.night_latches.pop(key, None)
         self._save_runtime()
 
     def _persist_away_since(self) -> None:
@@ -1513,8 +1510,10 @@ class DynamicEnvironmentCoordinator:
     async def _restore_latches(self) -> None:
         saved = await self._store_latch.async_load() or {}
         latches = saved.get("latches") or {}
-        # only "closed" is ever restored — defensive against old files
-        self.night_latches = {k: True for k, v in latches.items() if v}
+        # both decisions restore (D-2026-91); old files only ever held True
+        self.night_latches = {
+            k: bool(v) for k, v in latches.items() if isinstance(v, bool)
+        }
         away = saved.get("away_since")
         # an Away that started while HA slept keeps counting (D-2026-87);
         # the first tick clears it again once someone is home

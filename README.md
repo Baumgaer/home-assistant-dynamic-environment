@@ -66,8 +66,8 @@ compass dialog measures it), when the sun hits its glass and how far to
 drive down against the glare — scaled by how bright the room actually
 is. Night schedules close at dusk, open at dawn, and *wait for sleepers
 in the morning* — the wake gate holds the bedroom dark until the alarm
-rang or the wake window ran out. An open window pauses that window's
-shading; an open door sends every blind up.
+rang, the bed emptied, or the person's wake time ran out. An open
+window pauses that window's shading; an open door sends every blind up.
 
 **Heating that learns.** Comfort while you're there, eco after a grace
 period when you're not, deep setback under Away, a sleep dip at night —
@@ -130,12 +130,13 @@ at sleep level, speakers keep quiet — for at most 120 minutes, so one
 broken bed sensor can't darken the whole day. The early riser gets
 normal light in the kitchen; only the sleeping rooms stay in the dark.
 
-**Dawn.** At sun elevation −4° the *dawn* trigger fires — everywhere
-except rooms whose openings wait for `morning` (+6°) or a fixed time.
-And even then the **wake gate** decides: in bedrooms, the blind stays
-down until the person's alarm entity rang, the bed reads empty, or the
-wake window (60 min after the wake time) runs out. The bedroom heats up
-toward the window's end — waking counts as arriving.
+**Dawn.** At sun elevation −6° — the first grey light — the *dawn*
+trigger fires while the sun climbs; everywhere except rooms whose
+openings wait for `morning` (+6°) or a fixed time. And even then the
+**wake gate** decides: in bedrooms, the blind stays down until the
+person's alarm entity rang, the bed reads empty, or the *to* of their
+wake time passes. The bedroom heats up toward that moment — waking
+counts as arriving.
 
 **Morning.** The first motion in the bathroom lights it fully for a
 short visit; the kitchen — a *mixed* room — promotes to a full living
@@ -162,8 +163,9 @@ truly open window. The hallway door stands open: every blind in that
 room goes fully up so no drive fights a draught — and the blackout
 latch clears so tonight's close still happens.
 
-**Dusk.** Openings with the default schedule close at −1° (bedrooms at
-−4°, or at dusk too if you ask). The circadian curve has long since
+**Dusk.** Openings with the default schedule follow the room's rhythm —
+by default they close at dusk (−1°; a room that picks *when dark* waits
+for −6°). The circadian curve has long since
 descended; lamps take over as the lux band demands.
 
 **Evening, your hands on things.** You dim the dining lamp for dinner —
@@ -266,7 +268,8 @@ ticked into rooms, lamps attached per room.
 ![Passages](docs/images/editor-passages.png)
 ![Zones](docs/images/editor-zones.png)
 
-**Persons** carry wake times (weekday and weekend), an optional alarm
+**Persons** carry wake times — weekday bands with an explicit
+from–to span — an optional alarm
 entity, a bedroom — and **bed sides** with their own sensors, which is
 how the morning knows who is still lying there. People show their
 Home Assistant avatars. The whole house speaks your language: the panel

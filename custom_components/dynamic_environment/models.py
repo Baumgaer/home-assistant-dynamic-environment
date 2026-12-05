@@ -40,8 +40,10 @@ from .const import (
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_DOWN_AT,
+    CONF_NIGHT_DOWN_TIME,
     CONF_NIGHT_REST,
     CONF_NIGHT_UP_AT,
+    CONF_NIGHT_UP_TIME,
     CONF_OPT_OUT,
     CONF_PERSONS,
     CONF_PROMOTE_AFTER_MIN,
@@ -73,6 +75,7 @@ from .const import (
     PERSON_CONF_PERSON,
     PERSON_CONF_WAKE_TIME,
     PERSON_CONF_WAKE_TIME_WEEKEND,
+    PERSON_CONF_WAKE_TIMES,
     ROLE_BLINDS,
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
@@ -101,12 +104,48 @@ class BedSide:
 
 
 @dataclass(slots=True)
+class WakeTime:
+    """One wake band of a person (D-2026-90).
+
+    The days it applies to (0 = Monday … 6 = Sunday) and the from-to
+    span the sleeper may surface in: before *start* the night simply
+    still rules, between the two an alarm that rang or an empty bed
+    ends it, and at *end* it is over whatever still lies there — the
+    snooze grace the retired room-wide wake-up window used to grant.
+    """
+
+    days: list[int] = field(default_factory=lambda: [0, 1, 2, 3, 4])
+    start: str = "07:00"  # HH:MM
+    end: str = "08:00"  # HH:MM
+
+    def __post_init__(self) -> None:
+        if not self.days:
+            raise ConfigError("wake time needs at least one weekday")
+        if any(d not in range(7) for d in self.days):
+            raise ConfigError(f"wake time: unknown weekday {self.days}")
+        if parse_hhmm(self.end) < parse_hhmm(self.start):
+            raise ConfigError(
+                f"wake time {self.start} to {self.end}: 'until' is before 'from'"
+            )
+
+
+def default_wake_times() -> list[WakeTime]:
+    """The two bands every person starts with — weekdays and the
+    weekend, each with an hour of snooze grace (D-2026-90)."""
+    return [
+        WakeTime(days=[0, 1, 2, 3, 4], start="07:00", end="08:00"),
+        WakeTime(days=[5, 6], start="08:30", end="09:30"),
+    ]
+
+
+@dataclass(slots=True)
 class PersonConfig:
     """One configured person with wake-time defaults."""
 
     person: str  # person.* entity id
-    wake_time: str = "07:00"  # HH:MM
-    wake_time_weekend: str = "08:30"
+    #: the person's wake bands (D-2026-90) — replaces the retired
+    #: ``wake_time``/``wake_time_weekend`` pair
+    wake_times: list[WakeTime] = field(default_factory=default_wake_times)
     bed_sides: list[BedSide] = field(default_factory=list)
     #: alarm-clock entity (binary_sensor/alarm_control_panel/…); ``on``
     #: means the alarm went off — the person's night is over (D-2026-24)
@@ -331,9 +370,14 @@ class AreaConfig:
     #: the room's night rhythm (D-2026-89): when covers with no schedule
     #: of their own close and open — windows default to following it,
     #: the blinds-role baseline always obeys it. Vocabulary: dusk/dark/
-    #: night_rest down, dawn/morning/night_rest up.
+    #: night_rest/time down, dawn/morning/night_rest/time up; the time
+    #: pair below marks the room's night hours for "time" (D-2026-92)
     night_down_at: str = "dusk"
     night_up_at: str = "dawn"
+    #: HH:MM span the "time" triggers read — down at ``night_down_time``,
+    #: up at ``night_up_time``; equal times never fire (D-2026-92)
+    night_down_time: str = "22:00"
+    night_up_time: str = "07:00"
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -564,11 +608,24 @@ _BED_SCHEMA = vol.Schema(
     }
 )
 
+_WAKE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("days", default=[0, 1, 2, 3, 4]): vol.All(
+            vol.Length(min=1), [vol.In(range(7))]
+        ),
+        vol.Optional("start", default="07:00"): _HHMM,
+        vol.Optional("end", default="08:00"): _HHMM,
+    }
+)
+
 _PERSON_SCHEMA = vol.Schema(
     {
         vol.Required(PERSON_CONF_PERSON): _ENTITY_ID,
-        vol.Optional(PERSON_CONF_WAKE_TIME, default="07:00"): _HHMM,
-        vol.Optional(PERSON_CONF_WAKE_TIME_WEEKEND, default="08:30"): _HHMM,
+        # the person's wake bands (D-2026-90) — the old single
+        # wake_time/wake_time_weekend pair is migrated by _migrate
+        vol.Optional(PERSON_CONF_WAKE_TIMES, default=default_wake_times): [
+            _WAKE_SCHEMA
+        ],
         vol.Optional(PERSON_CONF_BED_SIDES, default=list): [_BED_SCHEMA],
         vol.Optional(PERSON_CONF_ALARM, default=""): vol.Any("", _ENTITY_ID),
         vol.Optional(PERSON_CONF_BEDROOM, default=""): str,
@@ -675,6 +732,9 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_DEMOTE_AFTER_MIN, default=DEFAULT_DEMOTE_AFTER_MIN): int,
         vol.Optional(CONF_NIGHT_DOWN_AT, default="dusk"): vol.In(NIGHT_DOWN_TRIGGERS),
         vol.Optional(CONF_NIGHT_UP_AT, default="dawn"): vol.In(NIGHT_UP_TRIGGERS),
+        # the night hours the "time" picks of the rhythm read (D-2026-92)
+        vol.Optional(CONF_NIGHT_DOWN_TIME, default="22:00"): _HHMM,
+        vol.Optional(CONF_NIGHT_UP_TIME, default="07:00"): _HHMM,
     }
 )
 
@@ -763,15 +823,70 @@ def _opt_float(value: Any) -> float | None:
 #: carries these keys — *parse* drops them rather than letting setup fail
 #: over names nothing reads any more (the next editor save persists the
 #: cleaned bounds for good).
-OBSOLETE_BOUNDS = frozenset({"start_hour", "end_hour", "interval_hours"})
+OBSOLETE_BOUNDS = frozenset(
+    {"start_hour", "end_hour", "interval_hours", "wake_window_min"}
+)
 
 
 def _zone_key_clean(value: str) -> str:
     return re.sub(r"[^a-z0-9_]", "_", value.lower())
 
 
+def _hhmm_add(value: str, minutes: int) -> str:
+    """HH:MM shifted by *minutes*, clamped at the end of the day."""
+    total = min(parse_hhmm(value) + minutes, 24 * 60 - 1)
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
+def _migrate_persons(raw: dict[str, Any]) -> dict[str, Any]:
+    """Turn the retired wake pair into wake bands (D-2026-90).
+
+    ``wake_time``/``wake_time_weekend`` plus the room-wide wake-up
+    window (default 60 min) become two explicit bands: weekdays and
+    the weekend, each from the old wake time to an hour later — the
+    snooze grace the window used to grant. A custom window bound cannot
+    follow a per-person band, so the hour is what ships; it is visible
+    and editable from then on.
+    """
+    g = raw.get(CONF_GLOBAL)
+    if not isinstance(g, dict) or not isinstance(g.get(CONF_PERSONS), list):
+        return raw
+    dirty = False
+    persons: list[Any] = []
+    for p in g[CONF_PERSONS]:
+        if not isinstance(p, dict) or not (
+            PERSON_CONF_WAKE_TIME in p or PERSON_CONF_WAKE_TIME_WEEKEND in p
+        ):
+            persons.append(p)
+            continue
+        p = dict(p)
+        if PERSON_CONF_WAKE_TIMES not in p:
+            weekday = str(p.get(PERSON_CONF_WAKE_TIME, "07:00"))
+            weekend = str(p.get(PERSON_CONF_WAKE_TIME_WEEKEND, "08:30"))
+            p[PERSON_CONF_WAKE_TIMES] = [
+                {
+                    "days": [0, 1, 2, 3, 4],
+                    "start": weekday,
+                    "end": _hhmm_add(weekday, 60),
+                },
+                {
+                    "days": [5, 6],
+                    "start": weekend,
+                    "end": _hhmm_add(weekend, 60),
+                },
+            ]
+        p.pop(PERSON_CONF_WAKE_TIME, None)
+        p.pop(PERSON_CONF_WAKE_TIME_WEEKEND, None)
+        persons.append(p)
+        dirty = True
+    if not dirty:
+        return raw
+    return {**raw, CONF_GLOBAL: {**g, CONF_PERSONS: persons}}
+
+
 def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
     """Sweep retired keys and layouts out of stored configs before validation."""
+    raw = _migrate_persons(raw)
     areas = raw.get(CONF_AREAS)
     if not isinstance(areas, dict):
         return raw
@@ -876,8 +991,14 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         persons=[
             PersonConfig(
                 person=p[PERSON_CONF_PERSON],
-                wake_time=p[PERSON_CONF_WAKE_TIME],
-                wake_time_weekend=p[PERSON_CONF_WAKE_TIME_WEEKEND],
+                wake_times=[
+                    WakeTime(
+                        days=[int(d) for d in entry["days"]],
+                        start=str(entry["start"]),
+                        end=str(entry["end"]),
+                    )
+                    for entry in p[PERSON_CONF_WAKE_TIMES]
+                ],
                 bed_sides=[
                     BedSide(name=b["name"], side=b["side"], entity=b["entity"])
                     for b in p[PERSON_CONF_BED_SIDES]
@@ -976,6 +1097,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             demote_after_min=a[CONF_DEMOTE_AFTER_MIN],
             night_down_at=str(a[CONF_NIGHT_DOWN_AT]),
             night_up_at=str(a[CONF_NIGHT_UP_AT]),
+            night_down_time=str(a[CONF_NIGHT_DOWN_TIME]),
+            night_up_time=str(a[CONF_NIGHT_UP_TIME]),
             excluded=excluded,
         )
 
@@ -1000,8 +1123,10 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_PERSONS: [
                 {
                     PERSON_CONF_PERSON: p.person,
-                    PERSON_CONF_WAKE_TIME: p.wake_time,
-                    PERSON_CONF_WAKE_TIME_WEEKEND: p.wake_time_weekend,
+                    PERSON_CONF_WAKE_TIMES: [
+                        {"days": list(w.days), "start": w.start, "end": w.end}
+                        for w in p.wake_times
+                    ],
                     PERSON_CONF_BED_SIDES: [
                         {"name": b.name, "side": b.side, "entity": b.entity}
                         for b in p.bed_sides
@@ -1098,6 +1223,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_DEMOTE_AFTER_MIN: a.demote_after_min,
                 CONF_NIGHT_DOWN_AT: a.night_down_at,
                 CONF_NIGHT_UP_AT: a.night_up_at,
+                CONF_NIGHT_DOWN_TIME: a.night_down_time,
+                CONF_NIGHT_UP_TIME: a.night_up_time,
             }
             for area_id, a in config.areas.items()
         },

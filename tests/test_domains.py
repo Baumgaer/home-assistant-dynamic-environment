@@ -66,6 +66,9 @@ class FakeArea:
         # old dusk-close pairing
         self.night_down_at = "dusk"
         self.night_up_at = "dawn"
+        # the rhythm's night hours for "time" (D-2026-92)
+        self.night_down_time = "22:00"
+        self.night_up_time = "07:00"
 
     def all_windows(self):
         return [*self.windows, *self.auto_windows]
@@ -100,10 +103,10 @@ class FakeCoord:
         return self.empty_min
 
     def set_night_latch(self, key: str, closed: bool) -> None:
-        if closed:
-            self.night_latches[key] = True
-        else:
-            self.night_latches.pop(key, None)
+        self.night_latches[key] = bool(closed)
+
+    def forget_night_latch(self, key: str) -> None:
+        self.night_latches.pop(key, None)
 
     def comfort_temp(self, area_id: str) -> float:
         return 21.0
@@ -319,24 +322,35 @@ def positions(controller: ShadingController) -> list[int]:
 
 async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
     controller = night_controller(-10.0)
+    # first reading: no trend yet — the down line rules
     await controller._night_rest(view())
     assert positions(controller) == [0]
     await controller._night_rest(view())  # identical → nothing re-sent
     controller.coord.commands.clear()
 
-    controller._house = night_controller(-1.0)._house  # dusk close dominates
-    await controller._night_rest(view())
-    assert positions(controller) == []
-
-    controller._house = night_controller(5.0)._house  # morning light: open
+    controller._house = night_controller(-5.0)._house
+    # the sun climbs past dawn's own line: it opens (D-2026-91) even
+    # though the dusk close line (-1°) would technically still hold
     await controller._night_rest(view())
     assert positions(controller) == [100]
+    controller.coord.commands.clear()
+
+    controller._house = night_controller(2.0)._house
+    await controller._night_rest(view())
+    assert positions(controller) == []  # still climbing, still open
+
+    controller._house = night_controller(-3.0)._house
+    await controller._night_rest(view())
+    # … and sinking again, the down trigger takes the chair back
+    assert positions(controller) == [0]
 
 
-async def test_night_rest_never_opens_without_a_prior_dusk_decision() -> None:
+async def test_night_rhythm_opens_on_a_fresh_boot_at_day() -> None:
+    """D-2026-91: a due up trigger is the permission — a restart in the
+    morning opens covers that were already down, no prior close needed."""
     controller = night_controller(5.0)
     await controller._night_rest(view())
-    assert positions(controller) == []
+    assert positions(controller) == [100]
 
 
 async def test_night_rest_non_bedroom_closes_at_dusk() -> None:
@@ -347,12 +361,17 @@ async def test_night_rest_non_bedroom_closes_at_dusk() -> None:
 
 
 async def test_night_rhythm_dark_instead_of_dusk() -> None:
-    """D-2026-89: the room picks its night — "dark" keeps closing late."""
+    """D-2026-89/91: the room picks its night — "dark" keeps closing late."""
     controller = night_controller(-2.0)
     controller.coord.config.areas["bedroom"].night_down_at = "dark"
     await controller._night_rest(view())
-    assert positions(controller) == []  # dark (-4°) not reached yet
+    # -2° is simply not dark: the up trigger rules and the cover is free
+    assert positions(controller) == [100]
+    controller.coord.commands.clear()
     controller._house = night_controller(-5.0)._house
+    await controller._night_rest(view())
+    assert positions(controller) == []  # still short of dark — holding
+    controller._house = night_controller(-7.0)._house
     await controller._night_rest(view())
     assert positions(controller) == [0]  # past dark — closed
 
@@ -496,12 +515,13 @@ async def test_schedule_time_pair_closes_and_opens() -> None:
     assert positions(controller) == [100]
 
 
-async def test_schedule_never_opens_without_a_prior_close() -> None:
-    """Booting in daylight must not send an opening blindly upward."""
+async def test_schedule_opens_freely_when_up_is_due() -> None:
+    """D-2026-91: booting in daylight opens — the retired blind-opening
+    guard used to strand such covers until the next evening."""
     window = WindowConfig(id="k", cover="cover.k", down_at="time", down_time="21:00")
     controller = schedule_controller(window, elevation=15.0, now=NOW.replace(hour=12))
     await controller._night_rest(view())
-    assert positions(controller) == []
+    assert positions(controller) == [100]
 
 
 async def test_schedule_zero_width_time_pair_never_closes() -> None:
@@ -524,7 +544,8 @@ async def test_schedule_zero_width_time_pair_never_closes() -> None:
     assert positions(controller) == []
     note = controller.coord.debug["shading"]
     assert note["schedule"]["cover.k"]["down_now"] is False
-    assert note["schedule"]["cover.k"]["idle"] == "never closed yet"
+    assert note["schedule"]["cover.k"]["up_now"] is False
+    assert "acted" not in note["schedule"]["cover.k"]
 
 
 # ------------------------------------------------- manual release (D-2026-81)
@@ -590,7 +611,9 @@ async def test_schedule_night_rest_pair() -> None:
     )
     controller = schedule_controller(window, elevation=8.0)
     await controller._night_rest(view())
-    assert positions(controller) == []  # up holds, but nothing closed yet
+    assert positions(controller) == [100]  # up holds, night rest off —
+    # a due up trigger opens even without any prior close (D-2026-91)
+    controller.coord.commands.clear()
     controller._house = replace(controller._house, mode="Sleep")
     await controller._night_rest(view())
     assert positions(controller) == [0]  # the global night rest began

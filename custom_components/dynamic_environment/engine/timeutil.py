@@ -37,9 +37,19 @@ def is_weekend(day: date) -> bool:
     return day.weekday() >= 5
 
 
-def wake_time(person_weckzeit: str, weekend_weckzeit: str, day: date) -> int:
-    """Wake time in minutes for *day*, weekend-aware."""
-    return parse_hhmm(weekend_weckzeit if is_weekend(day) else person_weckzeit)
+def wake_band(wake_times, day: date) -> tuple[int, int] | None:
+    """The person's wake band (from, to) in minutes for *day* (D-2026-90).
+
+    Each entry names weekdays (0 = Monday … 6 = Sunday) and an
+    HH:MM from-to span; the **first** entry covering *day* wins, so the
+    editor's order decides. ``None`` says the day carries no schedule —
+    then only alarms and bed sensors speak for this sleeper's morning.
+    """
+    wanted = day.weekday()
+    for entry in wake_times:
+        if wanted in entry.days:
+            return parse_hhmm(entry.start), parse_hhmm(entry.end)
+    return None
 
 
 def minutes_until(target_minutes: int, now: datetime) -> float:

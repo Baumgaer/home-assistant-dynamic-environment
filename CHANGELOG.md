@@ -3,6 +3,42 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Added
+- **The room's night can have a clock (D-2026-92).** The room rhythm's
+  Close and Open picks learned **"At time"** — close at the room's set
+  time, open at its set time — the choice every opening already had.
+- **Wake times you can actually read (D-2026-90).** Every person now
+  keeps a list of wake bands — weekdays picked with little checkboxes,
+  each with an explicit **from–to** span. Until the *from* the night
+  still rules, an alarm that rang or an empty bed release earlier, and
+  by the *to* the night is over for good (that span is your snooze
+  grace). The old pair of bare time fields and the room's **Wake-up
+  window** knob are gone — your settings are migrated into two bands
+  (weekdays, weekend) with an hour of grace each.
+
+### Fixed
+- **A morning restart no longer imprisons the shutters (D-2026-91).**
+  After a restart the automation refused to open covers that were
+  already down "without a closing decision of its own" — some rooms
+  waited until the *next* evening. A due opening trigger is the
+  permission now: if it says open, it opens.
+- **"At dawn" finally means dawn (D-2026-91).** The night rhythm now
+  watches which way the sun travels: while it climbs, the opening
+  trigger rules on its own line — a room that closes "at dusk" and
+  opens "at dawn" goes up at the **first grey light** (−6°), not only
+  once the sun has climbed back over the evening's dusk line (−1°, in
+  December well past 8). "When dark" likewise closes as the last light
+  fades (−6°). The evening still dominates while the sun sinks — a
+  shutter never opens again an hour after closing.
+
+### Changed
+- The editor shows each opening's Close/Open and **Position counts**
+  help **inside the row**, like every other field, instead of as loose
+  paragraphs — and the room rhythm's rows are simply called **Close**
+  and **Open** now, like the openings' (D-2026-92).
+
 ## 0.9.2 — 2026-12-04
 
 ### Added

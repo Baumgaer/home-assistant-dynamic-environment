@@ -145,6 +145,8 @@ CONF_PROMOTE_AFTER_MIN: Final = "promote_after_min"
 CONF_DEMOTE_AFTER_MIN: Final = "demote_after_min"
 CONF_NIGHT_DOWN_AT: Final = "night_down_at"  # the room's night rhythm (D-2026-89)
 CONF_NIGHT_UP_AT: Final = "night_up_at"
+CONF_NIGHT_DOWN_TIME: Final = "night_down_time"  # the rhythm's exact times (D-2026-92)
+CONF_NIGHT_UP_TIME: Final = "night_up_time"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -209,8 +211,8 @@ LIGHT_TYPE_ROLE: Final = {
 #: without "time" — exact clock times stay a per-opening precision
 SHADE_DOWN_TRIGGERS: Final = ("follow", "dusk", "dark", "night_rest", "time")
 SHADE_UP_TRIGGERS: Final = ("follow", "dawn", "morning", "night_rest", "time")
-NIGHT_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest")
-NIGHT_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest")
+NIGHT_DOWN_TRIGGERS: Final = ("dusk", "dark", "night_rest", "time")
+NIGHT_UP_TRIGGERS: Final = ("dawn", "morning", "night_rest", "time")
 #: per-cover position counting direction (D-2026-66): "auto" learns from
 #: the end stops the cover reports, "open_zero" is the legacy counting
 #: (0 % = fully open), "closed_zero" the Home Assistant standard
@@ -348,12 +350,16 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         # night rhythm picks (night_down_at) replaced this toggle, and
         # the loader migrates the old bound
         BoundSpec(
-            "vent_position", DOMAIN_SHADING, 20, 0, 100, unit="%"
+            "vent_position",
+            DOMAIN_SHADING,
+            20,
+            0,
+            100,
+            unit="%",
         ),  # blinds pin here while a window is venting (D-2026-37)
-        BoundSpec(
-            "wake_window_min", DOMAIN_SHADING, 60, 0, 240, unit="min"
-        ),  # the wake-up window after the configured wake time — alarms
-        # could still ring, openings stay closed (D-2026-60/61)
+        # "wake_window_min" retired with D-2026-90 — every person's wake
+        # times carry their own from-to band now, so no room-wide slack
+        # is needed; the loader strips the old bound
         # -- heating ---------------------------------------------------------
         BoundSpec("comfort_temp", DOMAIN_HEATING, 21.0, 5, 30, step=0.5, unit="°C"),
         BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),
@@ -439,7 +445,9 @@ CONF_EXCLUDED_ENTITIES: Final = "excluded_entities"
 # ---------------------------------------------------------------------------
 #: Keys of one entry in ``global.persons``
 PERSON_CONF_PERSON: Final = "person"
-PERSON_CONF_WAKE_TIME: Final = "wake_time"  # HH:MM default; entity override optional
+PERSON_CONF_WAKE_TIMES: Final = "wake_times"  # the person's wake bands (D-2026-90)
+# retired with D-2026-90 — the loader migrates these into wake_times
+PERSON_CONF_WAKE_TIME: Final = "wake_time"
 PERSON_CONF_WAKE_TIME_WEEKEND: Final = "wake_time_weekend"
 PERSON_CONF_BED_SIDES: Final = "bed_sides"  # [{name, side, entity}]
 PERSON_CONF_ALARM: Final = "alarm"  # alarm-clock entity, on = person is up

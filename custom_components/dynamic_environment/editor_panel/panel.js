@@ -266,6 +266,9 @@ details[open] > summary .de-caret { transform:none; }
 .de-unit { font-size:.85em; color:var(--secondary-text-color); }
 .de-timeRow { display:flex; gap:6px; align-items:center; }
 .de-neg { display:flex; gap:5px; align-items:center; font-size:.85em; }
+.de-dayChip { display:inline-flex; gap:3px; align-items:center; font-size:.82em;
+  opacity:.9; cursor:pointer; }
+.de-dayChip input { margin:0; }
 
 /* sub-cards (zones, sleepers, covers) — tonal surface, Material nesting */
 .de-subCard { background:var(--secondary-background-color); border-radius:12px;
@@ -2420,28 +2423,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
     if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
     // the room's own night rhythm (D-2026-89): the pick every blinds-role
-    // cover obeys and every opening may follow
+    // cover obeys and every opening may follow. "At time" reads the
+    // room's own night hours (D-2026-92).
     area.night_down_at = area.night_down_at || "dusk";
     area.night_up_at = area.night_up_at || "dawn";
-    const rhythmRow = (label, opts, val, onCh) =>
-      el("div", { class: "de-row" }, labelText(label), selectBox(opts, val, onCh));
+    area.night_down_time = area.night_down_time || "22:00";
+    area.night_up_time = area.night_up_time || "07:00";
     box.appendChild(
-      el(
-        "div",
-        { class: "de-col" },
-        el("div", {
-          class: "de-subLabel",
-          text: this._t("editor.night_rhythm_heading", "Night rhythm"),
-        }),
-        el("div", {
-          class: "de-sectionHelp",
-          text: this._t(
-            "editor.night_rhythm_help",
-            "When this room's night is — covers with no schedule of their own follow it, and every window can too."
+      el("div", {
+        class: "de-subLabel",
+        text: this._t("editor.night_rhythm_heading", "Night rhythm"),
+      })
+    );
+    box.appendChild(
+      el("div", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.night_rhythm_help",
+          "When this room's night is — covers with no schedule of their own follow it, and every window can too."
+        ),
+      })
+    );
+    const rhythmBox = el("div");
+    const drawRhythm = () => {
+      rhythmBox.replaceChildren();
+      const rowFor = (label, help, opts, val, onCh, timeVal, onTime) => {
+        const ctl = el("div", { class: "de-inputCell" }, selectBox(opts, val, onCh));
+        if (val === "time") ctl.appendChild(timeInput(timeVal, onTime));
+        return this._fieldRow(label, help, ctl);
+      };
+      rhythmBox.append(
+        rowFor(
+          this._t("editor.sched_down", "Close"),
+          this._t(
+            "editor.night_down_help",
+            "Dusk closes already at first twilight, dark as the last light fades, the night rest with the house's Sleep mode — and \"At time\" at the clock time set beside it."
           ),
-        }),
-        rhythmRow(
-          this._t("editor.night_down", "Close at night"),
           [
             { id: "dusk", label: this._t("editor.sched_dusk", "At dusk") },
             { id: "dark", label: this._t("editor.sched_dark", "When dark") },
@@ -2449,22 +2466,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
               id: "night_rest",
               label: this._t("editor.sched_night_rest", "Night rest start"),
             },
+            { id: "time", label: this._t("editor.sched_time", "At time") },
           ],
           area.night_down_at,
           (v) => {
             area.night_down_at = v;
             this._cfgDirty();
+            drawRhythm();
+          },
+          area.night_down_time,
+          (v) => {
+            area.night_down_time = v;
+            this._cfgDirty();
           }
         ),
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.night_down_help",
-            "Dusk closes already at first twilight, dark waits until it is really dark, and the night rest closes with the house's Sleep mode."
+        rowFor(
+          this._t("editor.sched_up", "Open"),
+          this._t(
+            "editor.night_up_help",
+            "Dawn opens with the first grey light, morning light waits for real daylight, the night rest opens when Sleep mode ends — and \"At time\" at the clock time set beside it."
           ),
-        }),
-        rhythmRow(
-          this._t("editor.night_up", "Open at night"),
           [
             { id: "dawn", label: this._t("editor.sched_dawn", "At dawn") },
             {
@@ -2475,22 +2496,24 @@ class DynamicEnvironmentEditor extends HTMLElement {
               id: "night_rest",
               label: this._t("editor.sched_night_rest_end", "Night rest end"),
             },
+            { id: "time", label: this._t("editor.sched_time", "At time") },
           ],
           area.night_up_at,
           (v) => {
             area.night_up_at = v;
             this._cfgDirty();
+            drawRhythm();
+          },
+          area.night_up_time,
+          (v) => {
+            area.night_up_time = v;
+            this._cfgDirty();
           }
-        ),
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.night_up_help",
-            "Dawn opens with the morning twilight, morning light waits a bit longer, and the night rest opens when Sleep mode ends."
-          ),
-        })
-      )
-    );
+        )
+      );
+    };
+    drawRhythm();
+    box.appendChild(rhythmBox);
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -2650,19 +2673,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const drawSched = () => {
       sched.replaceChildren();
       if (!w.night) return;
-      const rowFor = (label, opts, val, onCh, timeCtl, showTime) => {
-        const r = el(
-          "div",
-          { class: "de-row" },
-          labelText(label),
-          selectBox(opts, val, onCh)
-        );
-        if (showTime) r.appendChild(timeCtl);
-        return r;
+      const rowFor = (label, help, opts, val, onCh, timeCtl, showTime) => {
+        const ctl = el("div", { class: "de-inputCell" }, selectBox(opts, val, onCh));
+        if (showTime) ctl.appendChild(timeCtl);
+        return this._fieldRow(label, help, ctl);
       };
       sched.append(
         rowFor(
           this._t("editor.sched_down", "Close"),
+          this._t(
+            "editor.sched_down_help",
+            "When the night closes this opening. \"Follow the room\" obeys the room's rhythm; \"At time\" closes at the time next to it."
+          ),
           downOpts(),
           w.down_at,
           (v) => {
@@ -2675,6 +2697,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
         rowFor(
           this._t("editor.sched_up", "Open"),
+          this._t(
+            "editor.sched_wake_help",
+            "Bedroom mornings hold: while an alarm could still ring or a bed is still occupied, nothing opens — the alarm, an empty bed, or the end of the sleeper's wake time releases it."
+          ),
           upOpts(),
           w.up_at,
           (v) => {
@@ -2684,14 +2710,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           },
           tUp,
           w.up_at === "time"
-        ),
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.sched_wake_help",
-            "Bedroom mornings hold: while an alarm could still ring or someone is still in bed, nothing opens — the wake-up window ends that."
-          ),
-        })
+        )
       );
     };
     drawSched();
@@ -2745,45 +2764,36 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // stops the cover reports; a legacy bridge that counts from the open
     // end (0 % = open) can be stated here outright
     parts.push(
-      el(
-        "div",
-        { class: "de-col" },
-        el(
-          "div",
-          { class: "de-row" },
-          labelText(this._t("editor.cover_dir_label", "Position counts")),
-          selectBox(
-            [
-              {
-                id: "auto",
-                label: this._t("editor.cover_dir_auto", "Auto (learned)"),
-              },
-              {
-                id: "open_zero",
-                label: this._t("editor.cover_dir_open", "0 % = open (legacy)"),
-              },
-              {
-                id: "closed_zero",
-                label: this._t(
-                  "editor.cover_dir_closed",
-                  "0 % = closed (Home Assistant)"
-                ),
-              },
-            ],
-            w.cover_position_mode,
-            (v) => {
-              w.cover_position_mode = v;
-              this._cfgDirty();
-            }
-          )
+      this._fieldRow(
+        this._t("editor.cover_dir_label", "Position counts"),
+        this._t(
+          "editor.cover_dir_help",
+          "If the cover runs the wrong way when shading, say here where its 0 % is. Auto reads the end stops a reported position reveals; the Home Assistant standard is 0 % = closed."
         ),
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.cover_dir_help",
-            "If the cover runs the wrong way when shading, say here where its 0 % is. Auto reads the end stops a reported position reveals; the Home Assistant standard is 0 % = closed."
-          ),
-        })
+        selectBox(
+          [
+            {
+              id: "auto",
+              label: this._t("editor.cover_dir_auto", "Auto (learned)"),
+            },
+            {
+              id: "open_zero",
+              label: this._t("editor.cover_dir_open", "0 % = open (legacy)"),
+            },
+            {
+              id: "closed_zero",
+              label: this._t(
+                "editor.cover_dir_closed",
+                "0 % = closed (Home Assistant)"
+              ),
+            },
+          ],
+          w.cover_position_mode,
+          (v) => {
+            w.cover_position_mode = v;
+            this._cfgDirty();
+          }
+        )
       )
     );
 
@@ -3302,8 +3312,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             onclick: () => {
               g.persons.push({
                 person: sel.value,
-                wake_time: "07:00",
-                wake_time_weekend: "08:30",
+                wake_times: defaultWakeTimes(),
                 bed_sides: [],
                 alarm: "",
                 bedroom: "",
@@ -3374,33 +3383,109 @@ class DynamicEnvironmentEditor extends HTMLElement {
           )
         );
 
-    const timeRow = document.createElement("div");
-    timeRow.className = "de-fieldRow";
-    const wakeInput = timeInput(p.wake_time || "07:00", (v) => {
-      p.wake_time = v;
-      this._cfgEdited();
-    });
-    const weekendInput = timeInput(p.wake_time_weekend || "08:30", (v) => {
-      p.wake_time_weekend = v;
-      this._cfgEdited();
-    });
-    weekendInput.title = this._t("editor.wake_weekend", "Wake time (weekend)");
-    timeRow.append(
-      labelText(this._t("editor.wake", "Wake time")),
+    // wake times (D-2026-90): this person's mornings — one band per
+    // row with weekday chips and a from–to span. Before "from" the
+    // night still rules, by "to" it is over whatever still lies there.
+    if (!Array.isArray(p.wake_times) || !p.wake_times.length) {
+      p.wake_times = defaultWakeTimes();
+    }
+    const wakeBox = el("div", { class: "de-sched" });
+    const dayName = (d) => {
+      try {
+        return new Intl.DateTimeFormat(this._hass?.language || "en", {
+          weekday: "short",
+        }).format(new Date(2026, 10, 2 + d)); // 2026-11-02 was a Monday
+      } catch {
+        return ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][d];
+      }
+    };
+    const drawWakes = () => {
+      wakeBox.replaceChildren();
+      p.wake_times.forEach((wt, wi) => {
+        const row = el("div", { class: "de-row" });
+        for (let d = 0; d < 7; d++) {
+          const chip = el("label", { class: "de-dayChip" });
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = wt.days.includes(d);
+          cb.addEventListener("change", () => {
+            const days = new Set(wt.days);
+            if (cb.checked) days.add(d);
+            else days.delete(d);
+            if (!days.size) {
+              cb.checked = true; // a band with no day is no band
+              return;
+            }
+            wt.days = [...days].sort((a, b) => a - b);
+            this._cfgDirty();
+          });
+          chip.append(cb, document.createTextNode(" " + dayName(d)));
+          row.appendChild(chip);
+        }
+        // HH:MM compares lexically — the band may never cross itself
+        row.append(
+          timeInput(wt.start, (v) => {
+            wt.start = v;
+            if (wt.end < v) wt.end = v;
+            this._cfgDirty();
+            drawWakes();
+          }),
+          el("span", { text: "–" }),
+          timeInput(wt.end, (v) => {
+            wt.end = v;
+            if (v < wt.start) wt.start = v;
+            this._cfgDirty();
+            drawWakes();
+          }),
+          iconButton(
+            "mdi:trash-can-outline",
+            () => {
+              p.wake_times.splice(wi, 1);
+              this._cfgDirty();
+              drawWakes();
+            },
+            this._t("editor.wake_remove", "Remove wake time")
+          )
+        );
+        wakeBox.appendChild(row);
+      });
+      wakeBox.appendChild(
+        el(
+          "div",
+          { class: "de-addRow" },
+          button("mdi:plus " + this._t("editor.wake_add", "Add wake time"), {
+            onclick: () => {
+              p.wake_times.push({
+                days: [0, 1, 2, 3, 4],
+                start: "07:00",
+                end: "08:00",
+              });
+              this._cfgDirty();
+              drawWakes();
+            },
+          })
+        )
+      );
+    };
+    drawWakes();
+    body.appendChild(
       el(
         "div",
-        { class: "de-timeRow" },
-        wakeInput,
-        el("span", { text: "·" }),
-        weekendInput
-      ),
-      el("div", {
-        class: "de-fieldHelp",
-        text:
-          this._t("editor.wake_help") + " · " + this._t("editor.wake_weekend_help"),
-      })
+        { class: "de-col" },
+        el("div", {
+          class: "de-subLabel",
+          text: this._t("editor.wake_times", "Wake times"),
+        }),
+        el("div", {
+          class: "de-sectionHelp",
+          text: this._t(
+            "editor.wake_times_help",
+            "When this person's night ends: the blinds hold until the from time, an alarm or an empty bed release earlier, and by the to time the night is over for good."
+          ),
+        }),
+        wakeBox
+      )
     );
-    body.appendChild(timeRow);
 
     body.appendChild(
       this._fieldRow(
@@ -3922,6 +4007,16 @@ function timeInput(value, onChange) {
     if (input.value) onChange(input.value);
   });
   return input;
+}
+
+// the two bands every new person starts with — weekdays and the
+// weekend, an hour of snooze grace each (D-2026-90, mirrors the
+// model's default_wake_times)
+function defaultWakeTimes() {
+  return [
+    { days: [0, 1, 2, 3, 4], start: "07:00", end: "08:00" },
+    { days: [5, 6], start: "08:30", end: "09:30" },
+  ];
 }
 
 function iconButton(text, onclick, titleEl = "") {

@@ -2591,3 +2591,87 @@ the wake-up-window help now says exactly when the morning gate opens
 (wake time → +`wake_window_min`, alarm/empty-bed release, end-of-window
 release) instead of hinting. The editor shows the two selects above the
 openings and "Follow the room" as the windows' first choice.
+
+## D-2026-90 · Wake times become the person's own from–to bands
+
+**Context.** A person carried a single `wake_time` plus a weekend
+variant, and every room could add a `wake_window_min` of slack on top.
+The pair read as a mysterious "von–bis" that was nowhere labelled as
+workday/weekend, the slack knob was a fourth place to answer one
+question ("when may the bedroom morning start?"), and the field report
+was blunt: the whole mechanism confused more than it helped.
+
+**Decision.** Persons get `wake_times`: a list of bands, each naming
+its weekdays and an explicit from–to span. Until the *from* the night
+still rules; an alarm that rang or an empty bed release earlier; by the
+*to* the night is over for good — that span *is* the snooze grace the
+room-wide window used to grant, now visible per person per day. No
+band for the weekday and no bed sensor: nothing holds. The pre-heat
+horizon keeps both anchors it had (absent sleepers aim at the *from*,
+sleeping ones at the *to*). The `wake_window_min` bound retires, the
+loader migrates the old pair into two bands with an hour of grace each
+and strips the bound.
+
+**Consequences.** The editor gets a real list editor (weekday chips,
+from, to) instead of two bare time fields; the wake gate's help text
+describes one concept the user can see. Behaviour at defaults is the
+old behaviour; anyone whose room used a custom window finds it as an
+editable per-person span. The D-2026-61/73 gate stays — only its
+clock moved to the person.
+
+## D-2026-91 · The rhythm follows the sun's direction, and the words
+mean their start
+
+**Context.** A December field report: civil dawn at 07:40, living-room
+shutters still down — the room picked "dusk" closes and "dawn" opens,
+and "the down trigger outranks the up trigger" held the shutters down
+until the sun climbed back over the *dusk* line (-1°, past 08:10).
+The pairing rule was written for the evening (so a shutter does not
+open again an hour after closing) and silently taxed the morning with
+it. Two further traps: the trigger elevations sat mid-twillight (-4°)
+where the labels promise their *start* ("Bei Morgengrauen" — not
+"after"), and a morning restart stranded closed covers all day —
+"never open blindly without a prior close decision" outranked a
+fully due up trigger.
+
+**Decision.** The rhythm is directional. While the sun is climbing,
+the up trigger rules on its own line — the morning opens at dawn even
+while the evening's down condition would still technically hold;
+while the sun sinks or rests, the down trigger rules as always. And
+every trigger word fires at the start of what it names: dawn opens at
+the first grey light (-6°, the start of civil dawn), "dark" closes as
+the last light fades (-6° descending), "dusk" keeps its just-after-
+sunset line (-1°), "morning" its +6°. Lastly, the blind-opening guard
+is gone: a due up trigger *is* the permission — opening is never the
+dangerous direction; the sleep deferral and the wake gate still defer
+it, holding is still what an unspoken rhythm does.
+
+**Consequences.** `NIGHT_OPEN_ELEVATION` and `NIGHT_CLOSE_ELEVATION`
+move from -4° to -6° (one line, two directions — the direction picks
+the meaning); the shading domain tracks the sun's trend from tick to
+tick. Mismatches like dusk-close + dawn-open now read exactly as they
+sound: shut down at first dusk, up at first grey. A restart at dawn
+no longer needs the afternoon to notice.
+
+## D-2026-92 · The room's night gets a clock, and the words match
+
+**Context.** With the rhythm directional (D-2026-91) the elevation
+words finally mean what they say — but a fixed "quiet hours start at
+22:15" style of night was only expressible per opening, not per room.
+Field feedback also noted the naming: the room's rhythm rows read
+"Close at night"/"Open at night" while the openings right below simply
+say "Close"/"Open", and the room lacked the "At time" choice its
+openings had.
+
+**Decision.** The room rhythm gains the ``time`` trigger on both sides,
+reading the room's own ``night_down_time``/``night_up_time`` pair —
+the same zero-width guard as an opening's pair (equal times never
+fire). Windows with ``follow`` inherit the clock along with the word.
+The editor labels the room rows "Close" and "Open" like the opening
+rows and shows the time input next to a "time" pick.
+
+**Consequences.** One more vocabulary word in the rhythm (`time`) for
+down and up alike; the room config grows two HH:MM fields with
+22:00/07:00 defaults. A room on the clock behaves day-like outside its
+night span — the up side says "not night → free", which is the whole
+point of naming your own hours.

@@ -273,8 +273,10 @@ const fullCfg = {
       persons: [
         {
           person: "person.rene",
-          wake_time: "07:00",
-          wake_time_weekend: "08:30",
+          wake_times: [
+            { days: [0, 1, 2, 3, 4], start: "06:30", end: "07:30" },
+            { days: [5, 6], start: "08:00", end: "09:00" },
+          ],
           bed_sides: [{ name: "left", side: "left", entity: "binary_sensor.bed_left" }],
           alarm: "binary_sensor.alarm",
           bedroom: "kitchen",
@@ -391,6 +393,7 @@ for (const needle of [
   "lighting",
   "Sensors & facts",
   "Sleeps in",
+  "Wake times",
   "Kitchen West",
 ]) {
   if (!pageText.includes(needle)) {

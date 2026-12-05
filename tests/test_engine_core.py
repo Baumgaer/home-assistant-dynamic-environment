@@ -38,7 +38,7 @@ from custom_components.dynamic_environment.engine.timeutil import (
     is_weekend,
     minutes_until,
     parse_hhmm,
-    wake_time,
+    wake_band,
 )
 
 
@@ -53,9 +53,20 @@ def test_parse_hhmm_and_window_wrap():
     assert in_window(0, "06:30", "06:30")  # equal bounds = all day
 
 
-def test_wake_time_weekend_and_until():
-    assert wake_time("06:30", "08:30", datetime(2026, 11, 25).date()) == 390  # Wed
-    assert wake_time("06:30", "08:30", datetime(2026, 11, 28).date()) == 510  # Sat
+def test_wake_band_weekdays_and_until():
+    """D-2026-90: the first band covering the weekday wins."""
+
+    class _Band:
+        def __init__(self, days, start, end):
+            self.days, self.start, self.end = days, start, end
+
+    bands = [
+        _Band([0, 1, 2, 3, 4], "06:30", "07:30"),
+        _Band([5, 6], "08:00", "09:00"),
+    ]
+    assert wake_band(bands, datetime(2026, 11, 25).date()) == (390, 450)  # Wed
+    assert wake_band(bands, datetime(2026, 11, 28).date()) == (480, 540)  # Sat
+    assert wake_band([], datetime(2026, 11, 28).date()) is None  # no schedule
     assert is_weekend(datetime(2026, 11, 29).date())
     now = datetime(2026, 11, 27, 23, 30)
     assert minutes_until(6 * 60 + 30, now) == pytest.approx(420)

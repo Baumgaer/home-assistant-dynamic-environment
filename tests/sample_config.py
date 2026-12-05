@@ -27,8 +27,10 @@ def raw_for_test_house() -> dict:
             "persons": [
                 {
                     "person": "person.rene",
-                    "wake_time": "06:30",
-                    "wake_time_weekend": "08:00",
+                    "wake_times": [
+                        {"days": [0, 1, 2, 3, 4], "start": "06:30", "end": "07:30"},
+                        {"days": [5, 6], "start": "08:00", "end": "09:00"},
+                    ],
                     "bed_sides": [],
                 }
             ],
