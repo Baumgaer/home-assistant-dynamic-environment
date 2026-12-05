@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.3 — 2026-12-05
 
 ### Added
 - **The room's night can have a clock (D-2026-92).** The room rhythm's
