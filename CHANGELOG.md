@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.6 — 2026-12-07
 
 ### Changed
 - **The robot asks in the room's own words (D-2026-94).** The
