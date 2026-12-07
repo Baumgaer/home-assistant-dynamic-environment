@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.4 — 2026-12-07
 
 ### Fixed
 - **Wall-clock features trust Home Assistant now (D-2026-93).** Wake
