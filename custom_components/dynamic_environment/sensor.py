@@ -3,7 +3,7 @@ and the diagnostics pair that lays the whole decision state bare."""
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CLASS_TRANSIT, DOMAIN
+from .const import CLASS_TRANSIT, DOMAIN, DOMAIN_TASKS
 from .coordinator import DynamicEnvironmentCoordinator
 from .engine.timeutil import in_window, minutes_of
 from .entities import DEEntityBase, async_precreate
@@ -39,6 +39,8 @@ async def async_setup_entry(
                 OccupiedForSensor(coord, area_id),
                 AwayInSensor(coord, area_id),
                 ReheatRateSensor(coord, area_id),
+                LastCleanSensor(coord, area_id),
+                NextAttemptSensor(coord, area_id),
                 AreaDiagnosticsSensor(coord, area_id),
             ]
         )
@@ -176,6 +178,71 @@ class ReheatRateSensor(DEEntityBase, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.coord.areas[self._area_id].reheat_rate
+
+
+def _tasks(coord: DynamicEnvironmentCoordinator):
+    """The cleaning controller, while it exists (D-2026-94)."""
+    from .domains.tasks import TasksController
+
+    controller = next((c for c in coord.controllers if c.domain == DOMAIN_TASKS), None)
+    return controller if isinstance(controller, TasksController) else None
+
+
+class LastCleanSensor(DEEntityBase, SensorEntity):
+    """When this room was last sent to be cleaned (D-2026-94).
+
+    The dispatch-time day mark (D-2026-85) made visible: it stamps when
+    the robot leaves, not when it docks — a failed attempt stamps too,
+    which is exactly what tells a dashboard that the last send did not
+    happen long ago without the room ever getting clean."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:robot-vacuum"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:last_clean",
+            "last_clean",
+            area_id,
+            "last",
+            "clean",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> datetime | None:
+        tasks = _tasks(self.coord)
+        return tasks.zuletzt_fuer(self._area_id) if tasks else None
+
+
+class NextAttemptSensor(DEEntityBase, SensorEntity):
+    """When the next cleaning attempt is due (D-2026-94).
+
+    Only while a failed attempt has a retry pending — a room that is
+    clean, or one that was given up on, shows nothing rather than a
+    misleading time."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:clock-alert-outline"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:next_attempt",
+            "next_attempt",
+            area_id,
+            "next",
+            "attempt",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> datetime | None:
+        tasks = _tasks(self.coord)
+        return tasks.naechste_wiederholung_fuer(self._area_id) if tasks else None
 
 
 def _live_reading(hass, entity_id: str) -> dict:

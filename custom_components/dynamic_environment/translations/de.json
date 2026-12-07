@@ -178,6 +178,12 @@
       "reheat_rate": {
         "name": "Aufheizrate"
       },
+      "last_clean": {
+        "name": "Letzte Reinigung"
+      },
+      "next_attempt": {
+        "name": "Nächster Versuch"
+      },
       "diagnostics": {
         "name": "Diagnose"
       },
@@ -291,9 +297,26 @@
     "floors_help": "Hier ordnest du deine Räume nach Etagen. Die Etagen selbst legst du in Home Assistant an (Einstellungen → Bereiche & Personen). Öffne eine Etage, um ihren gemeinsamen Saugroboter, ihr Putzkalender und ihre Räume einzurichten.",
     "floor_none": "Räume ohne Etage",
     "floor_cleaner": "Saugroboter für diese Etage",
-    "floor_cleaner_help": "Ein Roboter putzt die ganze Etage — er fährt alle Räume nacheinander ab. Bleibt das leer, nimmt das Haus automatisch den Roboter, der in dieser Etage gefunden wird.",
+    "floor_cleaner_help": "Ein Roboter putzt die ganze Etage — er fährt alle Räume nacheinander ab. Bleibt das leer, nimmt das Haus automatisch den Roboter, der in dieser Etage gefunden wird. Ein Roboter, der in älteren Versionen beim Raum eingestellt war, dient diesen Raum weiter, solange die Etage keinen eigenen Roboter hat.",
     "floor_calendar": "Putzkalender",
     "floor_calendar_help": "Ein Kalender bestimmt, wann geputzt werden darf: Läuft dort ein Termin, wird in den Räumen dieser Etage gesaugt. Hat ein Raum einen eigenen Kalender, gilt dort seiner.",
+    "floor_prep": "Vorlauf zur Vorbereitung",
+    "floor_prep_help": "Minuten Warnzeit vor jedem Versuch: Der Roboter kündigt sich an und fährt erst los, wenn die Zeit um ist. 0 schickt die Nachricht direkt mit dem Start.",
+    "floor_urgency": "Dringlichkeit der Ansage",
+    "floor_urgency_help": "Wie nachdrücklich die Vorbereitungsnachricht fragt. Ein Fehlversuch und die Aufgabe melden sich immer mit Warnung — was ankommt, bestimmen die Kanalrechte des Modus.",
+    "urgency_info": "Info",
+    "urgency_warning": "Warnung",
+    "urgency_critical": "Kritisch",
+    "floor_retry": "Wiederholung nach",
+    "floor_retry_help": "Minuten bis zum nächsten Versuch, wenn einer den Raum nicht sauber bekommen hat — etwa weil die Tür zu war und der Roboter zurückkam.",
+    "floor_attempts": "Versuche pro Termin",
+    "floor_attempts_help": "Wie oft der Roboter pro Kalendereintrag geschickt werden darf, bevor der Raum bis zum nächsten Termin aufgegeben wird. 1 schaltet Wiederholungen aus.",
+    "floor_modes": "Putzmodi pro Versuch",
+    "floor_modes_help": "Saugstufen als Kommaliste, eine pro Versuch — der letzte Wert gilt für alle weiteren. Beispiel: leise, turbo. Roboter ohne Saugstufe ignorieren das.",
+    "floor_mop_entity": "Wisch-Auswahl",
+    "floor_mop_entity_help": "Wischen hat in Home Assistant keinen Standard — was der Roboter an eigener Auswahl für Putzmodus, Wischintensität oder Wassermenge hat, kommt hier hinein.",
+    "floor_mop_modes": "Wischmodi pro Versuch",
+    "floor_mop_modes_help": "Werte für diese Auswahl, einer pro Versuch — der letzte Wert wiederholt sich. Beispiel: saugen_wischen, intensiv.",
     "floor_no_rooms": "Auf dieser Etage liegt noch kein konfigurierter Raum — weise Bereiche dort unter Einstellungen → Bereiche zu.",
     "loading": "Konfiguration wird geladen …",
     "not_in_area_registry": "dieser Bereich existiert nicht mehr in Home Assistant — zum Aufräumen entfernen",

@@ -490,6 +490,21 @@ const DEVICE_DOMAINS = {
 };
 const DEVICE_DOMAIN_SET = new Set(Object.values(DEVICE_DOMAINS).flat());
 
+// what a floor with no cleaning settings of its own says (D-2026-94) —
+// the editor's placeholders and the save hygiene both speak these values
+const FLOOR_DEFAULTS = {
+  cleaner: "",
+  cleaning_calendar: "",
+  prep_lead_min: 0,
+  notify_urgency: "info",
+  retry_min: 15,
+  attempts: 3,
+  fan_speeds: "",
+  mop_entity: "",
+  mop_modes: "",
+};
+const FLOOR_KEYS = Object.keys(FLOOR_DEFAULTS);
+
 // ---------------------------------------------------------------------------
 // The panel element
 // ---------------------------------------------------------------------------
@@ -782,10 +797,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
         (s) => s.entity && s.state
       );
       // half-open floor rows never leave the browser (D-2026-76) — an
-      // empty floor object only clutters entry.data
+      // empty floor object only clutters entry.data; a floor counts as
+      // set once anything deviates from the defaults (D-2026-94)
       const floors = {};
       for (const [fid, f] of Object.entries(payload.global.floors || {}))
-        if (f && (f.cleaner || f.cleaning_calendar)) floors[fid] = f;
+        if (
+          f &&
+          FLOOR_KEYS.some((k) => f[k] !== undefined && f[k] !== FLOOR_DEFAULTS[k])
+        )
+          floors[fid] = f;
       payload.global.floors = floors;
     }
     for (const area of Object.values(payload.areas || {}))
@@ -1844,6 +1864,116 @@ class DynamicEnvironmentEditor extends HTMLElement {
               ph: "calendar.cleaning",
               onChange: (v) => setFloor("cleaning_calendar", v || ""),
             })
+          )
+        );
+        // the attempt machinery (D-2026-94): how the robot asks, waits,
+        // retries and which modes each attempt drives
+        const numInput = (key, min, max) => {
+          const f = document.createElement("input");
+          f.type = "number";
+          f.min = min;
+          f.max = max;
+          f.step = 1;
+          f.value = conf[key] ?? "";
+          f.placeholder = `${FLOOR_DEFAULTS[key]}`;
+          f.title = this._tf(
+            "editor.default_hint",
+            { value: `${FLOOR_DEFAULTS[key]}` },
+            `default: ${FLOOR_DEFAULTS[key]}`
+          );
+          f.addEventListener("change", () =>
+            setFloor(key, f.value === "" ? FLOOR_DEFAULTS[key] : Number(f.value))
+          );
+          return f;
+        };
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_prep", "Preparation lead"),
+            this._t(
+              "editor.floor_prep_help",
+              "Minutes of warning before an attempt: the robot announces itself and only leaves the dock once the time has passed. 0 sends the message with the start."
+            ),
+            numInput("prep_lead_min", 0, 120)
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_urgency", "Announcement urgency"),
+            this._t(
+              "editor.floor_urgency_help",
+              "How loudly the preparation message asks. Failures and giving up always announce at warning; what arrives depends on the mode's channel grants."
+            ),
+            el(
+              "div",
+              { class: "de-inputCell" },
+              selectBox(
+                [
+                  { id: "info", label: this._t("editor.urgency_info", "info") },
+                  { id: "warning", label: this._t("editor.urgency_warning", "warning") },
+                  {
+                    id: "critical",
+                    label: this._t("editor.urgency_critical", "critical"),
+                  },
+                ],
+                conf.notify_urgency || FLOOR_DEFAULTS.notify_urgency,
+                (v) => setFloor("notify_urgency", v)
+              )
+            )
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_retry", "Retry after"),
+            this._t(
+              "editor.floor_retry_help",
+              "An attempt where the robot never got cleaning (door shut, dock stuck) gets a new one this many minutes later."
+            ),
+            numInput("retry_min", 1, 720)
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_attempts", "Attempts per booking"),
+            this._t(
+              "editor.floor_attempts_help",
+              "How often the robot may be sent per calendar event before the room is given up on until the next event. 1 switches retrying off."
+            ),
+            numInput("attempts", 1, 10)
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_modes", "Cleaning modes per attempt"),
+            this._t(
+              "editor.floor_modes_help",
+              "Fan speeds as a comma-separated list, one per attempt — the last one repeats. Example: quiet, turbo. A robot without fan speeds ignores this."
+            ),
+            textInput(conf.fan_speeds || "", (v) => setFloor("fan_speeds", v), "")
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_mop_entity", "Mopping select"),
+            this._t(
+              "editor.floor_mop_entity_help",
+              "Mopping has no standard in Home Assistant — the robot's own select for cleaning mode, mop intensity or water flow is what goes here, if it has one."
+            ),
+            this._entityPicker({
+              value: conf.mop_entity || "",
+              domains: ["select"],
+              ph: "select.roomba_mop_mode",
+              onChange: (v) => setFloor("mop_entity", v || ""),
+            })
+          )
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_mop_modes", "Mop modes per attempt"),
+            this._t(
+              "editor.floor_mop_modes_help",
+              "Values for that select, one per attempt — the last one repeats. Example: vacuum_and_mop, deep."
+            ),
+            textInput(conf.mop_modes || "", (v) => setFloor("mop_modes", v), "")
           )
         );
         if (!rooms.length) {

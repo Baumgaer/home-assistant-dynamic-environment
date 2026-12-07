@@ -429,16 +429,28 @@ class DynamicEnvironmentCoordinator:
                             and any(d in enabled for d in spec.domains)
                         ):
                             buckets.setdefault(role, []).append(entity_id)
-            # the floor's robot — an explicitly configured ``cleaner``
-            # role stays the override (role view lists it first)
+            # the robot belongs to the floor (D-2026-94): the floor's
+            # declared robot wins, then a vacuum found in the room, then
+            # the house's only robot — a one-robot home needs no floors.
+            # A legacy per-room ``cleaner`` role entry (pre-floor configs)
+            # is the last fallback and only survives as such: as soon as
+            # another source resolves, the leftover leaves the role view
             if DOMAIN_TASKS in enabled:
                 robot = one_robot.get(floor_of.get(area_id) or "")
+                legacy = False
                 if robot is None:
                     robot = next(
                         (e for e in sorted(ents) if e.startswith("vacuum.")), None
                     )
-                if robot is not None:
+                if robot is None and len(set(one_robot.values())) == 1:
+                    robot = next(iter(one_robot.values()))
+                if robot is None:
+                    robot = next(iter(area.roles.get(ROLE_CLEANER, [])), None)
+                    legacy = robot is not None
+                if robot is not None and not legacy:
                     buckets.setdefault(ROLE_CLEANER, []).append(robot)
+                if not legacy:
+                    area.roles.pop(ROLE_CLEANER, None)
                 # a floor calendar triggers the whole floor; the room's own
                 # calendar role entry always wins (D-2026-76)
                 floor = cfg.global_.floors.get(floor_of.get(area_id) or "")
@@ -468,6 +480,7 @@ class DynamicEnvironmentCoordinator:
                 )
             area.auto = buckets
             area.auto_windows = windows
+            area.floor = floor_of.get(area_id) or ""
             area.zones = zones
 
     # ------------------------------------------------------------ subscriptions
@@ -1340,6 +1353,12 @@ class DynamicEnvironmentCoordinator:
             # side effect — a full config-change fan-out here can feed the
             # tick that flushed it back into a loop (storm guard)
             self.store.mutate(apply, notify=False)
+            # the silent write hands out a freshly parsed config object,
+            # and *parse* cannot know the runtime views — without this
+            # re-application the auto-discovered roles and floor links
+            # would vanish with every learned flush (D-2026-75/94); the
+            # pass is idempotent and as cheap as the registry-event one
+            self._apply_auto()
         except Exception:
             _LOGGER.exception("could not persist learned values")
 

@@ -274,7 +274,8 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
             ui=False,
         ),
         RoleSpec(ROLE_THERMOSTATS, (DOMAIN_HEATING,), ("climate",)),
-        RoleSpec(ROLE_CLEANER, (DOMAIN_TASKS,), ("vacuum",)),
+        # the robot belongs to the floor (D-2026-94) — no room picker
+        RoleSpec(ROLE_CLEANER, (DOMAIN_TASKS,), ("vacuum",), ui=False),
         RoleSpec(ROLE_CLEANING_CALENDAR, (DOMAIN_TASKS,), ("calendar",)),
         RoleSpec(
             ROLE_POWER_SENSOR,

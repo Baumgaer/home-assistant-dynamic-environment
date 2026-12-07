@@ -2704,3 +2704,74 @@ correct behaviour on a mis-zoned OS — the OS clock stops mattering.
 Old stores self-heal on the first write. The test harness ships a
 non-UTC default zone, so time-freezing tests pin
 `dt_util.DEFAULT_TIME_ZONE` through a shared `frozen_clock` helper.
+
+## D-2026-94 · Cleaning attempts: the robot asks first and retries on its own
+
+**Context.** Field report from the beta: the robot was sent into a room
+that was not ready — the door was shut, the room had no edge in the
+passage graph, or a sensor simply never fired — and it came back having
+cleaned nothing. Under D-2026-85 every run end earned the day mark, so
+the missed room stayed dirty until tomorrow's calendar event. The user
+asked for: a configurable retry after a configurable delay, a limited
+number of attempts, a heads-up message ("the robot wants to clean room
+X — please clear the way") with configurable urgency, the cleaning mode
+per attempt where the robot supports it, and the robot configured per
+floor rather than per room.
+
+**Decision.** A dispatched run that ends **without the robot ever
+reporting `cleaning`**, or ends in `error`/`unavailable`, is a *failed
+attempt* — pure robot-state logic, no runtime heuristics about why. The
+floor's `attempts` (default 3) count dispatches per booking; a failed
+attempt schedules the next one after the floor's `retry_min` (default
+15), persisted in the learned store (`clean_try`, `clean_retry_at`) so
+retries survive restarts. Pending retries skip the day mark — the room
+is booked and dirty, that is exactly what the mark was earned for — but
+still bow to occupancy, consideration and passages, and they bow to
+their calendar: if the booking window ends, the retry is abandoned
+("the booking window ended" note + message). Exhausting the attempts
+abandons likewise; the next calendar event starts a fresh cycle.
+A run that did clean clears the attempt state. An explicit `an: true`
+dispatch (D-2026-70) resets the cycle and never counts as a retry.
+
+Before **each** attempt the floor's `prep_lead_min` (default 0) gives
+the household a preparation window: the integration sends "The robot
+wants to clean <room> — please prepare the room and clear the way."
+through the notifications domain at the floor's `notify_urgency`
+(default info) and dispatches only when the lead has passed — once per
+attempt, and a room that turns unready during the lead delays the
+dispatch without re-notification and without burning the attempt.
+Failures and abandonment announce themselves at `warning`. Floors also
+carry `fan_speeds` — a comma-separated list, entry *n* used for
+attempt *n* (the last entry repeats) — sent via `vacuum.set_fan_speed`
+before dispatch, best effort: robots without that service simply clean
+in their own mode. Mopping rides the same scheme (a robot may vacuum,
+mop, or both): Home Assistant core has never standardised mopping —
+brands expose it as select entities ("cleaning mode", "mop intensity",
+"water flow") — so the floor names one such select as `mop_entity` and
+a matching per-attempt list `mop_modes` moves it with
+`select.select_option` before dispatch. Manufacturer-specific service
+calls stay out of reach by design; the entities are what is universal.
+
+The robot **belongs to the floor**: `global.floors[floor].cleaner` is
+the only picker (the per-room `cleaner` role left the editor already
+as a concept — its spec goes `ui=False`). Resolution order: the
+floor's declared robot → a vacuum found in the room → the house's only
+robot, if exactly one exists (a one-robot home needs no floors) → a
+legacy per-room `cleaner` role entry, which `_apply_auto` still
+resolves so pre-floor configs keep working until the next editor save
+writes the cleaned config. Bookings stay per room: a room nobody
+booked is still never auto-cleaned (D-2026-70 unchanged). Two new
+timestamp sensors per area make the machinery visible:
+`…_last_clean` (dispatch-time mark, same value as the day mark) and
+`…_next_attempt` (only while a retry is pending).
+
+**Consequences.** A shut door costs a delayed re-clean, not the whole
+day; the household gets a voice/ask before the robot leaves, which is
+also what makes "door shut" recoverable at all. Single-lane discipline
+holds: a pending prep or retry holds the lane exactly like a running
+robot. Attempt bookkeeping rides the learned store, so it needs no new
+persistence mechanism. The message texts are generated in the
+codebase's language — English — like every other runtime string; the
+notification itself arrives wherever the mode grants allow, and a
+household wanting another wording phrases it via rules on the
+`…_next_attempt` sensor if it needs to.

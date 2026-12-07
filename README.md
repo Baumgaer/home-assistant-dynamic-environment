@@ -150,7 +150,10 @@ motion, heating steps down to the deep setback (comfort −5 °C) while
 the pre-heat learning already computes when to start warming for the
 usual return — ramp, plus a 20-minute safety buffer. Cleaning runs only
 on days booked by the cleaning calendar, once per room, and only while
-the room — and the passages to it — read free of people.
+the room — and the passages to it — read free of people. The robot asks
+first: the floor's preparation lead announces it before it leaves, and
+an attempt that never got cleaning — door shut, robot stuck — retries
+after the floor's delay until the booking's attempts are used up.
 
 **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.
@@ -232,8 +235,10 @@ description; nothing assumes you read this README.
 
 ![Editor](docs/images/editor-main.png)
 
-Rooms live under their Home Assistant **floors** (with a shared vacuum
-per floor and a shelf for floor-less rooms). Every room, floor and
+Rooms live under their Home Assistant **floors** — one vacuum per floor,
+with its preparation lead, announcement urgency, retry delay, attempt
+limit and per-attempt cleaning and mop modes — plus a shelf for
+floor-less rooms. Every room, floor and
 controller has a **power toggle** — off keeps all settings but drops
 the room from the runtime. Room and floor cards wear **your icon sets**:
 whatever the HA registry holds — MDI, the FontAwesome packs or custom
@@ -323,7 +328,8 @@ cross-area assignments.
 Per room the integration creates: a mode **select**, domain **switches**
 (one per controller), comfort-range **numbers** (lux band, deltas, blind
 positions …), fact **sensors** (`lux`, `occupied_for`, `away_in`,
-`reheat_rate`, `diagnostics`) and state **binary sensors** (`occupied`,
+`reheat_rate`, `last_clean`, `next_attempt`, `diagnostics`) and state
+**binary sensors** (`occupied`,
 `consideration`, `sleeping`, `manual_override`, `cleaning`). The house
 gets the mode select, the source sensor and a house diagnostics sensor
 that packs the whole state into one entity.

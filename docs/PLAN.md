@@ -258,7 +258,9 @@ Entry "Dynamic Environment"
 │  ├─ zones: { name: { presence: [], rooms: [area_id…], sleep: bool } }
 │  │          (house-wide zone library, D-2026-74; the room's lamps join
 │  │          through its entity settings, areas see a runtime view)
-│  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar } }
+│  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar, prep_lead_min,
+│  │            notify_urgency, retry_min, attempts, fan_speeds,
+│  │            mop_entity, mop_modes } }                # D-2026-76/94
 │  │          (one robot + one trigger per floor, D-2026-76)
 │  └─ areas:
 │     └─ <area_id>                       (every HA area is a room by

@@ -178,6 +178,12 @@
       "reheat_rate": {
         "name": "Reheat Rate"
       },
+      "last_clean": {
+        "name": "Last Cleaning"
+      },
+      "next_attempt": {
+        "name": "Next Attempt"
+      },
       "diagnostics": {
         "name": "Diagnostics"
       },
@@ -291,9 +297,26 @@
     "floors_help": "Organise your rooms by storey. The storeys themselves are created in Home Assistant (Settings → Areas & People). Open a storey to set up its shared vacuum cleaner and cleaning calendar, and to reach its rooms.",
     "floor_none": "Rooms without a floor",
     "floor_cleaner": "Vacuum for this floor",
-    "floor_cleaner_help": "One robot cleans the whole storey — it drives through every room on it one after the other. If you leave this empty, the robot found on the storey is used automatically.",
+    "floor_cleaner_help": "One robot cleans the whole storey — it drives through every room on it one after the other. If you leave this empty, the robot found on the storey is used automatically. A robot left on a room from older versions keeps serving that room only while the storey has no robot of its own.",
     "floor_calendar": "Cleaning calendar",
     "floor_calendar_help": "A calendar decides when cleaning is allowed: As soon as an event is running there, the rooms on this floor are vacuumed — a room that has its own calendar follows it instead.",
+    "floor_prep": "Preparation lead",
+    "floor_prep_help": "Minutes of warning before an attempt: the robot announces itself and only leaves its dock once the time has passed. 0 sends the message together with the start.",
+    "floor_urgency": "Announcement urgency",
+    "floor_urgency_help": "How loudly the preparation message asks. A failed attempt and giving up always announce at warning — what arrives depends on the mode's channel grants.",
+    "urgency_info": "info",
+    "urgency_warning": "warning",
+    "urgency_critical": "critical",
+    "floor_retry": "Retry after",
+    "floor_retry_help": "Minutes until the next attempt when one did not get the room clean — e.g. the door was shut and the robot came back.",
+    "floor_attempts": "Attempts per booking",
+    "floor_attempts_help": "How often the robot may be sent per calendar event before the room is given up on until the next event. 1 switches retrying off.",
+    "floor_modes": "Cleaning modes per attempt",
+    "floor_modes_help": "Fan speeds as a comma-separated list, one per attempt — the last value repeats. Example: quiet, turbo. Robots without fan speeds ignore this.",
+    "floor_mop_entity": "Mopping select",
+    "floor_mop_entity_help": "Mopping has no standard in Home Assistant — whatever the robot offers as its own select for cleaning mode, mop intensity or water flow goes here.",
+    "floor_mop_modes": "Mop modes per attempt",
+    "floor_mop_modes_help": "Values for that select, one per attempt — the last value repeats. Example: vacuum_and_mop, deep.",
     "floor_no_rooms": "No configured room lives on this floor yet — assign areas to it under Settings → Areas.",
     "loading": "Loading configuration …",
     "not_in_area_registry": "this area no longer exists in Home Assistant — remove it to clean up",

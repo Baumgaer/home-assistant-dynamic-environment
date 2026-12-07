@@ -111,7 +111,7 @@ reason label.
 | `shading` | `position` (0 = open, 100 = closed) |
 | `heating` | `preset` (`comfort`, `eco`, `eco_deep`, `sleep`, `frost`) |
 | `notifications` | `message` (required), `urgency: info/warning/critical` |
-| `tasks` | `on: true` re-queues the area, `on: false` stops its run |
+| `tasks` | `on: true` re-queues the area — lifting day mark, calendar gate and the attempt cycle — `on: false` stops its run and cancels a pending preparation |
 
 The shading `position` is a closing degree and every cover position the
 integration is asked for or configured to speak is one: 0 is fully

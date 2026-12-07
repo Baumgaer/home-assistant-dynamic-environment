@@ -3,6 +3,38 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Added
+- **The robot asks, waits and retries (D-2026-94).** An attempt where
+  the robot never got cleaning — door shut, dock stuck, robot never
+  left — is no longer the room's last chance for the day: the floor's
+  **Retry after** schedules the next attempt (past calendar and day
+  mark — the room is booked and still dirty) until its **Attempts per
+  booking** are used up, then says so and waits for the next calendar
+  event. Before every attempt the floor's **Preparation lead** gives
+  the household warning minutes of "the robot wants to clean <room> —
+  please clear the way" at the chosen urgency. Retries survive
+  restarts; a run that cleaned resets the cycle. New per-area sensors:
+  **Last Cleaning** and **Next Attempt**.
+- **Cleaning modes per attempt (D-2026-94).** The floor can name fan
+  speeds and — via the robot's own mopping select, since Home Assistant
+  never standardised mopping — mop modes as comma-separated lists:
+  attempt 1 quiet and gentle, attempt 2 the way it has to work.
+  Robots without either simply clean in their own mode.
+- **The robot belongs to the floor, fully (D-2026-94).** The room cards
+  lost their per-room robot picker: the floor's robot wins, then a
+  vacuum found in the room, then the house's only robot — a leftover
+  room robot from older versions only serves its room while the floor
+  resolves nothing else.
+
+### Fixed
+- **Learning no longer wipes the discovered world.** Persisting a
+  learned value handed out a freshly parsed config without the
+  auto-discovered roles and floor links — until the next registry
+  event, presence sensors and floor robots were simply gone. The
+  silent write re-applies the runtime views now.
+
 ## 0.9.4 — 2026-12-07
 
 ### Fixed

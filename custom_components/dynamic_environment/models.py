@@ -241,6 +241,33 @@ class FloorConfig:
     #: without their own cleaning calendar inherit it (D-2026-76)
     cleaning_calendar: str = ""
 
+    #: minutes of preparation between "please clear the way" and the
+    #: robot actually leaving the dock (D-2026-94); 0 sends no wait
+    prep_lead_min: int = 0
+
+    #: urgency of the preparation message (D-2026-94); failures and
+    #: abandonment always announce themselves at ``warning``
+    notify_urgency: str = "info"
+
+    #: minutes to wait before the next attempt after one failed (D-2026-94)
+    retry_min: int = 15
+
+    #: dispatches per booking before the room is given up on (D-2026-94)
+    attempts: int = 3
+
+    #: comma-separated cleaning modes, entry n for attempt n, the last
+    #: one repeats (D-2026-94); empty leaves the robot in its own mode
+    fan_speeds: str = ""
+
+    #: the robot's mopping select (cleaning mode / mop intensity / water
+    #: flow — HA core has no standard service for it, so the entity is
+    #: what's configurable, D-2026-94)
+    mop_entity: str = ""
+
+    #: comma-separated mop modes per attempt, same indexing as
+    #: :attr:`fan_speeds` (D-2026-94); empty leaves mopping as it is
+    mop_modes: str = ""
+
 
 @dataclass(slots=True)
 class WindowConfig:
@@ -397,6 +424,9 @@ class AreaConfig:
     auto_windows: list[WindowConfig] = field(
         default_factory=list, repr=False, compare=False
     )
+    #: the HA floor this area lives on, "" when it has none (D-2026-94) —
+    #: that floor's cleaning settings steer the room
+    floor: str = field(default="", repr=False, compare=False)
     #: global exception set injected by :func:`parse` (D-2026-26); never
     #: dumped back — the raw config keeps excluded entities where they are,
     #: only the runtime view skips them (reversible by un-excluding)
@@ -669,6 +699,23 @@ _FLOOR_SCHEMA = vol.Schema(
     {
         vol.Optional("cleaner", default=""): vol.Any("", _ENTITY_ID),
         vol.Optional("cleaning_calendar", default=""): vol.Any("", _ENTITY_ID),
+        # the attempt machinery of D-2026-94 lives on the floor, next
+        # to the robot it steers
+        vol.Optional("prep_lead_min", default=0): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=120)
+        ),
+        vol.Optional("notify_urgency", default="info"): vol.In(
+            ("info", "warning", "critical")
+        ),
+        vol.Optional("retry_min", default=15): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=720)
+        ),
+        vol.Optional("attempts", default=3): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=10)
+        ),
+        vol.Optional("fan_speeds", default=""): str,
+        vol.Optional("mop_entity", default=""): vol.Any("", _ENTITY_ID),
+        vol.Optional("mop_modes", default=""): str,
     }
 )
 
@@ -1039,7 +1086,15 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         },
         floors={
             fid: FloorConfig(
-                cleaner=f["cleaner"], cleaning_calendar=f["cleaning_calendar"]
+                cleaner=f["cleaner"],
+                cleaning_calendar=f["cleaning_calendar"],
+                prep_lead_min=f["prep_lead_min"],
+                notify_urgency=f["notify_urgency"],
+                retry_min=f["retry_min"],
+                attempts=f["attempts"],
+                fan_speeds=f["fan_speeds"].strip(),
+                mop_entity=f["mop_entity"],
+                mop_modes=f["mop_modes"].strip(),
             )
             for fid, f in g[CONF_FLOORS].items()
         },
@@ -1169,6 +1224,13 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 fid: {
                     "cleaner": f.cleaner,
                     "cleaning_calendar": f.cleaning_calendar,
+                    "prep_lead_min": f.prep_lead_min,
+                    "notify_urgency": f.notify_urgency,
+                    "retry_min": f.retry_min,
+                    "attempts": f.attempts,
+                    "fan_speeds": f.fan_speeds,
+                    "mop_entity": f.mop_entity,
+                    "mop_modes": f.mop_modes,
                 }
                 for fid, f in config.global_.floors.items()
             },
@@ -1293,5 +1355,9 @@ def _validate_semantics(config: HouseConfig) -> None:
     for fid, floor in config.global_.floors.items():
         if floor.cleaner and not floor.cleaner.startswith("vacuum."):
             errors.append(f"floor '{fid}': cleaner '{floor.cleaner}' is not a vacuum")
+        if floor.mop_entity and not floor.mop_entity.startswith("select."):
+            errors.append(
+                f"floor '{fid}': mop entity '{floor.mop_entity}' is not a select"
+            )
     if errors:
         raise ConfigError("; ".join(errors))
