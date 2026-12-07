@@ -147,6 +147,11 @@ CONF_NIGHT_DOWN_AT: Final = "night_down_at"  # the room's night rhythm (D-2026-8
 CONF_NIGHT_UP_AT: Final = "night_up_at"
 CONF_NIGHT_DOWN_TIME: Final = "night_down_time"  # the rhythm's exact times (D-2026-92)
 CONF_NIGHT_UP_TIME: Final = "night_up_time"
+# the room's cleaning announcement (D-2026-94) — the message the robot
+# sends before an attempt, its urgency and the lead it then waits
+CONF_PREP_MESSAGE: Final = "prep_message"
+CONF_PREP_URGENCY: Final = "prep_urgency"
+CONF_PREP_LEAD_MIN: Final = "prep_lead_min"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)

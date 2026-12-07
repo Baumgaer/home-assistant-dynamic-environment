@@ -151,9 +151,9 @@ the pre-heat learning already computes when to start warming for the
 usual return — ramp, plus a 20-minute safety buffer. Cleaning runs only
 on days booked by the cleaning calendar, once per room, and only while
 the room — and the passages to it — read free of people. The robot asks
-first: the floor's preparation lead announces it before it leaves, and
-an attempt that never got cleaning — door shut, robot stuck — retries
-after the floor's delay until the booking's attempts are used up.
+first, in the room's own words if it has any, and an attempt that never
+got cleaning — door shut, robot stuck — retries after the floor's delay
+until the booking's attempts are used up.
 
 **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.
@@ -235,9 +235,9 @@ description; nothing assumes you read this README.
 
 ![Editor](docs/images/editor-main.png)
 
-Rooms live under their Home Assistant **floors** — one vacuum per floor,
-with its preparation lead, announcement urgency, retry delay, attempt
-limit and per-attempt cleaning and mop modes — plus a shelf for
+Rooms live under their Home Assistant **floors** — one vacuum per floor
+with its retry delay and attempt limit, while every room announces its
+attempts in its own words — plus a shelf for
 floor-less rooms. Every room, floor and
 controller has a **power toggle** — off keeps all settings but drops
 the room from the runtime. Room and floor cards wear **your icon sets**:

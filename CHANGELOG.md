@@ -3,6 +3,23 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Changed
+- **The robot asks in the room's own words (D-2026-94).** The
+  preparation announcement left the floor for the room: each room
+  carries its own text — `{room}` stands for the room's name — plus its
+  urgency and preparation lead, and a room with no message sends
+  nothing and leaves at once. Settings from 0.9.5 on the floor are
+  swept away on the first load.
+- **The robot decides how hard it cleans (D-2026-94).** The
+  per-attempt fan-speed and mop-mode lists shipped with 0.9.5 and are
+  retired again the same day: the scheduler never touches fan speeds or
+  mopping selects — robots clean in their own modes.
+- **The floor card reads like the room cards (D-2026-94).** Its rows
+  are grouped under **Basics**, **Failed attempts** and **Rooms**
+  headings, each with a short explanation.
+
 ## 0.9.5 — 2026-12-07
 
 ### Added

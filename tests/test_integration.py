@@ -3501,9 +3501,12 @@ async def test_floor_robot_serves_its_floor(
 # ------------------------------------------------ cleaning attempts (D-2026-94)
 
 
-def _raw_cellar_floor(floor_id: str, **floor_settings) -> dict:
+def _raw_cellar_floor(
+    floor_id: str, cellar: dict | None = None, **floor_settings
+) -> dict:
     """A one-room-on-a-floor house to exercise the attempt machinery:
-    the cellar is booked, empty, and nothing but the floor steers it."""
+    the cellar is booked, empty, and nothing but the floor steers it.
+    *cellar* adds raw per-area settings (the announcement of D-2026-94)."""
     return {
         "version": 1,
         "global": {
@@ -3517,6 +3520,7 @@ def _raw_cellar_floor(floor_id: str, **floor_settings) -> dict:
                     "cleaning_calendar": ["calendar.cellar_cleaning"],
                     "push_target": ["notify.cellar_phone"],
                 },
+                **(cellar or {}),
             }
         },
         "graph": {"edges": []},
@@ -3539,9 +3543,6 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         hass.states.async_set("calendar.lr_cleaning", "on")
         await coord.force_recompute()
         assert start, "attempt 1 goes out"
-        assert any("clear the way" in str(c.data) for c in push), (
-            "the household is asked first"
-        )
         start.clear()
         push.clear()
 
@@ -3669,20 +3670,32 @@ async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
 async def test_prep_lead_asks_before_sending(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-94: the floor's preparation lead sends the message first and
-    the robot only when the time has passed — one message per attempt."""
+    """D-2026-94: a room with an announcement of its own sends it first,
+    {room} filled in, and the robot only when the lead has passed — one
+    message per attempt."""
     start = async_mock_service(hass, "vacuum", "start")
     push = async_mock_service(hass, "notify", "cellar_phone")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     hass.states.async_set("vacuum.roomba", "docked")
     with frozen_clock("2026-06-22 10:00:00") as clock:
-        await setup_de(hass, _raw_cellar_floor(floor.floor_id, prep_lead_min=5))
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                cellar={
+                    "prep_message": "Robot into {room}, please clear the way",
+                    "prep_lead_min": 5,
+                },
+            ),
+        )
         coord = coord_of(hass)
         hass.states.async_set("calendar.cellar_cleaning", "on")
         await coord.force_recompute()
         assert not start, "the robot waits out the lead"
-        assert any("clear the way" in str(c.data) for c in push)
+        assert any(
+            "Robot into Cellar, please clear the way" in str(c.data) for c in push
+        ), "the room's own message, {room} naming the room"
 
         clock.tick(timedelta(minutes=4))
         await coord.force_recompute()
@@ -3695,60 +3708,23 @@ async def test_prep_lead_asks_before_sending(
         assert len(push) == 1, "one message per attempt"
 
 
-async def test_per_attempt_modes_drive_fan_speed_and_mop(
+async def test_room_without_announcement_leaves_silently(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-94: attempt n takes entry n of the floor's mode lists — and
-    the last entry repeats for every attempt after it."""
+    """D-2026-94: no message configured means no message — the robot
+    leaves at once without asking; only failures still announce."""
     start = async_mock_service(hass, "vacuum", "start")
-    fan = async_mock_service(hass, "vacuum", "set_fan_speed")
+    push = async_mock_service(hass, "notify", "cellar_phone")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     hass.states.async_set("vacuum.roomba", "docked")
-    hass.states.async_set("select.roomba_mop", "standard")
-    with frozen_clock("2026-06-22 10:00:00") as clock:
-        await setup_de(
-            hass,
-            _raw_cellar_floor(
-                floor.floor_id,
-                retry_min=2,
-                fan_speeds="quiet, turbo",
-                mop_entity="select.roomba_mop",
-                mop_modes="deep, scrub",
-            ),
-        )
-        # mocked after setup: DE's own select platform would otherwise
-        # re-register (and thereby shadow) the mock service
-        mop = async_mock_service(hass, "select", "select_option")
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(hass, _raw_cellar_floor(floor.floor_id))
         coord = coord_of(hass)
         hass.states.async_set("calendar.cellar_cleaning", "on")
         await coord.force_recompute()
-        await hass.async_block_till_done()  # let the mocked services record
-        assert start, "attempt 1"
-        assert fan[0].data["fan_speed"] == "quiet"
-        assert mop[0].data["option"] == "deep"
-
-        # attempt 1 fails, attempt 2 takes the next entries...
-        clock.tick(timedelta(minutes=11))
-        await coord.force_recompute()
-        await hass.async_block_till_done()
-        clock.tick(timedelta(minutes=2))
-        await coord.force_recompute()
-        await hass.async_block_till_done()
-        assert len(start) == 2, "the retry goes out"
-        assert fan[1].data["fan_speed"] == "turbo"
-        assert mop[1].data["option"] == "scrub"
-
-        # ...and a third attempt would stay on the last one (attempts allow 3)
-        clock.tick(timedelta(minutes=11))
-        await coord.force_recompute()
-        await hass.async_block_till_done()
-        clock.tick(timedelta(minutes=2))
-        await coord.force_recompute()
-        await hass.async_block_till_done()
-        assert len(start) == 3, "the default of three attempts allows a third"
-        assert fan[2].data["fan_speed"] == "turbo"
-        assert mop[2].data["option"] == "scrub"
+        assert start, "the booked room is cleaned without a word"
+        assert not push, "nothing was announced"
 
 
 async def test_floor_robot_outranks_the_legacy_room_role(

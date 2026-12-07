@@ -495,13 +495,8 @@ const DEVICE_DOMAIN_SET = new Set(Object.values(DEVICE_DOMAINS).flat());
 const FLOOR_DEFAULTS = {
   cleaner: "",
   cleaning_calendar: "",
-  prep_lead_min: 0,
-  notify_urgency: "info",
   retry_min: 15,
   attempts: 3,
-  fan_speeds: "",
-  mop_entity: "",
-  mop_modes: "",
 };
 const FLOOR_KEYS = Object.keys(FLOOR_DEFAULTS);
 
@@ -1756,6 +1751,93 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
+  // the room's own preparation announcement (D-2026-94): what the robot
+  // asks before an attempt, how loudly and how far ahead — a room with
+  // no message says nothing and leaves at once
+  _announceBody(area) {
+    const box = document.createDocumentFragment();
+    box.appendChild(
+      el("div", {
+        class: "de-subLabel",
+        text: this._t("editor.cleaning_announce", "Before every attempt"),
+      })
+    );
+    // defaults are not written — an untouched room stays silent in
+    // entry.data, and an empty message is the whole announcement
+    const setPrep = (key, value, fallback) => {
+      if (value === "" || value === fallback) delete area[key];
+      else area[key] = value;
+      this._cfgDirty();
+    };
+    box.appendChild(
+      this._fieldRow(
+        this._t("editor.prep_message", "Announcement"),
+        this._t(
+          "editor.prep_message_help",
+          "What the robot asks before each attempt; {room} stands for the room's name. Without a message nothing is announced — the robot then leaves without a word."
+        ),
+        el(
+          "div",
+          { class: "de-inputCell" },
+          textInput(
+            area.prep_message || "",
+            (v) => setPrep("prep_message", v.trim(), ""),
+            this._t(
+              "editor.prep_message_ph",
+              "The robot wants to clean {room} — please clear the way"
+            )
+          )
+        )
+      )
+    );
+    box.appendChild(
+      this._fieldRow(
+        this._t("editor.prep_urgency", "Urgency"),
+        this._t(
+          "editor.prep_urgency_help",
+          "How loudly the announcement asks — which channels it reaches follows the mode's grants. Failed attempts and giving up always announce at warning."
+        ),
+        el(
+          "div",
+          { class: "de-inputCell" },
+          selectBox(
+            [
+              { id: "info", label: this._t("editor.urgency_info", "info") },
+              { id: "warning", label: this._t("editor.urgency_warning", "warning") },
+              {
+                id: "critical",
+                label: this._t("editor.urgency_critical", "critical"),
+              },
+            ],
+            area.prep_urgency || "info",
+            (v) => setPrep("prep_urgency", v, "info")
+          )
+        )
+      )
+    );
+    const lead = document.createElement("input");
+    lead.type = "number";
+    lead.min = 0;
+    lead.max = 120;
+    lead.step = 1;
+    lead.value = Number.isFinite(area.prep_lead_min) ? area.prep_lead_min : "";
+    lead.placeholder = "0";
+    lead.addEventListener("change", () =>
+      setPrep("prep_lead_min", lead.value === "" ? 0 : Number(lead.value), 0)
+    );
+    box.appendChild(
+      this._fieldRow(
+        this._t("editor.prep_lead", "Preparation lead (min)"),
+        this._t(
+          "editor.prep_lead_help",
+          "Minutes between the announcement and leaving the dock — time to pick things up off the floor. 0 sends both in the same breath."
+        ),
+        lead
+      )
+    );
+    return box;
+  }
+
   // ---------------------------------------------------------------- floors --
   // One collapsible card per HA floor (D-2026-76): the floor's robot is
   // declared once here, the room cards live inside.
@@ -1836,7 +1918,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
           }
         : null,
       build: (body) => {
-        body.appendChild(
+        // the floor card groups like the room cards (D-2026-94): the
+        // basics of its shared robot, the fate of failed attempts, then
+        // the rooms themselves — every heading with its short reading
+        const basics = this._section(
+          "mdi:broom",
+          this._t("editor.floor_basics", "Basics"),
+          this._t(
+            "editor.floor_basics_help",
+            "Rooms follow their Home Assistant floor; the floor decides who cleans them and when. One robot does the whole floor — bookings stay per room."
+          )
+        );
+        basics.appendChild(
           this._fieldRow(
             this._t("editor.floor_cleaner", "Vacuum for this floor"),
             this._t(
@@ -1851,7 +1944,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             })
           )
         );
-        body.appendChild(
+        basics.appendChild(
           this._fieldRow(
             this._t("editor.floor_calendar", "Cleaning calendar"),
             this._t(
@@ -1866,8 +1959,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
             })
           )
         );
-        // the attempt machinery (D-2026-94): how the robot asks, waits,
-        // retries and which modes each attempt drives
+        body.appendChild(basics);
+        // the attempt machinery (D-2026-94): what happens when a run
+        // fails — how the robot decides to clean is its own business
+        const retries = this._section(
+          "mdi:restart",
+          this._t("editor.floor_retries", "Failed attempts"),
+          this._t(
+            "editor.floor_retries_help",
+            "An attempt where the robot never got cleaning — door shut, dock stuck — is not the room's last chance: it is repeated after a delay, up to the limit per booking. How hard or with which accessories the robot cleans is its own decision."
+          )
+        );
         const numInput = (key, min, max) => {
           const f = document.createElement("input");
           f.type = "number";
@@ -1886,42 +1988,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           );
           return f;
         };
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_prep", "Preparation lead"),
-            this._t(
-              "editor.floor_prep_help",
-              "Minutes of warning before an attempt: the robot announces itself and only leaves the dock once the time has passed. 0 sends the message with the start."
-            ),
-            numInput("prep_lead_min", 0, 120)
-          )
-        );
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_urgency", "Announcement urgency"),
-            this._t(
-              "editor.floor_urgency_help",
-              "How loudly the preparation message asks. Failures and giving up always announce at warning; what arrives depends on the mode's channel grants."
-            ),
-            el(
-              "div",
-              { class: "de-inputCell" },
-              selectBox(
-                [
-                  { id: "info", label: this._t("editor.urgency_info", "info") },
-                  { id: "warning", label: this._t("editor.urgency_warning", "warning") },
-                  {
-                    id: "critical",
-                    label: this._t("editor.urgency_critical", "critical"),
-                  },
-                ],
-                conf.notify_urgency || FLOOR_DEFAULTS.notify_urgency,
-                (v) => setFloor("notify_urgency", v)
-              )
-            )
-          )
-        );
-        body.appendChild(
+        retries.appendChild(
           this._fieldRow(
             this._t("editor.floor_retry", "Retry after"),
             this._t(
@@ -1931,7 +1998,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             numInput("retry_min", 1, 720)
           )
         );
-        body.appendChild(
+        retries.appendChild(
           this._fieldRow(
             this._t("editor.floor_attempts", "Attempts per booking"),
             this._t(
@@ -1941,41 +2008,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             numInput("attempts", 1, 10)
           )
         );
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_modes", "Cleaning modes per attempt"),
-            this._t(
-              "editor.floor_modes_help",
-              "Fan speeds as a comma-separated list, one per attempt — the last one repeats. Example: quiet, turbo. A robot without fan speeds ignores this."
-            ),
-            textInput(conf.fan_speeds || "", (v) => setFloor("fan_speeds", v), "")
-          )
-        );
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_mop_entity", "Mopping select"),
-            this._t(
-              "editor.floor_mop_entity_help",
-              "Mopping has no standard in Home Assistant — the robot's own select for cleaning mode, mop intensity or water flow is what goes here, if it has one."
-            ),
-            this._entityPicker({
-              value: conf.mop_entity || "",
-              domains: ["select"],
-              ph: "select.roomba_mop_mode",
-              onChange: (v) => setFloor("mop_entity", v || ""),
-            })
-          )
-        );
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_mop_modes", "Mop modes per attempt"),
-            this._t(
-              "editor.floor_mop_modes_help",
-              "Values for that select, one per attempt — the last one repeats. Example: vacuum_and_mop, deep."
-            ),
-            textInput(conf.mop_modes || "", (v) => setFloor("mop_modes", v), "")
-          )
-        );
+        body.appendChild(retries);
         if (!rooms.length) {
           body.appendChild(
             hint(
@@ -1986,7 +2019,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
             )
           );
         }
-        for (const areaId of rooms) body.appendChild(this._roomCard(areaId));
+        const roomsBox = this._section(
+          "mdi:sofa-outline",
+          this._t("editor.floor_rooms", "Rooms"),
+          this._t(
+            "editor.floor_rooms_help",
+            "Cleaning is booked per room: what a room announces before an attempt and how long it grants for the preparation, you set on its card."
+          )
+        );
+        for (const areaId of rooms) roomsBox.appendChild(this._roomCard(areaId));
+        body.appendChild(roomsBox);
       },
     });
   }
@@ -3335,6 +3377,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
               for (const [name, spec] of specs)
                 body.appendChild(this._boundRow(area, name, spec));
             }
+            // cleaning asks the household before every attempt (D-2026-94)
+            if (d === "tasks") body.appendChild(this._announceBody(area));
           },
         })
       );

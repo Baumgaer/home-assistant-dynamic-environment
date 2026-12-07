@@ -46,6 +46,9 @@ from .const import (
     CONF_NIGHT_UP_TIME,
     CONF_OPT_OUT,
     CONF_PERSONS,
+    CONF_PREP_LEAD_MIN,
+    CONF_PREP_MESSAGE,
+    CONF_PREP_URGENCY,
     CONF_PROMOTE_AFTER_MIN,
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
@@ -241,32 +244,11 @@ class FloorConfig:
     #: without their own cleaning calendar inherit it (D-2026-76)
     cleaning_calendar: str = ""
 
-    #: minutes of preparation between "please clear the way" and the
-    #: robot actually leaving the dock (D-2026-94); 0 sends no wait
-    prep_lead_min: int = 0
-
-    #: urgency of the preparation message (D-2026-94); failures and
-    #: abandonment always announce themselves at ``warning``
-    notify_urgency: str = "info"
-
     #: minutes to wait before the next attempt after one failed (D-2026-94)
     retry_min: int = 15
 
     #: dispatches per booking before the room is given up on (D-2026-94)
     attempts: int = 3
-
-    #: comma-separated cleaning modes, entry n for attempt n, the last
-    #: one repeats (D-2026-94); empty leaves the robot in its own mode
-    fan_speeds: str = ""
-
-    #: the robot's mopping select (cleaning mode / mop intensity / water
-    #: flow — HA core has no standard service for it, so the entity is
-    #: what's configurable, D-2026-94)
-    mop_entity: str = ""
-
-    #: comma-separated mop modes per attempt, same indexing as
-    #: :attr:`fan_speeds` (D-2026-94); empty leaves mopping as it is
-    mop_modes: str = ""
 
 
 @dataclass(slots=True)
@@ -405,6 +387,13 @@ class AreaConfig:
     #: up at ``night_up_time``; equal times never fire (D-2026-92)
     night_down_time: str = "22:00"
     night_up_time: str = "07:00"
+    #: what the robot announces before a cleaning attempt in this room
+    #: (D-2026-94); ``{room}`` stands for the room's name and an empty
+    #: message means no announcement and no waiting
+    prep_message: str = ""
+    prep_urgency: str = "info"
+    #: minutes between the announcement and the dispatch (D-2026-94)
+    prep_lead_min: int = 0
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -699,23 +688,14 @@ _FLOOR_SCHEMA = vol.Schema(
     {
         vol.Optional("cleaner", default=""): vol.Any("", _ENTITY_ID),
         vol.Optional("cleaning_calendar", default=""): vol.Any("", _ENTITY_ID),
-        # the attempt machinery of D-2026-94 lives on the floor, next
-        # to the robot it steers
-        vol.Optional("prep_lead_min", default=0): vol.All(
-            vol.Coerce(int), vol.Range(min=0, max=120)
-        ),
-        vol.Optional("notify_urgency", default="info"): vol.In(
-            ("info", "warning", "critical")
-        ),
+        # the retry policy of D-2026-94 lives on the floor, next to the
+        # robot it steers; *how* the robot cleans is its own business
         vol.Optional("retry_min", default=15): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=720)
         ),
         vol.Optional("attempts", default=3): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=10)
         ),
-        vol.Optional("fan_speeds", default=""): str,
-        vol.Optional("mop_entity", default=""): vol.Any("", _ENTITY_ID),
-        vol.Optional("mop_modes", default=""): str,
     }
 )
 
@@ -782,6 +762,14 @@ _AREA_SCHEMA = vol.Schema(
         # the night hours the "time" picks of the rhythm read (D-2026-92)
         vol.Optional(CONF_NIGHT_DOWN_TIME, default="22:00"): _HHMM,
         vol.Optional(CONF_NIGHT_UP_TIME, default="07:00"): _HHMM,
+        # the cleaning announcement of this room (D-2026-94)
+        vol.Optional(CONF_PREP_MESSAGE, default=""): str,
+        vol.Optional(CONF_PREP_URGENCY, default="info"): vol.In(
+            ("info", "warning", "critical")
+        ),
+        vol.Optional(CONF_PREP_LEAD_MIN, default=0): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=120)
+        ),
     }
 )
 
@@ -885,6 +873,45 @@ def _hhmm_add(value: str, minutes: int) -> str:
     return f"{total // 60:02d}:{total % 60:02d}"
 
 
+#: floor keys dropped the same day D-2026-94 shipped: the announcement
+#: moved to the room and the robot keeps its cleaning/mopping to itself
+_RETIRED_FLOOR_KEYS = frozenset(
+    {
+        "prep_lead_min",
+        "notify_urgency",
+        "fan_speeds",
+        "mop_entity",
+        "mop_modes",
+    }
+)
+
+
+def _migrate_floors(raw: dict[str, Any]) -> dict[str, Any]:
+    """Sweep the retired per-floor cleaning keys out of a stored config.
+
+    The first cut of D-2026-94 put the preparation lead, the
+    announcement urgency and per-attempt cleaning/mop modes on the
+    floor; the floor keeps only the robot, its calendar and its retry
+    policy now. The lead and urgency live on each room instead
+    (:attr:`AreaConfig.prep_message`), and how hard the robot scrubs is
+    its own decision again — so the old keys are simply dropped.
+    """
+    g = raw.get(CONF_GLOBAL)
+    if not isinstance(g, dict) or not isinstance(g.get(CONF_FLOORS), dict):
+        return raw
+    floors: dict[str, Any] = {}
+    dirty = False
+    for fid, f in g[CONF_FLOORS].items():
+        if isinstance(f, dict) and _RETIRED_FLOOR_KEYS & f.keys():
+            floors[fid] = {k: v for k, v in f.items() if k not in _RETIRED_FLOOR_KEYS}
+            dirty = True
+        else:
+            floors[fid] = f
+    if not dirty:
+        return raw
+    return {**raw, CONF_GLOBAL: {**g, CONF_FLOORS: floors}}
+
+
 def _migrate_persons(raw: dict[str, Any]) -> dict[str, Any]:
     """Turn the retired wake pair into wake bands (D-2026-90).
 
@@ -934,6 +961,7 @@ def _migrate_persons(raw: dict[str, Any]) -> dict[str, Any]:
 def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
     """Sweep retired keys and layouts out of stored configs before validation."""
     raw = _migrate_persons(raw)
+    raw = _migrate_floors(raw)
     areas = raw.get(CONF_AREAS)
     if not isinstance(areas, dict):
         return raw
@@ -1088,13 +1116,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             fid: FloorConfig(
                 cleaner=f["cleaner"],
                 cleaning_calendar=f["cleaning_calendar"],
-                prep_lead_min=f["prep_lead_min"],
-                notify_urgency=f["notify_urgency"],
                 retry_min=f["retry_min"],
                 attempts=f["attempts"],
-                fan_speeds=f["fan_speeds"].strip(),
-                mop_entity=f["mop_entity"],
-                mop_modes=f["mop_modes"].strip(),
             )
             for fid, f in g[CONF_FLOORS].items()
         },
@@ -1154,6 +1177,9 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             night_up_at=str(a[CONF_NIGHT_UP_AT]),
             night_down_time=str(a[CONF_NIGHT_DOWN_TIME]),
             night_up_time=str(a[CONF_NIGHT_UP_TIME]),
+            prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
+            prep_urgency=str(a[CONF_PREP_URGENCY]),
+            prep_lead_min=a[CONF_PREP_LEAD_MIN],
             excluded=excluded,
         )
 
@@ -1224,13 +1250,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 fid: {
                     "cleaner": f.cleaner,
                     "cleaning_calendar": f.cleaning_calendar,
-                    "prep_lead_min": f.prep_lead_min,
-                    "notify_urgency": f.notify_urgency,
                     "retry_min": f.retry_min,
                     "attempts": f.attempts,
-                    "fan_speeds": f.fan_speeds,
-                    "mop_entity": f.mop_entity,
-                    "mop_modes": f.mop_modes,
                 }
                 for fid, f in config.global_.floors.items()
             },
@@ -1287,6 +1308,9 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_NIGHT_UP_AT: a.night_up_at,
                 CONF_NIGHT_DOWN_TIME: a.night_down_time,
                 CONF_NIGHT_UP_TIME: a.night_up_time,
+                CONF_PREP_MESSAGE: a.prep_message,
+                CONF_PREP_URGENCY: a.prep_urgency,
+                CONF_PREP_LEAD_MIN: a.prep_lead_min,
             }
             for area_id, a in config.areas.items()
         },
@@ -1355,9 +1379,5 @@ def _validate_semantics(config: HouseConfig) -> None:
     for fid, floor in config.global_.floors.items():
         if floor.cleaner and not floor.cleaner.startswith("vacuum."):
             errors.append(f"floor '{fid}': cleaner '{floor.cleaner}' is not a vacuum")
-        if floor.mop_entity and not floor.mop_entity.startswith("select."):
-            errors.append(
-                f"floor '{fid}': mop entity '{floor.mop_entity}' is not a select"
-            )
     if errors:
         raise ConfigError("; ".join(errors))

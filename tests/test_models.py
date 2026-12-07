@@ -320,6 +320,38 @@ def test_dusk_toggle_migrates_into_night_rhythm() -> None:
     assert parse(raw_for_test_house()).areas["living_room"].night_down_at == "dusk"
 
 
+def test_retired_floor_cleaning_keys_migrate_away() -> None:
+    """D-2026-94 revision: 0.9.5 put the announcement and the
+    per-attempt modes on the floor — the announcement lives on the
+    rooms now and how the robot cleans is its own decision, so the old
+    floor keys are swept from stored configs instead of failing them."""
+    from sample_config import raw_for_test_house
+
+    raw = raw_for_test_house()
+    floor = raw["global"].setdefault("floors", {}).setdefault("ground", {})
+    floor.update(
+        {
+            "cleaner": "vacuum.cleaner",
+            "prep_lead_min": 5,
+            "notify_urgency": "warning",
+            "fan_speeds": "quiet, turbo",
+            "mop_entity": "select.bot_mop",
+            "mop_modes": "deep, scrub",
+        }
+    )
+    cfg = parse(raw)
+    kept = cfg.global_.floors["ground"]
+    assert kept.cleaner == "vacuum.cleaner"
+    assert (kept.retry_min, kept.attempts) == (15, 3)
+    dumped = dump(cfg)["global"]["floors"]["ground"]
+    assert set(dumped) == {"cleaner", "cleaning_calendar", "retry_min", "attempts"}
+    # the room's own announcement parses — and defaults to silence
+    area = cfg.areas["living_room"]
+    assert area.prep_message == ""
+    assert area.prep_urgency == "info"
+    assert area.prep_lead_min == 0
+
+
 def test_wake_pair_migrates_into_bands() -> None:
     """D-2026-90: the retired wake_time pair becomes two explicit
     bands — weekday and weekend, each with the window's hour of grace."""

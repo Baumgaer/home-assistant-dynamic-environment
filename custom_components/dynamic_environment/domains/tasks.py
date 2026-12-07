@@ -15,13 +15,14 @@ One house-wide scheduler, single lane (only one run at a time):
   physically cleans the whole house per run, so several calendars that
   happen to be on at the same time must not multiply whole-house passes.
 - Candidates are ordered oldest-finished-first (simple priority queue).
-- Before every scheduled or retried attempt the household gets a
-  preparation window (D-2026-94): the floor's ``prep_lead_min`` minutes
-  ahead of the dispatch, "the robot wants to clean <room> - please
-  clear the way" goes out through the notifications domain at the
-  floor's urgency; the robot leaves when the lead has passed and the
-  room is ready again. An explicit ``an: true`` dispatch is immediate —
-  whoever sends the robot by hand needs no warning.
+- Before every scheduled or retried attempt a room that has a
+  ``prep_message`` set opens a preparation window (D-2026-94): the
+  message (``{room}`` names the room) goes out through the notifications
+  domain at the room's urgency ``prep_lead_min`` minutes ahead of the
+  dispatch, and the robot leaves when the lead has passed and the room is
+  ready again. A room with no message sends nothing and leaves at once.
+  An explicit ``an: true`` dispatch is immediate — whoever sends the
+  robot by hand needs no warning.
 - A run ends when the vacuum reports ``idle``/``docked``/``paused`` after
   having started to clean, after ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
@@ -43,12 +44,9 @@ One house-wide scheduler, single lane (only one run at a time):
 - Robots that report HA's ``CLEAN_AREA`` feature *and* have the entity
   registry's area mapping for the booked room are steered into exactly
   that room with ``vacuum.clean_area``; every other robot gets the
-  whole-house ``vacuum.start`` (D-2026-70). The floor's ``fan_speeds``
-  list picks a cleaning mode per attempt (entry n for attempt n, the
-  last repeats) via ``vacuum.set_fan_speed``, and ``mop_modes`` moves
-  the robot's mopping select (cleaning mode / mop intensity / water
-  flow — core never standardised mopping) the same way; both are best
-  effort: a robot without them cleans in its own mode (D-2026-94).
+  whole-house ``vacuum.start`` (D-2026-70). How hard or with which
+  accessories the robot then works is the robot's own decision — the
+  scheduler never touches fan speeds or mopping (D-2026-94).
 - A run started elsewhere — the custom_map dashboard button, a hand on the
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
@@ -282,35 +280,24 @@ class TasksController(DomainController):
         floor = getattr(area, "floor", "") or ""
         return self.coord.config.global_.floors.get(floor) or STANDARD_ETAGE
 
-    def _modus_fuer(self, liste_str: str, versuch: int) -> str:
-        """The mode of attempt *versuch* in a comma-separated list (D-2026-94).
-
-        Entry n serves attempt n; the last entry repeats for all
-        following ones. Empty config (or nothing to index) means the
-        robot keeps its own mode.
-        """
-        liste = [s.strip() for s in liste_str.split(",") if s.strip()]
-        if not liste:
-            return ""
-        return liste[min(versuch, len(liste)) - 1]
-
     async def _vorbereiten(self, area_id: str, now: datetime, versuch: int) -> None:
         """Open the preparation window, then dispatch (D-2026-94).
 
-        The message goes out once per attempt — the robot asking again
-        every tick would be noise, not courtesy. A lead of 0 sends both
-        in the same breath.
+        The room's own announcement text — ``{room}`` stands for the
+        room's name — goes out once per attempt; asking again every tick
+        would be noise, not courtesy. The dispatch follows
+        ``prep_lead_min`` minutes later. A room with no message set sends
+        nothing and leaves at once: the message is what opens the window.
         """
-        etage = self._etage(area_id)
-        await self._melde(
-            etage,
-            f"The robot wants to clean {self._raum_name(area_id)} — "
-            "please prepare the room and clear the way.",
-            etage.notify_urgency,
-        )
-        if etage.prep_lead_min > 0:
+        area = self.coord.config.areas[area_id]
+        message = area.prep_message.replace("{room}", self._raum_name(area_id))
+        if not message:
+            await self._dispatch(area_id, now, versuch)
+            return
+        await self._melde(message, area.prep_urgency)
+        if area.prep_lead_min > 0:
             self._vorbereitung[area_id] = {
-                "faellig": now + timedelta(minutes=etage.prep_lead_min),
+                "faellig": now + timedelta(minutes=area.prep_lead_min),
                 "versuch": versuch,
             }
             self.note(
@@ -374,26 +361,6 @@ class TasksController(DomainController):
         if cleaner is None:
             return
         self._erzwungen.discard(area_id)  # the dispatch is taken (D-2026-70)
-        etage = self._etage(area_id)
-        modus = self._modus_fuer(etage.fan_speeds, versuch)
-        if modus:
-            # best effort (D-2026-94): a robot without this service just
-            # cleans in whatever mode it likes
-            await self.issue(
-                "vacuum", "set_fan_speed", entity_id=[cleaner], fan_speed=modus
-            )
-        wischen = self._modus_fuer(etage.mop_modes, versuch)
-        if wischen and etage.mop_entity:
-            # mopping rides the robot's own select entity — cleaning
-            # mode, mop intensity, water flow, whatever the brand calls
-            # it: HA core never standardised mopping, only the entities
-            # are universal (D-2026-94)
-            await self.issue(
-                "select",
-                "select_option",
-                entity_id=[etage.mop_entity],
-                option=wischen,
-            )
         per_room = self._kann_raum(cleaner, area_id)
         # say it before sending — the action log quotes this verdict as
         # the why of the command (D-2026-86)
@@ -506,15 +473,9 @@ class TasksController(DomainController):
         elif lauf:
             self._zyklus_loschen(area_id)
         # the real world moved on (dock, manual stop): the next run must
-        # not be swallowed by the issue dedup cache (D-2026-13) — the
-        # mopping select rode the same run, so its cache goes too
-        # (D-2026-94)
-        entities = [cleaner] if cleaner else []
-        mop = self._etage(area_id).mop_entity
-        if mop:
-            entities.append(mop)
-        if entities:
-            self.purge_entity_cache(entities)
+        # not be swallowed by the issue dedup cache (D-2026-13)
+        if cleaner:
+            self.purge_entity_cache([cleaner])
 
     def _versuch_gescheitert(self, area_id: str, versuch: int, now: datetime) -> None:
         """One attempt did not clean — schedule the next or give up (D-2026-94)."""
@@ -574,7 +535,7 @@ class TasksController(DomainController):
         area = ar.async_get(self.coord.hass).async_get_area(area_id)
         return (getattr(area, "name", None) or area_id) if area else area_id
 
-    async def _melde(self, etage: FloorConfig, message: str, urgency: str) -> None:
+    async def _melde(self, message: str, urgency: str) -> None:
         controller = self.coord._controller_for("notifications")
         if controller is None:
             return

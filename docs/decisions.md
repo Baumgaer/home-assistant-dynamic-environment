@@ -2733,24 +2733,23 @@ abandons likewise; the next calendar event starts a fresh cycle.
 A run that did clean clears the attempt state. An explicit `an: true`
 dispatch (D-2026-70) resets the cycle and never counts as a retry.
 
-Before **each** attempt the floor's `prep_lead_min` (default 0) gives
-the household a preparation window: the integration sends "The robot
-wants to clean <room> — please prepare the room and clear the way."
-through the notifications domain at the floor's `notify_urgency`
-(default info) and dispatches only when the lead has passed — once per
-attempt, and a room that turns unready during the lead delays the
-dispatch without re-notification and without burning the attempt.
-Failures and abandonment announce themselves at `warning`. Floors also
-carry `fan_speeds` — a comma-separated list, entry *n* used for
-attempt *n* (the last entry repeats) — sent via `vacuum.set_fan_speed`
-before dispatch, best effort: robots without that service simply clean
-in their own mode. Mopping rides the same scheme (a robot may vacuum,
-mop, or both): Home Assistant core has never standardised mopping —
-brands expose it as select entities ("cleaning mode", "mop intensity",
-"water flow") — so the floor names one such select as `mop_entity` and
-a matching per-attempt list `mop_modes` moves it with
-`select.select_option` before dispatch. Manufacturer-specific service
-calls stay out of reach by design; the entities are what is universal.
+Before **each** attempt the room can ask the household to clear the
+way: a room whose `prep_message` is set (with `{room}` standing for the
+room's name) sends exactly that text through the notifications domain
+at the room's `prep_urgency` (default info) and dispatches
+`prep_lead_min` minutes (default 0) later — once per attempt, and a
+room that turns unready during the lead delays the dispatch without
+re-notification and without burning the attempt. A room with no message
+sends nothing and leaves at once: the message is what opens the
+preparation window. Failures and abandonment announce themselves at
+`warning`. How the robot then actually cleans — fan speed, mopping,
+how hard it scrubs — stays **the robot's own decision**; the scheduler
+never touches modes. (The same-day first cut had carried per-floor
+`fan_speeds`/`mop_modes` lists driving `vacuum.set_fan_speed` and the
+robot's mopping select — HA core has never standardised mopping, only
+the brands' select entities exist — and the feedback was that the
+robot's own modes are quite enough; the keys are swept from stored
+configs by a migration.)
 
 The robot **belongs to the floor**: `global.floors[floor].cleaner` is
 the only picker (the per-room `cleaner` role left the editor already
@@ -2763,15 +2762,17 @@ writes the cleaned config. Bookings stay per room: a room nobody
 booked is still never auto-cleaned (D-2026-70 unchanged). Two new
 timestamp sensors per area make the machinery visible:
 `…_last_clean` (dispatch-time mark, same value as the day mark) and
-`…_next_attempt` (only while a retry is pending).
+`…_next_attempt` (only while a retry is pending). In the editor the
+floor card groups its rows under **Basics**, **Failed attempts** and
+**Rooms** headings — each with its short explanation, like the room
+cards — and the announcement is edited on the room's Cleaning section.
 
 **Consequences.** A shut door costs a delayed re-clean, not the whole
-day; the household gets a voice/ask before the robot leaves, which is
-also what makes "door shut" recoverable at all. Single-lane discipline
+day; the household gets an ask before the robot leaves, which is also
+what makes "door shut" recoverable at all. Single-lane discipline
 holds: a pending prep or retry holds the lane exactly like a running
 robot. Attempt bookkeeping rides the learned store, so it needs no new
-persistence mechanism. The message texts are generated in the
-codebase's language — English — like every other runtime string; the
-notification itself arrives wherever the mode grants allow, and a
-household wanting another wording phrases it via rules on the
-`…_next_attempt` sensor if it needs to.
+persistence mechanism. The preparation text is the household's own —
+set per room, sent verbatim — and a room that wants no ceremony sets no
+message; generated texts (failure, abandonment) are in the codebase's
+language, English, like every other runtime string.

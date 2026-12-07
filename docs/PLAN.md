@@ -258,10 +258,10 @@ Entry "Dynamic Environment"
 │  ├─ zones: { name: { presence: [], rooms: [area_id…], sleep: bool } }
 │  │          (house-wide zone library, D-2026-74; the room's lamps join
 │  │          through its entity settings, areas see a runtime view)
-│  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar, prep_lead_min,
-│  │            notify_urgency, retry_min, attempts, fan_speeds,
-│  │            mop_entity, mop_modes } }                # D-2026-76/94
-│  │          (one robot + one trigger per floor, D-2026-76)
+│  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar,
+│  │            retry_min, attempts } }                # D-2026-76/94
+│  │          (one robot + one trigger + one retry policy per floor,
+│  │          D-2026-76/94; how the robot cleans is its own business)
 │  └─ areas:
 │     └─ <area_id>                       (every HA area is a room by
 │        │                                 default — the coordinator
@@ -286,6 +286,10 @@ Entry "Dynamic Environment"
 │        │   (dusk|dark|night_rest|time / dawn|morning|night_rest|time,
 │        │   D-2026-89/91/92; time reads night_down_time/night_up_time;
 │        │   replaces the retired night_blinds_at_dusk toggle)
+│        ├─ prep_message / prep_urgency / prep_lead_min — what the
+│        │   robot announces before a cleaning attempt in this room,
+│        │   how loudly and how far ahead ({room} names the room;
+│        │   no message, no announcement — D-2026-94)
 │        ├─ bounds: number entities (per active domain)
 │        └─ promote_after_min / demote_after_min (mixed hysteresis)
 └─ graph (own level, not per area)
