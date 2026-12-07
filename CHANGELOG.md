@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.5 — 2026-12-07
 
 ### Added
 - **The robot asks, waits and retries (D-2026-94).** An attempt where
