@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
 from ..const import (
     CHANNEL_GRANTS_FALLBACK,
@@ -108,7 +109,7 @@ class NotificationsController(DomainController):
             else:
                 speakers = self._active_speakers()
                 if speakers:
-                    self._announce_times.append(datetime.now())
+                    self._announce_times.append(dt_util.now())
                     await self._duck(speakers)
                     service = cfg.speaker_service
                     domain, _, name = service.partition(".")
@@ -130,7 +131,7 @@ class NotificationsController(DomainController):
         return self.coord.bound(area_id, name)
 
     def _rate_limited(self) -> bool:
-        cutoff = datetime.now() - timedelta(hours=1)
+        cutoff = dt_util.now() - timedelta(hours=1)
         times = self._announce_times
         while times and times[0] < cutoff:
             times.popleft()
@@ -227,12 +228,10 @@ class NotificationsController(DomainController):
 
     # --------------------------------------------------------------- helpers
     def _night_rest_active(self) -> bool:
-        from datetime import datetime
-
         from ..engine.timeutil import in_window, minutes_of
 
         start, end = self.coord.config.global_.night_rest
-        return in_window(minutes_of(datetime.now()), start, end)
+        return in_window(minutes_of(dt_util.now()), start, end)
 
     def _push_ziele(self) -> list[str]:
         goals: list[str] = []

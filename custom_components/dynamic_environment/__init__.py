@@ -8,7 +8,6 @@ entities/ and coordinator.py.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.util import dt as dt_util
 
 from .const import (
     DATA_DIR,
@@ -214,7 +214,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def handle_export(call: ServiceCall) -> None:
         coord = _coordinator(hass)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = dt_util.now().strftime("%Y%m%d_%H%M%S")
         target = Path(hass.config.path(DATA_DIR)) / f"export_{stamp}.yaml"
         user_rules: dict[str, str] = {}
         user_dir = Path(hass.config.path(DATA_DIR, RULESETS_USER_DIR))
@@ -225,7 +225,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 for path in sorted(user_dir.glob("*.yaml")):
                     user_rules[path.name] = path.read_text("utf-8")
             payload = {
-                "exported": datetime.now().isoformat(timespec="seconds"),
+                "exported": dt_util.now().isoformat(timespec="seconds"),
                 "configuration": dict(coord.entry.data),
                 "user_rulesets": user_rules,
             }

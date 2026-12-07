@@ -28,6 +28,7 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import (
     BOUNDS,
@@ -653,7 +654,7 @@ class DynamicEnvironmentCoordinator:
                 rt.desired.pop(entity_id, None)
                 # the auto-release timer counts from the last hand on the
                 # device, so repeated fiddling keeps it held (D-2026-62)
-                rt.held[entity_id] = datetime.now()
+                rt.held[entity_id] = dt_util.now()
                 # a room already reading occupied proves where the
                 # operator stands — the hold is confirmed at once, so
                 # leaving right away still ends it (D-2026-81)
@@ -694,7 +695,7 @@ class DynamicEnvironmentCoordinator:
                     await self._async_subscribe()
             while True:
                 self._dirty = False
-                now = datetime.now()
+                now = dt_util.now()
                 self._refresh_house_facts(now)
                 for area_rt in self.areas.values():
                     self._refresh_area_facts(area_rt, now)
@@ -1280,7 +1281,7 @@ class DynamicEnvironmentCoordinator:
         rt.noted.add(domain)
         entry = rt.debug.setdefault(domain, {})
         entry["verdict"] = verdict
-        entry["at"] = datetime.now().isoformat(timespec="seconds")
+        entry["at"] = dt_util.now().isoformat(timespec="seconds")
         for key, value in facts.items():
             if isinstance(value, dict) and isinstance(entry.get(key), dict):
                 entry[key].update(value)
@@ -1391,7 +1392,7 @@ class DynamicEnvironmentCoordinator:
         self._schedule_tick()
 
     def open_override(self, area_id: str, minutes: float) -> None:
-        self.areas[area_id].override_bis = datetime.now() + timedelta(minutes=minutes)
+        self.areas[area_id].override_bis = dt_util.now() + timedelta(minutes=minutes)
         self._schedule_tick()
 
     def clear_override(self, area_id: str) -> None:
@@ -1518,7 +1519,7 @@ class DynamicEnvironmentCoordinator:
         # an Away that started while HA slept keeps counting (D-2026-87);
         # the first tick clears it again once someone is home
         self.house.away_since = (
-            datetime.fromtimestamp(away) if isinstance(away, (int, float)) else None
+            dt_util.utc_from_timestamp(away) if isinstance(away, (int, float)) else None
         )
         self._latch_saved = {
             "latches": dict(self.night_latches),
@@ -1554,9 +1555,13 @@ class DynamicEnvironmentCoordinator:
                     and area.domain_enabled(domain)
                 ):
                     try:
-                        rt.held[ent] = datetime.fromisoformat(stamp)
+                        since = datetime.fromisoformat(stamp)
                     except (TypeError, ValueError):
-                        rt.held[ent] = datetime.now()
+                        since = dt_util.now()
+                    if since.tzinfo is None:
+                        # stores written before the dt_util fix were naive
+                        since = since.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+                    rt.held[ent] = since
         for aid, val in (data.get("area_modes") or {}).items():
             area = cfg.areas.get(aid)
             rt = self.areas.get(aid)

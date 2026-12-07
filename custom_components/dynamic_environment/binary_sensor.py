@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
@@ -12,6 +11,7 @@ from homeassistant.components.binary_sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, DOMAIN_TASKS
 from .coordinator import DynamicEnvironmentCoordinator
@@ -123,7 +123,7 @@ class Override(DEEntityBase, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         rt = self.coord.areas[self._area_id]
-        return rt.override_active(datetime.now()) or bool(rt.held)
+        return rt.override_active(dt_util.now()) or bool(rt.held)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

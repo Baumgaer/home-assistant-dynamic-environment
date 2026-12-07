@@ -3,6 +3,18 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Fixed
+- **Wall-clock features trust Home Assistant now (D-2026-93).** Wake
+  bands, the night rest, quiet hours, time profiles and the vacuum's
+  day mark read the *machine's* clock — on a server whose OS timezone
+  differs from the one configured in Home Assistant they fired minutes
+  or hours late (bedrooms stayed dark long past dawn while every
+  sun-driven room opened on time). They all follow HA's configured
+  timezone now; old persisted entries heal themselves on the first
+  write.
+
 ## 0.9.3 — 2026-12-05
 
 ### Added

@@ -8,10 +8,14 @@ the export/import round trip. The config flow is covered last.
 from __future__ import annotations
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+import homeassistant.util.dt as dt_util
 import pytest
+from freezegun import freeze_time
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
@@ -78,6 +82,24 @@ async def setup_de(hass: HomeAssistant, raw: dict | None = None) -> MockConfigEn
 
 def coord_of(hass: HomeAssistant) -> DynamicEnvironmentCoordinator:
     return next(iter(hass.data[DOMAIN]["entries"].values()))
+
+
+@contextmanager
+def frozen_clock(instant: str):
+    """Freeze the clock *and* pin the wall-time zone.
+
+    The integration reads the wall clock through ``dt_util.now()``; the
+    test harness ships ``US/Pacific`` as the default zone, which would
+    slide the frozen instant's minutes around. Inside this context the
+    frozen instant *is* the wall time.
+    """
+    old = dt_util.DEFAULT_TIME_ZONE
+    dt_util.DEFAULT_TIME_ZONE = ZoneInfo("UTC")
+    try:
+        with freeze_time(instant):
+            yield
+    finally:
+        dt_util.DEFAULT_TIME_ZONE = old
 
 
 async def test_setup_creates_named_entities(hass: HomeAssistant) -> None:
@@ -302,7 +324,7 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
         wake_band,
     )
 
-    jetzt = datetime.now()
+    jetzt = dt_util.now()
     band_ende = wake_band(
         coord_of(hass).config.global_.persons[0].wake_times, jetzt.date()
     )[1]
@@ -325,7 +347,7 @@ async def test_wake_bands_drive_the_morning_gate(hass: HomeAssistant) -> None:
     raw = raw_for_test_house()
     person = raw["global"]["persons"][0]
     person["bedroom"] = "living_room"
-    today = datetime.now().weekday()
+    today = dt_util.now().weekday()
     # a band deliberately *not* covering today
     person["wake_times"] = [
         {"days": [(today + 1) % 7], "start": "06:30", "end": "07:30"}
@@ -366,7 +388,7 @@ async def test_wake_bands_drive_the_morning_gate(hass: HomeAssistant) -> None:
     # inside a live band the occupied bed holds again …
     band[:] = [WakeTime(days=list(range(7)), start="23:00", end="23:59")]
     await coord.force_recompute()
-    if minutes_of(datetime.now()) < 23 * 60 + 59:
+    if minutes_of(dt_util.now()) < 23 * 60 + 59:
         assert lr.wake_held is True
 
     # … and an empty bed releases at any time of the band
@@ -466,14 +488,14 @@ async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     await coord.force_recompute()
 
     coord.open_override("living_room", 90.0)
-    coord.areas["living_room"].held["light.lr_ceiling"] = datetime.now()
+    coord.areas["living_room"].held["light.lr_ceiling"] = dt_util.now()
     await coord.force_recompute()
 
     # the room empties while the window is open: lights off, window ends
     off_calls.clear()
     hass.states.async_set("binary_sensor.presence_lr", "off")
     await coord.force_recompute()
-    assert not coord.areas["living_room"].override_active(datetime.now())
+    assert not coord.areas["living_room"].override_active(dt_util.now())
     assert off_calls, "empty room must switch off the lights even during an override"
 
 
@@ -558,11 +580,11 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
 
     # …and the setback ladder runs again (empty since 45 min ≥ eco_delay 30;
     # the release tick just wrote comfort, so jump past the preset hold time)
-    coord._umschaltzeiten["living_room"] = datetime.now() - timedelta(minutes=45)
+    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
     heating = coord._controller_for("heating")
     # release cleared the preset stamp (D-2026-32) — stamp it 31 min ago
     # (the anti-thrash clock counts minutes of day)
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     heating._zuletzt_gesetzt["living_room"] = now_min - 31
     temps.clear()
     await coord.force_recompute()
@@ -610,7 +632,7 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     # past the horizon the next tick takes the blind back: hold gone and
     # the automatic rhythm re-asserted — the sun sits in the east, so
     # the blind opens (D-2026-82)
-    coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
+    coord.areas["kitchen"].held["cover.kitchen_west"] = dt_util.now() - timedelta(
         hours=7
     )
     await coord.force_recompute()
@@ -633,7 +655,7 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     coord.config.global_.manual_release_h = 0
     hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
     await hass.async_block_till_done()
-    coord.areas["kitchen"].held["cover.kitchen_west"] = datetime.now() - timedelta(
+    coord.areas["kitchen"].held["cover.kitchen_west"] = dt_util.now() - timedelta(
         hours=100
     )
     await coord.force_recompute()
@@ -745,7 +767,7 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
         {"temperature": 21.0, "current_temperature": 20.2},
     )
     # simulate "empty since 45 min" (eco_delay_min default is 30)
-    coord._umschaltzeiten["living_room"] = datetime.now() - timedelta(minutes=45)
+    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
 
     assert any(c.data.get("temperature") == 19.0 for c in calls), [
@@ -802,14 +824,14 @@ async def test_absence_ladder_holds_then_ecools_then_deepens(
     assert not calls, [c.data for c in calls]  # nobody wants a cold house
 
     # past quick_trip_min → eco (comfort 21.0 - eco_delta 2.0)
-    coord.house.away_since = datetime.now() - timedelta(minutes=45)
+    coord.house.away_since = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
     temps = [c.data.get("temperature") for c in calls]
     assert temps == [19.0], temps
 
     # past eco_deep_min (60) → the real cool-down (21.0 - 5.0)
     calls.clear()
-    coord.house.away_since = datetime.now() - timedelta(minutes=90)
+    coord.house.away_since = dt_util.now() - timedelta(minutes=90)
     await coord.force_recompute()
     temps = [c.data.get("temperature") for c in calls]
     assert temps == [16.0], temps
@@ -926,7 +948,7 @@ async def test_heating_intent_hold_change_lapse(hass: HomeAssistant) -> None:
         "heat",
         {"temperature": 21.0, "current_temperature": 20.2},
     )
-    coord._umschaltzeiten["living_room"] = datetime.now() - timedelta(minutes=45)
+    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
     assert [c.data["temperature"] for c in calls] == [19.0]  # auto eco
 
@@ -1113,7 +1135,7 @@ async def test_reheat_rate_learning_window_filter(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     coord = coord_of(hass)
     heiz = next(c for c in coord.controllers if c.domain == "heating")
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     ramp = lambda: _Ramp(  # noqa: E731 - seeded observation helper
         start_temperature=16.0, start_min=now_min - 60, target=21.0
     )
@@ -1785,7 +1807,7 @@ async def test_announcements_duck_speakers_and_are_rate_limited(
 
     # info announcements are muted during the global night-rest window —
     # pin it to a window that never contains the wall clock (D-2026-34)
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     quiet = (now_min + 720) % 1440
     q_end = (quiet + 1) % 1440
     coord.store.mutate(
@@ -1877,7 +1899,7 @@ async def test_announcement_ducks_membership_media_players(
     entry = await setup_de(hass, raw)
     coord = coord_of(hass)
     # pin the night-rest window so it never contains the wall clock
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     quiet = (now_min + 720) % 1440
     q_end = (quiet + 1) % 1440
     coord.store.mutate(
@@ -1941,7 +1963,7 @@ async def test_sleep_gate_delays_sleep_until_media_stops(
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     goodnight = async_mock_service(hass, "script", "goodnight")
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
     raw = raw_for_test_house()
     raw["global"]["time_profiles"] = [
@@ -2510,15 +2532,14 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     mode left Sleep — and the heating night setback holds with it. The
     ringing alarm opens the opening and counts as coming home.
     """
-    from freezegun import freeze_time
-
     moves = async_mock_service(hass, "cover", "set_cover_position")
     temps = async_mock_service(hass, "climate", "set_temperature")
     raw = raw_for_test_house()
     person = raw["global"]["persons"][0]
     person["bedroom"] = "living_room"
-    person["wake_time"] = "07:00"
-    person["wake_time_weekend"] = "07:00"
+    person["wake_times"] = [
+        {"days": [0, 1, 2, 3, 4], "start": "07:00", "end": "08:00"}
+    ]  # one weekday band (D-2026-90)
     person["alarm"] = "binary_sensor.rene_alarm"
     lr = raw["areas"]["living_room"]
     lr["domains"][DOMAIN_SHADING] = True
@@ -2554,7 +2575,7 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
             c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
         ]
 
-    with freeze_time("2026-06-22 06:00:00"):  # Monday, before the 07:00 wake time
+    with frozen_clock("2026-06-22 06:00:00"):  # Monday, before the 07:00 from
         # the global night rest closes the opening
         coord.async_set_select(None, "Sleep")
         await coord.force_recompute()
@@ -3151,7 +3172,7 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     state has actually held; a brief interruption resets the clock."""
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
-    now_min = datetime.now().hour * 60 + datetime.now().minute
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
     lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
     raw = raw_for_test_house()
     raw["global"]["time_profiles"] = [
@@ -3305,7 +3326,7 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     held = kitchen.attributes["held"]
     assert set(held) == {"cover.kitchen_west"}
     horizon = datetime.fromisoformat(held["cover.kitchen_west"]["releases_at"])
-    assert horizon - datetime.now() > timedelta(hours=DEFAULT_MANUAL_RELEASE_H - 1)
+    assert horizon - dt_util.now() > timedelta(hours=DEFAULT_MANUAL_RELEASE_H - 1)
     assert "cover.kitchen_west" in kitchen.attributes["decisions"]["shading"]["held"]
 
     # D-2026-68: Soll meets Ist. Deep dusk demands the blind fully shut;

@@ -3,7 +3,7 @@ and the diagnostics pair that lays the whole decision state bare."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import CLASS_TRANSIT, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
@@ -293,7 +294,7 @@ class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         house = self.coord.house
-        now = datetime.now()
+        now = dt_util.now()
         return {
             "mode": house.mode,
             "mode_source": house.source,
@@ -388,7 +389,7 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
                 "lux": round(rt.lux) if rt.lux is not None else None,
                 "temperature": rt.temperature,
                 "preset": rt.preset_current,
-                "override": rt.override_active(datetime.now()),
+                "override": rt.override_active(dt_util.now()),
             },
             "held": held,
             "house": {

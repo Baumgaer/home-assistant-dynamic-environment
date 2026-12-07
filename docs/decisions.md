@@ -2675,3 +2675,32 @@ down and up alike; the room config grows two HH:MM fields with
 22:00/07:00 defaults. A room on the clock behaves day-like outside its
 night span — the up side says "not night → free", which is the whole
 point of naming your own hours.
+
+## D-2026-93 · The integration reads HA's clock, not the machine's
+
+**Context.** A December field report: bedroom shutters stayed down long
+after dawn while every elevation-driven room opened on time — and the
+diagnostics showed `wake_held` still true at mid-morning. The HA server
+turned out to run its OS clock in a zone two hours off the configured
+`Europe/Berlin` (container misconfiguration). The integration had been
+reading the wall clock through naive `datetime.now()` — the *machine's*
+time. Every wall-clock feature (wake bands, night rest, quiet hours,
+time profiles, day marks) therefore ran two hours behind the
+household's actual clock, while every sun-elevation feature — which
+HA computes internally — was perfectly on time. Exactly the split the
+user observed.
+
+**Decision.** All clock reads go through `homeassistant.util.dt`
+(`dt_util.now()`), which follows the timezone configured in Home
+Assistant — the only clock whose wall time means anything to the
+house. Persisted stamps became tz-aware ISO strings; the loaders
+normalize old naive entries into the default zone, epoch restores use
+`utc_from_timestamp` (durations are zone-blind), and the vacuum day
+mark restores as *local* — it speaks the household's calendar, and a
+UTC date would flip it around local midnight.
+
+**Consequences.** Correct behaviour on any correctly-configured HA;
+correct behaviour on a mis-zoned OS — the OS clock stops mattering.
+Old stores self-heal on the first write. The test harness ships a
+non-UTC default zone, so time-freezing tests pin
+`dt_util.DEFAULT_TIME_ZONE` through a shared `frozen_clock` helper.

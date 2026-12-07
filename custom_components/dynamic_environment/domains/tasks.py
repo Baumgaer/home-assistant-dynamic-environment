@@ -49,6 +49,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from ..const import (
     DOMAIN_TASKS,
@@ -331,7 +332,9 @@ class TasksController(DomainController):
             return mem
         epoch = self.coord.config.areas[area_id].learned.get("vacuum_end")
         if epoch:
-            mem = datetime.fromtimestamp(epoch)
+            # local wall time: the day mark speaks the household's
+            # calendar, not UTC's (which would flip it around midnight)
+            mem = dt_util.as_local(dt_util.utc_from_timestamp(epoch))
             self._zuletzt[area_id] = mem
         return mem
 
