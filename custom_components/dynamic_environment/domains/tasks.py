@@ -31,12 +31,16 @@ One house-wide scheduler, single lane (only one run at a time):
   flight — the robot finishes what it started (D-2026-59).
 - A booked room the robot *cannot reach* — every passage into it shut
   by doors or surrounded by people — is never driven into (D-2026-48).
-  It waits without burning an attempt, and once per waiting episode the
-  household is asked to open the way (D-2026-95, ``warning``; occupied
-  rooms never ask). When a passage frees itself while the booking is
-  still on, the robot goes; when the booking ends first, the waiting
-  is given up on — the day mark was never earned, so the next event
-  starts fresh.
+  It waits without burning an attempt; a room whose ``blocked_message``
+  is set asks the household with that text once per waiting episode
+  (D-2026-95, ``warning``; occupied rooms never ask). When a passage
+  frees itself while the booking is still on, the robot goes; when the
+  booking ends first, the waiting quietly drops — the day mark was
+  never earned, so the next event starts fresh.
+- Nothing else about a cleaning ever announces itself (D-2026-95):
+  failed attempts, exhausted retries and given-up bookings stay in the
+  diagnostics and on the sensors — the domain only ever sends the
+  room's own texts.
 - A run that ends without the robot ever reporting ``cleaning``, or ends
   in ``error``/``unavailable``, is a failed attempt (D-2026-94): the
   floor's ``attempts`` count dispatches per booking and the next one
@@ -232,8 +236,8 @@ class TasksController(DomainController):
                 self._gib_auf(area_id, "the booking window ended")
                 continue
             if calendars and not forced and not self._fenster_auf(calendars):
-                # a booking that passed while the robot waited outside a
-                # shut door says so before it goes quiet (D-2026-95)
+                # the booking passed — the waiting episode ends quietly,
+                # so the next booking may ask again (D-2026-95)
                 self._gabe_wartend_auf(area_id)
                 self.note(area_id, "calendar shows no cleaning event now — waiting")
                 continue
@@ -517,11 +521,9 @@ class TasksController(DomainController):
             f"attempt {versuch} of {etage.attempts} failed — "
             f"retry at {bis:%H:%M} (D-2026-94)",
         )
-        self._melde_los(
-            f"Cleaning {self._raum_name(area_id)} failed — attempt {versuch} of "
-            f"{etage.attempts}, new attempt at {bis:%H:%M}.",
-            "warning",
-        )
+        # no message: a failed attempt is nothing the household can
+        # still act on — the retry itself is what helps (D-2026-95);
+        # the verdict stands in the diagnostics and on the sensors
 
     def _gib_auf(self, area_id: str, grund: str) -> None:
         """Stop owing this booking anything (D-2026-94).
@@ -537,47 +539,41 @@ class TasksController(DomainController):
         self.coord.note_learned(area_id, "clean_retry_at", 0.0)
         self.coord.note_learned(area_id, "clean_try", 0.0)
         self.note(area_id, f"giving up on this booking — {grund} (D-2026-94)")
-        self._melde_los(
-            f"Cleaning {self._raum_name(area_id)} was given up on — {grund}.",
-            "warning",
-        )
 
     async def _melde_gesperrt(self, area_id: str) -> None:
         """Ask the household to open the way (D-2026-95).
 
         A booked room the robot cannot reach — door shut, passage
         surrounded — never gets driven into; it waits without burning
-        an attempt. Waiting invisibly would just mean the room stays
-        dirty, so the household is asked to open up: once per waiting
-        episode, not once per tick. The episode ends with the dispatch,
-        an explicit intent or the booking; occupied rooms never ask —
-        nobody wants a notification for their own presence.
+        an attempt. A room whose ``blocked_message`` is set asks the
+        household with exactly that text (``{room}`` names the room):
+        once per waiting episode, not once per tick. No text, no ask —
+        the robot then simply waits. The episode ends with the
+        dispatch, an explicit intent or the booking; occupied rooms
+        never ask — nobody wants a notification for their own presence.
         """
         if area_id in self._gesperrt:
             return
+        area = self.coord.config.areas[area_id]
+        if not area.blocked_message:
+            return
         self._gesperrt.add(area_id)
         await self._melde(
-            f"The robot wants to clean {self._raum_name(area_id)} — "
-            "but it cannot get in. Please open the way.",
+            area.blocked_message.replace("{room}", self._raum_name(area_id)),
             "warning",
         )
 
     def _gabe_wartend_auf(self, area_id: str) -> None:
         """The booking ended while the robot waited outside (D-2026-95).
 
-        No attempt was ever spent, so no attempt cycle needs clearing —
+        No message — a booking that passed unseen is water under the
+        bridge; what it never earned matters, not what it says. No
+        attempt was ever spent, so no attempt cycle needs clearing:
         the day mark was never earned and the next event starts the
-        room's very first attempt. Only the waiting itself gets its
-        closing line, then the episode is over.
+        room's very first attempt. Only the episode mark goes away,
+        so the *next* booking asks again when its text is set.
         """
-        if area_id not in self._gesperrt:
-            return
         self._gesperrt.discard(area_id)
-        self._melde_los(
-            f"Cleaning {self._raum_name(area_id)} was given up on — the robot "
-            "never got in while the booking was on.",
-            "warning",
-        )
 
     def _zyklus_loschen(self, area_id: str) -> None:
         """A run that cleaned (or a hand that stopped one) resets the cycle."""
@@ -601,15 +597,6 @@ class TasksController(DomainController):
         if controller is None:
             return
         await controller.async_notify(message, urgency=urgency)
-
-    def _melde_los(self, message: str, urgency: str) -> None:
-        """Fire a message from synchronous code (run-end bookkeeping)."""
-        controller = self.coord._controller_for("notifications")
-        if controller is None:
-            return
-        self.coord.hass.async_create_task(
-            controller.async_notify(message, urgency=urgency)
-        )
 
     def _geteilte_gebiete(self, cleaner: str | None, area_id: str) -> list[str]:
         """All areas whose cleaner role includes this robot (D-2026-59)."""

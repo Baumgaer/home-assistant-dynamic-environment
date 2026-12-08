@@ -22,6 +22,7 @@ from .const import (
     CHANNEL_GRANTS_DEFAULT,
     CLASS_INHABITED,
     CONF_AREAS,
+    CONF_BLOCKED_MESSAGE,
     CONF_BOUNDS,
     CONF_CHANNEL_GRANTS,
     CONF_CLASS,
@@ -394,6 +395,10 @@ class AreaConfig:
     prep_urgency: str = "info"
     #: minutes between the announcement and the dispatch (D-2026-94)
     prep_lead_min: int = 0
+    #: what the robot asks when it cannot get in (D-2026-95); ``{room}``
+    #: stands for the room's name and an empty text keeps the built-in
+    #: default — unlike the preparation, this one cannot go silent
+    blocked_message: str = ""
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -770,6 +775,7 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_PREP_LEAD_MIN, default=0): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=120)
         ),
+        vol.Optional(CONF_BLOCKED_MESSAGE, default=""): str,
     }
 )
 
@@ -1180,6 +1186,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
+            blocked_message=str(a[CONF_BLOCKED_MESSAGE]).strip(),
             excluded=excluded,
         )
 
@@ -1311,6 +1318,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_PREP_MESSAGE: a.prep_message,
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,
+                CONF_BLOCKED_MESSAGE: a.blocked_message,
             }
             for area_id, a in config.areas.items()
         },

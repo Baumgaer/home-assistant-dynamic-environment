@@ -1795,7 +1795,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         this._t("editor.prep_urgency", "Urgency"),
         this._t(
           "editor.prep_urgency_help",
-          "How loudly the announcement asks — which channels it reaches follows the mode's grants. Failed attempts and giving up always announce at warning."
+          "How loudly the announcement asks — which channels it reaches follows the mode's grants."
         ),
         el(
           "div",
@@ -1833,6 +1833,27 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "Minutes between the announcement and leaving the dock — time to pick things up off the floor. 0 sends both in the same breath."
         ),
         lead
+      )
+    );
+    box.appendChild(
+      this._fieldRow(
+        this._t("editor.blocked_message", "Announcement when unreachable"),
+        this._t(
+          "editor.blocked_message_help",
+          "A booked room behind shut passages is never driven into — the robot waits and asks this once, at warning; {room} stands for the room's name. Without a text it waits silently."
+        ),
+        el(
+          "div",
+          { class: "de-inputCell" },
+          textInput(
+            area.blocked_message || "",
+            (v) => setPrep("blocked_message", v.trim(), ""),
+            this._t(
+              "editor.blocked_message_ph",
+              "The robot cannot get into {room} — please open the way"
+            )
+          )
+        )
       )
     );
     return box;

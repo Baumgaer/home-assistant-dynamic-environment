@@ -3561,7 +3561,7 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         assert not start, "the failed attempt is not re-sent immediately"
         tasks = coord._controller_for("tasks")
         assert tasks.naechste_wiederholung_fuer("living_room") is not None
-        assert any("new attempt at 10:26" in str(c.data) for c in push)
+        assert not push, "a failed attempt sends nothing on its own (D-2026-95)"
         assert (
             hass.states.get("sensor.dynamic_environment_living_room_next_attempt").state
             == "2026-06-22T10:26:00+00:00"
@@ -3624,7 +3624,10 @@ async def test_cleaning_attempts_are_capped_and_given_up(
         assert not start, "attempts are used up"
         tasks = coord._controller_for("tasks")
         assert tasks.naechste_wiederholung_fuer("cellar") is None
-        assert any("given up" in str(c.data) for c in push), "the give-up is announced"
+        assert not push, (
+            "giving up stays quiet — the robot only ever sends "
+            "the room's own texts (D-2026-95)"
+        )
 
         # the calendar still shows its event — and still nothing happens today
         clock.tick(timedelta(hours=1))
@@ -3663,7 +3666,7 @@ async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert tasks.naechste_wiederholung_fuer("living_room") is None
-        assert any("booking window ended" in str(c.data) for c in push)
+        assert not push, "an abandoned retry is bookkeeping, not news (D-2026-95)"
 
         # the next event is a fresh booking: fresh attempts, not the
         # old cycle's second one
@@ -3720,7 +3723,8 @@ async def test_room_without_announcement_leaves_silently(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
     """D-2026-94: no message configured means no message — the robot
-    leaves at once without asking; only failures still announce."""
+    leaves at once without asking, and nothing else ever announces
+    itself either (D-2026-95)."""
     start = async_mock_service(hass, "vacuum", "start")
     push = async_mock_service(hass, "notify", "cellar_phone")
     floor = floor_registry.async_create("Ground")
@@ -3739,8 +3743,8 @@ async def test_shut_door_keeps_the_robot_home_and_asks_once(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
     """D-2026-95: a booked room behind a shut door is never driven into
-    — the household is asked once per episode, and the robot goes when
-    the way frees itself while the booking is on."""
+    — the room's own blocked text is asked once per episode, and the
+    robot goes when the way frees itself while the booking is on."""
     start = async_mock_service(hass, "vacuum", "start")
     push = async_mock_service(hass, "notify", "cellar_phone")
     floor = floor_registry.async_create("Ground")
@@ -3752,6 +3756,9 @@ async def test_shut_door_keeps_the_robot_home_and_asks_once(
             hass,
             _raw_cellar_floor(
                 floor.floor_id,
+                cellar={
+                    "blocked_message": "Robot stands before {room} — open the door"
+                },
                 edges=[{"sensor": door, "between": ["cellar", "hall"]}],
             ),
         )
@@ -3761,13 +3768,14 @@ async def test_shut_door_keeps_the_robot_home_and_asks_once(
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert not start, "the robot never drives into a shut door"
-        asks = [c for c in push if "cannot get in" in str(c.data)]
-        assert len(asks) == 1, "the household is asked to open up"
+        asks = [c for c in push if "open the door" in str(c.data)]
+        assert len(asks) == 1, "the room's own ask, once"
+        assert "Robot stands before Cellar" in str(asks[0].data), "{room} filled in"
 
         # waiting does not spam
         clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
-        asks = [c for c in push if "cannot get in" in str(c.data)]
+        asks = [c for c in push if "open the door" in str(c.data)]
         assert len(asks) == 1, "one ask per waiting episode"
 
         # the way opens while the booking is on — it goes
@@ -3776,12 +3784,12 @@ async def test_shut_door_keeps_the_robot_home_and_asks_once(
         assert start, "the robot goes when the way frees itself"
 
 
-async def test_a_booking_that_never_got_in_is_given_up_on(
+async def test_a_booking_that_never_got_in_passes_quietly(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-95: when the booking ends while the robot waits outside,
-    that gets announced — and since no attempt was ever spent, the next
-    event starts with the room's very first one."""
+    """D-2026-95: a room without a blocked text waits in silence — the
+    child in the well needs no announcement. And since no attempt was
+    ever spent, the next event starts with the room's very first one."""
     start = async_mock_service(hass, "vacuum", "start")
     push = async_mock_service(hass, "notify", "cellar_phone")
     floor = floor_registry.async_create("Ground")
@@ -3801,23 +3809,23 @@ async def test_a_booking_that_never_got_in_is_given_up_on(
         hass.states.async_set("calendar.cellar_cleaning", "on")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert not start
+        assert not start, "the robot waits"
+        assert not push, "without a blocked text nothing is ever announced"
 
-        # the booking passes while the door stays shut
+        # the booking passes while the door stays shut — still silence
         hass.states.async_set("calendar.cellar_cleaning", "off")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert any("never got in" in str(c.data) for c in push)
+        assert not push, "a passed booking sends nothing on its own"
 
         # the next event is a fresh booking — the day mark was never
         # earned, so the robot goes the moment the way is free
-        push.clear()
         clock.tick(timedelta(days=1))
         hass.states.async_set("calendar.cellar_cleaning", "on")
         hass.states.async_set(door, "open")
         await coord.force_recompute()
         assert start, "tomorrow's booking sends the robot"
-        assert not [c for c in push if "cannot get in" in str(c.data)]
+        assert not push
 
 
 async def test_floor_robot_outranks_the_legacy_room_role(

@@ -2741,8 +2741,10 @@ at the room's `prep_urgency` (default info) and dispatches
 room that turns unready during the lead delays the dispatch without
 re-notification and without burning the attempt. A room with no message
 sends nothing and leaves at once: the message is what opens the
-preparation window. Failures and abandonment announce themselves at
-`warning`. How the robot then actually cleans — fan speed, mopping,
+preparation window. (The same-day first cut additionally announced
+failures and abandonment at `warning` — retired the same day by
+D-2026-95: the cleaning domain only ever sends the room's own texts.)
+How the robot then actually cleans — fan speed, mopping,
 how hard it scrubs — stays **the robot's own decision**; the scheduler
 never touches modes. (The same-day first cut had carried per-floor
 `fan_speeds`/`mop_modes` lists driving `vacuum.set_fan_speed` and the
@@ -2774,43 +2776,54 @@ holds: a pending prep or retry holds the lane exactly like a running
 robot. Attempt bookkeeping rides the learned store, so it needs no new
 persistence mechanism. The preparation text is the household's own —
 set per room, sent verbatim — and a room that wants no ceremony sets no
-message; generated texts (failure, abandonment) are in the codebase's
-language, English, like every other runtime string.
+message.
 
-## D-2026-95 · A booked room behind a shut door asks to be let in
+## D-2026-95 · A booked room behind a shut door waits — and says only what the room was told to say
 
 **Context.** The passage graph (D-2026-48) already kept the robot away
 from a room it cannot reach — an edge sensor reporting `off`/`closed`
 (a shut door) or passages surrounded by people — and the room simply
 waited until a way freed itself. But it waited *silently*: nobody in
 the household learned that the door at the cellar was the reason the
-room stayed dirty, and when the calendar event ended with the robot
-still at the dock, the booking passed without a word. The user asked:
-do not drive into an unreachable room (already true), but say so; go
-as soon as the way frees itself while the booking is still on; and of
-course still never disturb an occupied room.
+room stayed dirty. The user asked: do not drive into an unreachable
+room (already true); say so when it matters; go as soon as the way
+frees itself while the booking is still on; and of course still never
+disturb an occupied room. Asked about the *wording*, the user drew
+the line for the whole domain: what the robot may say is what the
+room was told to say — and if the robot could not clean, nothing at
+all is worth saying, because by then nobody can change it any more
+("the child is already in the well"). Only *that it wants to clean*
+is news.
 
-**Decision.** A booked room that fails the reachability test asks the
-household once per *waiting episode*: "The robot wants to clean
-<room> — but it cannot get in. Please open the way." at `warning`
-(the ladder's middle step, like failures and giving up — it asks for
-an action). The episode starts with the first blocked tick and ends
-with the dispatch, an explicit `an:` intent or the booking; waiting
-ticks never re-notify, and the attempt cycle is untouched — waiting
-burns nothing. If the booking window ends while the robot still
-waits outside, a closing line says so ("… never got in while the
-booking was on"); no day mark was ever earned, so the next event
-starts the room's very first attempt. An occupied room never asks —
-a notification about one's own presence is noise, not news — and
-neither does consideration. A way that shuts *during* a preparation
-lead is the same news at the same place: the held prep sends the ask
-once too. The episode mark is runtime state, like the prep windows
-themselves; a restart may ask once again.
+**Decision.** A booked room that fails the reachability test is never
+dispatched; it waits without burning an attempt, and if the way frees
+itself while the booking is on, the next tick sends it. If the room's
+`blocked_message` is set, that text — `{room}` naming the room — is
+sent once per *waiting episode*, at `warning`; no text, no ask. The
+episode starts with the first blocked tick and ends with the
+dispatch, an explicit `an:` intent or the booking; waiting ticks
+never re-notify, and a way that shuts *during* a preparation lead
+sends the ask once too. An occupied room never asks — a notification
+about one's own presence is noise — and neither does consideration.
 
-**Consequences.** "Door shut" becomes a recoverable event with a
-known cost: one delayed re-clean after the door opens (D-2026-94's
-retry machinery never even engages, because nothing was dispatched).
-The ask rides the notifications domain — mode grants and channel
-routing unchanged — so in Away it lands as a push, at home also on
-speakers. Homes without graph edges keep the old behaviour
-fail-open: nothing is known to block, nothing is asked.
+And the domain-wide doctrine this settles: **the cleaning controller
+only ever sends the room's own texts** — `prep_message` and
+`blocked_message`. Failed attempts, exhausted retries and given-up
+bookings announce nothing (the same-day first cut of D-2026-94 did,
+at `warning`; all of it is retired): after a failed dispatch there is
+nothing left for the household to act on, and a booking that passed
+while the robot waited outside is water under the bridge. All of it
+remains visible without a message — in the room's diagnostics note,
+on the `…_next_attempt` and `…_last_clean` sensors, and in the action
+log. The episode mark is runtime state, like the prep windows; a
+restart may ask once again.
+
+**Consequences.** "Door shut" stays a recoverable event with a known
+cost: one delayed clean after the door opens (D-2026-94's retry
+machinery never even engages, because nothing was dispatched). Where
+the ask does fire it rides the notifications domain — mode grants
+and channel routing unchanged — so in Away it lands as a push, at
+home also on speakers. Homes without graph edges keep the old
+behaviour fail-open: nothing is known to block, nothing is asked. A
+truly silent household learns about a missed cleaning at most by
+glancing at the sensors; the integration will not nag about it.

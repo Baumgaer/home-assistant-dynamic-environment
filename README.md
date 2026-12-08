@@ -152,10 +152,12 @@ usual return — ramp, plus a 20-minute safety buffer. Cleaning runs only
 on days booked by the cleaning calendar, once per room, and only while
 the room — and the passages to it — read free of people. The robot asks
 first, in the room's own words if it has any, and an attempt that never
-got cleaning — door shut, robot stuck — retries after the floor's delay
-until the booking's attempts are used up. A room the robot cannot even
-reach never gets driven into: it asks once to have the way opened and
-goes as soon as the way frees itself.
+got cleaning — robot stuck — retries after the floor's delay until the
+booking's attempts are used up. A room the robot cannot even reach is
+never driven into: if the room has a text for it, it asks once to have
+the way opened, and goes as soon as the way frees itself. Beyond its
+own texts the robot says nothing — a cleaning that failed needs no
+audience; it shows on the sensors.
 
 **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.

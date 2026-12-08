@@ -152,6 +152,8 @@ CONF_NIGHT_UP_TIME: Final = "night_up_time"
 CONF_PREP_MESSAGE: Final = "prep_message"
 CONF_PREP_URGENCY: Final = "prep_urgency"
 CONF_PREP_LEAD_MIN: Final = "prep_lead_min"
+# the room's ask when the robot cannot get in (D-2026-95)
+CONF_BLOCKED_MESSAGE: Final = "blocked_message"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
