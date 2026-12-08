@@ -3,6 +3,14 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## 0.9.8 — 2026-12-08
+
+### Fixed
+- **The wake-time row now truly fits a phone (follows 0.9.7).** The
+  times-and-button group was unshrinkable, so on narrow screens it
+  overflowed the card's right edge; the time fields may now squeeze
+  down and the group stays one unit that wraps at every width.
+
 ## 0.9.7 — 2026-12-08
 
 ### Added
