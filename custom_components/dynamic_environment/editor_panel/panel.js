@@ -364,9 +364,11 @@ details[open] > summary .de-caret { transform:none; }
   border-top:1px solid rgba(127,127,127,.25); }
 .de-sched .de-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .de-sched input[type=time] { min-width:96px; }
-/* times + trash travel together when a row wraps (mobile wake rows) */
+/* times + trash travel together when a row wraps (mobile wake rows) —
+   shrinkable so the pair never overflows a phone's card edge */
 .de-timePair { display:inline-flex; gap:10px; align-items:center;
-  margin-left:auto; flex:none; }
+  margin-left:auto; min-width:0; }
+.de-timePair input[type=time] { flex:0 1 auto; min-width:84px; }
 .de-openCompass { display:flex; gap:16px; align-items:center; }
 .de-openCompassCol { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .de-sunNow { font-size:.82em; color:var(--secondary-text-color); }
