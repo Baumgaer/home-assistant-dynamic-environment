@@ -14,11 +14,13 @@ identifiers); this check keeps it out. Three passes over every
    literals) is matched against German function words, so a German
    comment fails too.
 
-Run on everything:   python3 scripts/check_english_code.py
+Run: python3 scripts/check_english_code.py
 Run on some files:   python3 scripts/check_english_code.py path ...
 Line opt-out:        <code>  # english-ok: reason
 Block opt-out:       # english-ok: begin … # english-ok: end
                      (for code that *tests* the German translation)
+File opt-out:        # english-ok: file   (within the first 15 lines —
+                     for translation catalogues like the editor's)
 
 This script is excluded from its own scan.
 """
@@ -308,6 +310,8 @@ def check_file(path: Path) -> list[str]:
     except (UnicodeDecodeError, OSError):
         return []
     lines = text.splitlines()
+    if any("# english-ok: file" in line for line in lines[:15]):
+        return []  # translation catalogue — German is its content
     problems: list[str] = []
 
     def allowed_lines() -> set[int]:

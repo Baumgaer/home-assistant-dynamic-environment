@@ -11,6 +11,8 @@ those files is untouched. EN and DE key trees must stay symmetric —
 `tests/test_strings.py` pins strings.json == translations/en.json.
 """
 
+# english-ok: file — this dict *is* the en/de UI catalogue, German included
+
 import json
 from pathlib import Path
 
