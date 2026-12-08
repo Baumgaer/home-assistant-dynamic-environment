@@ -3,6 +3,15 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Changed
+- **CI owns the version number.** Merging a `fix`/`feat` (or a
+  `BREAKING CHANGE`) to `main` now publishes itself: python-semantic-release
+  derives the next version from the Conventional Commits, stamps the manifest,
+  tags and writes the release notes — every step a small release with real
+  notes instead of one big link-only one. `CHANGELOG.md` stays hand-written.
+
 ## 0.9.8 — 2026-12-08
 
 ### Fixed

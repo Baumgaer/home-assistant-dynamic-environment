@@ -1,10 +1,10 @@
 name: Release
 
-# Publishing is a tag push:
-#   1. bump "version" in custom_components/dynamic_environment/manifest.json
-#   2. git tag v<version> && git push origin v<version>
-# This workflow verifies the tag matches the manifest, runs the suite and
-# publishes a GitHub Release with the HACS-ready integration zip.
+# Normal publishing is automatic: auto-version.yml derives the version from
+# Conventional Commits and publishes it. This workflow is the manual path for
+# a tag that already exists (re-publishing, hotfix branches, workflow_dispatch):
+# it verifies the tag matches the manifest, runs the suite and publishes the
+# GitHub Release with the HACS-ready integration zip.
 
 on:
   push:

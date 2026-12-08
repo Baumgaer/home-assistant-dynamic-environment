@@ -1,0 +1,47 @@
+name: Auto-version
+
+# CI decides the version number: python-semantic-release reads the
+# Conventional Commits since the last tag (feat → minor, fix/perf → patch,
+# BREAKING CHANGE → major), stamps manifest.json, commits, tags v<version>,
+# pushes and writes the GitHub-Release notes from the commits — every
+# fix/feat merge is therefore its own small release with real notes.
+# Configuration lives in pyproject.toml under [tool.semantic_release].
+# chore/ci/docs commits compute no release and change nothing. The zip is
+# attached here because a tag pushed with GITHUB_TOKEN does not trigger
+# release.yml (GitHub prevents workflow chaining); that workflow stays for
+# manually published tags.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: psr
+        uses: python-semantic-release/python-semantic-release@v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          changelog: false  # CHANGELOG.md is hand-written prose
+
+      - name: Build the integration zip (HACS layout)
+        if: steps.psr.outputs.released == 'true'
+        run: |
+          find custom_components -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
+          zip -r dynamic_environment.zip custom_components/dynamic_environment \
+              hacs.json README.md LICENSE >/dev/null
+
+      - name: Attach the zip to the created release
+        if: steps.psr.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ steps.psr.outputs.tag }}" dynamic_environment.zip --clobber
