@@ -61,3 +61,15 @@ exclude_commit_patterns = [
     '''^\d+\.\d+\.\d+''',
     '''^Merge\s''',
 ]
+
+# main publishes stable releases; the beta branch publishes installable
+# pre-releases (v0.11.0-rc.1, rc.2, …) that HACS shows under "show beta" —
+# merging beta into main resolves the open rc into the stable release
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.branches.beta]
+match = "beta"
+prerelease = true
+prerelease_token = "rc"

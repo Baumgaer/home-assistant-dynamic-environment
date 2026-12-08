@@ -5,15 +5,17 @@ name: Auto-version
 # BREAKING CHANGE → major), stamps manifest.json, commits, tags v<version>,
 # pushes and writes the GitHub-Release notes from the commits — every
 # fix/feat merge is therefore its own small release with real notes.
-# Configuration lives in pyproject.toml under [tool.semantic_release].
-# chore/ci/docs commits compute no release and change nothing. The zip is
-# attached here because a tag pushed with GITHUB_TOKEN does not trigger
-# release.yml (GitHub prevents workflow chaining); that workflow stays for
-# manually published tags.
+# The beta branch works the same but publishes -rc pre-releases (GitHub
+# prerelease → HACS "show beta"); merging beta into main resolves them to
+# the stable release. Configuration lives in pyproject.toml under
+# [tool.semantic_release]. chore/ci/docs commits compute no release and
+# change nothing. The zip is attached here because a tag pushed with
+# GITHUB_TOKEN does not trigger release.yml (GitHub prevents workflow
+# chaining); that workflow stays for manually published tags.
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
 
 permissions:
   contents: write

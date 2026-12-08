@@ -11,6 +11,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   derives the next version from the Conventional Commits, stamps the manifest,
   tags and writes the release notes — every step a small release with real
   notes instead of one big link-only one. `CHANGELOG.md` stays hand-written.
+  The **`beta` branch** publishes `-rc` pre-releases on the same rules, which
+  HACS installs through its “show beta” switch; merging `beta` back resolves
+  the open rc into the stable release.
 
 ## 0.9.8 — 2026-12-08
 
