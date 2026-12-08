@@ -135,8 +135,8 @@ def test_schema_domains_have_controllers() -> None:
         ("../boese.yaml", False),
         ("../boese.yml", False),
         ("a/b.yaml", False),
-        (".versteckt.yaml", False),
-        ("ohne-endung", False),
+        (".hidden.yaml", False),
+        ("no-extension", False),
         ("", False),
     ],
 )

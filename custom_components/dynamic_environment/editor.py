@@ -56,7 +56,10 @@ PANEL_PATH = "dynamic-environment-editor"
 STATIC_URL = "/dynamic_environment_editor_static"
 API_BASE = "/api/dynamic_environment_editor"
 
-_FILE_RE = re.compile(r"^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß._-]*\.ya?ml$")
+# filenames may legitimately contain umlauts
+_FILE_RE = re.compile(
+    r"^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß._-]*\.ya?ml$"  # english-ok
+)
 
 _PANEL_FLAG = "editor_registered"
 _STATIC_FLAG = "editor_static_registered"

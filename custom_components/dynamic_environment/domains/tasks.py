@@ -345,7 +345,7 @@ class TasksController(DomainController):
         )
 
     # ------------------------------------------------------- attempt plumbing
-    def _etage(self, area_id: str) -> FloorConfig:
+    def _floor_of(self, area_id: str) -> FloorConfig:
         """The floor whose robot settings steer this room (D-2026-94)."""
         area = self.coord.config.areas.get(area_id)
         floor = getattr(area, "floor", "") or ""
@@ -602,7 +602,7 @@ class TasksController(DomainController):
 
     def _attempt_failed(self, area_id: str, attempt: int, now: datetime) -> None:
         """One attempt did not clean — schedule the next or give up (D-2026-94)."""
-        floor_cfg = self._etage(area_id)
+        floor_cfg = self._floor_of(area_id)
         if attempt >= floor_cfg.attempts:
             self._give_up(
                 area_id, f"no attempt got the robot cleaning (after {attempt})"

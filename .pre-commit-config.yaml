@@ -25,3 +25,12 @@ repos:
       - id: conventional-pre-commit
         stages: [commit-msg]
         args: [--strict, feat, fix, refactor, test, docs, chore, perf, ci]
+
+  - repo: local
+    hooks:
+      - id: english-code
+        name: english-only code (no German identifiers or prose)
+        entry: python3 scripts/check_english_code.py
+        language: system
+        files: \.(py|js)$
+        exclude: ^scripts/check_english_code\.py$

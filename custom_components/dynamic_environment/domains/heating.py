@@ -75,7 +75,7 @@ class HeatingController(DomainController):
         # venting state machine (D-2026-36): area → {open: bool, since: datetime}
         self._vent_states: dict[str, dict] = {}
         # why the ladder decided as it did — for the diagnostics (D-2026-65)
-        self._grund: dict[str, str] = {}
+        self._reason: dict[str, str] = {}
 
     # ------------------------------------------------------------------ tick
     async def tick(self, view: AreaView, intent: Intent | None) -> None:
@@ -130,7 +130,7 @@ class HeatingController(DomainController):
         if view.override:
             self.note(view.area_id, "override window — thermostats idle")
             return  # manual operation wins during the override window
-        phase = self._fensterphase(view, thermostats)
+        phase = self._vent_phase(view, thermostats)
         if phase == "open":
             # vented for a while now — step back to eco regardless of the
             # ladder, but no deeper: the room must not freeze while nobody
@@ -156,7 +156,7 @@ class HeatingController(DomainController):
             return  # buffer running: hold whatever the room is at
         preset = self._ladder(view)
         target = self._target(view, preset)
-        reason = self._grund.get(view.area_id, "")
+        reason = self._reason.get(view.area_id, "")
         if self._blocked(view, preset, target):
             self.note(
                 view.area_id,
@@ -193,9 +193,9 @@ class HeatingController(DomainController):
         """The plan §6 ladder, gate chain house → class → presence.
 
         Side effect (D-2026-65): records *why* it decided under
-        ``self._grund`` so the diagnostics sensor can show the reason.
+        ``self._reason`` so the diagnostics sensor can show the reason.
         """
-        reason = self._grund
+        reason = self._reason
         if view.area_class == CLASS_TRANSIT:
             reason[view.area_id] = "transit room — frost floor"
             return PRESET_FROST  # non-configurable floor
@@ -400,7 +400,7 @@ class HeatingController(DomainController):
         elif ramp is not None and view.temperature < ramp.start_temperature:
             self._ramps.pop(area_id, None)  # ramp abandoned
 
-    def _fensterphase(self, view: AreaView, thermostats: list[str]) -> str | None:
+    def _vent_phase(self, view: AreaView, thermostats: list[str]) -> str | None:
         """Venting state machine (D-2026-36).
 
         ``None`` — normal operation (no contacts, or the window has been

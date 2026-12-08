@@ -208,12 +208,12 @@ class LightingController(DomainController):
                     if self.coord.config.is_excluded(ent) or ent in active_lamps:
                         continue
                     active_lamps.append(ent)
-        alle = self._all_lights(view.area_id)
+        all_lamps = self._all_lights(view.area_id)
         if active_lamps:
-            inactive = [e for e in alle if e not in active_lamps]
+            inactive = [e for e in all_lamps if e not in active_lamps]
         else:
             # no zones configured (or none occupied): whole room is "active"
-            active_lamps, inactive = alle, []
+            active_lamps, inactive = all_lamps, []
         return active_lamps, inactive
 
     def _night_lamps(self, view: AreaView) -> list[str]:

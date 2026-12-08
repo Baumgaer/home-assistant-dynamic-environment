@@ -43,4 +43,7 @@ def test_source_strings_carry_no_german_diacritics() -> None:
     appear in the string catalogues — only translated labels do.)
     """
     raw = (COMPONENT / "strings.json").read_text("utf-8")
-    assert not [c for c in raw if c in "äöüÄÖÜß"], "German text in strings.json"
+    # english-ok: begin — the check itself must name the umlauts
+    german = [c for c in raw if c in "äöüÄÖÜß"]
+    # english-ok: end
+    assert not german, "German text in strings.json"

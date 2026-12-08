@@ -57,6 +57,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   wants to clean*. Failures stay visible on the **Last Cleaning** and
   **Next Attempt** sensors, in the room's diagnostics and in the
   action log.
+- **The code is English-only — and stays that way.** All remaining
+  German identifiers are translated (the integration never spoke
+  German to the user, but its internals did); a new guard
+  `scripts/check_english_code.py` runs in pre-commit and CI and fails
+  on German identifiers, German prose and umlauts (with a
+  `# english-ok` opt-out for the tests that assert the German
+  translation).
 
 ## 0.9.6 — 2026-12-07
 

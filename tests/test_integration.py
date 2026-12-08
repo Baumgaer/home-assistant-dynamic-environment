@@ -218,6 +218,7 @@ async def test_translated_display_names_german(
     hass.config.language = "de"
     area_registry.async_create("Living Room")
     await setup_de(hass)
+    # english-ok: begin — this test asserts the German translation itself
     expected = {
         "select.dynamic_environment_house_mode": "Hausmodus",
         "select.dynamic_environment_living_room_mode": "Living Room Modus",
@@ -234,6 +235,7 @@ async def test_translated_display_names_german(
         ),
         "sensor.dynamic_environment_house_mode_source": "Hausmodus-Quelle",
     }
+    # english-ok: end
     for entity_id, name in expected.items():
         state = hass.states.get(entity_id)
         assert state is not None, f"missing {entity_id}"
@@ -1632,17 +1634,17 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
     # the explicit dispatch outranks both
     user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
     user.mkdir(parents=True, exist_ok=True)
-    rule_file = user / "sofort_saugen.yaml"
+    rule_file = user / "now_vacuum.yaml"
     try:
         rule_file.write_text(
             yaml.safe_dump(
                 [
                     {
-                        "id": "sofort_saugen",
+                        "id": "now_vacuum",
                         "domain": "tasks",
                         "scope": "area",
                         "when": {"area.class": "inhabited"},
-                        "then": {"on": True, "reason": "sofort"},
+                        "then": {"on": True, "reason": "now"},
                     }
                 ],
             )
@@ -3892,7 +3894,7 @@ async def test_dashboard_stop_hands_the_lane_to_the_next_room(
     """D-2026-96: unschedule_clean sends the robot home, and the queued
     room takes over as soon as it is back."""
     start = async_mock_service(hass, "vacuum", "start")
-    heim = async_mock_service(hass, "vacuum", "return_to_base")
+    returning = async_mock_service(hass, "vacuum", "return_to_base")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     area_registry.async_create("Study", floor_id=floor.floor_id)
@@ -3913,7 +3915,7 @@ async def test_dashboard_stop_hands_the_lane_to_the_next_room(
         assert list(tasks._forced) == ["study"], "study waits in the queue"
 
         await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
-        assert heim, "the robot is sent home"
+        assert returning, "the robot is sent home"
         assert not tasks._runs.get("cellar"), "its run is ended"
         # the robot is physically back — the queued room goes
         hass.states.async_set("vacuum.roomba", "docked")
@@ -3978,7 +3980,7 @@ async def test_unschedule_clean_removes_and_aborts(
     stops a running one; without the field it only stops the run and
     the queue keeps its rooms."""
     start = async_mock_service(hass, "vacuum", "start")
-    heim = async_mock_service(hass, "vacuum", "return_to_base")
+    returning = async_mock_service(hass, "vacuum", "return_to_base")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     area_registry.async_create("Study", floor_id=floor.floor_id)
@@ -4003,7 +4005,7 @@ async def test_unschedule_clean_removes_and_aborts(
             DOMAIN, "unschedule_clean", {"area_id": ["study"]}, blocking=True
         )
         assert "study" not in tasks._forced, "off the queue"
-        assert not heim, "the run is nobody's business here"
+        assert not returning, "the run is nobody's business here"
         assert tasks._runs.get("cellar")
 
         # without the field only the run stops — the queue keeps its rooms
@@ -4011,7 +4013,7 @@ async def test_unschedule_clean_removes_and_aborts(
             DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
         await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
-        assert heim, "the running robot is sent home"
+        assert returning, "the running robot is sent home"
         assert tasks._runs == {} and "study" in tasks._forced, "queue stays"
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
