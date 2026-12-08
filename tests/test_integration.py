@@ -1448,7 +1448,7 @@ async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
     assert not start, "the dispatch-time day mark blocks the retry"
 
     # an explicit dispatch still lifts the mark (D-2026-70 unchanged)
-    await tasks.async_send_room("living_room")
+    await tasks.async_schedule_rooms(["living_room"])
     await coord.force_recompute()
     assert start, "an explicit re-queue must still get through"
 
@@ -1508,7 +1508,8 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     used ``vacuum.clean_area``) — the scheduler must command the booked
     room itself instead of letting the robot roam, mark only that room
     for the day so the next booked room still gets its pass, and light
-    exactly that room's "cleaning" binary sensor while it happens.
+    exactly that room's "cleaning" sensor while it happens (D-2026-97:
+    it also carries "paused").
     """
     from sample_config import raw_for_test_house
 
@@ -1551,8 +1552,7 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     hass.states.async_set("calendar.kueche_reinigung", "on")
 
     assert (
-        hass.states.get("binary_sensor.dynamic_environment_kitchen_cleaning").state
-        == "off"
+        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
     )
 
     await coord.force_recompute()
@@ -1562,17 +1562,17 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     assert call.data["entity_id"] == ["vacuum.cleaner"]
     assert call.data["cleaning_area_id"] == ["kitchen"]
 
-    # the robot reports cleaning → that room's sensor is on, the rest of
-    # the house reads off (per-room run)
+    # the robot reports cleaning → that room's sensor says so, the rest
+    # of the house reads idle (per-room run)
     hass.states.async_set("vacuum.cleaner", "cleaning", {"supported_features": 1 << 14})
     await coord.force_recompute()
     assert (
-        hass.states.get("binary_sensor.dynamic_environment_kitchen_cleaning").state
-        == "on"
+        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state
+        == "cleaning"
     )
     assert (
-        hass.states.get("binary_sensor.dynamic_environment_living_room_cleaning").state
-        == "off"
+        hass.states.get("sensor.dynamic_environment_living_room_cleaning").state
+        == "idle"
     )
 
     # done → only the kitchen is marked for the day; the living room's
@@ -1581,8 +1581,7 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     await coord.force_recompute()
     assert tasks._lauf == {}
     assert (
-        hass.states.get("binary_sensor.dynamic_environment_kitchen_cleaning").state
-        == "off"
+        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
     )
     clean_area.clear()
     hass.states.async_set("calendar.lr_reinigung", "on")
@@ -3842,7 +3841,7 @@ async def test_a_booking_that_never_got_in_passes_quietly(
 async def test_dashboard_dispatches_keep_their_order(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-96: the clean service queues rooms in the order they
+    """D-2026-96: schedule_clean queues rooms in the order they
     were sent — ahead of the calendar's bookings."""
     start = async_mock_service(hass, "vacuum", "start")
     floor = floor_registry.async_create("Ground")
@@ -3857,7 +3856,7 @@ async def test_dashboard_dispatches_keep_their_order(
         # — the hand goes first
         hass.states.async_set("calendar.cellar_cleaning", "on")
         await hass.services.async_call(
-            DOMAIN, "clean", {"area_id": "study"}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
         assert start, "the hand-sent room leaves at once"
         assert tasks._lauf.get("study"), "the study runs"
@@ -3867,10 +3866,10 @@ async def test_dashboard_dispatches_keep_their_order(
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
         await hass.services.async_call(
-            DOMAIN, "clean", {"area_id": "cellar"}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
         )
         await hass.services.async_call(
-            DOMAIN, "clean", {"area_id": "study"}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
         assert list(tasks._erzwungen) == ["cellar", "study"], (
             "press order is queue order"
@@ -3886,7 +3885,7 @@ async def test_dashboard_dispatches_keep_their_order(
 async def test_dashboard_stop_hands_the_lane_to_the_next_room(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-96: stop_cleaning sends the robot home, and the queued
+    """D-2026-96: unschedule_clean sends the robot home, and the queued
     room takes over as soon as it is back."""
     start = async_mock_service(hass, "vacuum", "start")
     heim = async_mock_service(hass, "vacuum", "return_to_base")
@@ -3899,23 +3898,177 @@ async def test_dashboard_stop_hands_the_lane_to_the_next_room(
         coord = coord_of(hass)
         tasks = coord._controller_for("tasks")
         await hass.services.async_call(
-            DOMAIN, "clean", {"area_id": "cellar"}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
         )
         assert start, "cellar runs"
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
         await hass.services.async_call(
-            DOMAIN, "clean", {"area_id": "study"}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
         assert list(tasks._erzwungen) == ["study"], "study waits in the queue"
 
-        await hass.services.async_call(DOMAIN, "stop_cleaning", {}, blocking=True)
+        await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
         assert heim, "the robot is sent home"
         assert not tasks._lauf.get("cellar"), "its run is ended"
         # the robot is physically back — the queued room goes
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         assert tasks._lauf.get("study"), "the queued room took over"
+
+
+async def test_schedule_clean_runs_several_rooms_in_one_call(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-97: one schedule_clean call may name several rooms — they
+    queue in the order given, and the queue sensor shows that order."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(hass, _raw_cellar_floor(floor.floor_id, rooms={"study": _STUDY}))
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert queue.state == "idle", "nothing planned, nothing queued"
+
+        await hass.services.async_call(
+            DOMAIN,
+            "schedule_clean",
+            {"area_id": ["study", "cellar"]},
+            blocking=True,
+        )
+        assert start, "the first named room leaves at once"
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert queue.state == "Study → Cellar", "the plan reads in order"
+        assert [z["state"] for z in queue.attributes["queue"]] == [
+            "running",
+            "queued",
+        ]
+
+        # the study's pass ends — the cellar takes the lane, the plan shrinks
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert tasks._lauf.get("cellar"), "the second named room runs next"
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert queue.state == "Cellar"
+
+        # and when it is through, the plan is empty again
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert queue.state == "idle"
+        assert tasks._lauf == {}
+
+
+async def test_unschedule_clean_removes_and_aborts(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-97: unschedule_clean takes a named room off the plan and
+    stops a running one; without the field it only stops the run and
+    the queue keeps its rooms."""
+    start = async_mock_service(hass, "vacuum", "start")
+    heim = async_mock_service(hass, "vacuum", "return_to_base")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(hass, _raw_cellar_floor(floor.floor_id, rooms={"study": _STUDY}))
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        await hass.services.async_call(
+            DOMAIN,
+            "schedule_clean",
+            {"area_id": ["cellar", "study"]},
+            blocking=True,
+        )
+        assert start, "cellar runs"
+        assert "study" in tasks._erzwungen, "study waits behind it"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+
+        # just the queued room drops — the run stays untouched
+        await hass.services.async_call(
+            DOMAIN, "unschedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert "study" not in tasks._erzwungen, "off the queue"
+        assert not heim, "the run is nobody's business here"
+        assert tasks._lauf.get("cellar")
+
+        # without the field only the run stops — the queue keeps its rooms
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
+        assert heim, "the running robot is sent home"
+        assert tasks._lauf == {} and "study" in tasks._erzwungen, "queue stays"
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert tasks._lauf.get("study"), "the kept room takes over"
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert queue.state == "Study"
+
+
+async def test_pause_clean_holds_the_run_and_shows_paused(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-97: a paused run waits instead of ending — the lane stays
+    taken, the run's clocks stand still, the sensors say ``paused`` —
+    and resume_clean sends the robot on again."""
+    start = async_mock_service(hass, "vacuum", "start")
+    pause = async_mock_service(hass, "vacuum", "pause")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    cleaning = "sensor.dynamic_environment_cellar_cleaning"
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(hass, _raw_cellar_floor(floor.floor_id))
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start, "cellar runs"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        assert hass.states.get(cleaning).state == "cleaning"
+
+        await hass.services.async_call(DOMAIN, "pause_clean", {}, blocking=True)
+        assert pause, "the robot is told to pause"
+        hass.states.async_set("vacuum.roomba", "paused")
+        await coord.force_recompute()
+        assert tasks._lauf.get("cellar"), "a pause holds the run, it does not end it"
+        assert hass.states.get(cleaning).state == "paused"
+        queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
+        assert [z["state"] for z in queue.attributes["queue"]] == ["paused"]
+
+        # the clocks stand still: past the runtime cap the run waits on
+        clock.tick(timedelta(hours=3))
+        start.clear()
+        await coord.force_recompute()
+        assert tasks._lauf.get("cellar"), "pause time is not run time"
+        assert not start, "the paused robot is not sent out a second time"
+
+        # resume — the same run continues where it stood
+        start.clear()
+        await hass.services.async_call(DOMAIN, "resume_clean", {}, blocking=True)
+        assert start, "the robot is sent on"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        assert hass.states.get(cleaning).state == "cleaning"
+
+        # docking ends it like any normal run
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert tasks._lauf == {}
+        assert hass.states.get(cleaning).state == "idle"
 
 
 async def test_clean_failed_sensor_marks_an_unfinished_booking(

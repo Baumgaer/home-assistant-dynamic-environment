@@ -184,6 +184,17 @@
       "next_attempt": {
         "name": "Next Attempt"
       },
+      "cleaning": {
+        "name": "Cleaning",
+        "state": {
+          "cleaning": "Cleaning",
+          "paused": "Paused",
+          "idle": "Idle"
+        }
+      },
+      "cleaning_queue": {
+        "name": "Cleaning Queue"
+      },
       "diagnostics": {
         "name": "Diagnostics"
       },
@@ -203,9 +214,6 @@
       },
       "sleeping": {
         "name": "Sleeping"
-      },
-      "cleaning": {
-        "name": "Cleaning"
       },
       "clean_failed": {
         "name": "Cleaning Failed"
@@ -253,23 +261,43 @@
         }
       }
     },
-    "clean": {
-      "name": "Send cleaning",
-      "description": "Send the robot to one room — it queues behind the rooms sent before it and ahead of the calendar's bookings; a room already cleaned today gets a fresh run.",
+    "schedule_clean": {
+      "name": "Schedule cleaning",
+      "description": "Send the robot to rooms — they queue in the order given, ahead of the calendar's bookings; a room already cleaned today gets a fresh run. One call may name several rooms.",
       "fields": {
         "area_id": {
-          "name": "Room",
-          "description": "The room to clean."
+          "name": "Rooms",
+          "description": "The rooms to clean, in the order they should run."
         }
       }
     },
-    "stop_cleaning": {
-      "name": "Stop cleaning",
-      "description": "Send the running robot home; without the room field every running room stops. Queued rooms stay queued and take over as soon as the robot is back.",
+    "unschedule_clean": {
+      "name": "Unschedule cleaning",
+      "description": "Take rooms off the cleaning plan — out of the queue, and a running one is sent home. Without the rooms field every running room stops; the queue keeps its rooms and the next one takes over.",
       "fields": {
         "area_id": {
-          "name": "Room",
-          "description": "Only this room; leave empty to stop every running one."
+          "name": "Rooms",
+          "description": "Only these rooms; leave empty to stop every running room and keep the queue."
+        }
+      }
+    },
+    "pause_clean": {
+      "name": "Pause cleaning",
+      "description": "Stop the robot mid-run: the booking waits and the run's clocks stand still until it resumes. Without the rooms field every running room pauses.",
+      "fields": {
+        "area_id": {
+          "name": "Rooms",
+          "description": "Only these rooms (running ones); leave empty to pause every running room."
+        }
+      }
+    },
+    "resume_clean": {
+      "name": "Resume cleaning",
+      "description": "Send a paused robot on — its run continues exactly where it stopped. Without the rooms field every paused room resumes.",
+      "fields": {
+        "area_id": {
+          "name": "Rooms",
+          "description": "Only these rooms (paused ones); leave empty to resume every paused room."
         }
       }
     },

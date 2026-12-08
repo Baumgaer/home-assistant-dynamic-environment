@@ -184,6 +184,17 @@
       "next_attempt": {
         "name": "Nächster Versuch"
       },
+      "cleaning": {
+        "name": "Reinigung",
+        "state": {
+          "cleaning": "Reinigt",
+          "paused": "Pausiert",
+          "idle": "Leerlauf"
+        }
+      },
+      "cleaning_queue": {
+        "name": "Reinigungsplan"
+      },
       "diagnostics": {
         "name": "Diagnose"
       },
@@ -203,9 +214,6 @@
       },
       "sleeping": {
         "name": "Schlafend"
-      },
-      "cleaning": {
-        "name": "Reinigung läuft"
       },
       "clean_failed": {
         "name": "Reinigung fehlgeschlagen"
@@ -253,23 +261,43 @@
         }
       }
     },
-    "clean": {
-      "name": "Reinigung schicken",
-      "description": "Schickt den Roboter in einen Raum — er reiht sich hinter zuvor geschickte Räume und vor die Kalendereinträge ein; ein heute schon gereinigter Raum bekommt einen neuen Lauf.",
+    "schedule_clean": {
+      "name": "Reinigung einplanen",
+      "description": "Schickt den Roboter in Räume — sie werden in der angegebenen Reihenfolge eingeplant, vor den Kalendereinträgen; ein heute schon gereinigter Raum bekommt einen neuen Lauf. Ein Aufruf kann mehrere Räume nennen.",
       "fields": {
         "area_id": {
-          "name": "Raum",
-          "description": "Der Raum, der gereinigt werden soll."
+          "name": "Räume",
+          "description": "Die Räume, der Reihe nach."
         }
       }
     },
-    "stop_cleaning": {
-      "name": "Reinigung abbrechen",
-      "description": "Schickt den laufenden Roboter heim; ohne Raum-Feld werden alle laufenden Räume gestoppt. Eingereihte Räume bleiben und übernehmen, sobald der Roboter zurück ist.",
+    "unschedule_clean": {
+      "name": "Reinigung ausplanen",
+      "description": "Nimmt Räume vom Reinigungsplan — aus der Warteschlange, und eine laufende Fahrt geht heim. Ohne Raum-Feld stoppen nur die laufenden Räume; die Warteschlange bleibt und der nächste Raum übernimmt.",
       "fields": {
         "area_id": {
-          "name": "Raum",
-          "description": "Nur dieser Raum; leer lassen, um alle laufenden zu stoppen."
+          "name": "Räume",
+          "description": "Nur diese Räume; leer lassen, um nur die laufenden Fahrten zu stoppen."
+        }
+      }
+    },
+    "pause_clean": {
+      "name": "Reinigung pausieren",
+      "description": "Stoppt den Roboter mitten in der Fahrt: Die Buchung wartet und die Zeit des Laufs steht still, bis er weiterfährt. Ohne Raum-Feld pausieren alle laufenden Räume.",
+      "fields": {
+        "area_id": {
+          "name": "Räume",
+          "description": "Nur diese Räume (laufende); leer lassen, um alle laufenden zu pausieren."
+        }
+      }
+    },
+    "resume_clean": {
+      "name": "Reinigung fortsetzen",
+      "description": "Schickt einen pausierenden Roboter weiter — sein Lauf fährt genau da weiter, wo er stehenblieb. Ohne Raum-Feld setzen alle pausierten Räume fort.",
+      "fields": {
+        "area_id": {
+          "name": "Räume",
+          "description": "Nur diese Räume (pausierte); leer lassen, um alle pausierten fortzusetzen."
         }
       }
     },

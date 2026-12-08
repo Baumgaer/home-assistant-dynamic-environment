@@ -6,13 +6,28 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
-- **The dashboard drives the robot now (D-2026-96).** Two new services:
-  `dynamic_environment.clean` sends one room — queued **in the order
-  it was sent**, ahead of the calendar's bookings, lifting the day
-  mark like the `an: true` rule always did;
-  `dynamic_environment.stop_cleaning` sends the running robot home
-  (one room, or all running ones) and the queued next room takes over
-  as soon as it is back. A button per room is all a dashboard needs.
+- **The dashboard drives the robot now (D-2026-96/97).** Four
+  services: `dynamic_environment.schedule_clean` schedules one room
+  **or several rooms in one call** — queued **in the order given**,
+  ahead of the calendar's bookings, lifting the day mark like the
+  `an: true` rule always did; `dynamic_environment.unschedule_clean`
+  takes named rooms off the plan (out of the queue, and a running
+  one is sent home) — without rooms it only stops the runs and the
+  queue keeps its rooms, so the next takes over as soon as the robot
+  is back; `dynamic_environment.pause_clean` stops the robot
+  mid-run and the booking waits with it;
+  `dynamic_environment.resume_clean` sends it on again where it
+  stopped. A button per room is all a dashboard needs — map cards
+  that can call services queue their taps through these four.
+- **The plan and its states are glanceable (D-2026-97).** The new
+  house sensor `…_cleaning_queue` names the hand-scheduled rooms **in
+  the order they run** — running room first — and its `queue`
+  attribute carries each room with its state (`running`, `paused`,
+  `preparing`, `queued`). The per-room `…_cleaning` entity is now a
+  **three-state sensor** — `cleaning` / `paused` / `idle` — the
+  successor of the binary sensor of the same name, which could not
+  say three things. Dashboards must point at
+  `sensor.dynamic_environment_<room>_cleaning` now.
 - **A room that stayed dirty says so on the shelf (D-2026-96).** The
   new problem binary sensor `…_clean_failed` is on while the room's
   last booking ended unresolved — attempts exhausted, or the calendar
@@ -29,6 +44,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   to themselves.
 
 ### Changed
+- **A paused robot waits instead of ending the run (D-2026-97).**
+  The robot's `paused` state no longer finishes a booking: the run
+  holds the lane, burns no attempt and its clocks — `max_runtime`,
+  the never-left-the-dock deadline — stand still until it resumes,
+  whoever paused it. A run that is never resumed ends the way any
+  dying robot ends, and the retry machinery decides from there.
 - **Cleaning only ever says what the room was told to say
   (D-2026-95).** Failed attempts, exhausted retries and given-up
   bookings no longer send messages — by the time the robot failed,

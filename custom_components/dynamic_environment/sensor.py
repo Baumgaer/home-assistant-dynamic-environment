@@ -1,9 +1,11 @@
 """Fact sensors: resolved modes, occupancy duration, lux, learned rates,
-and the diagnostics pair that lays the whole decision state bare."""
+the cleaning state and plan (D-2026-97) and the diagnostics pair that
+lays the whole decision state bare."""
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from typing import ClassVar
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -31,6 +33,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         HouseSourceSensor(coord),
         HouseDiagnosticsSensor(coord),
+        CleaningQueueSensor(coord),
     ]
     for area_id, area in coord.config.live_areas().items():
         entities.extend(
@@ -41,6 +44,7 @@ async def async_setup_entry(
                 ReheatRateSensor(coord, area_id),
                 LastCleanSensor(coord, area_id),
                 NextAttemptSensor(coord, area_id),
+                CleaningStateSensor(coord, area_id),
                 AreaDiagnosticsSensor(coord, area_id),
             ]
         )
@@ -243,6 +247,78 @@ class NextAttemptSensor(DEEntityBase, SensorEntity):
     def native_value(self) -> datetime | None:
         tasks = _tasks(self.coord)
         return tasks.naechste_wiederholung_fuer(self._area_id) if tasks else None
+
+
+class CleaningStateSensor(DEEntityBase, SensorEntity):
+    """What the robot does in this room right now (D-2026-97):
+    ``cleaning``, ``paused`` or ``idle``.
+
+    Successor of the ``…_cleaning`` binary sensor (D-2026-71), which
+    could only answer yes or no — a paused run (D-2026-97) needs a
+    third state. Per-room dispatch lights exactly that one room, a
+    whole-house run every room its robot serves; ``paused`` shows while
+    a run serving this room waits, whether ``pause_clean`` or a hand on
+    the robot stopped it."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = ["cleaning", "paused", "idle"]
+    _attr_icon = "mdi:robot-vacuum"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:cleaning_state",
+            "cleaning",
+            area_id,
+            "cleaning",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> str:
+        tasks = _tasks(self.coord)
+        if tasks is not None:
+            if tasks.is_cleaning(self._area_id):
+                return "cleaning"
+            if tasks.is_paused(self._area_id):
+                return "paused"
+        return "idle"
+
+
+class CleaningQueueSensor(DEEntityBase, SensorEntity):
+    """The cleaning plan at a glance (D-2026-97): the rooms the hand
+    has scheduled, in the order they will run.
+
+    The state names them in order — running room first, then what
+    waits behind it — and the ``queue`` attribute carries the same list
+    as ``{area_id, room, state}`` entries with ``state`` one of
+    ``running``, ``paused``, ``preparing`` or ``queued``. Only what was
+    *told* to go shows up: the calendar's open bookings run behind the
+    hand queue and are not planned here."""
+
+    _attr_icon = "mdi:format-list-numbered"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
+        super().__init__(
+            coord, "house:cleaning_queue", "cleaning_queue", "cleaning", "queue"
+        )
+
+    def _plan(self) -> list[dict]:
+        tasks = _tasks(self.coord)
+        return tasks.plan_anzeigen() if tasks else []
+
+    @property
+    def native_value(self) -> str:
+        plan = self._plan()
+        if not plan:
+            return "idle"
+        text = " → ".join(zeile["room"] for zeile in plan)
+        return (text[:252] + "…") if len(text) > 255 else text
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"queue": self._plan()}
 
 
 def _live_reading(hass, entity_id: str) -> dict:

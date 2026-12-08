@@ -157,7 +157,10 @@ booking's attempts are used up. A room the robot cannot even reach is
 never driven into: if the room has a text for it, it asks once to have
 the way opened, and goes as soon as the way frees itself. Beyond its
 own texts the robot says nothing — a cleaning that failed needs no
-audience; it shows on the sensors.
+audience; it shows on the sensors. The dashboard plans rooms, takes
+them back off and may pause and resume a run in flight: the
+cleaning-queue sensor shows what runs in which order, and a paused
+robot reads `paused` in its room until it goes on.
 
 **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.
@@ -328,18 +331,22 @@ cross-area assignments.
 | `dynamic_environment.notify` | routes a message through channel grants (`urgency: info/warning/critical`) |
 | `dynamic_environment.set_override` | timed manual-override window for one room (default 90 min) |
 | `dynamic_environment.release_override` | hands held devices back to the rhythm |
-| `dynamic_environment.clean` | sends the robot to one room — queued in the order it was sent, ahead of the calendar (dashboard buttons) |
-| `dynamic_environment.stop_cleaning` | sends a running robot home (one room or all); the queued next room takes over |
+| `dynamic_environment.schedule_clean` | schedules one room **or several in one call** — queued in the order given, ahead of the calendar (dashboard buttons, map cards) |
+| `dynamic_environment.unschedule_clean` | takes named rooms off the plan (queue, preparation, running included); without rooms it only stops the runs and the queue keeps its rooms |
+| `dynamic_environment.pause_clean` | stops the robot mid-run — the booking waits, the run's clocks stand still (one room or all) |
+| `dynamic_environment.resume_clean` | sends a paused robot on; the run continues where it stopped |
 
 Per room the integration creates: a mode **select**, domain **switches**
 (one per controller), comfort-range **numbers** (lux band, deltas, blind
 positions …), fact **sensors** (`lux`, `occupied_for`, `away_in`,
-`reheat_rate`, `last_clean`, `next_attempt`, `diagnostics`) and state
+`reheat_rate`, `last_clean`, `next_attempt`, `cleaning` —
+`cleaning`/`paused`/`idle` — `diagnostics`) and state
 **binary sensors** (`occupied`,
-`consideration`, `sleeping`, `manual_override`, `cleaning`,
+`consideration`, `sleeping`, `manual_override`,
 `clean_failed`). The house
-gets the mode select, the source sensor and a house diagnostics sensor
-that packs the whole state into one entity.
+gets the mode select, the `cleaning_queue` sensor — the hand-scheduled
+rooms in the order they run —, the source sensor and a house diagnostics
+sensor that packs the whole state into one entity.
 
 ## Rules: when the defaults aren't yours
 

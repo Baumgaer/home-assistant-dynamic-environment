@@ -2873,3 +2873,77 @@ cards that can call services should point at `clean` instead of
 queue is runtime state like the prep windows — a restart drops the
 press order, never the bookings. Rooms the graph knows nothing
 about, the fail-open cases, behave unchanged.
+
+*Same-day reshaping (D-2026-97): the unreleased pair became the
+quartet `schedule_clean` / `unschedule_clean` / `pause_clean` /
+`resume_clean` — multi-room scheduling, per-room removal from the
+queue and pause/resume; everything decided here about priority,
+order and validation holds unchanged.*
+
+## D-2026-97 · Schedule, unschedule, pause, resume — the dashboard speaks the scheduler's language
+
+**Context.** The D-2026-96 pair showed the same day what the
+dashboard still could not do: the custom map card (the Roborock
+custom map is driven by `xiaomi-vacuum-map-card`, whose map modes
+may call any service) wants to schedule a *selection* of rooms in
+one flow rather than one per tap; a single room should be droppable
+from the plan without stopping the rest; and *pause* — the one
+button every vacuum owner presses — was missing entirely: a robot
+paused mid-run simply *ended* the booking and counted the room done
+for the day. Naming several rooms in one call gave up the promise
+of a strict order — "the order is the robot's then" — but whatever
+is scheduled must stay glanceable, including whether the room in
+progress is cleaning or merely paused, which the binary
+`…_cleaning` sensor of D-2026-71 could not express.
+
+**Decision.** The service surface is four services, replacing the
+unreleased pair; D-2026-96's doctrine — the explicit dispatch
+lifts calendar gate and day mark, hand rooms outrank bookings,
+insertion order is queue order, unknown or cleaning-disabled areas
+fail with `ServiceValidationError` — carries over in full:
+
+- `schedule_clean(area_id: [area …])` schedules one *or several*
+  rooms in one call; they queue in the order given. Whether one
+  whole-house pass then sweeps several of them or every room drives
+  out alone is the robot's own decision — the queue only never
+  forgets who was named first.
+- `unschedule_clean(area_id: [area …])` takes named rooms off the
+  plan: out of the hand queue, out of the preparation, and a running
+  one is stopped with its robot sent home. Without the field only
+  the runs in flight stop and the queue keeps its rooms — the
+  dashboard's abort button, next room takes over; who should not be
+  planned any more has to be named.
+- `pause_clean` / `resume_clean(area_id: [area …])` command
+  `vacuum.pause` / `vacuum.start` on the robots of the running —
+  respectively paused — bookings; without the field, all of them.
+  Queued-only rooms are not paused; there is nothing to pause yet.
+
+And in the scheduler a **paused robot holds its run instead of
+ending it**: `paused` left the "at rest" states, the lane stays
+taken, no attempt burns, and the run's clocks stand still — on
+resume `max_runtime` and the never-left-the-dock deadline continue
+exactly where they stood, because pause time is not run time. This
+does not care *who* paused: a hand on the robot or the vendor app
+holds the booking just as `pause_clean` does. A pause that is never
+resumed ends the way a robot dying ends — unavailable or error ends
+the run, and the attempt machinery decides about a retry.
+
+Visible instead of announced (D-2026-95 holds): the per-room
+`…_cleaning` entity becomes a three-state **sensor** — `cleaning` /
+`paused` / `idle` — the successor of the binary sensor, which
+simply cannot say three things, and a house-level
+`…_cleaning_queue` sensor shows the *manual* plan in order: the
+running room first, then preparations, then the hand queue in the
+order it was filled; its `queue` attribute carries one
+`{area_id, room, state}` entry per room. The calendar's open
+bookings are not on it — only what was *told* to go.
+
+**Consequences.** Map cards point at the four services instead of
+`vacuum.start` and their buttons join the queue instead of
+starting foreign runs (D-2026-49). The old binary entity is pruned
+on update (new unique id); dashboards move to
+`sensor.dynamic_environment_<room>_cleaning`. A forever-paused run
+holds the lane forever — on purpose: pausing is the human's
+explicit act, and only resuming, `unschedule_clean` or the robot
+going away ends it. The plan, like the press queue, is runtime
+state — a restart drops it, never the bookings.

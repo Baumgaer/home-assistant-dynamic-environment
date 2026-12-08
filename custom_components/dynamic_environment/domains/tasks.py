@@ -23,12 +23,14 @@ One house-wide scheduler, single lane (only one run at a time):
   ready again. A room with no message sends nothing and leaves at once.
   An explicit ``an: true`` dispatch is immediate — whoever sends the
   robot by hand needs no warning.
-- A run ends when the vacuum reports ``idle``/``docked``/``paused`` after
-  having started to clean, after ``max_runtime`` (forced
+- A run ends when the vacuum reports ``idle``/``docked`` after having
+  started to clean, after ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
   starts, or when every passage out of the room fills up with people
-  (D-2026-48). A closing *calendar event* does not interrupt a run in
-  flight — the robot finishes what it started (D-2026-59).
+  (D-2026-48). A *paused* robot does not end a run (D-2026-97) — the
+  run waits until it resumes. A closing *calendar event* does not
+  interrupt a run in flight — the robot finishes what it started
+  (D-2026-59).
 - A booked room the robot *cannot reach* — every passage into it shut
   by doors or surrounded by people — is never driven into (D-2026-48).
   It waits without burning an attempt; a room whose ``blocked_message``
@@ -53,11 +55,19 @@ One house-wide scheduler, single lane (only one run at a time):
   preparation; ``an: true`` re-queues it immediately, lifting day mark,
   calendar gate and attempt cycle — the explicit "send it out again"
   the once-a-day rule bows to (D-2026-70). The same machinery is the
-  dashboard's: the services ``dynamic_environment.clean`` and
-  ``dynamic_environment.stop_cleaning`` send and stop rooms from any
-  button (D-2026-96). Hand-sent rooms take the lane first, in the
-  order they were sent; bookings keep oldest-finished-first behind
-  them.
+  dashboard's: the services ``dynamic_environment.schedule_clean``
+  (one call may name several rooms — they queue in the order given;
+  a house-wide robot decides itself which ones a pass sweeps),
+  ``unschedule_clean``, ``pause_clean`` and ``resume_clean`` run rooms
+  from any button (D-2026-97, the reshaped D-2026-96 pair). Hand-sent
+  rooms take the lane first, in the order they were sent; bookings
+  keep oldest-finished-first behind them.
+- A paused run waits (D-2026-97): ``pause_clean`` — or a pause on the
+  robot itself — holds the booking, the lane stays taken, no attempt
+  burns and the run's clocks stand still until it resumes. The room's
+  ``…_cleaning`` sensor shows ``cleaning``, ``paused`` or ``idle``,
+  and the house-level ``…_cleaning_queue`` sensor lays the whole plan
+  bare: the running room first, then what waits behind it, in order.
 - A booking that ended unresolved — attempts exhausted, or the window
   passed while the room was unreachable — marks the room
   ``clean_failed``; a problem binary sensor of the same name shows it,
@@ -110,8 +120,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: vacuum states that mean "not cleaning (anymore)"
-RUHE_ZUSTANDE = ("idle", "docked", "paused", "unavailable", "error")
+#: vacuum states that mean "not cleaning (anymore)" — a *paused* robot
+#: is none of these: its run waits rather than ends (D-2026-97)
+RUHE_ZUSTANDE = ("idle", "docked", "unavailable", "error")
 #: grace before judging a vacuum that never started cleaning
 ANLAUF_FRIST = timedelta(minutes=10)
 #: what a floor without any settings of its own dictates (D-2026-94)
@@ -132,7 +143,7 @@ class TasksController(DomainController):
         super().__init__(coordinator)
         self._lauf: dict[str, dict] = {}  # area -> {start, gereinigt, ...}
         self._zuletzt: dict[str, datetime] = {}  # area -> last finish
-        #: explicit ``an: true`` and ``dynamic_environment.clean``
+        #: explicit ``an: true`` and ``dynamic_environment.schedule_clean``
         #: dispatches waiting to happen (D-2026-70) — insertion-ordered:
         #: rooms leave in the order they were sent (D-2026-96)
         self._erzwungen: dict[str, None] = {}
@@ -188,6 +199,23 @@ class TasksController(DomainController):
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             status = state.state if state else "unavailable"
             now = view.now
+            if status == "paused":
+                # someone pressed pause (D-2026-97): the run waits —
+                # lane held, no attempt burned — until the robot moves
+                # on, by ``resume_clean`` or by hand
+                lauf.setdefault("pause_von", now)
+                self.note(
+                    area_id,
+                    "run paused — the robot waits where it stands (D-2026-97)",
+                    status="paused",
+                )
+                continue
+            pause_von = lauf.pop("pause_von", None)
+            if pause_von is not None:
+                # pause time is not run time (D-2026-97): the runtime
+                # cap and the never-left-the-dock deadline continue
+                # exactly where they stood
+                lauf["start"] += now - pause_von
             started_cleaning = lauf["gereinigt"] or status == "cleaning"
             if status == "cleaning":
                 lauf["gereinigt"] = True
@@ -484,23 +512,66 @@ class TasksController(DomainController):
         mapping = entry.options.get("vacuum", {}).get("area_mapping")
         return bool(isinstance(mapping, dict) and mapping.get(area_id))
 
+    def _lauf_fuer(self, area_id: str) -> tuple[dict, str] | None:
+        """The run serving this room and what its robot reports right
+        now — the base of the ``…_cleaning`` sensor states (D-2026-97).
+
+        The room a run was dispatched to counts while its robot lives;
+        a whole-house run (no per-room support) counts for every room
+        that robot serves (D-2026-71)."""
+        for target, lauf in self._lauf.items():
+            cleaner = lauf.get("cleaner")
+            state = self.coord.hass.states.get(cleaner) if cleaner else None
+            if state is None:
+                continue
+            if target == area_id:
+                return lauf, state.state
+            if not lauf.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
+                return lauf, state.state
+        return None
+
     def is_cleaning(self, area_id: str) -> bool:
         """Is the robot physically cleaning this room right now?
 
         The room a run was dispatched to counts while its robot reports
         ``cleaning``; a whole-house run (no per-room support) counts for
-        every room that robot serves (D-2026-71).
-        """
-        for target, lauf in self._lauf.items():
-            cleaner = lauf.get("cleaner")
-            state = self.coord.hass.states.get(cleaner) if cleaner else None
-            if state is None or state.state != "cleaning":
-                continue
-            if target == area_id:
-                return True
-            if not lauf.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
-                return True
-        return False
+        every room that robot serves (D-2026-71)."""
+        aktiv = self._lauf_fuer(area_id)
+        return aktiv is not None and aktiv[1] == "cleaning"
+
+    def is_paused(self, area_id: str) -> bool:
+        """Is the run serving this room paused right now (D-2026-97) —
+        by ``pause_clean`` or by a hand on the robot itself?"""
+        aktiv = self._lauf_fuer(area_id)
+        return aktiv is not None and aktiv[1] == "paused"
+
+    def plan_anzeigen(self) -> list[dict]:
+        """The plan at a glance (D-2026-97): the running room first —
+        ``running`` or ``paused`` as its robot reports — then rooms in
+        a preparation window, then the hand queue in the order it was
+        filled. The ``…_cleaning_queue`` sensor's view; the calendar's
+        open bookings are not on this list — only what was *told* to go."""
+        eintrag: list[dict] = []
+        gesehen: set[str] = set()
+        for area_id in self._lauf:
+            aktiv = self._lauf_fuer(area_id)
+            status = (
+                "paused" if aktiv is not None and aktiv[1] == "paused" else "running"
+            )
+            eintrag.append(self._plan_zeile(area_id, status))
+            gesehen.add(area_id)
+        for area_id in self._vorbereitung:
+            if area_id not in gesehen:
+                eintrag.append(self._plan_zeile(area_id, "preparing"))
+                gesehen.add(area_id)
+        for area_id in self._erzwungen:
+            if area_id not in gesehen:
+                eintrag.append(self._plan_zeile(area_id, "queued"))
+                gesehen.add(area_id)
+        return eintrag
+
+    def _plan_zeile(self, area_id: str, status: str) -> dict:
+        return {"area_id": area_id, "room": self._raum_name(area_id), "state": status}
 
     def _beende(self, area_id: str, now: datetime, failed: bool = False) -> None:
         lauf = self._lauf.pop(area_id, None)
@@ -755,20 +826,56 @@ class TasksController(DomainController):
         return rt.consideration.active
 
     # ----------------------------------------------------------------- area
-    async def async_send_room(self, area_id: str) -> None:
-        """Send the robot to one room (D-2026-96) — the dashboard and
-        ``dynamic_environment.clean`` path of the explicit dispatch:
-        exactly what the ``an: true`` intent arms, queued behind the
-        rooms sent before it."""
-        await self._bewaffnen(area_id)
+    async def async_schedule_rooms(self, area_ids: list[str]) -> None:
+        """Queue rooms for cleaning (D-2026-97) — the dashboard and
+        ``schedule_clean`` path of the explicit dispatch: exactly what
+        the ``an: true`` intent arms, one queue place per room in the
+        order given. Whether one pass then sweeps several rooms or
+        every room drives out alone is the robot's own business; the
+        queue just never forgets who was named first."""
+        for area_id in area_ids:
+            await self._bewaffnen(area_id)
 
-    async def async_stop_room(self, area_id: str | None = None) -> None:
-        """Stop cleaning (D-2026-96) — *area_id* one room, ``None``
-        every running one. Queued rooms stay queued: the next takes
-        the lane as soon as the robot is back."""
-        gebiete = [area_id] if area_id else [*self._lauf, *self._vorbereitung]
+    async def async_unschedule_rooms(self, area_ids: list[str] | None = None) -> None:
+        """Take rooms off the plan (D-2026-97): a named room leaves the
+        hand queue, its preparation drops, and a running one is stopped
+        with its robot sent home. Without *area_ids* only the runs in
+        flight stop — the queue keeps its rooms and the next takes
+        over as soon as the robot is back, the dashboard's abort
+        button; who should no longer be planned at all, says the hand."""
+        gebiete = list(self._lauf) if area_ids is None else area_ids
         for gebiet in gebiete:
+            self._erzwungen.pop(gebiet, None)  # out of the queue too
             await self._stoppe(gebiet, dt_util.now())
+
+    async def async_pause_rooms(self, area_ids: list[str] | None = None) -> None:
+        """Pause running rooms (D-2026-97): the robot stops mid-run and
+        the booking waits with it — ended by nothing, its clocks stand
+        still (:meth:`_lauefe_pruefen`) until it resumes. Rooms that
+        merely queue are left alone; there is nothing to pause yet.
+        A pause on the robot itself (app, card) holds it just the same.
+        """
+        for gebiet in self._laufende(area_ids):
+            cleaner = self._lauf[gebiet].get("cleaner")
+            if cleaner:
+                await self.issue("vacuum", "pause", entity_id=[cleaner])
+
+    async def async_resume_rooms(self, area_ids: list[str] | None = None) -> None:
+        """Send paused rooms on (D-2026-97): the robot continues its
+        run and the run's clocks continue where they stopped. Rooms
+        that are not paused right now are left alone."""
+        for gebiet in self._laufende(area_ids):
+            cleaner = self._lauf[gebiet].get("cleaner")
+            state = self.coord.hass.states.get(cleaner) if cleaner else None
+            if cleaner and state is not None and state.state == "paused":
+                await self.issue("vacuum", "start", entity_id=[cleaner])
+
+    def _laufende(self, area_ids: list[str] | None) -> list[str]:
+        """The requested rooms that actually run right now (unknown and
+        merely queued rooms drop out — pause and resume speak to runs
+        in flight, nothing else)."""
+        wanted = list(self._lauf) if area_ids is None else area_ids
+        return [gebiet for gebiet in wanted if gebiet in self._lauf]
 
     async def _stoppe(self, area_id: str, now: datetime) -> None:
         """Stop one room's run and preparation."""
@@ -811,7 +918,8 @@ class TasksController(DomainController):
 
         ``an: true`` is the rule way to send the robot (D-2026-70) —
         the shared machinery lives in :meth:`_bewaffnen`, the
-        ``dynamic_environment.clean`` service uses it too (D-2026-96).
+        ``dynamic_environment.schedule_clean`` service uses it too
+        (D-2026-96).
         It arms once per intent acquisition: a held intent causes one
         run, not a cleaning loop.
         """
