@@ -509,6 +509,8 @@ SERVICE_IMPORT: Final = "import"
 SERVICE_BENACHRICHTIGE: Final = "notify"
 SERVICE_SETZE_OVERRIDE: Final = "set_override"
 SERVICE_RELEASE_OVERRIDE: Final = "release_override"
+SERVICE_REINIGE: Final = "clean"
+SERVICE_STOPPE_REINIGUNG: Final = "stop_cleaning"
 
 # ---------------------------------------------------------------------------
 # House facts (global fact keys used by the rule engine)

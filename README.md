@@ -328,13 +328,16 @@ cross-area assignments.
 | `dynamic_environment.notify` | routes a message through channel grants (`urgency: info/warning/critical`) |
 | `dynamic_environment.set_override` | timed manual-override window for one room (default 90 min) |
 | `dynamic_environment.release_override` | hands held devices back to the rhythm |
+| `dynamic_environment.clean` | sends the robot to one room — queued in the order it was sent, ahead of the calendar (dashboard buttons) |
+| `dynamic_environment.stop_cleaning` | sends a running robot home (one room or all); the queued next room takes over |
 
 Per room the integration creates: a mode **select**, domain **switches**
 (one per controller), comfort-range **numbers** (lux band, deltas, blind
 positions …), fact **sensors** (`lux`, `occupied_for`, `away_in`,
 `reheat_rate`, `last_clean`, `next_attempt`, `diagnostics`) and state
 **binary sensors** (`occupied`,
-`consideration`, `sleeping`, `manual_override`, `cleaning`). The house
+`consideration`, `sleeping`, `manual_override`, `cleaning`,
+`clean_failed`). The house
 gets the mode select, the source sensor and a house diagnostics sensor
 that packs the whole state into one entity.
 

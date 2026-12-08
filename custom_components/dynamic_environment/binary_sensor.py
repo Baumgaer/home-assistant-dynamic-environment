@@ -34,6 +34,7 @@ async def async_setup_entry(
                 Sleeping(coord, area_id),
                 Override(coord, area_id),
                 Cleaning(coord, area_id),
+                CleanFailed(coord, area_id),
             ]
         )
     async_precreate(hass, entry, "binary_sensor", entities)
@@ -168,4 +169,39 @@ class Cleaning(DEEntityBase, BinarySensorEntity):
         )
         if isinstance(tasks, TasksController):
             return tasks.is_cleaning(self._area_id)
+        return False
+
+
+class CleanFailed(DEEntityBase, BinarySensorEntity):
+    """The room's last cleaning booking ended unresolved (D-2026-96).
+
+    On when the attempts ran out, or the booking passed while the
+    robot could not get in — the room stayed dirty. This is the
+    silent half of D-2026-95: nothing about a failed cleaning ever
+    announces itself, so the dashboard reads it here. Off again with
+    the room's next dispatch; it survives restarts (learned value
+    ``clean_failed``).
+    """
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_icon = "mdi:robot-vacuum-alert"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:clean_failed",
+            "clean_failed",
+            area_id,
+            "clean_failed",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def is_on(self) -> bool:
+        tasks = next(
+            (c for c in self.coord.controllers if c.domain == DOMAIN_TASKS), None
+        )
+        if isinstance(tasks, TasksController):
+            return tasks.is_clean_failed(self._area_id)
         return False

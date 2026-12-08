@@ -6,6 +6,19 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The dashboard drives the robot now (D-2026-96).** Two new services:
+  `dynamic_environment.clean` sends one room — queued **in the order
+  it was sent**, ahead of the calendar's bookings, lifting the day
+  mark like the `an: true` rule always did;
+  `dynamic_environment.stop_cleaning` sends the running robot home
+  (one room, or all running ones) and the queued next room takes over
+  as soon as it is back. A button per room is all a dashboard needs.
+- **A room that stayed dirty says so on the shelf (D-2026-96).** The
+  new problem binary sensor `…_clean_failed` is on while the room's
+  last booking ended unresolved — attempts exhausted, or the calendar
+  passed while the robot could not get in — silently, as D-2026-95
+  demands, and goes off with the room's next dispatch. Survives
+  restarts.
 - **Rooms can ask to be let in (D-2026-95).** The passage graph
   already kept the robot at the dock when every way into a booked
   room was shut or surrounded. A room whose new **announcement when

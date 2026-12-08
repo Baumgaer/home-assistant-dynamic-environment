@@ -206,6 +206,9 @@
       },
       "cleaning": {
         "name": "Reinigung läuft"
+      },
+      "clean_failed": {
+        "name": "Reinigung fehlgeschlagen"
       }
     }
   },
@@ -247,6 +250,26 @@
         "title": {
           "name": "Titel",
           "description": "Optionaler Titel für Push-Kanäle."
+        }
+      }
+    },
+    "clean": {
+      "name": "Reinigung schicken",
+      "description": "Schickt den Roboter in einen Raum — er reiht sich hinter zuvor geschickte Räume und vor die Kalendereinträge ein; ein heute schon gereinigter Raum bekommt einen neuen Lauf.",
+      "fields": {
+        "area_id": {
+          "name": "Raum",
+          "description": "Der Raum, der gereinigt werden soll."
+        }
+      }
+    },
+    "stop_cleaning": {
+      "name": "Reinigung abbrechen",
+      "description": "Schickt den laufenden Roboter heim; ohne Raum-Feld werden alle laufenden Räume gestoppt. Eingereihte Räume bleiben und übernehmen, sobald der Roboter zurück ist.",
+      "fields": {
+        "area_id": {
+          "name": "Raum",
+          "description": "Nur dieser Raum; leer lassen, um alle laufenden zu stoppen."
         }
       }
     },

@@ -206,6 +206,9 @@
       },
       "cleaning": {
         "name": "Cleaning"
+      },
+      "clean_failed": {
+        "name": "Cleaning Failed"
       }
     }
   },
@@ -247,6 +250,26 @@
         "title": {
           "name": "Title",
           "description": "Optional title for push channels."
+        }
+      }
+    },
+    "clean": {
+      "name": "Send cleaning",
+      "description": "Send the robot to one room — it queues behind the rooms sent before it and ahead of the calendar's bookings; a room already cleaned today gets a fresh run.",
+      "fields": {
+        "area_id": {
+          "name": "Room",
+          "description": "The room to clean."
+        }
+      }
+    },
+    "stop_cleaning": {
+      "name": "Stop cleaning",
+      "description": "Send the running robot home; without the room field every running room stops. Queued rooms stay queued and take over as soon as the robot is back.",
+      "fields": {
+        "area_id": {
+          "name": "Room",
+          "description": "Only this room; leave empty to stop every running one."
         }
       }
     },

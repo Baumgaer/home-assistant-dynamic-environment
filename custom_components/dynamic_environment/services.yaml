@@ -55,3 +55,15 @@ release_override:
       required: false
       selector:
         text:
+clean:
+  fields:
+    area_id:
+      required: true
+      selector:
+        area:
+stop_cleaning:
+  fields:
+    area_id:
+      required: false
+      selector:
+        area:

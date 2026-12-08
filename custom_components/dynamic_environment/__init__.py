@@ -16,20 +16,23 @@ import yaml
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import (
     DATA_DIR,
     DOMAIN,
+    DOMAIN_TASKS,
     RULESETS_USER_DIR,
     SERVICE_BENACHRICHTIGE,
     SERVICE_EXPORT,
     SERVICE_IMPORT,
     SERVICE_RECOMPUTE,
+    SERVICE_REINIGE,
     SERVICE_RELEASE_OVERRIDE,
     SERVICE_RELOAD,
     SERVICE_SETZE_OVERRIDE,
+    SERVICE_STOPPE_REINIGUNG,
 )
 from .coordinator import DynamicEnvironmentCoordinator
 from .editor import async_setup_editor
@@ -257,6 +260,38 @@ def _async_register_services(hass: HomeAssistant) -> None:
             await hass.async_add_executor_job(write_rules)
             await _coordinator(hass).async_reload_rules()
 
+    def _cleaning_controller(coord: DynamicEnvironmentCoordinator):
+        tasks = coord._controller_for(DOMAIN_TASKS)
+        if tasks is None:
+            raise ServiceValidationError("cleaning is not configured for this house")
+        return tasks
+
+    def _cleaning_area(coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        if area_id not in coord.config.live_areas():
+            raise ServiceValidationError(f"unknown area '{area_id}'")
+        if not coord.config.areas[area_id].domain_enabled(DOMAIN_TASKS):
+            raise ServiceValidationError(
+                f"cleaning is switched off for area '{area_id}'"
+            )
+
+    async def handle_clean(call: ServiceCall) -> None:
+        """Send one room to be cleaned (D-2026-96): queued behind the
+        rooms sent before it, ahead of the calendar's bookings."""
+        coord = _coordinator(hass)
+        _cleaning_area(coord, call.data["area_id"])
+        await _cleaning_controller(coord).async_send_room(call.data["area_id"])
+        await coord.force_recompute()
+
+    async def handle_stop_cleaning(call: ServiceCall) -> None:
+        """Stop a running cleaning (D-2026-96) — one room or every
+        running one; queued rooms take over on the very next tick."""
+        coord = _coordinator(hass)
+        area_id = call.data.get("area_id")
+        if area_id is not None:
+            _cleaning_area(coord, area_id)
+        await _cleaning_controller(coord).async_stop_room(area_id)
+        await coord.force_recompute()
+
     async def handle_notify(call: ServiceCall) -> None:
         coord = _coordinator(hass)
         controller = coord._controller_for("notifications")
@@ -323,4 +358,16 @@ def _async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional("area"): str,
             }
         ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REINIGE,
+        handle_clean,
+        vol.Schema({vol.Required("area_id"): str}),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_STOPPE_REINIGUNG,
+        handle_stop_cleaning,
+        vol.Schema({vol.Optional("area_id"): str}),
     )

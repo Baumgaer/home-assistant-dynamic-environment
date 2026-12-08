@@ -2827,3 +2827,49 @@ home also on speakers. Homes without graph edges keep the old
 behaviour fail-open: nothing is known to block, nothing is asked. A
 truly silent household learns about a missed cleaning at most by
 glancing at the sensors; the integration will not nag about it.
+
+## D-2026-96 · The dashboard sends and stops the robot; order is the order of the presses
+
+**Context.** The scheduler only ever spoke "rule": sending a room by
+hand meant an `an: true` rule, stopping meant another one, and the
+custom:map card's button — which calls `vacuum.start` directly —
+bypassed the whole domain: the run counted as foreign (D-2026-49),
+earned no day mark and joined no queue. The user asked for plain
+dashboard buttons: send this room (queued, in the order pressed),
+cancel the current cleaning with the next queued room taking over,
+and a way to *see* which room could not be cleaned — since D-2026-95
+decided failures never announce themselves.
+
+**Decision.** Two services on the config entry's domain:
+`clean` (required `area_id`, an HA area selector) arms the same
+explicit dispatch the `an: true` intent arms (D-2026-70 — the shared
+machinery lifts calendar gate and day mark, resets the attempt cycle)
+and then recomputes at once; `stop_cleaning` (optional `area_id` —
+without it every running room stops) sends the robot to its dock and
+ends the run; queued rooms stay queued and the next one takes the
+lane as soon as the robot is physically back. Both reject unknown
+areas and rooms whose cleaning domain is off with a
+`ServiceValidationError`, so a misconfigured button fails loudly.
+
+The explicit queue is **insertion-ordered** — rooms leave in the
+order they were sent (pressing an already-queued room keeps its
+place) — and hand-sent rooms take the lane *before* the calendar's
+bookings, which keep oldest-finished-first behind them. A room that
+is occupied or unreachable right now does not hold the queue
+hostage: it is overtaken and goes when it is ready — the order
+promises "as pressed", never "blocked until".
+
+The verdict of an unresolved booking becomes state: attempts
+exhausted, or the booking window passing while the robot waited
+outside a shut door, mark the room via the learned store
+(`clean_failed`); a `PROBLEM` binary sensor `…_clean_failed` shows
+it, off again with the room's next dispatch. Silent per D-2026-95 —
+the sensor is what "the child is in the well" leaves behind: a
+glance, not a notification.
+
+**Consequences.** A dashboard button is one service call; custom:map
+cards that can call services should point at `clean` instead of
+`vacuum.start`, or their runs stay foreign and unqueued. The manual
+queue is runtime state like the prep windows — a restart drops the
+press order, never the bookings. Rooms the graph knows nothing
+about, the fail-open cases, behave unchanged.
