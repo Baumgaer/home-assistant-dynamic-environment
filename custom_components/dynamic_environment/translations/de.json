@@ -398,6 +398,9 @@
     "sleeps_in": "Schläft in",
     "no_room_option": "kein Raum",
     "basics": "Grundlagen",
+    "basics_help": "Welche Art Raum das ist und wie er Präsenz zählt — alles Weitere entscheiden die Regler darunter.",
+    "controllers": "Regler",
+    "controllers_help": "Jeder Regler betreut hier seine eigenen Geräte und Komfortwerte — aufklappen zeigt, was er für den Raum tut; sein Schalter rechts stellt ihn für diesen Raum ab.",
     "class": "Raumtyp",
     "class_help": "Was ist das für ein Raum? Wohnen = Raum zum Drin-Sein (Wohnzimmer, Schlafzimmer, Büro) — volles Programm. Gemischt = Raum für den kurzen Besuch (Küche, Bad) — er zählt nur, solange er benutzt wird. Durchgang = Flur, Treppe — hier folgt nur das Licht den Gehenden.",
     "class_names": {

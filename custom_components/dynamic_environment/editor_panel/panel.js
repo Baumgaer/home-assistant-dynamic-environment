@@ -364,6 +364,9 @@ details[open] > summary .de-caret { transform:none; }
   border-top:1px solid rgba(127,127,127,.25); }
 .de-sched .de-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .de-sched input[type=time] { min-width:96px; }
+/* times + trash travel together when a row wraps (mobile wake rows) */
+.de-timePair { display:inline-flex; gap:10px; align-items:center;
+  margin-left:auto; flex:none; }
 .de-openCompass { display:flex; gap:16px; align-items:center; }
 .de-openCompassCol { display:flex; flex-direction:column; gap:4px; min-width:0; }
 .de-sunNow { font-size:.82em; color:var(--secondary-text-color); }
@@ -1688,6 +1691,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
         : null,
       build: (body) => {
         body.appendChild(this._basicsSection(areaId, area));
+        // the controllers are a chapter of their own below the room's
+        // own settings — heading with a short reading, like the floors
+        body.appendChild(
+          this._section(
+            "mdi:cog-outline",
+            this._t("editor.controllers", "Controllers"),
+            this._t(
+              "editor.controllers_help",
+              "Each controller looks after its own devices and comfort ranges — open one to see what it does for the room; its switch on the right turns it off here."
+            )
+          )
+        );
         // every device lives inside the controller that drives it
         // (D-2026-78) — the room shows its devices domain by domain
         body.appendChild(this._domainSections(areaId, area, cls));
@@ -1703,7 +1718,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const box = this._section(
       "mdi:sofa-outline",
       this._t("editor.basics", "Basics"),
-      ""
+      this._t(
+        "editor.basics_help",
+        "What kind of room this is and how it counts presence — everything else is decided by the controllers below."
+      )
     );
     area.domains = area.domains || {};
     box.appendChild(
@@ -3617,29 +3635,35 @@ class DynamicEnvironmentEditor extends HTMLElement {
           chip.append(cb, document.createTextNode(" " + dayName(d)));
           row.appendChild(chip);
         }
-        // HH:MM compares lexically — the band may never cross itself
+        // HH:MM compares lexically — the band may never cross itself.
+        // times and the trash form one unit — on a phone the row wraps
+        // by chips, and the trash must stay level with its times
         row.append(
-          timeInput(wt.start, (v) => {
-            wt.start = v;
-            if (wt.end < v) wt.end = v;
-            this._cfgDirty();
-            drawWakes();
-          }),
-          el("span", { text: "–" }),
-          timeInput(wt.end, (v) => {
-            wt.end = v;
-            if (v < wt.start) wt.start = v;
-            this._cfgDirty();
-            drawWakes();
-          }),
-          iconButton(
-            "mdi:trash-can-outline",
-            () => {
-              p.wake_times.splice(wi, 1);
+          el(
+            "span",
+            { class: "de-timePair" },
+            timeInput(wt.start, (v) => {
+              wt.start = v;
+              if (wt.end < v) wt.end = v;
               this._cfgDirty();
               drawWakes();
-            },
-            this._t("editor.wake_remove", "Remove wake time")
+            }),
+            el("span", { text: "–" }),
+            timeInput(wt.end, (v) => {
+              wt.end = v;
+              if (v < wt.start) wt.start = v;
+              this._cfgDirty();
+              drawWakes();
+            }),
+            iconButton(
+              "mdi:trash-can-outline",
+              () => {
+                p.wake_times.splice(wi, 1);
+                this._cfgDirty();
+                drawWakes();
+              },
+              this._t("editor.wake_remove", "Remove wake time")
+            )
           )
         );
         wakeBox.appendChild(row);

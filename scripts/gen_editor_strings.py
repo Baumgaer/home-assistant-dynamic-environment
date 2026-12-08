@@ -60,6 +60,9 @@ EN = {
     "sleeps_in": "Sleeps in",
     "no_room_option": "no room",
     "basics": "This room",
+    "basics_help": "What kind of room this is and how it counts presence — everything else is decided by the controllers below.",
+    "controllers": "Controllers",
+    "controllers_help": "Each controller looks after its own devices and comfort ranges — open one to see what it does for the room; its switch on the right turns it off here.",
     "class": "Room type",
     "class_help": "Inhabited = a room you live in. Mixed = kitchen or bathroom that only counts while used. Transit = hallway — light follows passage.",
     "class_names": {
@@ -509,6 +512,9 @@ DE = {
     "sleeps_in": "Schläft in",
     "no_room_option": "kein Raum",
     "basics": "Dieser Raum",
+    "basics_help": "Welche Art Raum das ist und wie er Präsenz zählt — alles Weitere entscheiden die Regler darunter.",
+    "controllers": "Regler",
+    "controllers_help": "Jeder Regler betreut hier seine eigenen Geräte und Komfortwerte — aufklappen zeigt, was er für den Raum tut; sein Schalter rechts stellt ihn für diesen Raum ab.",
     "class": "Raumtyp",
     "class_help": "Bewohnt = Raum zum Leben. Gemischt = Küche oder Bad, zählt nur bei Nutzung. Transit = Flur — Licht folgt dem Durchgang.",
     "class_names": {

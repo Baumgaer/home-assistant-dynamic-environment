@@ -65,6 +65,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   `# english-ok` opt-out for the tests that assert the German
   translation).
 
+### Fixed
+- **The editor reads like the floors (round 31 feedback).** The room's
+  **Basics** heading gets its short explanation, and the controllers
+  below it start under their own heading — they now separate from the
+  room's own settings the way every other section does. On phones the
+  wake-time trash button stays level with its times: times and button
+  wrap as one unit instead of the button drifting a line down.
+
 ## 0.9.6 — 2026-12-07
 
 ### Changed

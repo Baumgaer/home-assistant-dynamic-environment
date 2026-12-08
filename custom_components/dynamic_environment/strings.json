@@ -398,6 +398,9 @@
     "sleeps_in": "Sleeps in",
     "no_room_option": "no room",
     "basics": "Basics",
+    "basics_help": "What kind of room this is and how it counts presence — everything else is decided by the controllers below.",
+    "controllers": "Controllers",
+    "controllers_help": "Each controller looks after its own devices and comfort ranges — open one to see what it does for the room; its switch on the right turns it off here.",
     "class": "Room type",
     "class_help": "What kind of room is it? Live-in = a room for longer stays (living room, bedroom, office) — the full programme. Mixed = a room for a short visit (kitchen, bathroom) — it only counts while it is used. Passage = hallway, stairs — here only the light follows people walking through.",
     "class_names": {
