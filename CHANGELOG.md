@@ -5,6 +5,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **A robot that gives up now reads as a failure.** When the Roborock
+  cannot reach its target it says "target unreachable" in its app only,
+  drives home silently and reports `idle` — the scheduler took that for
+  a finished clean: the day mark was earned, no retry was owed, and the
+  "Reinigung fehlgeschlagen" sensor stayed off. An end of run now needs
+  proof of real cleaning: a robot seen cleaning for under two minutes
+  across fewer than two checks ends the attempt as *failed* — retry
+  where the booking lives (`…_next_attempt` says when), unresolved mark
+  after the last attempt (`…_clean_failed`), and the verdict reads
+  "robot came back after 63 s — target unreachable?" (D-2026-98).
+
 ### Changed
 - **CI owns the version number.** Merging a `fix`/`feat` (or a
   `BREAKING CHANGE`) to `main` now publishes itself: python-semantic-release

@@ -1370,50 +1370,54 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_off")
     start = async_mock_service(hass, "vacuum", "start")
     home = async_mock_service(hass, "vacuum", "return_to_base")
-    await setup_de(hass)
-    coord = coord_of(hass)
+    with frozen_clock("2026-06-22 12:00:00") as clock:
+        await setup_de(hass)
+        coord = coord_of(hass)
 
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    hass.states.async_set("calendar.lr_cleaning", "off")
-    await coord.force_recompute()
-    assert not start, "a room whose calendar shows no event is never cleaned"
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.lr_cleaning", "off")
+        await coord.force_recompute()
+        assert not start, "a room whose calendar shows no event is never cleaned"
 
-    # the setup tick sees an empty room inside the calendar event and
-    # starts a run
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    await coord.force_recompute()
-    assert start, "empty area inside a calendar event must be cleaned"
-    start.clear()
+        # the setup tick sees an empty room inside the calendar event and
+        # starts a run
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "empty area inside a calendar event must be cleaned"
+        start.clear()
 
-    # running: single lane, nothing re-issued
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    await coord.force_recompute()
-    assert not start and not home
+        # running: single lane, nothing re-issued — and the run shows the
+        # span of observed cleaning that earns an honest end (D-2026-98)
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        assert not start and not home
 
-    # docked again → run finished; the day mark blocks an immediate retry
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()
-    await coord.force_recompute()
-    assert not start
+        # docked again → run finished; the day mark blocks an immediate retry
+        hass.states.async_set("vacuum.cleaner", "docked")
+        clock.tick(timedelta(minutes=1))
+        await coord.force_recompute()
+        await coord.force_recompute()
+        assert not start
 
-    # occupied → not cleaned even with the day mark erased
-    controller = coord._controller_for("tasks")
-    assert controller is not None
-    hass.states.async_set("binary_sensor.presence_lr", "on")
-    await coord.force_recompute()
-    controller._last_sent.clear()
-    coord.store.mutate(  # the persisted mark goes with the memory one
-        lambda cfg: cfg.areas["living_room"].learned.__setitem__("vacuum_end", 0.0)
-    )
-    await coord.force_recompute()
-    assert not start, "occupied area must not be cleaned"
+        # occupied → not cleaned even with the day mark erased
+        controller = coord._controller_for("tasks")
+        assert controller is not None
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        await coord.force_recompute()
+        controller._last_sent.clear()
+        coord.store.mutate(  # the persisted mark goes with the memory one
+            lambda cfg: cfg.areas["living_room"].learned.__setitem__("vacuum_end", 0.0)
+        )
+        await coord.force_recompute()
+        assert not start, "occupied area must not be cleaned"
 
-    # empty again → the queue picks it up
-    hass.states.async_set("binary_sensor.presence_lr", "off")
-    await coord.force_recompute()
-    assert start, "empty area must be cleaned again after the mark cleared"
+        # empty again → the queue picks it up
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert start, "empty area must be cleaned again after the mark cleared"
 
 
 async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
@@ -3594,13 +3598,15 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         # and this time it cleans: the cycle closes
         hass.states.async_set("vacuum.cleaner", "cleaning")
         await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()  # still cleaning — a real span (D-2026-98)
         hass.states.async_set("vacuum.cleaner", "docked")
         await coord.force_recompute()
         assert tasks.next_attempt_for("living_room") is None
         assert (
             hass.states.get("sensor.dynamic_environment_living_room_last_clean").state
-            == "2026-06-22T10:26:00+00:00"
-        ), "the dispatch stamp marks the room"
+            == "2026-06-22T10:29:00+00:00"
+        ), "the run stamps the room — earned dispatch and honest end (D-2026-85)"
         start.clear()
         clock.tick(timedelta(minutes=30))
         await coord.force_recompute()
@@ -3656,6 +3662,93 @@ async def test_cleaning_attempts_are_capped_and_given_up(
         clock.tick(timedelta(days=1))
         await coord.force_recompute()
         assert start, "the next booking gets fresh attempts"
+
+
+async def test_run_that_never_reached_its_target_owes_a_retry(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-98: a robot that gives up on an unreachable target drives
+    home silently — Roborock says "target unreachable" in its app only.
+    The state machine reads that drive-by as finished, so the scheduler
+    trusts the span of real cleaning instead."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(hass, _raw_cellar_floor(floor.floor_id, retry_min=2, attempts=2))
+        coord = coord_of(hass)
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the booked room gets its attempt"
+        tasks = coord._controller_for("tasks")
+
+        # the robot drives off, never gets there, comes straight back —
+        # one minute of driving that the state machine cannot tell from
+        # a finished clean
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(seconds=60))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks._runs == {}, "the run is over either way"
+        assert tasks.next_attempt_for("cellar") is not None, (
+            "the drive-by burned an attempt — a retry is owed (D-2026-94)"
+        )
+        assert (
+            hass.states.get("sensor.dynamic_environment_cellar_next_attempt").state
+            != "unknown"
+        ), "the household sees when it tries again"
+        assert (
+            hass.states.get(
+                "binary_sensor.dynamic_environment_cellar_clean_failed"
+            ).state
+            == "off"
+        ), "with a retry pending the booking is not yet unresolved (D-2026-96)"
+
+        # attempt 2 gives up the same way — that was the floor's last one
+        start.clear()
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        assert start, "the retry goes out while the booking lives"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(seconds=45))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks.next_attempt_for("cellar") is None, "attempts are used up"
+        assert (
+            hass.states.get(
+                "binary_sensor.dynamic_environment_cellar_clean_failed"
+            ).state
+            == "on"
+        ), "the unresolved booking marks the room (D-2026-96)"
+
+        # tomorrow's booking: a robot that really cleans ends cleanly
+        start.clear()
+        clock.tick(timedelta(days=1))
+        await coord.force_recompute()
+        assert start, "the next booking gets a fresh cycle"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()  # still cleaning — a real span shows
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(minutes=25))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks.next_attempt_for("cellar") is None, "a clean owes nothing"
+        assert (
+            hass.states.get(
+                "binary_sensor.dynamic_environment_cellar_clean_failed"
+            ).state
+            == "off"
+        ), "the dispatch cleared the mark; the clean keeps it clear (D-2026-96)"
 
 
 async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:

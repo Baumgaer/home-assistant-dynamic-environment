@@ -125,6 +125,12 @@ _LOGGER = logging.getLogger(__name__)
 IDLE_STATES = ("idle", "docked", "unavailable", "error")
 #: grace before judging a vacuum that never started cleaning
 START_GRACE = timedelta(minutes=10)
+#: the shortest span of observed cleaning that may end a run as finished
+#: (D-2026-98): a robot that gives up on an unreachable target drives
+#: home silently — Roborock says "target unreachable" in its app only,
+#: never in the vacuum state — and the state machine alone cannot tell
+#: that drive-by from a completed clean
+MIN_CLEAN = timedelta(minutes=2)
 #: what a floor without any settings of its own dictates (D-2026-94)
 STANDARD_FLOOR = FloorConfig()
 
@@ -219,6 +225,14 @@ class TasksController(DomainController):
             started_cleaning = run["cleaned"] or status == "cleaning"
             if status == "cleaning":
                 run["cleaned"] = True
+                # the robot's own span of cleaning (D-2026-98): the only
+                # honest proof an end was earned — the drive-by to a
+                # target it never reached looks exactly like finishing.
+                # Seen on several checks and a real span of minutes: one
+                # glance at a driving robot proves nothing yet
+                run["clean_seen"] = run.get("clean_seen", 0) + 1
+                run.setdefault("clean_first", now)
+                run["clean_last"] = now
             elapsed = now - run["start"]
             self.note(
                 area_id,
@@ -244,8 +258,25 @@ class TasksController(DomainController):
             # a failed attempt is pure robot-state logic (D-2026-94): it
             # never reported cleaning, or it ended broken. Why the room
             # was not ready is not the scheduler's to guess.
-            failed = not started_cleaning or status in ("error", "unavailable")
-            self._end_run(area_id, now, failed=failed)
+            cleaned_span = run.get("clean_last", now) - run.get("clean_first", now)
+            thoroughly = run.get("clean_seen", 0) >= 2 and cleaned_span >= MIN_CLEAN
+            gave_up = (
+                started_cleaning and status in ("idle", "docked") and not thoroughly
+            )
+            failed = (
+                not started_cleaning or gave_up or status in ("error", "unavailable")
+            )
+            self._end_run(
+                area_id,
+                now,
+                failed=failed,
+                why=(
+                    f"robot came back after {cleaned_span.total_seconds():.0f} s"
+                    " — target unreachable?"
+                    if gave_up
+                    else ""
+                ),
+            )
 
     async def _next_area(self, view: HouseView) -> tuple[str, int] | None:
         """The next area to send the robot to, and which attempt it is."""
@@ -575,7 +606,9 @@ class TasksController(DomainController):
     def _plan_entry(self, area_id: str, status: str) -> dict:
         return {"area_id": area_id, "room": self._room_name(area_id), "state": status}
 
-    def _end_run(self, area_id: str, now: datetime, failed: bool = False) -> None:
+    def _end_run(
+        self, area_id: str, now: datetime, failed: bool = False, why: str = ""
+    ) -> None:
         run = self._runs.pop(area_id, None)
         cleaner = (run or {}).get("cleaner") or next(
             iter(self.role(area_id, ROLE_CLEANER)), None
@@ -592,7 +625,7 @@ class TasksController(DomainController):
             self._last_sent[target] = now
             self.coord.note_learned(target, "vacuum_end", now.timestamp())
         if run and failed:
-            self._attempt_failed(area_id, run.get("attempt", 1), now)
+            self._attempt_failed(area_id, run.get("attempt", 1), now, why)
         elif run:
             self._clear_cycle(area_id)
         # the real world moved on (dock, manual stop): the next run must
@@ -600,12 +633,15 @@ class TasksController(DomainController):
         if cleaner:
             self.purge_entity_cache([cleaner])
 
-    def _attempt_failed(self, area_id: str, attempt: int, now: datetime) -> None:
+    def _attempt_failed(
+        self, area_id: str, attempt: int, now: datetime, why: str = ""
+    ) -> None:
         """One attempt did not clean — schedule the next or give up (D-2026-94)."""
         floor_cfg = self._floor_of(area_id)
         if attempt >= floor_cfg.attempts:
             self._give_up(
-                area_id, f"no attempt got the robot cleaning (after {attempt})"
+                area_id,
+                why or f"no attempt got the robot cleaning (after {attempt})",
             )
             return
         bis = now + timedelta(minutes=floor_cfg.retry_min)
@@ -614,7 +650,7 @@ class TasksController(DomainController):
         self.note(
             area_id,
             f"attempt {attempt} of {floor_cfg.attempts} failed — "
-            f"retry at {bis:%H:%M} (D-2026-94)",
+            f"retry at {bis:%H:%M} (D-2026-94)" + (f" — {why}" if why else ""),
         )
         # no message: a failed attempt is nothing the household can
         # still act on — the retry itself is what helps (D-2026-95);

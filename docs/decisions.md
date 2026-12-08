@@ -2947,3 +2947,38 @@ holds the lane forever — on purpose: pausing is the human's
 explicit act, and only resuming, `unschedule_clean` or the robot
 going away ends it. The plan, like the press queue, is runtime
 state — a restart drops it, never the bookings.
+
+## D-2026-98 · A run only ends clean on proof of real cleaning
+
+**Context.** Field case, December 2026: the booked hall got its
+dispatch, the robot drove off — and stood in front of a shut door
+somewhere on the map. Roborock shows "target unreachable" in its
+app and nothing else: no `error`, no `unavailable` — the vacuum
+drives home and reports `idle` like any finished clean. The
+scheduler's end-of-run logic (D-2026-94) trusted the state machine
+alone — `started_cleaning and status in IDLE_STATES` reads
+"finished" — so the short drive-by counted as a clean pass: the
+day mark was earned, no attempt burned, no retry owed, no
+`…_clean_failed` mark, no `…_next_attempt` value. The room stayed
+dirty and the sensors said otherwise.
+
+**Decision.** A robot's word is not enough; it has to show its
+work. The run now bookkeeps every check that found it `cleaning`
+(count and first/last sighting), and an end in `idle`/`docked` may
+only count as finished when the robot was seen cleaning on at least
+two checks spanning at least `MIN_CLEAN` (2 minutes) of real
+cleaning — the span only a real pass accumulates, never the drive
+out, the giving up and the way home. Anything shorter is an
+attempt that failed, exactly like one that never left the dock:
+`_attempt_failed` decides between retry (with `…_next_attempt`
+showing when) and giving up (with the room's `…_clean_failed` mark,
+D-2026-96), and the verdict names the span — "robot came back after
+63 s — target unreachable?" — where the household can read it.
+
+The day mark keeps its D-2026-85 meaning (earned at dispatch,
+covering the waiting time either way); only the *meaning of the
+end* changed. A hand that stops the robot is not affected —
+`unschedule_clean` still ends its run by design, not by evidence.
+And a robot that pauses (D-2026-97) waits rather than cleans:
+the counter only ticks while the state is `cleaning`, so resuming
+continues the proof where it stood.
