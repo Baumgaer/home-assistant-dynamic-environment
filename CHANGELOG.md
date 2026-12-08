@@ -3,7 +3,7 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
-## Unreleased
+## 0.9.7 — 2026-12-08
 
 ### Added
 - **The dashboard drives the robot now (D-2026-96/97).** Four
