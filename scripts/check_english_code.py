@@ -251,6 +251,7 @@ GERMAN_WORDS = (
     "wenn",
     "werde",
     "werden",
+    "wird",
     "wurde",
     "wurden",
     "wusste",
@@ -298,7 +299,10 @@ def identifiers(tree: ast.AST) -> list[tuple[int, str]]:
 
 
 def check_file(path: Path) -> list[str]:
-    rel = path.relative_to(ROOT)
+    try:
+        rel = path.resolve().relative_to(ROOT)
+    except ValueError:
+        rel = path
     try:
         text = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
@@ -362,7 +366,13 @@ def check_file(path: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     here = Path(__file__).resolve()
     if len(argv) > 1:
-        targets = [p for arg in argv[1:] for p in Path(arg).rglob("*")]
+        targets: list[Path] = []
+        for arg in argv[1:]:
+            path = Path(arg)
+            if path.is_file():
+                targets.append(path)
+            elif path.is_dir():
+                targets += [p for p in path.rglob("*") if p.is_file()]
         targets = [
             p for p in targets if p.suffix in {".py", ".js"} and p.resolve() != here
         ]
