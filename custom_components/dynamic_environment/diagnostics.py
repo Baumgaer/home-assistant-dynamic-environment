@@ -81,7 +81,7 @@ async def async_get_config_entry_diagnostics(
                 "mode": rt.mode,
                 "occupied": rt.occupied,
                 "lux": rt.lux,
-                "override": rt.override_bis is not None,
+                "override": rt.override_until is not None,
                 "consideration": rt.consideration.active,
                 "reheat_rate": rt.reheat_rate,
             }

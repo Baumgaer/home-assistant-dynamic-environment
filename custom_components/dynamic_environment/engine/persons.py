@@ -9,9 +9,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 #: A wake confirmation needs this many motion events inside the window.
-DEFAULT_ANZAHL_BEWEGUNG: int = 3
+DEFAULT_MOTION_COUNT: int = 3
 #: Rolling window for motion events while in bed (minutes).
-DEFAULT_FENSTER_MIN: float = 10.0
+DEFAULT_REHEAT_WINDOW_MIN: float = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +35,8 @@ class PersonAwakeState:
         bed_occupied: bool,
         motion: bool,
         now_min: float,
-        fenster_min: float = DEFAULT_FENSTER_MIN,
-        count: int = DEFAULT_ANZAHL_BEWEGUNG,
+        window_min: float = DEFAULT_REHEAT_WINDOW_MIN,
+        count: int = DEFAULT_MOTION_COUNT,
     ) -> bool:
         """Feed one observation; returns True if ``awake`` flipped."""
         if not bed_occupied:
@@ -46,7 +46,7 @@ class PersonAwakeState:
             return changed
         if motion:
             self.movements.append(now_min)
-        horizon = now_min - fenster_min
+        horizon = now_min - window_min
         self.movements = [m for m in self.movements if m >= horizon]
         awake_now = len(self.movements) >= count
         if awake_now != self.awake:

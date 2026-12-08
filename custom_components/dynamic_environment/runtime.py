@@ -43,7 +43,7 @@ class AreaRuntime:
     wake_held: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
-    override_bis: datetime | None = None
+    override_until: datetime | None = None
     #: entities a human operates — held until the empty-release gate
     #: (which needs presence to have been *seen* empty), the global
     #: auto-release horizon (D-2026-62) or release_override; a room
@@ -73,7 +73,7 @@ class AreaRuntime:
     noted_last: set[str] = field(default_factory=set)
 
     def override_active(self, now: datetime) -> bool:
-        return self.override_bis is not None and now < self.override_bis
+        return self.override_until is not None and now < self.override_until
 
 
 @dataclass(slots=True)

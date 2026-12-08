@@ -34,19 +34,19 @@ if TYPE_CHECKING:
     from ..rules_runtime import Intent
 
 PRESET_FROST = "frost"
-PRESET_ECO_TIEF = "eco_deep"
+PRESET_DEEP_ECO = "eco_deep"
 PRESET_ECO = "eco"
-PRESET_SCHLAF = "sleep"
+PRESET_SLEEP = "sleep"
 PRESET_COMFORT = "comfort"
-REIHENFOLGIE = (
+LADDER_ORDER = (
     PRESET_FROST,
-    PRESET_ECO_TIEF,
+    PRESET_DEEP_ECO,
     PRESET_ECO,
-    PRESET_SCHLAF,
+    PRESET_SLEEP,
     PRESET_COMFORT,
 )
 
-DEFAULT_AUFHEIZRATE = 3.0  # K/h until the room has taught us better
+DEFAULT_REHEAT_RATE = 3.0  # K/h until the room has taught us better
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,13 +67,13 @@ class HeatingController(DomainController):
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator)
-        self._raeume: dict[str, _Ramp] = {}
-        self._aenderungen: dict[str, list[float]] = {}  # area → minutes of changes
-        self._zuletzt: dict[str, tuple[str, float]] = {}  # area → (preset, target)
-        self._zuletzt_gesetzt: dict[str, float] = {}  # area → minutes of last write
-        self._regel: dict[str, tuple] = {}  # area → current intent signature
-        # venting state machine (D-2026-36): area → {offen: bool, seit: datetime}
-        self._fenster: dict[str, dict] = {}
+        self._ramps: dict[str, _Ramp] = {}
+        self._change_log: dict[str, list[float]] = {}  # area → minutes of changes
+        self._last_applied: dict[str, tuple[str, float]] = {}  # area → (preset, target)
+        self._last_write_at: dict[str, float] = {}  # area → minutes of last write
+        self._intent_sig: dict[str, tuple] = {}  # area → current intent signature
+        # venting state machine (D-2026-36): area → {open: bool, since: datetime}
+        self._vent_states: dict[str, dict] = {}
         # why the ladder decided as it did — for the diagnostics (D-2026-65)
         self._grund: dict[str, str] = {}
 
@@ -91,10 +91,10 @@ class HeatingController(DomainController):
             view.temperature,
             self.coord.comfort_temp(view.area_id),
             intent.action if intent else None,
-            self._zuletzt.get(view.area_id),
+            self._last_applied.get(view.area_id),
         )
         if view.temperature is not None:
-            self._lerne(view)  # observation continues even while held
+            self._learn(view)  # observation continues even while held
         # a thermostat the human touched is theirs until released (D-2026-32)
         # — even a rule intent does not reset it while it is held
         thermostats = [
@@ -108,10 +108,10 @@ class HeatingController(DomainController):
             # intents are imperative (D-2026-16): hold on the identical
             # intent, but a changed intent must punch through anti-thrash
             sig = (intent.action["preset"], tuple(thermostats))
-            if self._regel.get(view.area_id) == sig:
+            if self._intent_sig.get(view.area_id) == sig:
                 return
-            self._regel[view.area_id] = sig
-            self._entsperren(view.area_id, thermostats)
+            self._intent_sig[view.area_id] = sig
+            self._unlock(view.area_id, thermostats)
             preset = intent.action["preset"]
             target = self._target(view, preset)
             self.note(
@@ -123,10 +123,10 @@ class HeatingController(DomainController):
             )
             await self._set_preset(view.area_id, thermostats, preset, target, view)
             return
-        if self._regel.pop(view.area_id, None) is not None:
+        if self._intent_sig.pop(view.area_id, None) is not None:
             # a rule intent just lapsed: the anti-thrash memory may describe
             # a state the real world left behind → re-assert (D-2026-13)
-            self._entsperren(view.area_id, thermostats)
+            self._unlock(view.area_id, thermostats)
         if view.override:
             self.note(view.area_id, "override window — thermostats idle")
             return  # manual operation wins during the override window
@@ -141,8 +141,8 @@ class HeatingController(DomainController):
                 preset=PRESET_ECO,
                 reason="window open",
             )
-            if self._zuletzt.get(view.area_id, (None,))[0] != PRESET_ECO:
-                self._entsperren(view.area_id, thermostats)
+            if self._last_applied.get(view.area_id, (None,))[0] != PRESET_ECO:
+                self._unlock(view.area_id, thermostats)
                 await self._set_preset(
                     view.area_id,
                     thermostats,
@@ -154,10 +154,10 @@ class HeatingController(DomainController):
         if phase:
             self.note(view.area_id, f"vent buffer ({phase}) — holding")
             return  # buffer running: hold whatever the room is at
-        preset = self._stufenleiter(view)
+        preset = self._ladder(view)
         target = self._target(view, preset)
         reason = self._grund.get(view.area_id, "")
-        if self._blockiert(view, preset, target):
+        if self._blocked(view, preset, target):
             self.note(
                 view.area_id,
                 f"{preset} → {target:.1f} °C — blocked (anti-thrash)",
@@ -175,106 +175,106 @@ class HeatingController(DomainController):
         )
         await self._set_preset(view.area_id, thermostats, preset, target, view)
 
-    def _entsperren(self, area_id: str, thermostats: list[str]) -> None:
+    def _unlock(self, area_id: str, thermostats: list[str]) -> None:
         """Forget anti-thrash + dedup so the next write always goes out."""
-        self._zuletzt.pop(area_id, None)
-        self._zuletzt_gesetzt.pop(area_id, None)
+        self._last_applied.pop(area_id, None)
+        self._last_write_at.pop(area_id, None)
         self.purge_entity_cache(thermostats)
 
     def release_entities(self, entity_ids: list[str], area_id: str) -> None:
         super().release_entities(entity_ids, area_id)
         # the anti-thrash memory must not swallow the post-release write —
         # neither the preset stamp nor an applied rule intent
-        self._zuletzt_gesetzt.pop(area_id, None)
-        self._regel.pop(area_id, None)
+        self._last_write_at.pop(area_id, None)
+        self._intent_sig.pop(area_id, None)
 
     # ----------------------------------------------------------- stufenleiter
-    def _stufenleiter(self, view: AreaView) -> str:
+    def _ladder(self, view: AreaView) -> str:
         """The plan §6 ladder, gate chain house → class → presence.
 
         Side effect (D-2026-65): records *why* it decided under
         ``self._grund`` so the diagnostics sensor can show the reason.
         """
-        grund = self._grund
+        reason = self._grund
         if view.area_class == CLASS_TRANSIT:
-            grund[view.area_id] = "transit room — frost floor"
+            reason[view.area_id] = "transit room — frost floor"
             return PRESET_FROST  # non-configurable floor
         if view.house_mode == MODE_AWAY:
             if view.occupied:
-                grund[view.area_id] = "Away flag but occupied — comfort"
+                reason[view.area_id] = "Away flag but occupied — comfort"
                 return PRESET_COMFORT  # someone is there despite the flag
             # absence ladder (D-2026-87): a quick trip leaves the
             # temperature alone, a longer one ecools, and only an
             # absence past ``eco_deep_min`` really cools the house down
             quick = view.bound("quick_trip_min")
             deep = view.bound("eco_deep_min")
-            weg = view.away_min if view.away_min is not None else deep
-            if quick > 0 and weg < quick:
-                last = self._zuletzt.get(view.area_id, (None,))[0]
+            minutes_away = view.away_min if view.away_min is not None else deep
+            if quick > 0 and minutes_away < quick:
+                last = self._last_applied.get(view.area_id, (None,))[0]
                 # "leave the temperature alone" — keep the pre-departure
                 # preset; a deep one never carries over, eco is the cap
                 preset = (
                     last
-                    if last in (PRESET_COMFORT, PRESET_ECO, PRESET_SCHLAF)
+                    if last in (PRESET_COMFORT, PRESET_ECO, PRESET_SLEEP)
                     else PRESET_ECO
                 )
-                grund[view.area_id] = (
-                    f"away {weg:.0f} min < quick trip — holding {preset}"
+                reason[view.area_id] = (
+                    f"away {minutes_away:.0f} min < quick trip — holding {preset}"
                 )
-            elif deep > 0 and weg < deep:
+            elif deep > 0 and minutes_away < deep:
                 preset = PRESET_ECO
-                grund[view.area_id] = f"away {weg:.0f} min < deep — eco"
+                reason[view.area_id] = f"away {minutes_away:.0f} min < deep — eco"
             else:
                 # deep setback, but consideration keeps the sleeping side
                 # at eco
-                preset = PRESET_ECO if view.consideration else PRESET_ECO_TIEF
-                grund[view.area_id] = (
+                preset = PRESET_ECO if view.consideration else PRESET_DEEP_ECO
+                reason[view.area_id] = (
                     "Away — eco (consideration)"
                     if view.consideration
-                    else f"Away {weg:.0f} min — deep setback"
+                    else f"Away {minutes_away:.0f} min — deep setback"
                 )
         elif view.house_mode == MODE_SLEEP:
-            preset = PRESET_SCHLAF if not view.occupied else PRESET_ECO
-            grund[view.area_id] = (
+            preset = PRESET_SLEEP if not view.occupied else PRESET_ECO
+            reason[view.area_id] = (
                 "Sleep — night setback" if not view.occupied else "Sleep — occupied eco"
             )
         elif view.house_mode == MODE_ECO:
             if view.occupied:
-                grund[view.area_id] = "Eco mode but occupied — comfort"
+                reason[view.area_id] = "Eco mode but occupied — comfort"
                 return PRESET_COMFORT
             preset = PRESET_ECO
-            grund[view.area_id] = "Eco mode — eco"
+            reason[view.area_id] = "Eco mode — eco"
         elif view.wake_held and not view.occupied:
             # D-2026-61: the night is not over while the bedroom wake-up
             # gate holds — the setback stays even though the house mode
             # already moved on; waking up counts as coming home, and the
             # reheat below preheats towards the window's end
-            preset = PRESET_SCHLAF
-            grund[view.area_id] = "wake-up gate holds — night setback stays"
+            preset = PRESET_SLEEP
+            reason[view.area_id] = "wake-up gate holds — night setback stays"
         elif view.occupied:  # Auto: presence refinement
-            grund[view.area_id] = "occupied — comfort"
+            reason[view.area_id] = "occupied — comfort"
             return PRESET_COMFORT
         else:
             # empty longer than eco_verzug → eco
             empty_min = self.coord.empty_minutes(view.area_id)
             if empty_min is not None and empty_min >= view.bound("eco_delay_min"):
                 preset = PRESET_ECO
-                grund[view.area_id] = f"empty {empty_min:.0f} min ≥ delay — eco"
-            elif self._zuletzt.get(view.area_id, (None,))[0] in (
+                reason[view.area_id] = f"empty {empty_min:.0f} min ≥ delay — eco"
+            elif self._last_applied.get(view.area_id, (None,))[0] in (
                 PRESET_ECO,
-                PRESET_ECO_TIEF,
-                PRESET_SCHLAF,
+                PRESET_DEEP_ECO,
+                PRESET_SLEEP,
             ):
-                preset = self._zuletzt[view.area_id][0]  # hold during kurz_weg
-                grund[view.area_id] = f"brief absence — holding {preset}"
+                preset = self._last_applied[view.area_id][0]  # hold during kurz_weg
+                reason[view.area_id] = f"brief absence — holding {preset}"
             else:
-                grund[view.area_id] = "brief absence — comfort"
+                reason[view.area_id] = "brief absence — comfort"
                 return PRESET_COMFORT
         # Reheat baseline (D-2026-21, used to ship as the ``reheat`` rule):
         # presence expected within the lead time → preheat. The lead time is
         # the learned ramp (§6, §13) floored by ``reheat_lead_min``.
         if view.house_mode != MODE_MANUAL and self._return_expected(view, preset):
-            grund[view.area_id] = f"reheat — presence expected (from {preset})"
+            reason[view.area_id] = f"reheat — presence expected (from {preset})"
             return PRESET_COMFORT
         return preset
 
@@ -282,15 +282,15 @@ class HeatingController(DomainController):
         """Presence is due before the setback could be warmed back in time."""
         if view.away_in_min is None:
             return False
-        lead = max(view.bound("reheat_lead_min"), self._vorlauf(view, preset))
+        lead = max(view.bound("reheat_lead_min"), self._lead_time(view, preset))
         return view.away_in_min <= lead
 
     def _delta(self, view: AreaView, preset: str) -> float:
         return {
             PRESET_COMFORT: 0.0,
             PRESET_ECO: view.bound("eco_delta"),
-            PRESET_SCHLAF: view.bound("sleep_delta"),
-            PRESET_ECO_TIEF: view.bound("eco_deep_delta"),
+            PRESET_SLEEP: view.bound("sleep_delta"),
+            PRESET_DEEP_ECO: view.bound("eco_deep_delta"),
             PRESET_FROST: 0.0,  # absolute floor instead of a delta
         }[preset]
 
@@ -314,30 +314,30 @@ class HeatingController(DomainController):
             delta -= view.bound("consideration_delta")  # eco + consideration_delta
         return round(comfort - delta, 1)
 
-    def _vorlauf(self, view: AreaView, preset: str) -> float:
+    def _lead_time(self, view: AreaView, preset: str) -> float:
         """Reheat lead time in minutes (plan §6 formula)."""
         comfort = self._comfort(view)
         ist = view.temperature if view.temperature is not None else comfort
-        rate = view.reheat_rate or DEFAULT_AUFHEIZRATE
+        rate = view.reheat_rate or DEFAULT_REHEAT_RATE
         delta_k = max(comfort - ist - self._delta(view, PRESET_COMFORT), 0.0)
         return delta_k / max(rate, 0.1) * 60 + view.bound("resume_buffer_min")
 
     # ------------------------------------------------------------ anti-thrash
-    def _blockiert(self, view: AreaView, preset: str, target: float) -> bool:
+    def _blocked(self, view: AreaView, preset: str, target: float) -> bool:
         now_min = _minutes(view)
-        previous = self._zuletzt.get(view.area_id)
+        previous = self._last_applied.get(view.area_id)
         if previous and previous[0] == preset:
             return True
         if previous:
             # hysterese: refuse shallow flaps across the same boundary
             if abs(previous[1] - target) < view.bound("setback_hysteresis_k") * 0.5:
                 return True
-            last_write = self._zuletzt_gesetzt.get(view.area_id)
+            last_write = self._last_write_at.get(view.area_id)
             if last_write is not None and now_min - last_write < view.bound(
                 "preset_hold_min"
             ):
                 return True
-            changes = self._aenderungen.setdefault(view.area_id, [])
+            changes = self._change_log.setdefault(view.area_id, [])
             changes[:] = [m for m in changes if now_min - m < 24 * 60]
             if len(changes) >= int(view.bound("max_changes_per_day")):
                 return True
@@ -361,12 +361,12 @@ class HeatingController(DomainController):
         )
         if not sent:
             return  # thermostat gone — nothing was applied, retry next tick
-        self._zuletzt[area_id] = (preset, target)
-        self._zuletzt_gesetzt[area_id] = now_min
-        self._aenderungen.setdefault(area_id, []).append(now_min)
+        self._last_applied[area_id] = (preset, target)
+        self._last_write_at[area_id] = now_min
+        self._change_log.setdefault(area_id, []).append(now_min)
 
     # ---------------------------------------------------------------- lernen
-    def _lerne(self, view: AreaView) -> None:
+    def _learn(self, view: AreaView) -> None:
         """Learn reheat_rate from genuine eco→comfort ramps.
 
         Ramps are discarded when the sample is tainted — an open window
@@ -375,30 +375,30 @@ class HeatingController(DomainController):
         area_id = view.area_id
         if view.temperature is None:
             return
-        preset, target = self._zuletzt.get(area_id, (None, None))
-        ramp = self._raeume.get(area_id)
+        preset, target = self._last_applied.get(area_id, (None, None))
+        ramp = self._ramps.get(area_id)
         if ramp is not None and self._soiled(view):
-            self._raeume.pop(area_id, None)  # not a usable sample
+            self._ramps.pop(area_id, None)  # not a usable sample
             return
         if preset == PRESET_COMFORT and target:
             if ramp is None and view.temperature < target - 1.0:
                 if self._soiled(view):
                     return
-                self._raeume[area_id] = _Ramp(
+                self._ramps[area_id] = _Ramp(
                     start_temperature=view.temperature,
                     start_min=_minutes(view),
                     target=target,
                 )
             elif ramp is not None and view.temperature >= ramp.target - 0.3:
-                dauer_h = (_minutes(view) - ramp.start_min) / 60
+                duration_h = (_minutes(view) - ramp.start_min) / 60
                 delta = view.temperature - ramp.start_temperature
-                if dauer_h > 0.05 and delta >= 1.0:
-                    rate = round(delta / dauer_h, 2)
+                if duration_h > 0.05 and delta >= 1.0:
+                    rate = round(delta / duration_h, 2)
                     if 0.2 <= rate <= 20:  # plausibility gate (plan open point 3)
                         self.coord.note_learned(area_id, "reheat_rate", rate)
-                self._raeume.pop(area_id, None)
+                self._ramps.pop(area_id, None)
         elif ramp is not None and view.temperature < ramp.start_temperature:
-            self._raeume.pop(area_id, None)  # ramp abandoned
+            self._ramps.pop(area_id, None)  # ramp abandoned
 
     def _fensterphase(self, view: AreaView, thermostats: list[str]) -> str | None:
         """Venting state machine (D-2026-36).
@@ -423,32 +423,32 @@ class HeatingController(DomainController):
         ]
         area_id = view.area_id
         if not contacts or view.now is None:
-            self._fenster.pop(area_id, None)
+            self._vent_states.pop(area_id, None)
             return None
         states = self.coord.hass.states
-        offen = any(
+        window_open = any(
             (st := states.get(entity)) is not None and st.state == "on"
             for entity in contacts
         )
-        st = self._fenster.get(area_id)
-        if offen:
-            if st is None or not st["offen"]:
-                st = self._fenster[area_id] = {"offen": True, "seit": view.now}
-            if (view.now - st["seit"]) >= timedelta(
+        st = self._vent_states.get(area_id)
+        if window_open:
+            if st is None or not st["open"]:
+                st = self._vent_states[area_id] = {"open": True, "since": view.now}
+            if (view.now - st["since"]) >= timedelta(
                 minutes=view.bound("window_open_wait_min")
             ):
                 return "open"
             return "wait"
         if st is None:
             return None  # never vented since boot — nothing to resume
-        if st["offen"]:
-            st.update(offen=False, seit=view.now)
-        if (view.now - st["seit"]) >= timedelta(
+        if st["open"]:
+            st.update(open=False, since=view.now)
+        if (view.now - st["since"]) >= timedelta(
             minutes=view.bound("window_resume_wait_min")
         ):
-            self._fenster.pop(area_id, None)
+            self._vent_states.pop(area_id, None)
             # the setback may be minutes old — let the ladder re-assert now
-            self._entsperren(area_id, thermostats)
+            self._unlock(area_id, thermostats)
             return None
         return "closing"
 

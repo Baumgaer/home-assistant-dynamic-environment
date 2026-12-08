@@ -10,9 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-AUFSTAND = 6.0  # 06:00
-MITTAG = 12.0
-BETTZEIT = 21.5  # 21:30
+RISE = 6.0  # 06:00
+NOON = 12.0
+BEDTIME = 21.5  # 21:30
 
 CT_MIN_K, CT_MAX_K = 1800.0, 6000.0
 B_MIN, B_MAX = 60.0, 100.0
@@ -24,13 +24,13 @@ def _clamp(value: float, low: float, high: float) -> float:
     return max(low, min(high, value))
 
 
-def tages_faktor(hour: float) -> float:
+def day_factor(hour: float) -> float:
     """0 at night, 1 at noon — the legacy piecewise ramp."""
-    if hour < AUFSTAND or hour > BETTZEIT:
+    if hour < RISE or hour > BEDTIME:
         return 0.0
-    if hour < MITTAG:
-        return (hour - AUFSTAND) / (MITTAG - AUFSTAND)
-    return _clamp(1.0 - (hour - MITTAG) / (BETTZEIT - MITTAG), 0.0, 1.0)
+    if hour < NOON:
+        return (hour - RISE) / (NOON - RISE)
+    return _clamp(1.0 - (hour - NOON) / (BEDTIME - NOON), 0.0, 1.0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,24 +44,24 @@ class Circadian:
 def circadian_for(moment: datetime) -> Circadian:
     """All circadian values for one instant."""
     hour = moment.hour + moment.minute / 60.0
-    faktor = tages_faktor(hour)
-    if hour < AUFSTAND:
+    factor = day_factor(hour)
+    if hour < RISE:
         sat = SAT_MAX
-    elif hour < MITTAG:
+    elif hour < NOON:
         sat = _clamp(
             SAT_MAX - (hour - 7.0) / 5.0 * (SAT_MAX - SAT_MIN), SAT_MIN, SAT_MAX
         )
     elif hour < 18.0:
         sat = SAT_MIN
-    elif hour < BETTZEIT:
+    elif hour < BEDTIME:
         sat = _clamp(
             SAT_MIN + (hour - 18.0) / 4.0 * (SAT_MAX - SAT_MIN), SAT_MIN, SAT_MAX
         )
     else:
         sat = SAT_MAX
     return Circadian(
-        brightness_pct=B_MIN + (B_MAX - B_MIN) * faktor,
-        color_temp_k=CT_MIN_K + (CT_MAX_K - CT_MIN_K) * faktor,
-        ambient_brightness_pct=AMBIENT_B_MIN + (AMBIENT_B_MAX - AMBIENT_B_MIN) * faktor,
+        brightness_pct=B_MIN + (B_MAX - B_MIN) * factor,
+        color_temp_k=CT_MIN_K + (CT_MAX_K - CT_MIN_K) * factor,
+        ambient_brightness_pct=AMBIENT_B_MIN + (AMBIENT_B_MAX - AMBIENT_B_MIN) * factor,
         ambient_saturation=sat,
     )

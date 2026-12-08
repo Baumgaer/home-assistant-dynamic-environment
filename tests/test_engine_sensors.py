@@ -4,7 +4,7 @@ from datetime import datetime
 
 from custom_components.dynamic_environment.engine.circadian import (
     circadian_for,
-    tages_faktor,
+    day_factor,
 )
 from custom_components.dynamic_environment.engine.smoothing import (
     LuxSmoother,
@@ -22,8 +22,8 @@ def test_lux_smoother_reacts_fast_to_darkness_and_storms():
     s = LuxSmoother(value=1000.0)
     dark = s.update(700.0)  # -30 %: moderate dimming 70/30
     assert dark is not None and 880 < dark < 920
-    sturm = LuxSmoother(value=1000.0).update(300.0)  # -70 %: storm 30/70
-    assert sturm is not None and 480 < sturm < 540
+    storm = LuxSmoother(value=1000.0).update(300.0)  # -70 %: storm 30/70
+    assert storm is not None and 480 < storm < 540
 
 
 def test_lux_smoother_brightens_slowly_with_deadband():
@@ -46,16 +46,16 @@ def _h(hour: int, minute: int = 0) -> datetime:
 
 
 def test_circadian_curve_shape():
-    nacht = circadian_for(_h(2))
+    night_lights = circadian_for(_h(2))
     noon = circadian_for(_h(12))
-    daemme = circadian_for(_h(9))
-    assert nacht.color_temp_k == 1800 and nacht.brightness_pct == 60
+    reading = circadian_for(_h(9))
+    assert night_lights.color_temp_k == 1800 and night_lights.brightness_pct == 60
     assert noon.color_temp_k == 6000 and noon.brightness_pct == 100
-    assert 1800 < daemme.color_temp_k < 6000
+    assert 1800 < reading.color_temp_k < 6000
     assert noon.ambient_brightness_pct == 50
-    assert nacht.ambient_saturation == 70
+    assert night_lights.ambient_saturation == 70
     assert circadian_for(_h(15)).ambient_saturation == 30
-    assert tages_faktor(22.0) == 0.0  # after 21:30
+    assert day_factor(22.0) == 0.0  # after 21:30
 
 
 def test_circadian_legacy_table():
@@ -70,13 +70,18 @@ def test_circadian_legacy_table():
     """
     from pytest import approx
 
-    nacht = circadian_for(_h(0))
-    assert (nacht.brightness_pct, nacht.color_temp_k) == approx((60, 1800))
-    assert (nacht.ambient_brightness_pct, nacht.ambient_saturation) == approx((5, 70))
+    night_lights = circadian_for(_h(0))
+    assert (night_lights.brightness_pct, night_lights.color_temp_k) == approx(
+        (60, 1800)
+    )
+    assert (
+        night_lights.ambient_brightness_pct,
+        night_lights.ambient_saturation,
+    ) == approx((5, 70))
 
-    vormittag = circadian_for(_h(9))
-    assert (vormittag.brightness_pct, vormittag.color_temp_k) == approx((80, 3900))
-    assert vormittag.ambient_saturation == approx(54)  # legacy: 70-16
+    morning = circadian_for(_h(9))
+    assert (morning.brightness_pct, morning.color_temp_k) == approx((80, 3900))
+    assert morning.ambient_saturation == approx(54)  # legacy: 70-16
 
     mittag = circadian_for(_h(12))
     assert (mittag.brightness_pct, mittag.color_temp_k) == approx((100, 6000))
@@ -85,7 +90,7 @@ def test_circadian_legacy_table():
     assert abend.color_temp_k == approx(1800 + 4200 * (1 - 6 / 9.5))  # ≈ 3493 K
     assert abend.ambient_saturation == 30  # legacy: 30
 
-    kurz_vor_bett = circadian_for(_h(21, 30))
-    assert (kurz_vor_bett.color_temp_k, kurz_vor_bett.ambient_saturation) == approx(
+    pre_bedtime = circadian_for(_h(21, 30))
+    assert (pre_bedtime.color_temp_k, pre_bedtime.ambient_saturation) == approx(
         (1800, 70)
     )

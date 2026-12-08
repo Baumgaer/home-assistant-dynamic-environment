@@ -326,12 +326,12 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
         wake_band,
     )
 
-    jetzt = dt_util.now()
-    band_ende = wake_band(
-        coord_of(hass).config.global_.persons[0].wake_times, jetzt.date()
+    now = dt_util.now()
+    band_end = wake_band(
+        coord_of(hass).config.global_.persons[0].wake_times, now.date()
     )[1]
     away = coord.areas["living_room"].away_in_min
-    if minutes_of(jetzt) >= band_ende:
+    if minutes_of(now) >= band_end:
         assert away == 0.0, "the band elapsed — the night is over either way"
     else:
         assert away > 0, "inside the band the occupied bed still holds"
@@ -582,12 +582,12 @@ async def test_manual_hold_lifecycle_cover_and_climate(hass: HomeAssistant) -> N
 
     # …and the setback ladder runs again (empty since 45 min ≥ eco_delay 30;
     # the release tick just wrote comfort, so jump past the preset hold time)
-    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
+    coord._flip_times["living_room"] = dt_util.now() - timedelta(minutes=45)
     heating = coord._controller_for("heating")
     # release cleared the preset stamp (D-2026-32) — stamp it 31 min ago
     # (the anti-thrash clock counts minutes of day)
     now_min = dt_util.now().hour * 60 + dt_util.now().minute
-    heating._zuletzt_gesetzt["living_room"] = now_min - 31
+    heating._last_write_at["living_room"] = now_min - 31
     temps.clear()
     await coord.force_recompute()
     assert any(
@@ -769,7 +769,7 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
         {"temperature": 21.0, "current_temperature": 20.2},
     )
     # simulate "empty since 45 min" (eco_delay_min default is 30)
-    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
+    coord._flip_times["living_room"] = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
 
     assert any(c.data.get("temperature") == 19.0 for c in calls), [
@@ -866,7 +866,7 @@ async def test_heating_window_buffers(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.lr_window", "off")
     await setup_de(hass, raw)
     coord = coord_of(hass)
-    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    heating_ctrl = next(c for c in coord.controllers if c.domain == "heating")
     calls = async_mock_service(hass, "climate", "set_temperature")
     await coord.force_recompute()  # let the baseline comfort write land
     calls.clear()
@@ -877,7 +877,7 @@ async def test_heating_window_buffers(hass: HomeAssistant) -> None:
     assert calls == []
 
     # …and after the buffer the heating steps back to eco (21.0 - 2.0)
-    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    heating_ctrl._vent_states["living_room"]["since"] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert [c.data.get("temperature") for c in calls] == [19.0]
     calls.clear()
@@ -888,7 +888,7 @@ async def test_heating_window_buffers(hass: HomeAssistant) -> None:
     assert calls == []
 
     # …then the ladder re-asserts comfort
-    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    heating_ctrl._vent_states["living_room"]["since"] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert [c.data.get("temperature") for c in calls] == [21.0]
 
@@ -950,7 +950,7 @@ async def test_heating_intent_hold_change_lapse(hass: HomeAssistant) -> None:
         "heat",
         {"temperature": 21.0, "current_temperature": 20.2},
     )
-    coord._umschaltzeiten["living_room"] = dt_util.now() - timedelta(minutes=45)
+    coord._flip_times["living_room"] = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
     assert [c.data["temperature"] for c in calls] == [19.0]  # auto eco
 
@@ -1136,28 +1136,28 @@ async def test_reheat_rate_learning_window_filter(hass: HomeAssistant) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     coord = coord_of(hass)
-    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    heating_ctrl = next(c for c in coord.controllers if c.domain == "heating")
     now_min = dt_util.now().hour * 60 + dt_util.now().minute
     ramp = lambda: _Ramp(  # noqa: E731 - seeded observation helper
         start_temperature=16.0, start_min=now_min - 60, target=21.0
     )
 
     # clean ramp finishing now: 5 K in 1 h → 5.0 K/h persisted
-    heiz._zuletzt["living_room"] = ("comfort", 21.0)
+    heating_ctrl._last_applied["living_room"] = ("comfort", 21.0)
     hass.states.async_set(
         "climate.lr_thermostat",
         "heat",
         {"temperature": 21.0, "current_temperature": 21.0},
     )
-    heiz._raeume["living_room"] = ramp()
+    heating_ctrl._ramps["living_room"] = ramp()
     await coord.force_recompute()
     assert coord.config.areas["living_room"].learned.get("reheat_rate") == 5.0
 
     # same ramp, but the window is venting → sample dropped, value unchanged
-    heiz._raeume["living_room"] = ramp()
+    heating_ctrl._ramps["living_room"] = ramp()
     hass.states.async_set("binary_sensor.fenster_lr", "on")
     await coord.force_recompute()
-    assert "living_room" not in heiz._raeume
+    assert "living_room" not in heating_ctrl._ramps
     assert coord.config.areas["living_room"].learned.get("reheat_rate") == 5.0
 
 
@@ -1242,21 +1242,21 @@ async def test_broken_ruleset_surfaces_repair_issue(hass: HomeAssistant) -> None
     coord = coord_of(hass)
     user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
     user.mkdir(parents=True, exist_ok=True)
-    kaputt = user / "kaputt.yaml"
+    broken = user / "broken.yaml"
     try:
-        kaputt.write_text("- id: kaputt\n  domain: lighting\n   then: [\n", "utf-8")
+        broken.write_text("- id: broken\n  domain: lighting\n   then: [\n", "utf-8")
         errors = await coord.async_reload_rules()
         assert errors
         registry = ir.async_get(hass)
         issue = registry.async_get_issue(DOMAIN, "ruleset_errors")
         assert issue is not None
-        assert "kaputt" in issue.translation_placeholders["errors"]
+        assert "broken" in issue.translation_placeholders["errors"]
 
-        kaputt.unlink()
+        broken.unlink()
         assert await coord.async_reload_rules() == []
         assert registry.async_get_issue(DOMAIN, "ruleset_errors") is None
     finally:
-        kaputt.unlink(missing_ok=True)
+        broken.unlink(missing_ok=True)
         await coord.async_reload_rules()
 
 
@@ -1401,7 +1401,7 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
     assert controller is not None
     hass.states.async_set("binary_sensor.presence_lr", "on")
     await coord.force_recompute()
-    controller._zuletzt.clear()
+    controller._last_sent.clear()
     coord.store.mutate(  # the persisted mark goes with the memory one
         lambda cfg: cfg.areas["living_room"].learned.__setitem__("vacuum_end", 0.0)
     )
@@ -1436,12 +1436,12 @@ async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
     start.clear()
 
     tasks = next(c for c in coord.controllers if c.domain == DOMAIN_TASKS)
-    assert "living_room" in tasks._lauf, "the run is tracked"
+    assert "living_room" in tasks._runs, "the run is tracked"
 
     # HA restarts mid-run: every memory is gone and the robot happened
     # to dock while the server was down — the calendar still says "now"
-    tasks._lauf.clear()
-    tasks._zuletzt.clear()
+    tasks._runs.clear()
+    tasks._last_sent.clear()
     tasks._last_commands.clear()
     hass.states.async_set("vacuum.cleaner", "idle")
     await coord.force_recompute()
@@ -1487,13 +1487,13 @@ async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> Non
     await coord.force_recompute()
     assert not home, "a closing calendar must not interrupt a run"
     tasks = next(c for c in coord.controllers if c.domain == "tasks")
-    assert "living_room" in tasks._lauf
+    assert "living_room" in tasks._runs
 
     # the robot's own report ends the run — and nothing restarts while
     # the calendar stays off (start gate, not interrupt)
     hass.states.async_set("vacuum.cleaner", "idle")
     await coord.force_recompute()
-    assert tasks._lauf == {}
+    assert tasks._runs == {}
     start.clear()
     await coord.force_recompute()
     assert not start
@@ -1516,11 +1516,11 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     clean_area = async_mock_service(hass, "vacuum", "clean_area")
     start = async_mock_service(hass, "vacuum", "start")
     raw = raw_for_test_house()
-    kueche = raw["areas"]["kitchen"]
-    kueche["domains"][DOMAIN_TASKS] = True
-    kueche["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
-    kueche["roles"]["cleaner"] = ["vacuum.cleaner"]
-    kueche["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
     lr = raw["areas"]["living_room"]
     lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
     lr["membership"].append("calendar.lr_reinigung")
@@ -1579,7 +1579,7 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     # calendar opening now still earns its own pass
     hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
     await coord.force_recompute()
-    assert tasks._lauf == {}
+    assert tasks._runs == {}
     assert (
         hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
     )
@@ -1673,11 +1673,11 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     """
     start = async_mock_service(hass, "vacuum", "start")
     raw = raw_for_test_house()
-    kueche = raw["areas"]["kitchen"]
-    kueche["domains"][DOMAIN_TASKS] = True
-    kueche["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
-    kueche["roles"]["cleaner"] = ["vacuum.cleaner"]
-    kueche["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
     lr = raw["areas"]["living_room"]
     lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
     lr["membership"].append("calendar.lr_reinigung")
@@ -1695,7 +1695,7 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     hass.states.async_set("calendar.kueche_reinigung", "on")
     await coord.force_recompute()
     assert start, "the room whose calendar is on is cleanable"
-    assert set(tasks._lauf) == {"kitchen"}, "only the calendar-on room runs"
+    assert set(tasks._runs) == {"kitchen"}, "only the calendar-on room runs"
 
     # the run finishes → the whole-house pass marks every room the
     # robot serves for today, so the living room's calendar turning on
@@ -1704,7 +1704,7 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     await coord.force_recompute()
     hass.states.async_set("vacuum.cleaner", "idle")
     await coord.force_recompute()
-    assert tasks._lauf == {}
+    assert tasks._runs == {}
     hass.states.async_set("calendar.lr_reinigung", "on")
     start.clear()
     await coord.force_recompute()
@@ -1787,7 +1787,7 @@ async def test_external_cleaning_run_is_never_fought(hass: HomeAssistant) -> Non
     assert not start, "the scheduler must not start while another run is out"
     assert not home, "a foreign run must not be sent home"
     tasks = coord._controller_for("tasks")
-    assert tasks is not None and not tasks._lauf
+    assert tasks is not None and not tasks._runs
 
     # the robot returns on its own → the scheduler resumes
     hass.states.async_set("vacuum.cleaner", "docked")
@@ -1828,7 +1828,10 @@ async def test_announcements_duck_speakers_and_are_rate_limited(
     await coord.force_recompute()
 
     await hass.services.async_call(
-        DOMAIN, "notify", {"message": "Essen fertig", "urgency": "info"}, blocking=True
+        DOMAIN,
+        "notify",
+        {"message": "Dinner is ready", "urgency": "info"},
+        blocking=True,
     )
     assert len(speaker) == 1
     ducked = [c for c in volumes if c.data.get("volume_level") == 0.25]
@@ -1870,7 +1873,7 @@ async def test_announcements_duck_speakers_and_are_rate_limited(
     await hass.services.async_call(
         DOMAIN,
         "notify",
-        {"message": "Wasser läuft!", "urgency": "critical"},
+        {"message": "Water is running!", "urgency": "critical"},
         blocking=True,
     )
     assert speaker, "critical must always get through"
@@ -1914,7 +1917,10 @@ async def test_announcement_ducks_membership_media_players(
         )
     )
     await hass.services.async_call(
-        DOMAIN, "notify", {"message": "Essen fertig", "urgency": "info"}, blocking=True
+        DOMAIN,
+        "notify",
+        {"message": "Dinner is ready", "urgency": "info"},
+        blocking=True,
     )
     ducked = [c for c in volumes if c.data.get("volume_level") == 0.25]
     assert ducked, [c.data for c in volumes]  # membership media player, no role
@@ -2050,9 +2056,9 @@ async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     coord.store.mutate = counting  # type: ignore[method-assign]
     user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
     user.mkdir(parents=True, exist_ok=True)
-    sauger = user / "dauer_saufen.yaml"
+    rule_file = user / "endless_duck.yaml"
     try:
-        sauger.write_text(
+        rule_file.write_text(
             yaml.safe_dump(
                 [
                     {
@@ -2076,7 +2082,7 @@ async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
         assert all(not notify for notify in notifies), "must be silent writes"
         assert entry.data["areas"]["living_room"]["learned"].get("vacuum_end") == 0.0
     finally:
-        sauger.unlink(missing_ok=True)
+        rule_file.unlink(missing_ok=True)
         coord.store.mutate = orig  # type: ignore[method-assign]
         await coord.async_reload_rules()
 
@@ -2555,7 +2561,7 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     ]
     await setup_de(hass, raw)
     coord = coord_of(hass)
-    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    heating_ctrl = next(c for c in coord.controllers if c.domain == "heating")
     hass.states.async_set("person.rene", "home")
     hass.states.async_set("binary_sensor.presence_lr", "off")
     hass.states.async_set("binary_sensor.kitchen_window", "off")
@@ -2596,7 +2602,7 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
 
         # the alarm rings → night over: opening up, heating warms —
         # waking up counts as coming home
-        heiz._zuletzt_gesetzt.clear()  # let the release punch anti-thrash
+        heating_ctrl._last_write_at.clear()  # let the release punch anti-thrash
         hass.states.async_set("binary_sensor.rene_alarm", "on")
         await coord.force_recompute()
         assert west_moves() == [0]
@@ -3196,7 +3202,7 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     assert coord.house.source == "time"
 
     # the stretch passes — now the gate holds the house awake
-    coord._gate_seit[0] -= timedelta(minutes=10)
+    coord._gate_since[0] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert coord.house.mode == "Auto"
     assert coord.house.source == "gate"
@@ -3205,7 +3211,7 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     hass.states.async_set("media_player.living_room", "idle")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"
-    assert 0 not in coord._gate_seit
+    assert 0 not in coord._gate_since
     hass.states.async_set("media_player.living_room", "playing")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"  # fresh clock, not five minutes again
@@ -3258,7 +3264,7 @@ async def test_per_opening_contacts_drive_shading_and_heating(
     hass.states.async_set("binary_sensor.lr_balcony", "off")
     await setup_de(hass, raw)
     coord = coord_of(hass)
-    heiz = next(c for c in coord.controllers if c.domain == "heating")
+    heating_ctrl = next(c for c in coord.controllers if c.domain == "heating")
     eco = async_mock_service(hass, "climate", "set_temperature")
     await coord.force_recompute()
     moves.clear()
@@ -3279,7 +3285,7 @@ async def test_per_opening_contacts_drive_shading_and_heating(
     hass.states.async_set("binary_sensor.lr_balcony", "on")
     await coord.force_recompute()
     assert eco == []
-    heiz._fenster["living_room"]["seit"] -= timedelta(minutes=10)
+    heating_ctrl._vent_states["living_room"]["since"] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert [c.data.get("temperature") for c in eco] == [19.0]
 
@@ -3330,7 +3336,7 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     assert horizon - dt_util.now() > timedelta(hours=DEFAULT_MANUAL_RELEASE_H - 1)
     assert "cover.kitchen_west" in kitchen.attributes["decisions"]["shading"]["held"]
 
-    # D-2026-68: Soll meets Ist. Deep dusk demands the blind fully shut;
+    # D-2026-68: target meets actual. Deep dusk demands the blind fully shut;
     # the ledger names the demand in the integration's own closing degrees
     # next to what the device physically reports.
     async_mock_service(hass, "cover", "set_cover_position")
@@ -3341,7 +3347,7 @@ async def test_diagnostics_sensors_expose_the_live_state(hass: HomeAssistant) ->
     )
     await coord.force_recompute()
     kitchen = hass.states.get("sensor.dynamic_environment_kitchen_diagnostics")
-    assert "covers down" in kitchen.state  # the state line speaks the Soll
+    assert "covers down" in kitchen.state  # the state line speaks the target
     blind = kitchen.attributes["should"]["cover.kitchen_blind"]
     assert blind["want"] == {"position": 0}  # HA standard: shut is 0 on the wire
     assert blind["closing"] == 100 and blind["dir"] == "0=closed"
@@ -3564,13 +3570,13 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         start.clear()
         push.clear()
 
-        # the robot never leaves the dock — ANLAUF_FRIST passes, failed attempt
+        # the robot never leaves the dock — START_GRACE passes, failed attempt
         clock.tick(timedelta(minutes=11))
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert not start, "the failed attempt is not re-sent immediately"
         tasks = coord._controller_for("tasks")
-        assert tasks.naechste_wiederholung_fuer("living_room") is not None
+        assert tasks.next_attempt_for("living_room") is not None
         assert not push, "a failed attempt sends nothing on its own (D-2026-95)"
         assert (
             hass.states.get("sensor.dynamic_environment_living_room_next_attempt").state
@@ -3588,7 +3594,7 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         await coord.force_recompute()
         hass.states.async_set("vacuum.cleaner", "docked")
         await coord.force_recompute()
-        assert tasks.naechste_wiederholung_fuer("living_room") is None
+        assert tasks.next_attempt_for("living_room") is None
         assert (
             hass.states.get("sensor.dynamic_environment_living_room_last_clean").state
             == "2026-06-22T10:26:00+00:00"
@@ -3617,7 +3623,7 @@ async def test_cleaning_attempts_are_capped_and_given_up(
         assert start, "the booked room gets its first attempt"
         start.clear()
 
-        # attempt 1 never cleans (ANLAUF_FRIST), retries after 2 minutes
+        # attempt 1 never cleans (START_GRACE), retries after 2 minutes
         clock.tick(timedelta(minutes=11))
         await coord.force_recompute()
         await hass.async_block_till_done()
@@ -3633,7 +3639,7 @@ async def test_cleaning_attempts_are_capped_and_given_up(
         await hass.async_block_till_done()
         assert not start, "attempts are used up"
         tasks = coord._controller_for("tasks")
-        assert tasks.naechste_wiederholung_fuer("cellar") is None
+        assert tasks.next_attempt_for("cellar") is None
         assert not push, (
             "giving up stays quiet — the robot only ever sends "
             "the room's own texts (D-2026-95)"
@@ -3669,13 +3675,13 @@ async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
         await coord.force_recompute()
         await hass.async_block_till_done()
         tasks = coord._controller_for("tasks")
-        assert tasks.naechste_wiederholung_fuer("living_room") is not None
+        assert tasks.next_attempt_for("living_room") is not None
 
         # the booking window closes — the pending retry is given up on
         hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert tasks.naechste_wiederholung_fuer("living_room") is None
+        assert tasks.next_attempt_for("living_room") is None
         assert not push, "an abandoned retry is bookkeeping, not news (D-2026-95)"
 
         # the next event is a fresh booking: fresh attempts, not the
@@ -3685,7 +3691,7 @@ async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
         clock.tick(timedelta(days=1))
         await coord.force_recompute()
         assert start, "tomorrow's event sends the robot again"
-        assert tasks._versuch_fuer("living_room") == 1, "attempt 1, not attempt 2"
+        assert tasks._attempts_for("living_room") == 1, "attempt 1, not attempt 2"
 
 
 async def test_prep_lead_asks_before_sending(
@@ -3859,8 +3865,8 @@ async def test_dashboard_dispatches_keep_their_order(
             DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
         assert start, "the hand-sent room leaves at once"
-        assert tasks._lauf.get("study"), "the study runs"
-        assert not tasks._lauf.get("cellar"), "the booked room waits its turn"
+        assert tasks._runs.get("study"), "the study runs"
+        assert not tasks._runs.get("cellar"), "the booked room waits its turn"
 
         # two presses while the robot is out queue in press order
         hass.states.async_set("vacuum.roomba", "cleaning")
@@ -3871,15 +3877,13 @@ async def test_dashboard_dispatches_keep_their_order(
         await hass.services.async_call(
             DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
-        assert list(tasks._erzwungen) == ["cellar", "study"], (
-            "press order is queue order"
-        )
+        assert list(tasks._forced) == ["cellar", "study"], "press order is queue order"
 
         # the study's run ends — the first press goes first
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._lauf.get("cellar"), "cellar was pressed first"
-        assert not tasks._lauf.get("study")
+        assert tasks._runs.get("cellar"), "cellar was pressed first"
+        assert not tasks._runs.get("study")
 
 
 async def test_dashboard_stop_hands_the_lane_to_the_next_room(
@@ -3906,15 +3910,15 @@ async def test_dashboard_stop_hands_the_lane_to_the_next_room(
         await hass.services.async_call(
             DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
         )
-        assert list(tasks._erzwungen) == ["study"], "study waits in the queue"
+        assert list(tasks._forced) == ["study"], "study waits in the queue"
 
         await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
         assert heim, "the robot is sent home"
-        assert not tasks._lauf.get("cellar"), "its run is ended"
+        assert not tasks._runs.get("cellar"), "its run is ended"
         # the robot is physically back — the queued room goes
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._lauf.get("study"), "the queued room took over"
+        assert tasks._runs.get("study"), "the queued room took over"
 
 
 async def test_schedule_clean_runs_several_rooms_in_one_call(
@@ -3953,7 +3957,7 @@ async def test_schedule_clean_runs_several_rooms_in_one_call(
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._lauf.get("cellar"), "the second named room runs next"
+        assert tasks._runs.get("cellar"), "the second named room runs next"
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert queue.state == "Cellar"
 
@@ -3964,7 +3968,7 @@ async def test_schedule_clean_runs_several_rooms_in_one_call(
         await coord.force_recompute()
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert queue.state == "idle"
-        assert tasks._lauf == {}
+        assert tasks._runs == {}
 
 
 async def test_unschedule_clean_removes_and_aborts(
@@ -3990,7 +3994,7 @@ async def test_unschedule_clean_removes_and_aborts(
             blocking=True,
         )
         assert start, "cellar runs"
-        assert "study" in tasks._erzwungen, "study waits behind it"
+        assert "study" in tasks._forced, "study waits behind it"
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
 
@@ -3998,9 +4002,9 @@ async def test_unschedule_clean_removes_and_aborts(
         await hass.services.async_call(
             DOMAIN, "unschedule_clean", {"area_id": ["study"]}, blocking=True
         )
-        assert "study" not in tasks._erzwungen, "off the queue"
+        assert "study" not in tasks._forced, "off the queue"
         assert not heim, "the run is nobody's business here"
-        assert tasks._lauf.get("cellar")
+        assert tasks._runs.get("cellar")
 
         # without the field only the run stops — the queue keeps its rooms
         await hass.services.async_call(
@@ -4008,10 +4012,10 @@ async def test_unschedule_clean_removes_and_aborts(
         )
         await hass.services.async_call(DOMAIN, "unschedule_clean", {}, blocking=True)
         assert heim, "the running robot is sent home"
-        assert tasks._lauf == {} and "study" in tasks._erzwungen, "queue stays"
+        assert tasks._runs == {} and "study" in tasks._forced, "queue stays"
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._lauf.get("study"), "the kept room takes over"
+        assert tasks._runs.get("study"), "the kept room takes over"
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert queue.state == "Study"
 
@@ -4044,7 +4048,7 @@ async def test_pause_clean_holds_the_run_and_shows_paused(
         assert pause, "the robot is told to pause"
         hass.states.async_set("vacuum.roomba", "paused")
         await coord.force_recompute()
-        assert tasks._lauf.get("cellar"), "a pause holds the run, it does not end it"
+        assert tasks._runs.get("cellar"), "a pause holds the run, it does not end it"
         assert hass.states.get(cleaning).state == "paused"
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert [z["state"] for z in queue.attributes["queue"]] == ["paused"]
@@ -4053,7 +4057,7 @@ async def test_pause_clean_holds_the_run_and_shows_paused(
         clock.tick(timedelta(hours=3))
         start.clear()
         await coord.force_recompute()
-        assert tasks._lauf.get("cellar"), "pause time is not run time"
+        assert tasks._runs.get("cellar"), "pause time is not run time"
         assert not start, "the paused robot is not sent out a second time"
 
         # resume — the same run continues where it stood
@@ -4067,7 +4071,7 @@ async def test_pause_clean_holds_the_run_and_shows_paused(
         # docking ends it like any normal run
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._lauf == {}
+        assert tasks._runs == {}
         assert hass.states.get(cleaning).state == "idle"
 
 

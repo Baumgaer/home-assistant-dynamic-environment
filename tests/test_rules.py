@@ -56,7 +56,7 @@ def test_plan_example_rule_matches_and_releases():
     assert not rule.matches(facts(**{"sun.elevation": 60.0}))
 
 
-def test_heating_rule_mit_oder_und_bound_referenz():
+def test_heating_rule_with_or_and_bound_reference():
     (rule,) = load_rules(
         """
 - id: heizung_eco

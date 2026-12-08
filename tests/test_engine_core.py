@@ -114,7 +114,7 @@ def _profiles():
     return (("06:30", "22:30", MODE_AUTO), ("22:30", "06:30", MODE_SLEEP))
 
 
-def test_house_priority_manuell_over_alarm_over_time_over_presence():
+def test_house_priority_manual_over_alarm_over_time_over_presence():
     now = datetime(2026, 11, 27, 14, 0)
     st = HouseSourceState(
         select_value=MODE_MANUAL,
@@ -160,17 +160,17 @@ def test_area_resolution_follow_and_explicit():
     assert resolve_area_mode(state, MODE_AUTO) == MODE_PARTY
 
 
-def test_gemischt_promotion_hysteresis():
+def test_mixed_promotion_hysteresis():
     state = AreaModeState("ki", CLASS_MIXED, MODE_DERIVE)
     state.presence_min = 9
-    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is False
+    assert update_mixed_promotion(state, promote_min=10, demote_min=15) is False
     state.presence_min = 11
-    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is True
+    assert update_mixed_promotion(state, promote_min=10, demote_min=15) is True
     state.presence_min = None
     state.away_min = 14
-    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is True
+    assert update_mixed_promotion(state, promote_min=10, demote_min=15) is True
     state.away_min = 16
-    assert update_mixed_promotion(state, hoch_min=10, rueck_min=15) is False
+    assert update_mixed_promotion(state, promote_min=10, demote_min=15) is False
 
 
 def _area(area_id, area_class, select, **kw):
@@ -179,18 +179,18 @@ def _area(area_id, area_class, select, **kw):
 
 def test_transit_derivation_most_active_wins():
     hallway = _area("hallway", CLASS_TRANSIT, MODE_DERIVE)
-    wohn = _area("wu", CLASS_INHABITED, MODE_FOLLOW)
+    living = _area("wu", CLASS_INHABITED, MODE_FOLLOW)
     kitchen = _area("ki", CLASS_MIXED, MODE_DERIVE, promoted=True)
     # follow falls through to house mode
-    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_AUTO
-    wohn.select_value = MODE_PARTY
-    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_PARTY
+    assert derive_transit_mode([living, kitchen, hallway], MODE_AUTO) == MODE_AUTO
+    living.select_value = MODE_PARTY
+    assert derive_transit_mode([living, kitchen, hallway], MODE_AUTO) == MODE_PARTY
     # manual areas are excluded from derivation
-    wohn.select_value = MODE_MANUAL
-    assert derive_transit_mode([wohn, kitchen, hallway], MODE_AUTO) == MODE_AUTO
+    living.select_value = MODE_MANUAL
+    assert derive_transit_mode([living, kitchen, hallway], MODE_AUTO) == MODE_AUTO
     # inhabited but sleeping house: rest-rank tie prefers the house mode
-    wohn.select_value = MODE_SLEEP
-    assert derive_transit_mode([wohn, kitchen], MODE_AWAY) == MODE_AWAY
+    living.select_value = MODE_SLEEP
+    assert derive_transit_mode([living, kitchen], MODE_AWAY) == MODE_AWAY
 
 
 def test_transit_without_inhabited_falls_back_to_house():

@@ -25,17 +25,17 @@ from .const import (
     DOMAIN,
     DOMAIN_TASKS,
     RULESETS_USER_DIR,
-    SERVICE_AUSPLANEN,
-    SERVICE_BENACHRICHTIGE,
-    SERVICE_EINPLANEN,
     SERVICE_EXPORT,
-    SERVICE_FORTSETZEN,
     SERVICE_IMPORT,
-    SERVICE_PAUSIEREN,
+    SERVICE_NOTIFY,
+    SERVICE_PAUSE_CLEAN,
     SERVICE_RECOMPUTE,
     SERVICE_RELEASE_OVERRIDE,
     SERVICE_RELOAD,
-    SERVICE_SETZE_OVERRIDE,
+    SERVICE_RESUME_CLEAN,
+    SERVICE_SCHEDULE_CLEAN,
+    SERVICE_SET_OVERRIDE,
+    SERVICE_UNSCHEDULE_CLEAN,
 )
 from .coordinator import DynamicEnvironmentCoordinator
 from .editor import async_setup_editor
@@ -179,13 +179,13 @@ _ALL_SERVICES = (
     SERVICE_RECOMPUTE,
     SERVICE_EXPORT,
     SERVICE_IMPORT,
-    SERVICE_BENACHRICHTIGE,
-    SERVICE_SETZE_OVERRIDE,
+    SERVICE_NOTIFY,
+    SERVICE_SET_OVERRIDE,
     SERVICE_RELEASE_OVERRIDE,
-    SERVICE_EINPLANEN,
-    SERVICE_AUSPLANEN,
-    SERVICE_PAUSIEREN,
-    SERVICE_FORTSETZEN,
+    SERVICE_SCHEDULE_CLEAN,
+    SERVICE_UNSCHEDULE_CLEAN,
+    SERVICE_PAUSE_CLEAN,
+    SERVICE_RESUME_CLEAN,
 )
 
 
@@ -345,10 +345,10 @@ def _async_register_services(hass: HomeAssistant) -> None:
 
     async def handle_release_override(call: ServiceCall) -> None:
         coord = _coordinator(hass)
-        ents = call.data.get("entity_id")
-        if isinstance(ents, str):
-            ents = [ents]
-        coord.release_holds(ents, call.data.get("area"))
+        entity_ids = call.data.get("entity_id")
+        if isinstance(entity_ids, str):
+            entity_ids = [entity_ids]
+        coord.release_holds(entity_ids, call.data.get("area"))
 
     hass.services.async_register(DOMAIN, SERVICE_RELOAD, handle_reload)
     hass.services.async_register(DOMAIN, SERVICE_RECOMPUTE, handle_recompute)
@@ -361,7 +361,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_BENACHRICHTIGE,
+        SERVICE_NOTIFY,
         handle_notify,
         vol.Schema(
             {
@@ -375,7 +375,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_SETZE_OVERRIDE,
+        SERVICE_SET_OVERRIDE,
         handle_override,
         vol.Schema(
             {
@@ -397,25 +397,25 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_EINPLANEN,
+        SERVICE_SCHEDULE_CLEAN,
         handle_schedule_clean,
         vol.Schema({vol.Required("area_id"): vol.All(cv.ensure_list, [str])}),
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_AUSPLANEN,
+        SERVICE_UNSCHEDULE_CLEAN,
         handle_unschedule_clean,
         vol.Schema({vol.Optional("area_id"): vol.All(cv.ensure_list, [str])}),
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_PAUSIEREN,
+        SERVICE_PAUSE_CLEAN,
         handle_pause_clean,
         vol.Schema({vol.Optional("area_id"): vol.All(cv.ensure_list, [str])}),
     )
     hass.services.async_register(
         DOMAIN,
-        SERVICE_FORTSETZEN,
+        SERVICE_RESUME_CLEAN,
         handle_resume_clean,
         vol.Schema({vol.Optional("area_id"): vol.All(cv.ensure_list, [str])}),
     )

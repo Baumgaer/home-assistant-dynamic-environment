@@ -476,7 +476,7 @@ def technical_name(*parts: str) -> str:
 
 
 # Unique ids (stable across renames) --------------------------------------
-UID_HAUS_MODUS: Final = "house_mode"
+UID_HOUSE_MODE: Final = "house_mode"
 
 
 def uid_area_mode(area_id: str) -> str:
@@ -506,13 +506,13 @@ SERVICE_RELOAD: Final = "reload"
 SERVICE_RECOMPUTE: Final = "recompute"
 SERVICE_EXPORT: Final = "export"
 SERVICE_IMPORT: Final = "import"
-SERVICE_BENACHRICHTIGE: Final = "notify"
-SERVICE_SETZE_OVERRIDE: Final = "set_override"
+SERVICE_NOTIFY: Final = "notify"
+SERVICE_SET_OVERRIDE: Final = "set_override"
 SERVICE_RELEASE_OVERRIDE: Final = "release_override"
-SERVICE_EINPLANEN: Final = "schedule_clean"
-SERVICE_AUSPLANEN: Final = "unschedule_clean"
-SERVICE_PAUSIEREN: Final = "pause_clean"
-SERVICE_FORTSETZEN: Final = "resume_clean"
+SERVICE_SCHEDULE_CLEAN: Final = "schedule_clean"
+SERVICE_UNSCHEDULE_CLEAN: Final = "unschedule_clean"
+SERVICE_PAUSE_CLEAN: Final = "pause_clean"
+SERVICE_RESUME_CLEAN: Final = "resume_clean"
 
 # ---------------------------------------------------------------------------
 # House facts (global fact keys used by the rule engine)

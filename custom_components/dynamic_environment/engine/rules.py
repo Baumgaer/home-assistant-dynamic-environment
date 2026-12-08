@@ -207,14 +207,14 @@ def _same_number(actual: Any, expected: Any) -> bool:
     return a is not None and b is not None and a == b
 
 
-def _evaluate_bedingung(cond: Condition, facts: FactSource) -> bool:
+def _evaluate_condition(cond: Condition, facts: FactSource) -> bool:
     for path, matcher in cond.tests:
         if not _test_matcher(path, matcher, facts):
             return False
     return not cond.any_of or any(o.evaluate(facts) for o in cond.any_of)
 
 
-Condition.evaluate = _evaluate_bedingung  # type: ignore[attr-defined]
+Condition.evaluate = _evaluate_condition  # type: ignore[attr-defined]
 
 
 # ---------------------------------------------------------------------------

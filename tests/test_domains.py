@@ -18,10 +18,10 @@ from custom_components.dynamic_environment.const import BOUNDS
 from custom_components.dynamic_environment.domains.base import AreaView, HouseView
 from custom_components.dynamic_environment.domains.heating import (
     PRESET_COMFORT,
+    PRESET_DEEP_ECO,
     PRESET_ECO,
-    PRESET_ECO_TIEF,
     PRESET_FROST,
-    PRESET_SCHLAF,
+    PRESET_SLEEP,
     HeatingController,
 )
 from custom_components.dynamic_environment.domains.lighting import LightingController
@@ -136,46 +136,42 @@ class Recorder:
 def eco_held_controller() -> HeatingController:
     """Ladder pre-armed with an eco hold (the kurz_weg state)."""
     controller = HeatingController(FakeCoord())
-    controller._zuletzt["bedroom"] = (PRESET_ECO, 19.0)
+    controller._last_applied["bedroom"] = (PRESET_ECO, 19.0)
     return controller
 
 
 def test_reheat_upgrades_eco_hold_when_return_is_expected() -> None:
     controller = eco_held_controller()
-    assert controller._stufenleiter(view(away_in_min=40)) == PRESET_COMFORT
-    assert controller._stufenleiter(view(away_in_min=200)) == PRESET_ECO
-    assert controller._stufenleiter(view()) == PRESET_ECO  # no wake time known
+    assert controller._ladder(view(away_in_min=40)) == PRESET_COMFORT
+    assert controller._ladder(view(away_in_min=200)) == PRESET_ECO
+    assert controller._ladder(view()) == PRESET_ECO  # no wake time known
 
 
 def test_reheat_upgrades_sleep_and_deep_setback() -> None:
     controller = HeatingController(FakeCoord())
     assert (
-        controller._stufenleiter(view(house_mode="Sleep", away_in_min=30))
-        == PRESET_COMFORT
+        controller._ladder(view(house_mode="Sleep", away_in_min=30)) == PRESET_COMFORT
     )
-    assert (
-        controller._stufenleiter(view(house_mode="Away", away_in_min=30))
-        == PRESET_COMFORT
-    )
+    assert controller._ladder(view(house_mode="Away", away_in_min=30)) == PRESET_COMFORT
 
 
 def test_reheat_respects_manual_mode() -> None:
     controller = eco_held_controller()
     held = view(house_mode="Manual", away_in_min=10)
-    assert controller._stufenleiter(held) == PRESET_ECO
+    assert controller._ladder(held) == PRESET_ECO
 
 
 def test_reheat_never_touches_the_transit_floor() -> None:
     controller = HeatingController(FakeCoord())
     passed = view(area_class="transit", away_in_min=5)
-    assert controller._stufenleiter(passed) == PRESET_FROST
+    assert controller._ladder(passed) == PRESET_FROST
 
 
 def test_reheat_lead_is_learned_rate_floored_by_the_bound() -> None:
     # 4 K short at 10 K/h → 24 min + 20 min buffer = 44 min < 45 min bound
     controller = eco_held_controller()
     close = view(away_in_min=45, temperature=17.0, reheat_rate=10.0)
-    assert controller._stufenleiter(close) == PRESET_COMFORT
+    assert controller._ladder(close) == PRESET_COMFORT
     # bound switched off → only the learned 44 min ramp decides
     tight = view(
         away_in_min=45,
@@ -183,14 +179,14 @@ def test_reheat_lead_is_learned_rate_floored_by_the_bound() -> None:
         reheat_rate=10.0,
         bounds={**DEFAULTS, "reheat_lead_min": 0},
     )
-    assert controller._stufenleiter(tight) == PRESET_ECO
+    assert controller._ladder(tight) == PRESET_ECO
     earlier = view(
         away_in_min=43,
         temperature=17.0,
         reheat_rate=10.0,
         bounds={**DEFAULTS, "reheat_lead_min": 0},
     )
-    assert controller._stufenleiter(earlier) == PRESET_COMFORT
+    assert controller._ladder(earlier) == PRESET_COMFORT
 
 
 def test_configured_comfort_temp_pins_the_ladder_top() -> None:
@@ -205,10 +201,10 @@ def test_configured_comfort_temp_pins_the_ladder_top() -> None:
 
 def test_plain_ladder_still_holds_setback() -> None:
     controller = HeatingController(FakeCoord())
-    controller._zuletzt["bedroom"] = (PRESET_SCHLAF, 18.5)
-    assert controller._stufenleiter(view()) == PRESET_SCHLAF
+    controller._last_applied["bedroom"] = (PRESET_SLEEP, 18.5)
+    assert controller._ladder(view()) == PRESET_SLEEP
     controller = HeatingController(FakeCoord())
-    assert controller._stufenleiter(view(house_mode="Away")) == PRESET_ECO_TIEF
+    assert controller._ladder(view(house_mode="Away")) == PRESET_DEEP_ECO
 
 
 # -------------------------------------------------------------------- lighting

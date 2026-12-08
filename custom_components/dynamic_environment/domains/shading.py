@@ -302,11 +302,11 @@ class ShadingController(DomainController):
             else:
                 value = 0
             # one cover behind several windows → the most closed wins
-            wanted, was_hit, was_geo = targets.get(window.cover, (0, False, False))
+            wanted, had_hit, had_geo = targets.get(window.cover, (0, False, False))
             targets[window.cover] = (
                 max(wanted, value),
-                was_hit or hit,
-                was_geo or geo,
+                had_hit or hit,
+                had_geo or geo,
             )
         self.note(
             view.area_id,
@@ -574,7 +574,7 @@ class ShadingController(DomainController):
     ) -> None:
         """One down/up latch per configured opening (D-2026-60).
 
-        The latch lives under ``nacht:<cover>``. While the sun sinks
+        The latch lives under ``night_lights:<cover>``. While the sun sinks
         the down condition wins whenever it holds, while it climbs the
         up condition has the say (D-2026-91); an up condition only
         opens once the wake-up gate has released this area, and a due
@@ -736,7 +736,7 @@ class ShadingController(DomainController):
     def _forget_blackout(self, view: AreaView, covers: list[str]) -> None:
         """Drop every blackout latch of this area (D-2026-60).
 
-        The area-wide flag drives blinds-role covers, a ``nacht:<cover>``
+        The area-wide flag drives blinds-role covers, a ``night_lights:<cover>``
         latch each scheduled opening; both must forget so the paths
         re-assert from the real world after venting.
         """

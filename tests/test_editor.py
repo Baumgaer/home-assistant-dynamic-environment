@@ -194,9 +194,9 @@ async def test_editor_api_round_trip(
     try:
         resp = await client.post(f"{base}/ruleset/editor-test.yaml", json=payload)
         assert resp.status == 200
-        antwort = await resp.json()
-        assert antwort["ok"] and antwort["errors"] == []
-        assert "!not" in antwort["text"]
+        response = await resp.json()
+        assert response["ok"] and response["errors"] == []
+        assert "!not" in response["text"]
 
         # the running engine sees the new rule
         coord = next(iter(hass.data[DOMAIN]["entries"].values()))
@@ -204,15 +204,15 @@ async def test_editor_api_round_trip(
 
         resp = await client.get(f"{base}/ruleset/editor-test.yaml")
         assert resp.status == 200
-        daten = await resp.json()
-        assert "read_only" not in daten  # user files are always editable
-        assert daten["rules"][0]["then"]["reason"] == "editor"
+        payload = await resp.json()
+        assert "read_only" not in payload  # user files are always editable
+        assert payload["rules"][0]["then"]["reason"] == "editor"
 
         # broken rules are refused and never written
-        kaputt = {
+        broken = {
             "rules": [
                 {
-                    "id": "editor-kaputt",
+                    "id": "editor-broken",
                     "domain": "lighting",
                     "scope": "area",
                     "when": {"area.lux": {"moechtegern": 5}},
@@ -220,7 +220,7 @@ async def test_editor_api_round_trip(
                 }
             ]
         }
-        resp = await client.post(f"{base}/ruleset/editor-test.yaml", json=kaputt)
+        resp = await client.post(f"{base}/ruleset/editor-test.yaml", json=broken)
         assert resp.status == 400
         assert (await resp.json())["errors"]
         resp = await client.get(f"{base}/ruleset/editor-test.yaml")

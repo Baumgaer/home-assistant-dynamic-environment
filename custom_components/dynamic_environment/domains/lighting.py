@@ -45,7 +45,7 @@ from .base import AreaView, DomainController, HouseView
 if TYPE_CHECKING:
     from ..rules_runtime import Intent
 
-AMBIENT_FARBEN = (0.0, 120.0, 240.0, 300.0)
+AMBIENT_HUES = (0.0, 120.0, 240.0, 300.0)
 TRANSITION = 2
 
 _LOGGER = logging.getLogger(__name__)
@@ -120,11 +120,11 @@ class LightingController(DomainController):
 
         if view.mode == MODE_AWAY:
             self.note(view.area_id, "Away — away scene")
-            await self._aus(view)
+            await self._lights_off(view)
             return
         if view.mode == MODE_SLEEP:
             self.note(view.area_id, "Sleep — night scene")
-            await self._nacht(view)
+            await self._night(view)
             return
 
         if view.consideration:
@@ -148,7 +148,7 @@ class LightingController(DomainController):
                     f"bright enough ({round(view.lux)} lx) — off",
                     lux=round(view.lux),
                 )
-                await self._aus(view)
+                await self._lights_off(view)
                 return
             below_min = view.lux < view.bound("lux_min")
         else:
@@ -218,9 +218,9 @@ class LightingController(DomainController):
 
     def _night_lamps(self, view: AreaView) -> list[str]:
         """Night-role lights plus zone lights typed ``night`` (D-2026-26)."""
-        nacht = self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        night_lights = self.role(view.area_id, ROLE_NIGHT_LIGHT)
         zone_night = sorted(self._zone_typed(view.area_id, "night"))
-        return list(dict.fromkeys([*nacht, *zone_night]))
+        return list(dict.fromkeys([*night_lights, *zone_night]))
 
     def _cap(self, view: AreaView, brightness: float) -> float:
         if view.consideration:
@@ -242,50 +242,50 @@ class LightingController(DomainController):
         return max(5.0, level)
 
     # -------------------------------------------------------------- looks
-    async def _aus(self, view: AreaView) -> None:
+    async def _lights_off(self, view: AreaView) -> None:
         if self.remember(view.area_id, "on") is not False and await self.issue(
             "light", "turn_off", entity_id=self._all_lights(view.area_id)
         ):
             self.mark(view.area_id, "on", False)
 
-    async def _nacht(self, view: AreaView) -> None:
+    async def _night(self, view: AreaView) -> None:
         """Sleep: night lights only, only while occupied and dark."""
-        nacht = self._night_lamps(view)
-        if not nacht:
-            await self._aus(view)
+        night_lights = self._night_lamps(view)
+        if not night_lights:
+            await self._lights_off(view)
             return
         dark = view.lux is None or view.lux < view.bound("lux_min")
         if not dark:
-            await self._aus(view)
+            await self._lights_off(view)
             return
         cap = view.bound("night_dim_cap")
-        if self.remember(view.area_id, "nacht") != (tuple(nacht), cap) and (
+        if self.remember(view.area_id, "nacht") != (tuple(night_lights), cap) and (
             await self.issue(
                 "light",
                 "turn_on",
-                entity_id=nacht,
+                entity_id=night_lights,
                 brightness_pct=cap,
                 transition=TRANSITION,
             )
         ):
-            self.mark(view.area_id, "nacht", (tuple(nacht), cap))
+            self.mark(view.area_id, "nacht", (tuple(night_lights), cap))
 
     async def _consideration_look(self, view: AreaView) -> None:
         """Consideration: night lights only at the dim bound, everything else off."""
-        nacht = self._night_lamps(view)
-        if not nacht:
+        night_lights = self._night_lamps(view)
+        if not night_lights:
             # nothing gentle to offer: fall back to the capped look,
             # which already forbids the main lights (§5)
             await self._auto_look(view, full=True)
             return
         pct = view.bound("consideration_dim_pct")
-        others = [e for e in self._all_lights(view.area_id) if e not in nacht]
+        others = [e for e in self._all_lights(view.area_id) if e not in night_lights]
         if others and await self.issue("light", "turn_off", entity_id=others):
             self.mark(view.area_id, "on", False)
         if await self.issue(
             "light",
             "turn_on",
-            entity_id=nacht,
+            entity_id=night_lights,
             brightness_pct=pct,
             transition=TRANSITION,
         ):
@@ -294,7 +294,7 @@ class LightingController(DomainController):
     async def _auto_look(self, view: AreaView, *, full: bool, dim: float = 1.0) -> None:
         circ = circadian_for(view.now)  # type: ignore[arg-type]
         # light types: role assignment plus zone light types (D-2026-26)
-        haupt = set(self.role(view.area_id, ROLE_MAIN_LIGHT)) | self._zone_typed(
+        main_lights = set(self.role(view.area_id, ROLE_MAIN_LIGHT)) | self._zone_typed(
             view.area_id, "main"
         )
         task = set(self.role(view.area_id, ROLE_TASK_LIGHT)) | self._zone_typed(
@@ -303,29 +303,31 @@ class LightingController(DomainController):
         ambient = set(self.role(view.area_id, ROLE_AMBIENT_LIGHT)) | self._zone_typed(
             view.area_id, "ambient"
         )
-        nacht = set(self.role(view.area_id, ROLE_NIGHT_LIGHT)) | self._zone_typed(
-            view.area_id, "night"
-        )
+        night_lights = set(
+            self.role(view.area_id, ROLE_NIGHT_LIGHT)
+        ) | self._zone_typed(view.area_id, "night")
         active_lamps, inactive = self._zones_lights(view)
 
         mode = view.mode
-        an: dict[str, dict] = {}
+        on_lights: dict[str, dict] = {}
         if mode in (MODE_AMBIENCE, MODE_PARTY):
             for i, lamp in enumerate(sorted(ambient) or sorted(inactive)):
-                an[lamp] = {
+                on_lights[lamp] = {
                     "brightness_pct": (
                         75.0
                         if mode == MODE_PARTY
                         else self._ambient_pct(view, circ.brightness_pct)
                     ),
                     "hs_color": [
-                        AMBIENT_FARBEN[i % len(AMBIENT_FARBEN)],
+                        AMBIENT_HUES[i % len(AMBIENT_HUES)],
                         circ.ambient_saturation,
                     ],
                 }
         elif mode == MODE_FOCUS:
-            for lamp in sorted((haupt | task) & set(self._all_lights(view.area_id))):
-                an[lamp] = {
+            for lamp in sorted(
+                (main_lights | task) & set(self._all_lights(view.area_id))
+            ):
+                on_lights[lamp] = {
                     "brightness_pct": self._cap(view, 100.0),
                     "color_temp_kelvin": 4000,
                 }
@@ -333,14 +335,14 @@ class LightingController(DomainController):
             for lamp in active_lamps:
                 if lamp in ambient:
                     continue
-                an[lamp] = {
+                on_lights[lamp] = {
                     "brightness_pct": self._cap(
                         view, self._band(view, circ.brightness_pct)
                     ),
                     "color_temp_kelvin": round(circ.color_temp_k),
                 }
-            for lamp in nacht:
-                an[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
+            for lamp in night_lights:
+                on_lights[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
         else:  # MODE_AUTO
             if not full and self.remember(view.area_id, "on") is not True:
                 # between lux_min and lux_max and not on yet: hold state
@@ -352,40 +354,40 @@ class LightingController(DomainController):
                     ),
                     "color_temp_kelvin": round(circ.color_temp_k),
                 }
-                if view.consideration and lamp in haupt:
+                if view.consideration and lamp in main_lights:
                     continue  # main lights forbidden during consideration
-                an[lamp] = entry
+                on_lights[lamp] = entry
             for lamp in inactive:
-                if lamp in nacht:
-                    an[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
+                if lamp in night_lights:
+                    on_lights[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
                     continue
-                if lamp in ambient or lamp not in haupt:
+                if lamp in ambient or lamp not in main_lights:
                     i = sorted(inactive).index(lamp)
-                    an[lamp] = {
+                    on_lights[lamp] = {
                         "brightness_pct": self._cap(
                             view, self._ambient_pct(view, circ.brightness_pct * dim)
                         ),
                         "hs_color": [
-                            AMBIENT_FARBEN[i % len(AMBIENT_FARBEN)],
+                            AMBIENT_HUES[i % len(AMBIENT_HUES)],
                             circ.ambient_saturation,
                         ],
                     }
 
         delivered = True
-        for lamp, data in sorted(an.items()):
+        for lamp, data in sorted(on_lights.items()):
             if not await self.issue(
                 "light", "turn_on", entity_id=[lamp], transition=TRANSITION, **data
             ):
                 delivered = False  # lamp missing — retry once it pairs
-        if an and delivered:
+        if on_lights and delivered:
             self.mark(view.area_id, "on", True)
 
     async def _lighting_intent(self, view: AreaView, intent: Intent) -> None:
         """Apply a rule intent: on/brightness_pct/color_hue/nightlight/zone."""
         action = intent.action
         zone_only = bool(action.get("zone_only"))
-        nacht_nur = bool(action.get("nightlight_only"))
-        if nacht_nur:
+        nightlight_only = bool(action.get("nightlight_only"))
+        if nightlight_only:
             target = self.role(view.area_id, ROLE_NIGHT_LIGHT)
         else:
             target = self._all_lights(view.area_id)

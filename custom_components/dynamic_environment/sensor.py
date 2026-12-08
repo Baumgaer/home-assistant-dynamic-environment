@@ -218,7 +218,7 @@ class LastCleanSensor(DEEntityBase, SensorEntity):
     @property
     def native_value(self) -> datetime | None:
         tasks = _tasks(self.coord)
-        return tasks.zuletzt_fuer(self._area_id) if tasks else None
+        return tasks.last_clean_for(self._area_id) if tasks else None
 
 
 class NextAttemptSensor(DEEntityBase, SensorEntity):
@@ -246,7 +246,7 @@ class NextAttemptSensor(DEEntityBase, SensorEntity):
     @property
     def native_value(self) -> datetime | None:
         tasks = _tasks(self.coord)
-        return tasks.naechste_wiederholung_fuer(self._area_id) if tasks else None
+        return tasks.next_attempt_for(self._area_id) if tasks else None
 
 
 class CleaningStateSensor(DEEntityBase, SensorEntity):
@@ -306,14 +306,14 @@ class CleaningQueueSensor(DEEntityBase, SensorEntity):
 
     def _plan(self) -> list[dict]:
         tasks = _tasks(self.coord)
-        return tasks.plan_anzeigen() if tasks else []
+        return tasks.cleaning_plan() if tasks else []
 
     @property
     def native_value(self) -> str:
         plan = self._plan()
         if not plan:
             return "idle"
-        text = " → ".join(zeile["room"] for zeile in plan)
+        text = " → ".join(row["room"] for row in plan)
         return (text[:252] + "…") if len(text) > 255 else text
 
     @property
@@ -322,8 +322,8 @@ class CleaningQueueSensor(DEEntityBase, SensorEntity):
 
 
 def _live_reading(hass, entity_id: str) -> dict:
-    """What the device physically reports right now — the Ist side of
-    the Soll/Ist pair (D-2026-68)."""
+    """What the device physically reports right now — the actual side of
+    the target/actual pair (D-2026-68)."""
     state = hass.states.get(entity_id)
     if state is None:
         return {"is": None}
@@ -344,7 +344,7 @@ def should_summary(coord, area_id: str) -> str:
 
     Reads the desired ledger every command stamps (D-2026-68) — covers
     in their own closing degrees, lights by on/off, heating by setpoint
-    — so the Soll state is visible without parsing verdicts.
+    — so the target state is visible without parsing verdicts.
     """
     rt = coord.areas[area_id]
     counts = {"down": 0, "up": 0, "partly": 0}
@@ -455,7 +455,7 @@ class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
             ),
             "manual_release_h": self.coord.config.global_.manual_release_h,
             # what the mode theory currently means per room: the mode Auto
-            # resolved to there and the Soll the rooms now demand (D-2026-68)
+            # resolved to there and the target the rooms now demand (D-2026-68)
             "rooms": {
                 area_id: {
                     "mode": rt.mode,
@@ -490,7 +490,7 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        # the Soll, not one rolling verdict: what the integration demands
+        # the target, not one rolling verdict: what the integration demands
         # of this room right now (D-2026-68) — the verdicts live in the
         # ``decisions`` attribute
         return should_summary(self.coord, self._area_id)
@@ -509,7 +509,7 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
                     release_at.isoformat(timespec="seconds") if release_at else None
                 ),
             }
-        # Soll and Ist per device, side by side (D-2026-68): ``want`` is
+        # target and actual per device, side by side (D-2026-68): ``want`` is
         # the last command on the wire, ``closing`` reads it in the
         # integration's own counting, ``is``/``position`` what the device
         # physically reports — a mismatch here is the bug worth reporting

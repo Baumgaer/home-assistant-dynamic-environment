@@ -53,8 +53,8 @@ class AreaModeSelect(DEEntityBase, SelectEntity):
             coord, f"{area_id}:mode", "area_mode", area_id, "mode", area_id=area_id
         )
         self._area_id = area_id
-        klass = coord.config.areas[area_id].area_class
-        options = transit_options() if klass == CLASS_TRANSIT else room_options()
+        area_class = coord.config.areas[area_id].area_class
+        options = transit_options() if area_class == CLASS_TRANSIT else room_options()
         self._attr_options = list(options)
         if MODE_MANUAL not in self._attr_options:  # defensive: always selectable
             self._attr_options.append(MODE_MANUAL)

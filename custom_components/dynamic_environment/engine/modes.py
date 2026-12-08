@@ -71,8 +71,8 @@ def resolve_house_mode(state: HouseSourceState, now: datetime) -> tuple[str, str
     return (MODE_AUTO if state.at_home else MODE_AWAY), "presence"
 
 
-def next_source_after(manuell: bool, alarm: bool, has_profiles: bool) -> str:
-    """First enabled source below ``manuell`` — helper for the UI/debug."""
+def next_source_after(manual: bool, alarm: bool, has_profiles: bool) -> str:
+    """First enabled source below ``manual`` — helper for the UI/debug."""
     for source in HOUSE_MODE_SOURCES:
         if source == "manual":
             continue
@@ -109,19 +109,19 @@ def area_counts_as_inhabited(state: AreaModeState) -> bool:
 
 
 def update_mixed_promotion(
-    state: AreaModeState, *, hoch_min: float, rueck_min: float
+    state: AreaModeState, *, promote_min: float, demote_min: float
 ) -> bool:
     """Recompute the promotion flag of a ``mixed`` area (hysteresis).
 
-    Promotes after ``hoch_min`` continuous presence, drops after
-    ``rueck_min`` continuous absence. Returns the new flag.
+    Promotes after ``promote_min`` continuous presence, drops after
+    ``demote_min`` continuous absence. Returns the new flag.
     """
     if state.area_class != CLASS_MIXED:
         state.promoted = False
         return False
-    if state.presence_min is not None and state.presence_min >= hoch_min:
+    if state.presence_min is not None and state.presence_min >= promote_min:
         state.promoted = True
-    elif state.away_min is not None and state.away_min >= rueck_min:
+    elif state.away_min is not None and state.away_min >= demote_min:
         state.promoted = False
     return state.promoted
 

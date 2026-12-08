@@ -122,11 +122,11 @@ _LOGGER = logging.getLogger(__name__)
 
 #: vacuum states that mean "not cleaning (anymore)" — a *paused* robot
 #: is none of these: its run waits rather than ends (D-2026-97)
-RUHE_ZUSTANDE = ("idle", "docked", "unavailable", "error")
+IDLE_STATES = ("idle", "docked", "unavailable", "error")
 #: grace before judging a vacuum that never started cleaning
-ANLAUF_FRIST = timedelta(minutes=10)
+START_GRACE = timedelta(minutes=10)
 #: what a floor without any settings of its own dictates (D-2026-94)
-STANDARD_ETAGE = FloorConfig()
+STANDARD_FLOOR = FloorConfig()
 
 
 class TasksController(DomainController):
@@ -141,51 +141,51 @@ class TasksController(DomainController):
 
     def __init__(self, coordinator: DynamicEnvironmentCoordinator) -> None:
         super().__init__(coordinator)
-        self._lauf: dict[str, dict] = {}  # area -> {start, gereinigt, ...}
-        self._zuletzt: dict[str, datetime] = {}  # area -> last finish
+        self._runs: dict[str, dict] = {}  # area -> {start, gereinigt, ...}
+        self._last_sent: dict[str, datetime] = {}  # area -> last finish
         #: explicit ``an: true`` and ``dynamic_environment.schedule_clean``
         #: dispatches waiting to happen (D-2026-70) — insertion-ordered:
         #: rooms leave in the order they were sent (D-2026-96)
-        self._erzwungen: dict[str, None] = {}
+        self._forced: dict[str, None] = {}
         #: areas whose explicit intent is currently held — one run each
-        self._erzw_seit: set[str] = set()
+        self._forced_held: set[str] = set()
         #: bookings that ended unresolved (D-2026-96) — the source of
         #: the ``…_clean_failed`` problem sensor, persisted as the
         #: learned value ``clean_failed``
-        self._fehlte: set[str] = set()
-        #: preparation windows (D-2026-94): area -> {faellig, versuch}
-        self._vorbereitung: dict[str, dict] = {}
+        self._unresolved: set[str] = set()
+        #: preparation windows (D-2026-94): area -> {faellig, attempt}
+        self._preparations: dict[str, dict] = {}
         #: attempt bookkeeping of the current booking (D-2026-94):
         #: dispatches used, and the time the next attempt is due
-        self._versuch: dict[str, int] = {}
-        self._wiederholung: dict[str, datetime | None] = {}
+        self._attempts: dict[str, int] = {}
+        self._retry_due: dict[str, datetime | None] = {}
         #: booked rooms whose "cannot get in" ask already went out
         #: (D-2026-95) — one per waiting episode, not one per tick
-        self._gesperrt: set[str] = set()
+        self._blocked_asks: set[str] = set()
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
-        await self._lauefe_pruefen(view)
-        if self._lauf:
+        await self._check_runs(view)
+        if self._runs:
             return  # single lane
         if view.mode == MODE_MANUAL:
             self._note_all("house Manual — cleaning idle")
             return
-        if self._fremdlauf():
+        if self._foreign_run():
             self._note_all("another run on the robot — waiting (D-2026-49)")
             return  # someone else is cleaning — do not fight it (D-2026-49)
-        if await self._vorbereitungen_pruefen(view):
+        if await self._check_preparations(view):
             return  # a preparation holds the lane (D-2026-94)
-        candidate = await self._naechste_flaeche(view)
+        candidate = await self._next_area(view)
         if candidate is None:
             return
-        area_id, versuch = candidate
-        if area_id in self._erzwungen:
+        area_id, attempt = candidate
+        if area_id in self._forced:
             # a hand-sent robot needs no ceremony (D-2026-70): it leaves
             # now, no announcement, no lead
-            await self._dispatch(area_id, view.now, versuch)
+            await self._dispatch(area_id, view.now, attempt)
         else:
-            await self._vorbereiten(area_id, view.now, versuch)
+            await self._prepare(area_id, view.now, attempt)
 
     def _note_all(self, verdict: str) -> None:
         """One verdict for every area that owns a cleaner (D-2026-65)."""
@@ -193,8 +193,8 @@ class TasksController(DomainController):
             if self.role(area_id, ROLE_CLEANER):
                 self.note(area_id, verdict)
 
-    async def _lauefe_pruefen(self, view: HouseView) -> None:
-        for area_id, lauf in list(self._lauf.items()):
+    async def _check_runs(self, view: HouseView) -> None:
+        for area_id, run in list(self._runs.items()):
             cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             status = state.state if state else "unavailable"
@@ -203,39 +203,39 @@ class TasksController(DomainController):
                 # someone pressed pause (D-2026-97): the run waits —
                 # lane held, no attempt burned — until the robot moves
                 # on, by ``resume_clean`` or by hand
-                lauf.setdefault("pause_von", now)
+                run.setdefault("paused_since", now)
                 self.note(
                     area_id,
                     "run paused — the robot waits where it stands (D-2026-97)",
                     status="paused",
                 )
                 continue
-            pause_von = lauf.pop("pause_von", None)
-            if pause_von is not None:
+            paused_since = run.pop("paused_since", None)
+            if paused_since is not None:
                 # pause time is not run time (D-2026-97): the runtime
                 # cap and the never-left-the-dock deadline continue
                 # exactly where they stood
-                lauf["start"] += now - pause_von
-            started_cleaning = lauf["gereinigt"] or status == "cleaning"
+                run["start"] += now - paused_since
+            started_cleaning = run["cleaned"] or status == "cleaning"
             if status == "cleaning":
-                lauf["gereinigt"] = True
-            elapsed = now - lauf["start"]
+                run["cleaned"] = True
+            elapsed = now - run["start"]
             self.note(
                 area_id,
                 f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
-                + (" (this room only)" if lauf.get("per_room") else " (whole house)"),
+                + (" (this room only)" if run.get("per_room") else " (whole house)"),
                 status=status,
             )
             max_min = self.coord.bound(area_id, "max_runtime")
-            zu_ende = (
+            must_end = (
                 status == "unavailable"
-                or (started_cleaning and status in RUHE_ZUSTANDE)
+                or (started_cleaning and status in IDLE_STATES)
                 or elapsed > timedelta(minutes=max_min)
-                or (not started_cleaning and elapsed > ANLAUF_FRIST)
+                or (not started_cleaning and elapsed > START_GRACE)
                 or self._consideration(area_id)
                 or not self._reachable(area_id)
             )
-            if not zu_ende:
+            if not must_end:
                 continue
             if cleaner and (
                 status == "cleaning" or elapsed > timedelta(minutes=max_min)
@@ -245,9 +245,9 @@ class TasksController(DomainController):
             # never reported cleaning, or it ended broken. Why the room
             # was not ready is not the scheduler's to guess.
             failed = not started_cleaning or status in ("error", "unavailable")
-            self._beende(area_id, now, failed=failed)
+            self._end_run(area_id, now, failed=failed)
 
-    async def _naechste_flaeche(self, view: HouseView) -> tuple[str, int] | None:
+    async def _next_area(self, view: HouseView) -> tuple[str, int] | None:
         """The next area to send the robot to, and which attempt it is."""
         now = view.now
         ready: list[tuple[datetime, str, int]] = []
@@ -262,7 +262,7 @@ class TasksController(DomainController):
             if self._consideration(area_id):
                 self.note(area_id, "someone sleeps nearby — waiting")
                 continue
-            forced = area_id in self._erzwungen
+            forced = area_id in self._forced
             calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
             if not calendars and not forced:
                 self.note(
@@ -271,17 +271,17 @@ class TasksController(DomainController):
                     "(D-2026-70; an explicit dispatch may send the robot)",
                 )
                 continue
-            wiederholung = self._wiederholung_fuer(area_id)
-            owed = wiederholung is not None and not forced
-            if owed and calendars and not self._fenster_auf(calendars):
+            retry_due = self._retry_due_for(area_id)
+            owed = retry_due is not None and not forced
+            if owed and calendars and not self._calendar_open(calendars):
                 # the booking window passed while a retry was pending —
                 # nothing left to retry for (D-2026-94)
-                self._gib_auf(area_id, "the booking window ended")
+                self._give_up(area_id, "the booking window ended")
                 continue
-            if calendars and not forced and not self._fenster_auf(calendars):
+            if calendars and not forced and not self._calendar_open(calendars):
                 # the booking passed — the waiting episode ends quietly,
                 # so the next booking may ask again (D-2026-95)
-                self._gabe_wartend_auf(area_id)
+                self._end_waiting(area_id)
                 self.note(area_id, "calendar shows no cleaning event now — waiting")
                 continue
             if not self._reachable(area_id):
@@ -289,23 +289,23 @@ class TasksController(DomainController):
                 if not forced:
                     # the household can open a door, the scheduler
                     # cannot (D-2026-95) — ask once per episode
-                    await self._melde_gesperrt(area_id)
+                    await self._notify_blocked(area_id)
                 continue  # every passage blocked or surrounded by people (D-2026-48)
-            versuch = 1
+            attempt = 1
             if owed:
                 # a failed attempt is owed another dispatch (D-2026-94):
                 # past the day mark — the room is booked and still dirty
-                if now < wiederholung:
+                if now < retry_due:
                     self.note(
                         area_id,
-                        f"attempt {self._versuch_fuer(area_id)} failed — "
-                        f"retry at {wiederholung:%H:%M} (D-2026-94)",
+                        f"attempt {self._attempts_for(area_id)} failed — "
+                        f"retry at {retry_due:%H:%M} (D-2026-94)",
                     )
                     continue
-                versuch = self._versuch_fuer(area_id) + 1
-                ready.append(((1, wiederholung), area_id, versuch))
+                attempt = self._attempts_for(area_id) + 1
+                ready.append(((1, retry_due), area_id, attempt))
                 continue
-            zuletzt = self._zuletzt_fuer(area_id)
+            zuletzt = self._last_sent_for(area_id)
             if zuletzt is not None and zuletzt.date() == now.date() and not forced:
                 self.note(
                     area_id,
@@ -322,16 +322,16 @@ class TasksController(DomainController):
             if forced:
                 # hand-sent rooms take the lane first, in the order
                 # they were sent (D-2026-96)
-                rank = (0, list(self._erzwungen).index(area_id))
+                rank = (0, list(self._forced).index(area_id))
             else:
                 rank = (1, datetime.min if zuletzt is None else zuletzt)
-            ready.append((rank, area_id, versuch))
+            ready.append((rank, area_id, attempt))
         if not ready:
             return None
-        _, area_id, versuch = min(ready)
-        return area_id, versuch
+        _, area_id, attempt = min(ready)
+        return area_id, attempt
 
-    def _fenster_auf(self, calendars: list[str]) -> bool:
+    def _calendar_open(self, calendars: list[str]) -> bool:
         """True while one of the area's own calendars shows an event.
 
         A calendar assigned to another room never opens this one
@@ -349,9 +349,9 @@ class TasksController(DomainController):
         """The floor whose robot settings steer this room (D-2026-94)."""
         area = self.coord.config.areas.get(area_id)
         floor = getattr(area, "floor", "") or ""
-        return self.coord.config.global_.floors.get(floor) or STANDARD_ETAGE
+        return self.coord.config.global_.floors.get(floor) or STANDARD_FLOOR
 
-    async def _vorbereiten(self, area_id: str, now: datetime, versuch: int) -> None:
+    async def _prepare(self, area_id: str, now: datetime, attempt: int) -> None:
         """Open the preparation window, then dispatch (D-2026-94).
 
         The room's own announcement text — ``{room}`` stands for the
@@ -361,25 +361,25 @@ class TasksController(DomainController):
         nothing and leaves at once: the message is what opens the window.
         """
         area = self.coord.config.areas[area_id]
-        message = area.prep_message.replace("{room}", self._raum_name(area_id))
+        message = area.prep_message.replace("{room}", self._room_name(area_id))
         if not message:
-            await self._dispatch(area_id, now, versuch)
+            await self._dispatch(area_id, now, attempt)
             return
-        await self._melde(message, area.prep_urgency)
+        await self._announce(message, area.prep_urgency)
         if area.prep_lead_min > 0:
-            self._vorbereitung[area_id] = {
-                "faellig": now + timedelta(minutes=area.prep_lead_min),
-                "versuch": versuch,
+            self._preparations[area_id] = {
+                "due": now + timedelta(minutes=area.prep_lead_min),
+                "attempt": attempt,
             }
             self.note(
                 area_id,
-                f"household asked — attempt {versuch} starts at "
-                f"{self._vorbereitung[area_id]['faellig']:%H:%M} (D-2026-94)",
+                f"household asked — attempt {attempt} starts at "
+                f"{self._preparations[area_id]['faellig']:%H:%M} (D-2026-94)",
             )
             return
-        await self._dispatch(area_id, now, versuch)
+        await self._dispatch(area_id, now, attempt)
 
-    async def _vorbereitungen_pruefen(self, view: HouseView) -> bool:
+    async def _check_preparations(self, view: HouseView) -> bool:
         """Hold the lane for pending preparations; dispatch when due.
 
         A room that turns unready *during* its lead delays the dispatch
@@ -389,40 +389,40 @@ class TasksController(DomainController):
         attempt bookkeeping decides about the retry itself.
         """
         held = False
-        for area_id, prep in list(self._vorbereitung.items()):
+        for area_id, prep in list(self._preparations.items()):
             rt = self.coord.areas.get(area_id)
             if rt is None:
-                self._vorbereitung.pop(area_id, None)
+                self._preparations.pop(area_id, None)
                 continue
             calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
-            if calendars and not self._fenster_auf(calendars):
-                self._gabe_wartend_auf(area_id)  # D-2026-95
-                self._vorbereitung.pop(area_id, None)
+            if calendars and not self._calendar_open(calendars):
+                self._end_waiting(area_id)  # D-2026-95
+                self._preparations.pop(area_id, None)
                 self.note(area_id, "booking window ended — preparation dropped")
                 continue
-            warum = self._bereit_seit_verdict(area_id, rt)
-            if warum:
-                self.note(area_id, f"preparing — {warum}")
-                if warum.startswith("not reachable"):
+            why = self._unready_verdict(area_id, rt)
+            if why:
+                self.note(area_id, f"preparing — {why}")
+                if why.startswith("not reachable"):
                     # the way shut *after* the ask — new news, and the
                     # household is the one who can undo it (D-2026-95)
-                    await self._melde_gesperrt(area_id)
+                    await self._notify_blocked(area_id)
                 held = True
                 continue
-            if view.now < prep["faellig"]:
+            if view.now < prep["due"]:
                 self.note(
                     area_id,
-                    f"household asked — attempt {prep['versuch']} starts at "
+                    f"household asked — attempt {prep['attempt']} starts at "
                     f"{prep['faellig']:%H:%M}",
                 )
                 held = True
                 continue
-            self._vorbereitung.pop(area_id, None)
-            await self._dispatch(area_id, view.now, prep["versuch"])
+            self._preparations.pop(area_id, None)
+            await self._dispatch(area_id, view.now, prep["attempt"])
             held = True
         return held
 
-    def _bereit_seit_verdict(self, area_id: str, rt) -> str:
+    def _unready_verdict(self, area_id: str, rt) -> str:
         """Why this room is not robot-ready right now, "" when it is."""
         if rt.occupied:
             return "room occupied — waiting"
@@ -432,19 +432,19 @@ class TasksController(DomainController):
             return "not reachable — passages blocked by people or shut"
         return ""
 
-    async def _dispatch(self, area_id: str, now: datetime, versuch: int) -> None:
+    async def _dispatch(self, area_id: str, now: datetime, attempt: int) -> None:
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         if cleaner is None:
             return
-        self._erzwungen.pop(area_id, None)  # the dispatch is taken (D-2026-70)
-        self._gesperrt.discard(area_id)  # the episode of waiting is over
-        self._fehlte_vergeben(area_id)  # a new attempt reopens hope (D-2026-96)
-        per_room = self._kann_raum(cleaner, area_id)
+        self._forced.pop(area_id, None)  # the dispatch is taken (D-2026-70)
+        self._blocked_asks.discard(area_id)  # the episode of waiting is over
+        self._clear_unresolved(area_id)  # a new attempt reopens hope (D-2026-96)
+        per_room = self._room_capable(cleaner, area_id)
         # say it before sending — the action log quotes this verdict as
         # the why of the command (D-2026-86)
         self.note(
             area_id,
-            f"sending {cleaner} — attempt {versuch}, "
+            f"sending {cleaner} — attempt {attempt}, "
             + ("this room" if per_room else "whole house"),
             status="starting",
         )
@@ -464,18 +464,18 @@ class TasksController(DomainController):
             started = await self.issue("vacuum", "start", entity_id=[cleaner])
             per_room = False
         if started:
-            self._lauf[area_id] = {
+            self._runs[area_id] = {
                 "start": now,
-                "gereinigt": False,
+                "cleaned": False,
                 "cleaner": cleaner,
                 "per_room": per_room,
-                "versuch": versuch,
+                "attempt": attempt,
             }
             # the attempt is spent, its pending retry consumed
             # (D-2026-94) — the day mark below covers the waiting time
-            self._versuch[area_id] = versuch
-            self.coord.note_learned(area_id, "clean_try", float(versuch))
-            self._wiederholung[area_id] = None
+            self._attempts[area_id] = attempt
+            self.coord.note_learned(area_id, "clean_try", float(attempt))
+            self._retry_due[area_id] = None
             self.coord.note_learned(area_id, "clean_retry_at", 0.0)
             # the day mark is earned at the dispatch, not at the return
             # (D-2026-85): a restart mid-run used to erase the in-memory
@@ -483,14 +483,14 @@ class TasksController(DomainController):
             # robot out a second time — the double-cleaned kitchen. A run
             # that ends early or badly consumed its day before as well,
             # so this only moves the mark across restarts, not its meaning.
-            gebiete = (
-                [area_id] if per_room else self._geteilte_gebiete(cleaner, area_id)
+            target_areas = (
+                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
             )
-            for gebiet in gebiete:
-                self._zuletzt[gebiet] = now
-                self.coord.note_learned(gebiet, "vacuum_end", now.timestamp())
+            for target in target_areas:
+                self._last_sent[target] = now
+                self.coord.note_learned(target, "vacuum_end", now.timestamp())
 
-    def _kann_raum(self, cleaner: str, area_id: str) -> bool:
+    def _room_capable(self, cleaner: str, area_id: str) -> bool:
         """Does this robot take per-room orders (``vacuum.clean_area``)?
 
         HA 2026 routes ``clean_area`` through the entity registry's area
@@ -512,22 +512,22 @@ class TasksController(DomainController):
         mapping = entry.options.get("vacuum", {}).get("area_mapping")
         return bool(isinstance(mapping, dict) and mapping.get(area_id))
 
-    def _lauf_fuer(self, area_id: str) -> tuple[dict, str] | None:
+    def _run_for(self, area_id: str) -> tuple[dict, str] | None:
         """The run serving this room and what its robot reports right
         now — the base of the ``…_cleaning`` sensor states (D-2026-97).
 
         The room a run was dispatched to counts while its robot lives;
         a whole-house run (no per-room support) counts for every room
         that robot serves (D-2026-71)."""
-        for target, lauf in self._lauf.items():
-            cleaner = lauf.get("cleaner")
+        for target, run in self._runs.items():
+            cleaner = run.get("cleaner")
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             if state is None:
                 continue
             if target == area_id:
-                return lauf, state.state
-            if not lauf.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
-                return lauf, state.state
+                return run, state.state
+            if not run.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
+                return run, state.state
         return None
 
     def is_cleaning(self, area_id: str) -> bool:
@@ -536,120 +536,122 @@ class TasksController(DomainController):
         The room a run was dispatched to counts while its robot reports
         ``cleaning``; a whole-house run (no per-room support) counts for
         every room that robot serves (D-2026-71)."""
-        aktiv = self._lauf_fuer(area_id)
-        return aktiv is not None and aktiv[1] == "cleaning"
+        serving = self._run_for(area_id)
+        return serving is not None and serving[1] == "cleaning"
 
     def is_paused(self, area_id: str) -> bool:
         """Is the run serving this room paused right now (D-2026-97) —
         by ``pause_clean`` or by a hand on the robot itself?"""
-        aktiv = self._lauf_fuer(area_id)
-        return aktiv is not None and aktiv[1] == "paused"
+        serving = self._run_for(area_id)
+        return serving is not None and serving[1] == "paused"
 
-    def plan_anzeigen(self) -> list[dict]:
+    def cleaning_plan(self) -> list[dict]:
         """The plan at a glance (D-2026-97): the running room first —
         ``running`` or ``paused`` as its robot reports — then rooms in
         a preparation window, then the hand queue in the order it was
         filled. The ``…_cleaning_queue`` sensor's view; the calendar's
         open bookings are not on this list — only what was *told* to go."""
-        eintrag: list[dict] = []
-        gesehen: set[str] = set()
-        for area_id in self._lauf:
-            aktiv = self._lauf_fuer(area_id)
+        entries: list[dict] = []
+        seen: set[str] = set()
+        for area_id in self._runs:
+            serving = self._run_for(area_id)
             status = (
-                "paused" if aktiv is not None and aktiv[1] == "paused" else "running"
+                "paused"
+                if serving is not None and serving[1] == "paused"
+                else "running"
             )
-            eintrag.append(self._plan_zeile(area_id, status))
-            gesehen.add(area_id)
-        for area_id in self._vorbereitung:
-            if area_id not in gesehen:
-                eintrag.append(self._plan_zeile(area_id, "preparing"))
-                gesehen.add(area_id)
-        for area_id in self._erzwungen:
-            if area_id not in gesehen:
-                eintrag.append(self._plan_zeile(area_id, "queued"))
-                gesehen.add(area_id)
-        return eintrag
+            entries.append(self._plan_entry(area_id, status))
+            seen.add(area_id)
+        for area_id in self._preparations:
+            if area_id not in seen:
+                entries.append(self._plan_entry(area_id, "preparing"))
+                seen.add(area_id)
+        for area_id in self._forced:
+            if area_id not in seen:
+                entries.append(self._plan_entry(area_id, "queued"))
+                seen.add(area_id)
+        return entries
 
-    def _plan_zeile(self, area_id: str, status: str) -> dict:
-        return {"area_id": area_id, "room": self._raum_name(area_id), "state": status}
+    def _plan_entry(self, area_id: str, status: str) -> dict:
+        return {"area_id": area_id, "room": self._room_name(area_id), "state": status}
 
-    def _beende(self, area_id: str, now: datetime, failed: bool = False) -> None:
-        lauf = self._lauf.pop(area_id, None)
-        cleaner = (lauf or {}).get("cleaner") or next(
+    def _end_run(self, area_id: str, now: datetime, failed: bool = False) -> None:
+        run = self._runs.pop(area_id, None)
+        cleaner = (run or {}).get("cleaner") or next(
             iter(self.role(area_id, ROLE_CLEANER)), None
         )
         # the day mark follows what was physically cleaned (D-2026-70): a
         # per-room run marks its room, a whole-house pass marks every
         # room the robot serves, so parallel calendars cannot multiply
         # passes (D-2026-59)
-        if lauf and lauf.get("per_room"):
+        if run and run.get("per_room"):
             mark = [area_id]
         else:
-            mark = self._geteilte_gebiete(cleaner, area_id)
-        for gebiet in mark:
-            self._zuletzt[gebiet] = now
-            self.coord.note_learned(gebiet, "vacuum_end", now.timestamp())
-        if lauf and failed:
-            self._versuch_gescheitert(area_id, lauf.get("versuch", 1), now)
-        elif lauf:
-            self._zyklus_loschen(area_id)
+            mark = self._shared_rooms(cleaner, area_id)
+        for target in mark:
+            self._last_sent[target] = now
+            self.coord.note_learned(target, "vacuum_end", now.timestamp())
+        if run and failed:
+            self._attempt_failed(area_id, run.get("attempt", 1), now)
+        elif run:
+            self._clear_cycle(area_id)
         # the real world moved on (dock, manual stop): the next run must
         # not be swallowed by the issue dedup cache (D-2026-13)
         if cleaner:
             self.purge_entity_cache([cleaner])
 
-    def _versuch_gescheitert(self, area_id: str, versuch: int, now: datetime) -> None:
+    def _attempt_failed(self, area_id: str, attempt: int, now: datetime) -> None:
         """One attempt did not clean — schedule the next or give up (D-2026-94)."""
-        etage = self._etage(area_id)
-        if versuch >= etage.attempts:
-            self._gib_auf(
-                area_id, f"no attempt got the robot cleaning (after {versuch})"
+        floor_cfg = self._etage(area_id)
+        if attempt >= floor_cfg.attempts:
+            self._give_up(
+                area_id, f"no attempt got the robot cleaning (after {attempt})"
             )
             return
-        bis = now + timedelta(minutes=etage.retry_min)
-        self._wiederholung[area_id] = bis
+        bis = now + timedelta(minutes=floor_cfg.retry_min)
+        self._retry_due[area_id] = bis
         self.coord.note_learned(area_id, "clean_retry_at", bis.timestamp())
         self.note(
             area_id,
-            f"attempt {versuch} of {etage.attempts} failed — "
+            f"attempt {attempt} of {floor_cfg.attempts} failed — "
             f"retry at {bis:%H:%M} (D-2026-94)",
         )
         # no message: a failed attempt is nothing the household can
         # still act on — the retry itself is what helps (D-2026-95);
         # the verdict stands in the diagnostics and on the sensors
 
-    def _gib_auf(self, area_id: str, grund: str) -> None:
+    def _give_up(self, area_id: str, reason: str) -> None:
         """Stop owing this booking anything (D-2026-94).
 
         The day mark stays — the last dispatch earned it — so the room
         waits for the *next* calendar event, and that event starts a
         fresh attempt cycle.
         """
-        if self._wiederholung.get(area_id) is None and not self._versuch.get(area_id):
+        if self._retry_due.get(area_id) is None and not self._attempts.get(area_id):
             return  # nothing pending — one verdict is enough
-        self._wiederholung[area_id] = None
-        self._versuch[area_id] = 0
+        self._retry_due[area_id] = None
+        self._attempts[area_id] = 0
         self.coord.note_learned(area_id, "clean_retry_at", 0.0)
         self.coord.note_learned(area_id, "clean_try", 0.0)
-        self.note(area_id, f"giving up on this booking — {grund} (D-2026-94)")
-        self._fehlte_vermerken(area_id)  # the sensor keeps the news (D-2026-96)
+        self.note(area_id, f"giving up on this booking — {reason} (D-2026-94)")
+        self._mark_unresolved(area_id)  # the sensor keeps the news (D-2026-96)
 
-    def _fehlte_vermerken(self, area_id: str) -> None:
+    def _mark_unresolved(self, area_id: str) -> None:
         """A booking that ended unresolved marks the room (D-2026-96)
         — silently (D-2026-95); the ``…_clean_failed`` sensor carries
         it until the room's next dispatch."""
-        if area_id not in self._fehlte:
-            self._fehlte.add(area_id)
+        if area_id not in self._unresolved:
+            self._unresolved.add(area_id)
             self.coord.note_learned(area_id, "clean_failed", 1.0)
 
-    def _fehlte_vergeben(self, area_id: str) -> None:
+    def _clear_unresolved(self, area_id: str) -> None:
         """A fresh dispatch clears the mark (D-2026-96): the room is
         being tried again, the old booking is no longer the verdict."""
-        if area_id in self._fehlte:
-            self._fehlte.discard(area_id)
+        if area_id in self._unresolved:
+            self._unresolved.discard(area_id)
             self.coord.note_learned(area_id, "clean_failed", 0.0)
 
-    async def _melde_gesperrt(self, area_id: str) -> None:
+    async def _notify_blocked(self, area_id: str) -> None:
         """Ask the household to open the way (D-2026-95).
 
         A booked room the robot cannot reach — door shut, passage
@@ -661,18 +663,18 @@ class TasksController(DomainController):
         dispatch, an explicit intent or the booking; occupied rooms
         never ask — nobody wants a notification for their own presence.
         """
-        if area_id in self._gesperrt:
+        if area_id in self._blocked_asks:
             return
         area = self.coord.config.areas[area_id]
         if not area.blocked_message:
             return
-        self._gesperrt.add(area_id)
-        await self._melde(
-            area.blocked_message.replace("{room}", self._raum_name(area_id)),
+        self._blocked_asks.add(area_id)
+        await self._announce(
+            area.blocked_message.replace("{room}", self._room_name(area_id)),
             "warning",
         )
 
-    def _gabe_wartend_auf(self, area_id: str) -> None:
+    def _end_waiting(self, area_id: str) -> None:
         """The booking ended while the robot waited outside (D-2026-95).
 
         No message — a booking that passed unseen is water under the
@@ -684,46 +686,46 @@ class TasksController(DomainController):
         goes away, so the *next* booking asks again when its text is
         set.
         """
-        if area_id in self._gesperrt:
-            self._fehlte_vermerken(area_id)  # booked, blocked, undone
-        self._gesperrt.discard(area_id)
+        if area_id in self._blocked_asks:
+            self._mark_unresolved(area_id)  # booked, blocked, undone
+        self._blocked_asks.discard(area_id)
 
-    def _zyklus_loschen(self, area_id: str) -> None:
+    def _clear_cycle(self, area_id: str) -> None:
         """A run that cleaned (or a hand that stopped one) resets the cycle."""
-        if area_id in self._versuch or area_id in self._wiederholung:
-            if self._wiederholung.get(area_id) is not None:
+        if area_id in self._attempts or area_id in self._retry_due:
+            if self._retry_due.get(area_id) is not None:
                 # consumed at dispatch already — nothing to reset here
                 return
-            self._versuch[area_id] = 0
-            self._wiederholung[area_id] = None
+            self._attempts[area_id] = 0
+            self._retry_due[area_id] = None
             self.coord.note_learned(area_id, "clean_try", 0.0)
             self.coord.note_learned(area_id, "clean_retry_at", 0.0)
 
     # ------------------------------------------------------------ messaging
-    def _raum_name(self, area_id: str) -> str:
+    def _room_name(self, area_id: str) -> str:
         """The room's display name — the household reads names, not ids."""
         area = ar.async_get(self.coord.hass).async_get_area(area_id)
         return (getattr(area, "name", None) or area_id) if area else area_id
 
-    async def _melde(self, message: str, urgency: str) -> None:
+    async def _announce(self, message: str, urgency: str) -> None:
         controller = self.coord._controller_for("notifications")
         if controller is None:
             return
         await controller.async_notify(message, urgency=urgency)
 
-    def _geteilte_gebiete(self, cleaner: str | None, area_id: str) -> list[str]:
+    def _shared_rooms(self, cleaner: str | None, area_id: str) -> list[str]:
         """All areas whose cleaner role includes this robot (D-2026-59)."""
         if not cleaner:
             return [area_id]
         return [
-            gebiet
-            for gebiet in self.coord.areas
-            if cleaner in self.role(gebiet, ROLE_CLEANER)
+            target
+            for target in self.coord.areas
+            if cleaner in self.role(target, ROLE_CLEANER)
         ] or [area_id]
 
-    def _zuletzt_fuer(self, area_id: str) -> datetime | None:
+    def _last_sent_for(self, area_id: str) -> datetime | None:
         """Last finish, hydrated from the persisted learned value once."""
-        mem = self._zuletzt.get(area_id)
+        mem = self._last_sent.get(area_id)
         if mem is not None:
             return mem
         epoch = self.coord.config.areas[area_id].learned.get("vacuum_end")
@@ -731,34 +733,34 @@ class TasksController(DomainController):
             # local wall time: the day mark speaks the household's
             # calendar, not UTC's (which would flip it around midnight)
             mem = dt_util.as_local(dt_util.utc_from_timestamp(epoch))
-            self._zuletzt[area_id] = mem
+            self._last_sent[area_id] = mem
         return mem
 
-    def _versuch_fuer(self, area_id: str) -> int:
+    def _attempts_for(self, area_id: str) -> int:
         """Attempts used in this booking (D-2026-94), hydrated once."""
-        if area_id not in self._versuch:
-            self._versuch[area_id] = int(
+        if area_id not in self._attempts:
+            self._attempts[area_id] = int(
                 self.coord.config.areas[area_id].learned.get("clean_try") or 0
             )
-        return self._versuch[area_id]
+        return self._attempts[area_id]
 
-    def _wiederholung_fuer(self, area_id: str) -> datetime | None:
+    def _retry_due_for(self, area_id: str) -> datetime | None:
         """When the next attempt is due (D-2026-94), hydrated once."""
-        if area_id not in self._wiederholung:
+        if area_id not in self._retry_due:
             epoch = self.coord.config.areas[area_id].learned.get("clean_retry_at")
-            self._wiederholung[area_id] = (
+            self._retry_due[area_id] = (
                 dt_util.as_local(dt_util.utc_from_timestamp(epoch)) if epoch else None
             )
-        return self._wiederholung[area_id]
+        return self._retry_due[area_id]
 
     # public view for the sensors (D-2026-94)
-    def zuletzt_fuer(self, area_id: str) -> datetime | None:
+    def last_clean_for(self, area_id: str) -> datetime | None:
         """When this room was last sent to be cleaned."""
-        return self._zuletzt_fuer(area_id)
+        return self._last_sent_for(area_id)
 
-    def naechste_wiederholung_fuer(self, area_id: str) -> datetime | None:
+    def next_attempt_for(self, area_id: str) -> datetime | None:
         """When the next attempt is due, while a retry is pending."""
-        return self._wiederholung_fuer(area_id)
+        return self._retry_due_for(area_id)
 
     def is_clean_failed(self, area_id: str) -> bool:
         """The room's last booking ended unresolved (D-2026-96).
@@ -768,14 +770,14 @@ class TasksController(DomainController):
         sensor says so until the room's next dispatch. Hydrated from
         the learned store, so a restart keeps the verdict.
         """
-        if area_id not in self._fehlte:
+        if area_id not in self._unresolved:
             area = self.coord.config.areas.get(area_id)
             if area is not None and area.learned.get("clean_failed"):
-                self._fehlte.add(area_id)
-        return area_id in self._fehlte
+                self._unresolved.add(area_id)
+        return area_id in self._unresolved
 
     # -------------------------------------------------------------- helpers
-    def _fremdlauf(self) -> bool:
+    def _foreign_run(self) -> bool:
         """True while a cleaner cleans without being started by us (D-2026-49).
 
         The robot can be sent out externally too — e.g. by the custom_map
@@ -785,7 +787,7 @@ class TasksController(DomainController):
         """
         ours = {
             cleaner
-            for area_id in self._lauf
+            for area_id in self._runs
             if (cleaner := next(iter(self.role(area_id, ROLE_CLEANER)), None))
         }
         for area_id in self.coord.areas:
@@ -834,7 +836,7 @@ class TasksController(DomainController):
         every room drives out alone is the robot's own business; the
         queue just never forgets who was named first."""
         for area_id in area_ids:
-            await self._bewaffnen(area_id)
+            await self._arm(area_id)
 
     async def async_unschedule_rooms(self, area_ids: list[str] | None = None) -> None:
         """Take rooms off the plan (D-2026-97): a named room leaves the
@@ -843,20 +845,20 @@ class TasksController(DomainController):
         flight stop — the queue keeps its rooms and the next takes
         over as soon as the robot is back, the dashboard's abort
         button; who should no longer be planned at all, says the hand."""
-        gebiete = list(self._lauf) if area_ids is None else area_ids
-        for gebiet in gebiete:
-            self._erzwungen.pop(gebiet, None)  # out of the queue too
-            await self._stoppe(gebiet, dt_util.now())
+        target_areas = list(self._runs) if area_ids is None else area_ids
+        for target in target_areas:
+            self._forced.pop(target, None)  # out of the queue too
+            await self._stop_run(target, dt_util.now())
 
     async def async_pause_rooms(self, area_ids: list[str] | None = None) -> None:
         """Pause running rooms (D-2026-97): the robot stops mid-run and
         the booking waits with it — ended by nothing, its clocks stand
-        still (:meth:`_lauefe_pruefen`) until it resumes. Rooms that
+        still (:meth:`_check_runs`) until it resumes. Rooms that
         merely queue are left alone; there is nothing to pause yet.
         A pause on the robot itself (app, card) holds it just the same.
         """
-        for gebiet in self._laufende(area_ids):
-            cleaner = self._lauf[gebiet].get("cleaner")
+        for target in self._running_rooms(area_ids):
+            cleaner = self._runs[target].get("cleaner")
             if cleaner:
                 await self.issue("vacuum", "pause", entity_id=[cleaner])
 
@@ -864,52 +866,52 @@ class TasksController(DomainController):
         """Send paused rooms on (D-2026-97): the robot continues its
         run and the run's clocks continue where they stopped. Rooms
         that are not paused right now are left alone."""
-        for gebiet in self._laufende(area_ids):
-            cleaner = self._lauf[gebiet].get("cleaner")
+        for target in self._running_rooms(area_ids):
+            cleaner = self._runs[target].get("cleaner")
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             if cleaner and state is not None and state.state == "paused":
                 await self.issue("vacuum", "start", entity_id=[cleaner])
 
-    def _laufende(self, area_ids: list[str] | None) -> list[str]:
+    def _running_rooms(self, area_ids: list[str] | None) -> list[str]:
         """The requested rooms that actually run right now (unknown and
         merely queued rooms drop out — pause and resume speak to runs
         in flight, nothing else)."""
-        wanted = list(self._lauf) if area_ids is None else area_ids
-        return [gebiet for gebiet in wanted if gebiet in self._lauf]
+        wanted = list(self._runs) if area_ids is None else area_ids
+        return [target for target in wanted if target in self._runs]
 
-    async def _stoppe(self, area_id: str, now: datetime) -> None:
+    async def _stop_run(self, area_id: str, now: datetime) -> None:
         """Stop one room's run and preparation."""
-        self._vorbereitung.pop(area_id, None)
-        if area_id in self._lauf:
+        self._preparations.pop(area_id, None)
+        if area_id in self._runs:
             cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
             if cleaner:
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
-            self._beende(area_id, now)
-        self._erzw_seit.discard(area_id)
-        self._gesperrt.discard(area_id)  # episode over (D-2026-95)
+            self._end_run(area_id, now)
+        self._forced_held.discard(area_id)
+        self._blocked_asks.discard(area_id)  # episode over (D-2026-95)
 
-    async def _bewaffnen(self, area_id: str) -> None:
+    async def _arm(self, area_id: str) -> None:
         """Arm one explicit dispatch (D-2026-70): it outranks a closed
         calendar and the day mark — exactly the legacy
         ``force_cleaning`` label — resets the attempt cycle
         (D-2026-94) and queues in the order it was sent in
         (D-2026-96)."""
-        if area_id not in self._erzwungen:
-            self._erzwungen[area_id] = None  # last in the queue
-        self._gesperrt.discard(area_id)  # a fresh start (D-2026-95)
+        if area_id not in self._forced:
+            self._forced[area_id] = None  # last in the queue
+        self._blocked_asks.discard(area_id)  # a fresh start (D-2026-95)
         # the day mark must not resurrect from storage after a
         # restart; the room's own mark is what the robot owes
         # this dispatch (D-2026-70)
-        had = self._zuletzt.pop(area_id, None)
+        had = self._last_sent.pop(area_id, None)
         persisted = self.coord.config.areas[area_id].learned.get("vacuum_end")
         if had is not None or persisted:
             self.coord.note_learned(area_id, "vacuum_end", 0.0)
         # no pending retry, no spent attempts — a hand-pushed
         # robot starts a clean cycle (D-2026-94)
-        self._vorbereitung.pop(area_id, None)
-        if self._wiederholung_fuer(area_id) or self._versuch_fuer(area_id):
-            self._wiederholung[area_id] = None
-            self._versuch[area_id] = 0
+        self._preparations.pop(area_id, None)
+        if self._retry_due_for(area_id) or self._attempts_for(area_id):
+            self._retry_due[area_id] = None
+            self._attempts[area_id] = 0
             self.coord.note_learned(area_id, "clean_retry_at", 0.0)
             self.coord.note_learned(area_id, "clean_try", 0.0)
 
@@ -917,7 +919,7 @@ class TasksController(DomainController):
         """Rule intents: ``an: false`` stops, ``an: true`` dispatches.
 
         ``an: true`` is the rule way to send the robot (D-2026-70) —
-        the shared machinery lives in :meth:`_bewaffnen`, the
+        the shared machinery lives in :meth:`_arm`, the
         ``dynamic_environment.schedule_clean`` service uses it too
         (D-2026-96).
         It arms once per intent acquisition: a held intent causes one
@@ -925,10 +927,10 @@ class TasksController(DomainController):
         """
         action = intent.action if intent is not None else {}
         if action.get("on") is False:
-            await self._stoppe(view.area_id, view.now)
+            await self._stop_run(view.area_id, view.now)
         elif action.get("on") is True:
-            if view.area_id not in self._erzw_seit:
-                self._erzw_seit.add(view.area_id)
-                await self._bewaffnen(view.area_id)
+            if view.area_id not in self._forced_held:
+                self._forced_held.add(view.area_id)
+                await self._arm(view.area_id)
         else:
-            self._erzw_seit.discard(view.area_id)
+            self._forced_held.discard(view.area_id)

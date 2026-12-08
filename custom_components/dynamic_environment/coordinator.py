@@ -117,7 +117,7 @@ _LIGHT_TYPE_ROLE = {
     "night": ROLE_NIGHT_LIGHT,
 }
 
-AUF_STATES = ("on", "occupied", "detected", "true")
+ON_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
 BLOCKED_STATES = ("off", "closed", "closing")
 
@@ -146,10 +146,10 @@ WEATHER_MAP = {
 }
 
 
-def _state_auf(state: str | None) -> bool | None:
+def _state_on(state: str | None) -> bool | None:
     if state is None or state in ("unknown", "unavailable"):
         return None
-    return state in AUF_STATES
+    return state in ON_STATES
 
 
 def _state_float(state: str | None) -> float | None:
@@ -170,7 +170,7 @@ class DynamicEnvironmentCoordinator:
         self.store = store
         self.house = HouseRuntime()
         self._mode_davor: str | None = None  # last house mode, for mode scripts
-        self._gate_seit: dict[int, datetime] = {}  # sleep gate → since (D-2026-44)
+        self._gate_since: dict[int, datetime] = {}  # sleep gate → since (D-2026-44)
         self.areas: dict[str, AreaRuntime] = {}
         self.rules = RulesRuntime()
         self.controllers: list[DomainController] = build_controllers(self)
@@ -188,7 +188,7 @@ class DynamicEnvironmentCoordinator:
         self._auto_stale = False
         self._watched: frozenset[str] = frozenset()
         self._bed_areas: dict[str, str | None] = {}
-        self._umschaltzeiten: dict[str, datetime] = {}  # area → last presence flip
+        self._flip_times: dict[str, datetime] = {}  # area → last presence flip
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
         #: a hand on a device stays a hand, a hand on a mode stays put
@@ -370,21 +370,23 @@ class DynamicEnvironmentCoordinator:
             for fid, floor in cfg.global_.floors.items()
             if floor.cleaner
         }
-        for area_id, ents in members.items():
+        for area_id, entity_ids in members.items():
             fid = floor_of.get(area_id)
             if not fid or fid in one_robot:
                 continue
-            robot = next((e for e in sorted(ents) if e.startswith("vacuum.")), None)
+            robot = next(
+                (e for e in sorted(entity_ids) if e.startswith("vacuum.")), None
+            )
             if robot:
                 one_robot[fid] = robot
 
         for area_id, area in cfg.live_areas().items():
-            ents = members.get(area_id, {})
+            entity_ids = members.get(area_id, {})
             enabled = set(cfg.enabled_domains(area_id))
             buckets: dict[str, list[str]] = {}
             windows: list[WindowConfig] = []
             owned = {w.cover for w in area.windows if w.cover}
-            for entity_id, devclass in sorted(ents.items()):
+            for entity_id, devclass in sorted(entity_ids.items()):
                 if not area.participates(entity_id):
                     continue
                 forced = area.entities.get(entity_id)
@@ -440,7 +442,7 @@ class DynamicEnvironmentCoordinator:
                 legacy = False
                 if robot is None:
                     robot = next(
-                        (e for e in sorted(ents) if e.startswith("vacuum.")), None
+                        (e for e in sorted(entity_ids) if e.startswith("vacuum.")), None
                     )
                 if robot is None and len(set(one_robot.values())) == 1:
                     robot = next(iter(one_robot.values()))
@@ -787,26 +789,26 @@ class DynamicEnvironmentCoordinator:
             return
         st = self.hass.states
 
-        auf_values = []
+        on_values = []
         for entity_id in area.role(ROLE_PRESENCE):
-            state = _state_auf(st.get(entity_id).state if st.get(entity_id) else None)
+            state = _state_on(st.get(entity_id).state if st.get(entity_id) else None)
             if state is not None:
-                auf_values.append(state)
+                on_values.append(state)
         zone_values = {}
         zone_seen = False
         for name, zone in area.zones.items():
             z = [
-                _state_auf(st.get(e).state if st.get(e) else None)
+                _state_on(st.get(e).state if st.get(e) else None)
                 for e in zone.presence
                 if area.participates(e)
             ]
             zone_seen = zone_seen or any(v is not None for v in z)
             zone_values[name] = any(v for v in z if v is not None)
         rt.zone_occupied = zone_values
-        occupied = any(auf_values) or any(zone_values.values())
-        last_flip = self._umschaltzeiten.get(rt.area_id)
+        occupied = any(on_values) or any(zone_values.values())
+        last_flip = self._flip_times.get(rt.area_id)
         if occupied != rt.occupied or last_flip is None:
-            self._umschaltzeiten[rt.area_id] = now
+            self._flip_times[rt.area_id] = now
             last_flip = now
         rt.occupied = occupied
         # a holder presence has seen is a holder that can leave: while
@@ -825,7 +827,7 @@ class DynamicEnvironmentCoordinator:
         # A room without presence sensorry is never seen empty at all,
         # and one whose sensors have not reported yet (restart warm-up)
         # must not discard a freshly restored hold either (D-2026-53)
-        if not occupied and (auf_values or zone_seen) and rt.held:
+        if not occupied and (on_values or zone_seen) and rt.held:
             released = sorted(e for e in rt.held if e in rt.held_seen)
             if released:
                 for ent in released:
@@ -885,58 +887,58 @@ class DynamicEnvironmentCoordinator:
         # derivation (D-2026-24): sleep zones, alarm entities, bedrooms
         bed_sides: list[BedInfo] = []
         sleeping = False
-        schlaefrige: list[dict] = []  # per-person wake facts (D-2026-60)
-        zone_bett = False  # an occupied sleep zone is a bed for everyone
+        sleepers: list[dict] = []  # per-person wake facts (D-2026-60)
+        zone_bed = False  # an occupied sleep zone is a bed for everyone
         for name, zone in area.zones.items():
             if zone.sleep and rt.zone_occupied.get(name):
                 # "someone sleeps here" without a person-bound bed side
                 bed_sides.append(BedInfo(occupied=True, awake=False))
                 sleeping = True
-                zone_bett = True
+                zone_bed = True
         away_candidates: list[float] = []
         now_min = minutes_of(now)
         for person in cfg.global_.persons:
             if not area.participates(person.person):
                 continue  # global exception (D-2026-26)
-            alarm_gesetzt = bool(person.alarm and area.participates(person.alarm))
+            alarm_armed = bool(person.alarm and area.participates(person.alarm))
             alarm_on = False
-            if alarm_gesetzt and (alarm_state := st.get(person.alarm)):
-                alarm_on = bool(_state_auf(alarm_state.state))
+            if alarm_armed and (alarm_state := st.get(person.alarm)):
+                alarm_on = bool(_state_on(alarm_state.state))
             belongs_here = person.bedroom == rt.area_id
-            belegt_bett = False
+            bed_occupied = False
             for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 belongs_here = True
                 key = f"{person.person}:{bed.name}"
                 state = st.get(bed.entity)
-                belegt = bool(_state_auf(state.state if state else None))
+                side_occupied = bool(_state_on(state.state if state else None))
                 ws = rt.awake.get(key)
                 if ws is None:
                     ws = rt.awake[key] = PersonAwakeState()
                 ws.update(
-                    bed_occupied=belegt,
+                    bed_occupied=side_occupied,
                     motion=rt.occupied or alarm_on,
                     now_min=now_min,
                 )
                 if alarm_on:
                     ws.awake = True  # the alarm went off — they are up
-                bed_sides.append(BedInfo(occupied=belegt, awake=ws.awake))
-                if belegt and not ws.awake:
+                bed_sides.append(BedInfo(occupied=side_occupied, awake=ws.awake))
+                if side_occupied and not ws.awake:
                     sleeping = True
-                    belegt_bett = True
+                    bed_occupied = True
             person_state = st.get(person.person)
             info = {
                 "person": person,
                 "belongs": belongs_here,
-                "zu_haus": person_state is not None and person_state.state == "home",
+                "home": person_state is not None and person_state.state == "home",
                 "alarm_an": alarm_on,
-                "bett_sensor": belegt_bett
-                or zone_bett
+                "bed_sensor": bed_occupied
+                or zone_bed
                 or (belongs_here and bool(person.bed_sides)),
-                "im_bett": belegt_bett or zone_bett,
+                "in_bed": bed_occupied or zone_bed,
             }
-            schlaefrige.append(info)
+            sleepers.append(info)
             if not belongs_here:
                 continue
             # the person's wake band is the "coming home" horizon
@@ -944,10 +946,10 @@ class DynamicEnvironmentCoordinator:
             # preheats towards the band's end and goes comfort the
             # moment the night is over
             band = wake_band(person.wake_times, now.date())
-            if not info["zu_haus"]:
+            if not info["home"]:
                 if band is not None:
                     away_candidates.append(minutes_until(band[0], now))  # absent
-            elif self._wach(info, now_min, band):
+            elif self._awake(info, now_min, band):
                 away_candidates.append(0.0)  # night over — they are up
             elif band is not None:
                 away_candidates.append(minutes_until(band[1], now))
@@ -955,17 +957,17 @@ class DynamicEnvironmentCoordinator:
         # closed while any sleeper's night could still go on. Persons not
         # bound to this area fall back to the household — most homes
         # never fill in the bedroom field.
-        schlafzimmer = any(i["belongs"] for i in schlaefrige) or any(
+        has_bedroom = any(i["belongs"] for i in sleepers) or any(
             zone.sleep for zone in area.zones.values()
         )
         wake_held = False
-        if schlafzimmer:
-            personen = [i for i in schlaefrige if i["belongs"] and i["zu_haus"]]
-            if not personen and any(i["zu_haus"] for i in schlaefrige):
-                personen = [i for i in schlaefrige if i["zu_haus"]]
-            for info in personen:
+        if has_bedroom:
+            persons = [i for i in sleepers if i["belongs"] and i["home"]]
+            if not persons and any(i["home"] for i in sleepers):
+                persons = [i for i in sleepers if i["home"]]
+            for info in persons:
                 band = wake_band(info["person"].wake_times, now.date())
-                if not self._wach(info, now_min, band):
+                if not self._awake(info, now_min, band):
                     wake_held = True
                     break
         rt.wake_held = wake_held
@@ -980,8 +982,8 @@ class DynamicEnvironmentCoordinator:
 
         rt.promoted = modes_engine.update_mixed_promotion(
             _as_mode_state(rt, area),
-            hoch_min=area.promote_after_min,
-            rueck_min=area.demote_after_min,
+            promote_min=area.promote_after_min,
+            demote_min=area.demote_after_min,
         )
 
     def _resolve_modes(self, now: datetime) -> None:
@@ -1037,7 +1039,7 @@ class DynamicEnvironmentCoordinator:
                 rt.mode = derived
 
     @staticmethod
-    def _wach(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
+    def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
         """Is this sleeper's night provably over? (D-2026-60/90)
 
         - the alarm rang → up.
@@ -1051,10 +1053,10 @@ class DynamicEnvironmentCoordinator:
         """
         if info["alarm_an"]:
             return True
-        if info["bett_sensor"] and not info["im_bett"]:
+        if info["bed_sensor"] and not info["in_bed"]:
             return True
         if band is None:
-            return not info["bett_sensor"]
+            return not info["bed_sensor"]
         return now_min >= band[1]
 
     def _sleep_gate_active(self, now: datetime) -> bool:
@@ -1075,11 +1077,11 @@ class DynamicEnvironmentCoordinator:
             if state.state not in wanted:
                 continue
             matched.add(idx)
-            seit = self._gate_seit.setdefault(idx, now)
-            if not gate.for_min or now - seit >= timedelta(minutes=gate.for_min):
+            since = self._gate_since.setdefault(idx, now)
+            if not gate.for_min or now - since >= timedelta(minutes=gate.for_min):
                 blocking = True
         # only continuously matching conditions keep their clock
-        self._gate_seit = {i: t for i, t in self._gate_seit.items() if i in matched}
+        self._gate_since = {i: t for i, t in self._gate_since.items() if i in matched}
         return blocking
 
     def _fire_mode_scripts(self, mode: str) -> None:
@@ -1147,7 +1149,7 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
             f"{FACT_AREA_PREFIX}{FACT_AREA_SLEEPING}": rt.sleeping,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": (
-                rt.override_bis is not None or bool(rt.held)
+                rt.override_until is not None or bool(rt.held)
             ),
             f"{FACT_AREA_PREFIX}{FACT_AREA_AWAY_IN}": rt.away_in_min,
         }
@@ -1312,7 +1314,7 @@ class DynamicEnvironmentCoordinator:
     ) -> None:
         """Stamp what the house now wants each commanded device to be.
 
-        The diagnostics pair surfaces this ledger as the Soll side of every
+        The diagnostics pair surfaces this ledger as the target side of every
         device (D-2026-68): deduped re-assertions never re-issue, so the
         ledger — not the command stream — is what the integration believes
         the room should currently look like.
@@ -1411,13 +1413,13 @@ class DynamicEnvironmentCoordinator:
         self._schedule_tick()
 
     def open_override(self, area_id: str, minutes: float) -> None:
-        self.areas[area_id].override_bis = dt_util.now() + timedelta(minutes=minutes)
+        self.areas[area_id].override_until = dt_util.now() + timedelta(minutes=minutes)
         self._schedule_tick()
 
     def clear_override(self, area_id: str) -> None:
         rt = self.areas.get(area_id)
         if rt is not None:
-            rt.override_bis = None
+            rt.override_until = None
             rt.held.clear()
             self._persist_manual()
 
@@ -1430,8 +1432,8 @@ class DynamicEnvironmentCoordinator:
         gate in :meth:`_refresh_area_facts` or ``release_override``.
         """
         rt = self.areas.get(area_id)
-        if rt is not None and rt.override_bis is not None:
-            rt.override_bis = None
+        if rt is not None and rt.override_until is not None:
+            rt.override_until = None
             self._persist_manual()
 
     def release_holds(self, entity_ids: list[str] | None, area_id: str | None) -> int:
@@ -1450,7 +1452,7 @@ class DynamicEnvironmentCoordinator:
                 rt.held.clear()
                 rt.held_seen.clear()
                 if area_id is not None:
-                    rt.override_bis = None
+                    rt.override_until = None
             else:
                 for ent in entity_ids:
                     if ent in rt.held:
@@ -1458,8 +1460,8 @@ class DynamicEnvironmentCoordinator:
                         rt.held_seen.discard(ent)
                         released_by_area.setdefault(aid, []).append(ent)
         if released_by_area:
-            for aid, ents in released_by_area.items():
-                self._release_memory(aid, ents)
+            for aid, entity_ids in released_by_area.items():
+                self._release_memory(aid, entity_ids)
             self._persist_manual()
             self._schedule_tick()
         return sum(len(v) for v in released_by_area.values())
@@ -1555,7 +1557,7 @@ class DynamicEnvironmentCoordinator:
         if isinstance(hm, str) and hm in modes_engine.house_options():
             self.house.select_value = hm
         cfg = self.config
-        for aid, ents in (data.get("holds") or {}).items():
+        for aid, entity_ids in (data.get("holds") or {}).items():
             rt = self.areas.get(aid)
             area = cfg.areas.get(aid)
             if rt is None or area is None:
@@ -1563,7 +1565,9 @@ class DynamicEnvironmentCoordinator:
             # new stores hold {entity: iso}; older ones a bare list, whose
             # entries get a fresh auto-release lease from now (D-2026-62)
             items = (
-                ents.items() if isinstance(ents, dict) else [(e, None) for e in ents]
+                entity_ids.items()
+                if isinstance(entity_ids, dict)
+                else [(e, None) for e in entity_ids]
             )
             for ent, stamp in items:
                 domain = _MANUAL_DOMAINS.get(str(ent).split(".", 1)[0])
@@ -1630,7 +1634,7 @@ class DynamicEnvironmentCoordinator:
         """Everything one executed action is, in one line (D-2026-86)."""
         target = payload.get("entity_id")
         entities = target if isinstance(target, list) else [target]
-        ents = ",".join(str(e) for e in entities if e is not None) or "-"
+        entity_ids = ",".join(str(e) for e in entities if e is not None) or "-"
         values = " ".join(
             f"{key}={str(value)[:60]}"
             for key, value in sorted(payload.items())
@@ -1647,7 +1651,7 @@ class DynamicEnvironmentCoordinator:
         who_part = f" [{who}/{area_id or 'house'}]" if who else ""
         values_part = f" {values}" if values else ""
         why_part = f" — {why}" if why else ""
-        return f"{domain}.{service} → {ents}{values_part}{who_part}{why_part}"
+        return f"{domain}.{service} → {entity_ids}{values_part}{who_part}{why_part}"
 
     def _action_area(self, entities: list[Any]) -> str | None:
         """The first configured area that commands one of these entities."""

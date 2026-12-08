@@ -89,7 +89,7 @@ class NotificationsController(DomainController):
         used: dict[str, list[str]] = {"push": [], "speaker": []}
 
         if URGENCY_LEVELS.get(grant.get("push", "off"), 99) <= level:
-            targets = self._push_ziele()
+            targets = self._push_targets()
             for target in targets:
                 data = {"message": message}
                 if title:
@@ -222,7 +222,7 @@ class NotificationsController(DomainController):
 
     def shutdown(self) -> None:
         """Cancel pending volume restores — no timers past entry unload."""
-        for _was, cancel in self._ducked.values():
+        for _target, cancel in self._ducked.values():
             cancel()
         self._ducked.clear()
 
@@ -233,7 +233,7 @@ class NotificationsController(DomainController):
         start, end = self.coord.config.global_.night_rest
         return in_window(minutes_of(dt_util.now()), start, end)
 
-    def _push_ziele(self) -> list[str]:
+    def _push_targets(self) -> list[str]:
         goals: list[str] = []
         for area in self.coord.config.areas.values():
             for ent in area.role(ROLE_PUSH_TARGET):
