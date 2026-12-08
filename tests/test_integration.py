@@ -3502,28 +3502,36 @@ async def test_floor_robot_serves_its_floor(
 
 
 def _raw_cellar_floor(
-    floor_id: str, cellar: dict | None = None, **floor_settings
+    floor_id: str,
+    cellar: dict | None = None,
+    edges: list | None = None,
+    **floor_settings,
 ) -> dict:
     """A one-room-on-a-floor house to exercise the attempt machinery:
     the cellar is booked, empty, and nothing but the floor steers it.
-    *cellar* adds raw per-area settings (the announcement of D-2026-94)."""
+    *cellar* adds raw per-area settings (the announcement of D-2026-94);
+    *edges* wires the cellar to a bare hall through graph doors
+    (D-2026-95) — with edges given, the hall joins as a transit area."""
+    areas = {
+        "cellar": {
+            "class": "inhabited",
+            "domains": {DOMAIN_TASKS: True, DOMAIN_NOTIFICATIONS: True},
+            "roles": {
+                "cleaning_calendar": ["calendar.cellar_cleaning"],
+                "push_target": ["notify.cellar_phone"],
+            },
+            **(cellar or {}),
+        }
+    }
+    if edges is not None:
+        areas["hall"] = {"class": "transit"}
     return {
         "version": 1,
         "global": {
             "floors": {floor_id: {"cleaner": "vacuum.roomba", **floor_settings}}
         },
-        "areas": {
-            "cellar": {
-                "class": "inhabited",
-                "domains": {DOMAIN_TASKS: True, DOMAIN_NOTIFICATIONS: True},
-                "roles": {
-                    "cleaning_calendar": ["calendar.cellar_cleaning"],
-                    "push_target": ["notify.cellar_phone"],
-                },
-                **(cellar or {}),
-            }
-        },
-        "graph": {"edges": []},
+        "areas": areas,
+        "graph": {"edges": edges or []},
     }
 
 
@@ -3725,6 +3733,91 @@ async def test_room_without_announcement_leaves_silently(
         await coord.force_recompute()
         assert start, "the booked room is cleaned without a word"
         assert not push, "nothing was announced"
+
+
+async def test_shut_door_keeps_the_robot_home_and_asks_once(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-95: a booked room behind a shut door is never driven into
+    — the household is asked once per episode, and the robot goes when
+    the way frees itself while the booking is on."""
+    start = async_mock_service(hass, "vacuum", "start")
+    push = async_mock_service(hass, "notify", "cellar_phone")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    door = "binary_sensor.door_cellar_hall"
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                edges=[{"sensor": door, "between": ["cellar", "hall"]}],
+            ),
+        )
+        coord = coord_of(hass)
+        hass.states.async_set(door, "closed")
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert not start, "the robot never drives into a shut door"
+        asks = [c for c in push if "cannot get in" in str(c.data)]
+        assert len(asks) == 1, "the household is asked to open up"
+
+        # waiting does not spam
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        asks = [c for c in push if "cannot get in" in str(c.data)]
+        assert len(asks) == 1, "one ask per waiting episode"
+
+        # the way opens while the booking is on — it goes
+        hass.states.async_set(door, "open")
+        await coord.force_recompute()
+        assert start, "the robot goes when the way frees itself"
+
+
+async def test_a_booking_that_never_got_in_is_given_up_on(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-95: when the booking ends while the robot waits outside,
+    that gets announced — and since no attempt was ever spent, the next
+    event starts with the room's very first one."""
+    start = async_mock_service(hass, "vacuum", "start")
+    push = async_mock_service(hass, "notify", "cellar_phone")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    door = "binary_sensor.door_cellar_hall"
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                edges=[{"sensor": door, "between": ["cellar", "hall"]}],
+            ),
+        )
+        coord = coord_of(hass)
+        hass.states.async_set(door, "closed")
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert not start
+
+        # the booking passes while the door stays shut
+        hass.states.async_set("calendar.cellar_cleaning", "off")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert any("never got in" in str(c.data) for c in push)
+
+        # the next event is a fresh booking — the day mark was never
+        # earned, so the robot goes the moment the way is free
+        push.clear()
+        clock.tick(timedelta(days=1))
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        hass.states.async_set(door, "open")
+        await coord.force_recompute()
+        assert start, "tomorrow's booking sends the robot"
+        assert not [c for c in push if "cannot get in" in str(c.data)]
 
 
 async def test_floor_robot_outranks_the_legacy_room_role(

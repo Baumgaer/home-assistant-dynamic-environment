@@ -2776,3 +2776,41 @@ persistence mechanism. The preparation text is the household's own —
 set per room, sent verbatim — and a room that wants no ceremony sets no
 message; generated texts (failure, abandonment) are in the codebase's
 language, English, like every other runtime string.
+
+## D-2026-95 · A booked room behind a shut door asks to be let in
+
+**Context.** The passage graph (D-2026-48) already kept the robot away
+from a room it cannot reach — an edge sensor reporting `off`/`closed`
+(a shut door) or passages surrounded by people — and the room simply
+waited until a way freed itself. But it waited *silently*: nobody in
+the household learned that the door at the cellar was the reason the
+room stayed dirty, and when the calendar event ended with the robot
+still at the dock, the booking passed without a word. The user asked:
+do not drive into an unreachable room (already true), but say so; go
+as soon as the way frees itself while the booking is still on; and of
+course still never disturb an occupied room.
+
+**Decision.** A booked room that fails the reachability test asks the
+household once per *waiting episode*: "The robot wants to clean
+<room> — but it cannot get in. Please open the way." at `warning`
+(the ladder's middle step, like failures and giving up — it asks for
+an action). The episode starts with the first blocked tick and ends
+with the dispatch, an explicit `an:` intent or the booking; waiting
+ticks never re-notify, and the attempt cycle is untouched — waiting
+burns nothing. If the booking window ends while the robot still
+waits outside, a closing line says so ("… never got in while the
+booking was on"); no day mark was ever earned, so the next event
+starts the room's very first attempt. An occupied room never asks —
+a notification about one's own presence is noise, not news — and
+neither does consideration. A way that shuts *during* a preparation
+lead is the same news at the same place: the held prep sends the ask
+once too. The episode mark is runtime state, like the prep windows
+themselves; a restart may ask once again.
+
+**Consequences.** "Door shut" becomes a recoverable event with a
+known cost: one delayed re-clean after the door opens (D-2026-94's
+retry machinery never even engages, because nothing was dispatched).
+The ask rides the notifications domain — mode grants and channel
+routing unchanged — so in Away it lands as a push, at home also on
+speakers. Homes without graph edges keep the old behaviour
+fail-open: nothing is known to block, nothing is asked.

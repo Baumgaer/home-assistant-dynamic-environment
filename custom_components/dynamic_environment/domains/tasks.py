@@ -29,6 +29,14 @@ One house-wide scheduler, single lane (only one run at a time):
   starts, or when every passage out of the room fills up with people
   (D-2026-48). A closing *calendar event* does not interrupt a run in
   flight — the robot finishes what it started (D-2026-59).
+- A booked room the robot *cannot reach* — every passage into it shut
+  by doors or surrounded by people — is never driven into (D-2026-48).
+  It waits without burning an attempt, and once per waiting episode the
+  household is asked to open the way (D-2026-95, ``warning``; occupied
+  rooms never ask). When a passage frees itself while the booking is
+  still on, the robot goes; when the booking ends first, the waiting
+  is given up on — the day mark was never earned, so the next event
+  starts fresh.
 - A run that ends without the robot ever reporting ``cleaning``, or ends
   in ``error``/``unavailable``, is a failed attempt (D-2026-94): the
   floor's ``attempts`` count dispatches per booking and the next one
@@ -121,6 +129,9 @@ class TasksController(DomainController):
         #: dispatches used, and the time the next attempt is due
         self._versuch: dict[str, int] = {}
         self._wiederholung: dict[str, datetime | None] = {}
+        #: booked rooms whose "cannot get in" ask already went out
+        #: (D-2026-95) — one per waiting episode, not one per tick
+        self._gesperrt: set[str] = set()
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -221,10 +232,17 @@ class TasksController(DomainController):
                 self._gib_auf(area_id, "the booking window ended")
                 continue
             if calendars and not forced and not self._fenster_auf(calendars):
+                # a booking that passed while the robot waited outside a
+                # shut door says so before it goes quiet (D-2026-95)
+                self._gabe_wartend_auf(area_id)
                 self.note(area_id, "calendar shows no cleaning event now — waiting")
                 continue
             if not self._reachable(area_id):
-                self.note(area_id, "passages blocked by people")
+                self.note(area_id, "not reachable — passages blocked by people or shut")
+                if not forced:
+                    # the household can open a door, the scheduler
+                    # cannot (D-2026-95) — ask once per episode
+                    await self._melde_gesperrt(area_id)
                 continue  # every passage blocked or surrounded by people (D-2026-48)
             versuch = 1
             if owed:
@@ -325,12 +343,17 @@ class TasksController(DomainController):
                 continue
             calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
             if calendars and not self._fenster_auf(calendars):
+                self._gabe_wartend_auf(area_id)  # D-2026-95
                 self._vorbereitung.pop(area_id, None)
                 self.note(area_id, "booking window ended — preparation dropped")
                 continue
             warum = self._bereit_seit_verdict(area_id, rt)
             if warum:
                 self.note(area_id, f"preparing — {warum}")
+                if warum.startswith("not reachable"):
+                    # the way shut *after* the ask — new news, and the
+                    # household is the one who can undo it (D-2026-95)
+                    await self._melde_gesperrt(area_id)
                 held = True
                 continue
             if view.now < prep["faellig"]:
@@ -353,7 +376,7 @@ class TasksController(DomainController):
         if self._consideration(area_id):
             return "someone sleeps nearby — waiting"
         if not self._reachable(area_id):
-            return "passages blocked by people"
+            return "not reachable — passages blocked by people or shut"
         return ""
 
     async def _dispatch(self, area_id: str, now: datetime, versuch: int) -> None:
@@ -361,6 +384,7 @@ class TasksController(DomainController):
         if cleaner is None:
             return
         self._erzwungen.discard(area_id)  # the dispatch is taken (D-2026-70)
+        self._gesperrt.discard(area_id)  # the episode of waiting is over
         per_room = self._kann_raum(cleaner, area_id)
         # say it before sending — the action log quotes this verdict as
         # the why of the command (D-2026-86)
@@ -518,6 +542,43 @@ class TasksController(DomainController):
             "warning",
         )
 
+    async def _melde_gesperrt(self, area_id: str) -> None:
+        """Ask the household to open the way (D-2026-95).
+
+        A booked room the robot cannot reach — door shut, passage
+        surrounded — never gets driven into; it waits without burning
+        an attempt. Waiting invisibly would just mean the room stays
+        dirty, so the household is asked to open up: once per waiting
+        episode, not once per tick. The episode ends with the dispatch,
+        an explicit intent or the booking; occupied rooms never ask —
+        nobody wants a notification for their own presence.
+        """
+        if area_id in self._gesperrt:
+            return
+        self._gesperrt.add(area_id)
+        await self._melde(
+            f"The robot wants to clean {self._raum_name(area_id)} — "
+            "but it cannot get in. Please open the way.",
+            "warning",
+        )
+
+    def _gabe_wartend_auf(self, area_id: str) -> None:
+        """The booking ended while the robot waited outside (D-2026-95).
+
+        No attempt was ever spent, so no attempt cycle needs clearing —
+        the day mark was never earned and the next event starts the
+        room's very first attempt. Only the waiting itself gets its
+        closing line, then the episode is over.
+        """
+        if area_id not in self._gesperrt:
+            return
+        self._gesperrt.discard(area_id)
+        self._melde_los(
+            f"Cleaning {self._raum_name(area_id)} was given up on — the robot "
+            "never got in while the booking was on.",
+            "warning",
+        )
+
     def _zyklus_loschen(self, area_id: str) -> None:
         """A run that cleaned (or a hand that stopped one) resets the cycle."""
         if area_id in self._versuch or area_id in self._wiederholung:
@@ -672,10 +733,12 @@ class TasksController(DomainController):
                     await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
                 self._beende(view.area_id, view.now)
             self._erzw_seit.discard(view.area_id)
+            self._gesperrt.discard(view.area_id)  # episode over (D-2026-95)
         elif action.get("on") is True:
             if view.area_id not in self._erzw_seit:
                 self._erzw_seit.add(view.area_id)
                 self._erzwungen.add(view.area_id)
+                self._gesperrt.discard(view.area_id)  # a fresh start (D-2026-95)
                 # the day mark must not resurrect from storage after a
                 # restart; the room's own mark is what the robot owes
                 # this dispatch (D-2026-70)

@@ -3,6 +3,18 @@
 All notable changes to this project are documented here; the decision log
 with rationale lives in [docs/decisions.md](docs/decisions.md).
 
+## Unreleased
+
+### Added
+- **A booked room behind a shut door asks to be let in (D-2026-95).**
+  The passage graph already kept the robot at the dock when every way
+  into a booked room was shut or surrounded — but it waited silently.
+  Now the household hears about it once per waiting episode ("please
+  open the way", urgency warning), the robot goes the moment a way
+  frees itself while the booking is on, and a booking that passes
+  while the robot waited outside says so too. Occupied rooms never
+  ask — nobody needs a notification about their own presence.
+
 ## 0.9.6 — 2026-12-07
 
 ### Changed
