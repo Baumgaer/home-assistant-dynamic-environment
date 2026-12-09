@@ -5,6 +5,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **A night boot or reload no longer raises freshly closed blinds.**
+  After sunset the next sunrise comes before the next sunset — the
+  boot question "which way is the sun travelling?" had read exactly
+  that as *climbing*, and since a reload re-asserts the house
+  (D-2026-99), updating the integration in the evening reopened the
+  night blackout for two minutes until the sun's real trend corrected
+  it. The rhythm now asks the sun's arc (it climbs from solar
+  midnight to solar noon) instead of comparing horizon events: a
+  morning boot still opens at once, evening and night boots hold
+  (D-2026-106).
+
 ### Added
 - **Every device sheet now asks the same type question.** The picker
   offers *auto (by device type)* as the default everywhere — including

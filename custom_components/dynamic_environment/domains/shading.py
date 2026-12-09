@@ -169,33 +169,56 @@ class ShadingController(DomainController):
         self._reassert_once = False
 
     def _sun_rising(self, house: HouseView) -> bool:
-        """Is the sun climbing? (D-2026-91)
+        """Is the sun climbing? (D-2026-91, boot question fixed D-2026-106)
 
         The night rhythm reads elevation *pairs* (close at dusk, open
         at dawn) — without a direction the lines collide at every
         twilight. A trend of 0.03° filters the sun entity's jitter.
-        The first reading after boot asks the sun entity itself: its
-        next rising instant lying before its next setting one means
-        the sun is on its way up — a boot in morning twilight opens,
-        an evening boot holds, no tick of waiting required.
+
+        The first reading after boot must not merely compare the next
+        rising and setting instants: after sunset the next sunrise
+        still lies before the next sunset, so that comparison called
+        the entire night "climbing" — a reload at nightfall (an update,
+        an editor save, whose re-assert D-2026-99 arms) then reopened
+        freshly latched blackouts until the real trend corrected it
+        minutes later. The sun turns at *solar* midnight and *solar*
+        noon, not at the horizon: it climbs from midnight to noon and
+        rests from noon to midnight. Which half of that arc now is
+        follows from the imminent event (a setting due first means the
+        sun is up), and the turn lies at the midpoint of the two
+        events bracketing the current half — the older of the pair
+        lying a day back. A morning boot still opens at once; an
+        evening or night boot now holds, as it always should have.
         """
         elev = house.elevation
         if elev is None:
             return False
         if self._prev_elev is None:
             self._prev_elev = elev
+            now = house.now
             sun = self.coord.hass.states.get("sun.sun")
             attrs = getattr(sun, "attributes", None) or {}
             rising, setting = attrs.get("next_rising"), attrs.get("next_setting")
             try:
-                self._rising = bool(
-                    rising
-                    and setting
-                    and datetime.fromisoformat(str(rising))
-                    < datetime.fromisoformat(str(setting))
-                )
-            except ValueError:  # a sun entity that speaks its own format
+                rise_at = datetime.fromisoformat(str(rising))
+                set_at = datetime.fromisoformat(str(setting))
+            except (TypeError, ValueError):  # a sun entity that speaks its own format
                 self._rising = False
+            else:
+                if now is None:
+                    self._rising = False
+                elif set_at < rise_at:
+                    # the sun sets next — day; the turn behind was solar
+                    # noon, midway between this morning's rising (the
+                    # next one's, a day back) and this evening's setting
+                    morning = rise_at - timedelta(days=1)
+                    self._rising = now < morning + (set_at - morning) / 2
+                else:
+                    # the sun rises next — night; the turn behind was
+                    # solar midnight, between today's setting (the next
+                    # one's, a day back) and tomorrow morning's rising
+                    evening = set_at - timedelta(days=1)
+                    self._rising = now > evening + (rise_at - evening) / 2
             return self._rising
         if abs(elev - self._prev_elev) >= 0.03:
             self._rising = elev > self._prev_elev

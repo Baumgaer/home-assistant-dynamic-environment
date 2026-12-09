@@ -3262,6 +3262,36 @@ async def test_evening_boot_in_twilight_closes(hass: HomeAssistant) -> None:
     assert blind == [0]
 
 
+async def test_deep_night_boot_holds_the_blackout(hass: HomeAssistant) -> None:
+    """D-2026-106: night is no "sunrise". After sunset the next sunrise
+    still lies before the next sunset — the old boot comparison read
+    that as *climbing*, and a reload at nightfall (an update, or an
+    editor save with its D-2026-99 re-assert) reopened freshly latched
+    blackouts for minutes until the real trend corrected it. At the
+    -6° boundary, where the close and open lines touch, the blackout
+    must simply hold."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    now = dt_util.now()
+    hass.states.async_set(
+        "sun.sun",
+        "below_horizon",
+        {
+            "azimuth": 240.0,
+            "elevation": -6.0,  # the user's live case: both lines true
+            "next_rising": (now + timedelta(hours=15)).isoformat(),
+            "next_setting": (now + timedelta(hours=23)).isoformat(),
+        },
+    )
+    await coord.force_recompute()
+    blind = [
+        c.data["position"] for c in moves if "cover.kitchen_blind" in _cover_targets(c)
+    ]
+    assert blind == [0], "a night boot must close — never re-open the blackout"
+
+
 async def test_night_rhythm_room_default_and_window_override(
     hass: HomeAssistant,
 ) -> None:

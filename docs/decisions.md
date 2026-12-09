@@ -3168,3 +3168,31 @@ even explicit role lists, and it survives in the config: re-choosing
 revives everything. In the lists a retired device leaves the
 controller rows for the facts, a promoted one lives in its section
 alone.
+
+## D-2026-106 · Night is not a sunrise — the boot direction asks the sun's arc
+
+**Context.** An update at nightfall (whose reload D-2026-99 arms with a
+re-assert) drove a household's freshly closed blinds back up — for
+two minutes, until the next tick brought them down. The night rhythm
+(D-2026-89/91) decides between its close and open lines by the sun's
+direction, and the close and open lines touch at -6°: direction is
+the *only* arbiter there. The boot question "which way is the sun
+travelling?" had been answered by comparing the next rising and
+setting instants — but after sunset the next sunrise *always* comes
+before the next sunset, so that answer said "climbing" through the
+entire night. Any boot or reload after dusk therefore opened
+blackowned covers at once; only the first real elevation trend
+corrected it.
+
+**Decision.** Ask the arc, not the horizon: the sun climbs from solar
+midnight to solar noon and rests from noon to midnight, turning at
+neither horizon crossing. Which half of that arc now lies in follows
+from the imminent event (a setting due first means the sun is up),
+and the turn lies at the midpoint of the two events bracketing the
+current half — the older of the pair a day back. A morning boot still
+opens at once (D-2026-91's intent stands), an evening boot still
+holds, and a night boot now holds too. The re-assert itself stays as
+designed — a config or update *should* re-show the household's
+decisions; it was the lying direction that seized the devices, and
+the live logbook (close at dusk, reopen at reload, re-close two
+minutes later) is the witness.
