@@ -2171,11 +2171,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const z = this._state;
     const all = (z.cfg.area_entities || {})[areaId] || [];
     // what a controller steers is no fact — promoted devices (a plug
-    // lamp, D-2026-104) live in their section alone
+    // lamp, D-2026-104) live in their section alone; a retired entity
+    // (role none, D-2026-105) is a fact even where its type says otherwise
+    const factOnly = (e) => ((area.entities || {})[e.id] || {}).role === "none";
     const listed = all.filter(
       (e) =>
-        !DEVICE_DOMAIN_SET.has(e.domain) &&
-        !this._promotedTo("lighting", area, e, z.cfg.meta)
+        factOnly(e) ||
+        (!DEVICE_DOMAIN_SET.has(e.domain) &&
+          !this._promotedTo("lighting", area, e, z.cfg.meta))
     );
     const gone = this._goneDevices(areaId, area, all);
     if (!listed.length && !gone.length) return document.createDocumentFragment();
@@ -2303,109 +2306,119 @@ class DynamicEnvironmentEditor extends HTMLElement {
         text: `${ent.id} · ${this._areaName(areaId)}`,
       })
     );
-    if (["light", "switch", "fan"].includes(ent.domain)) {
-      // D-2026-104: becoming a lamp is one decision ("what type of
-      // device is this?"), its details — kind and zone — belong to the
-      // lighting. A promoted plug stores the kind AS its role, so the
-      // kind picker writes the role there and the light type here.
-      const typeToRole = (tp) =>
-        (meta.roles || {})[`${tp}_light`] ? `${tp}_light` : "main_light";
-      const roleToType = (role) =>
-        (role || "").replace(/_light$/, "") || "main";
-      const promoted =
-        (conf.role || "").endsWith("_light") || !!(conf.zone || "");
-      const isLamp = ent.domain === "light" || promoted;
-      if (ent.domain !== "light") {
-        // a plug or fan normally just feeds power — a lamp hanging in
-        // it is said here, in one word (D-2026-102, D-2026-104)
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.entity_role", "Role"),
-            this._t(
-              "editor.entity_role_switch_help",
-              "Only when a lamp hangs in this plug — it then shows up under the lighting; kind and zone you set there."
-            ),
-            selectBox(
-              [
-                {
-                  id: "",
-                  label: this._t(
-                    "editor.role_switch_auto",
-                    "no lighting — just power"
-                  ),
-                },
-                {
-                  id: "leuchte",
-                  label: this._t("editor.role_as_lamp", "lamp"),
-                },
-              ],
-              promoted ? "leuchte" : "",
-              (v) => {
-                // promoting keeps an already-chosen kind; demoting
-                // gives the entity back to Sensors & facts — the zone
-                // rode on the lamp decision, so it goes with it
-                conf.role = v === "" ? "" : conf.role || "main_light";
-                if (v === "") conf.zone = "";
-                this._cfgDirty();
-              }
-            )
+    // D-2026-105: the one type question, asked the same way on EVERY
+    // sheet — what this device is for the house. auto reads it from
+    // the device's type, a conversion hands it to a controller and
+    // "no role" keeps it a plain fact, HA's mislabelled entities
+    // included: a "lamp" that is really only a socket retires here.
+    // A device that became a lamp stores its kind AS its role, so the
+    // kind picker below writes the role (D-2026-104).
+    const typeToRole = (tp) =>
+      (meta.roles || {})[`${tp}_light`] ? `${tp}_light` : "main_light";
+    const roleToType = (role) => (role || "").replace(/_light$/, "") || "main";
+    const asLamp = (conf.role || "").endsWith("_light") || !!(conf.zone || "");
+    const deviceLike = ["light", "switch", "fan"].includes(ent.domain);
+    const sensorLike = ["binary_sensor", "sensor"].includes(ent.domain);
+    const roleOpts = [
+      { id: "", label: this._t("editor.role_auto", "auto (by device type)") },
+    ];
+    if (deviceLike)
+      roleOpts.push({ id: "leuchte", label: this._t("editor.role_as_lamp", "lamp") });
+    if (sensorLike)
+      roleOpts.push(
+        ...Object.entries(meta.roles || {})
+          // a role no controller consumes (the dead legacy ones) is no
+          // conversion — offering it would be offering nothing (D-2026-46)
+          .filter(
+            ([, spec]) =>
+              (spec.domains || []).length &&
+              (spec.prefixes || []).includes(ent.domain)
           )
-        );
-      }
-      if (isLamp) {
-        // a lamp is a lamp — kind and zone for every one of them
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.zone_light_type", "Light type"),
-            this._t(
-              "editor.light_type_help",
-              "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
-            ),
-            selectBox(
-              (meta.light_types || ["main", "ambient", "task", "night"]).map(
-                (tp) => ({
-                  id: tp,
-                  label: this._t(`editor.light_types.${tp}`, tp),
-                })
-              ),
-              ent.domain === "light" ? conf.light_type || "main" : roleToType(conf.role),
-              (v) => {
-                if (ent.domain === "light") conf.light_type = v;
-                else conf.role = typeToRole(v);
-                this._cfgDirty();
-              }
+          .map(([role]) => ({
+            id: role,
+            label: this._t(`editor.role_names.${role}`, role),
+          }))
+      );
+    roleOpts.push({
+      id: "none",
+      label: this._t("editor.role_none", "no role — fact only"),
+    });
+    body.appendChild(
+      this._fieldRow(
+        this._t("editor.entity_role", "Role"),
+        sensorLike
+          ? this._t(
+              "editor.entity_role_help",
+              "What this sensor means for the room — auto reads it from the sensor type."
             )
-          )
-        );
-        const zoneNames = Object.keys(z.cfg.config.global.zones || {}).filter(
-          (n) => ((z.cfg.config.global.zones[n] || {}).rooms || []).includes(areaId)
-        );
-        body.appendChild(
-          this._fieldRow(
-            this._t("editor.entity_zone", "Zone"),
-            this._t(
-              "editor.entity_zone_help",
-              "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration."
+          : this._t(
+              "editor.entity_role_type_help",
+              'What this device is for the house — auto reads it from its type. Choose "lamp" when a lamp hangs in this plug; "no role" keeps even a mislabelled lamp a plain fact.'
             ),
-            selectBox(
-              [
-                {
-                  id: "",
-                  label: this._t("editor.entity_zone_none", "no zone — room light"),
-                },
-                ...zoneNames.map((n) => ({ id: n, label: n })),
-              ],
-              conf.zone || "",
-              (v) => {
-                conf.zone = v;
-                this._cfgDirty();
-              }
-            )
+        selectBox(roleOpts, asLamp ? "leuchte" : conf.role || "", (v) => {
+          // promoting keeps an already-chosen kind; anything demoting
+          // gives the zone back with it — the zone rode on the lamp
+          conf.role = v === "leuchte" ? (asLamp ? conf.role : "main_light") : v;
+          if (v === "" || v === "none") conf.zone = "";
+          this._cfgDirty();
+        })
+      )
+    );
+    if (conf.role !== "none" && (ent.domain === "light" || asLamp)) {
+      // a lamp is a lamp — kind and zone for every one of them
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.zone_light_type", "Light type"),
+          this._t(
+            "editor.light_type_help",
+            "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
+          ),
+          selectBox(
+            (meta.light_types || ["main", "ambient", "task", "night"]).map(
+              (tp) => ({
+                id: tp,
+                label: this._t(`editor.light_types.${tp}`, tp),
+              })
+            ),
+            ent.domain === "light" ? conf.light_type || "main" : roleToType(conf.role),
+            (v) => {
+              if (ent.domain === "light") conf.light_type = v;
+              else conf.role = typeToRole(v);
+              this._cfgDirty();
+            }
           )
-        );
-      }
-    } else if (ent.domain === "cover") {
-      // a cover's whole opening editor lives in the sheet (D-2026-79)
+        )
+      );
+      const zoneNames = Object.keys(z.cfg.config.global.zones || {}).filter(
+        (n) => ((z.cfg.config.global.zones[n] || {}).rooms || []).includes(areaId)
+      );
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.entity_zone", "Zone"),
+          this._t(
+            "editor.entity_zone_help",
+            "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration."
+          ),
+          selectBox(
+            [
+              {
+                id: "",
+                label: this._t("editor.entity_zone_none", "no zone — room light"),
+              },
+              ...zoneNames.map((n) => ({ id: n, label: n })),
+            ],
+            conf.zone || "",
+            (v) => {
+              conf.zone = v;
+              this._cfgDirty();
+            }
+          )
+        )
+      );
+    }
+    if (ent.domain === "cover" && conf.role !== "none") {
+      // a cover's whole opening editor lives in the sheet (D-2026-79);
+      // a fact-only cover opens nothing (D-2026-105)
       win = (area.windows || []).find((x) => x.cover === ent.id) || null;
       if (win) body.append(...this._coverControls(areaId, area, win));
     } else if (ent.domain === "media_player") {
@@ -2437,30 +2450,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
             "Thermostats follow the room's heating mode — tune the modes themselves under Heating."
           ),
         })
-      );
-    }
-    if (["binary_sensor", "sensor"].includes(ent.domain)) {
-      const roleOptions = [
-        { id: "", label: this._t("editor.role_auto", "auto (by sensor type)") },
-        ...Object.entries(meta.roles)
-          .filter(([, spec]) => spec.prefixes.includes(ent.domain))
-          .map(([role]) => ({
-            id: role,
-            label: this._t(`editor.role_names.${role}`, role),
-          })),
-      ];
-      body.appendChild(
-        this._fieldRow(
-          this._t("editor.entity_role", "Role"),
-          this._t(
-            "editor.entity_role_help",
-            "What this sensor means for the room — auto reads it from the sensor type."
-          ),
-          selectBox(roleOptions, conf.role || "", (v) => {
-            conf.role = v;
-            this._cfgDirty();
-          })
-        )
       );
     }
     // closing the sheet keeps everything (it edits live); the head's
@@ -3392,7 +3381,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _promotedTo(domain, area, ent, meta) {
     if (domain === "shading") return false; // openings frame their own rows
     const conf = (area.entities || {})[ent.id];
-    if (!conf) return false;
+    if (!conf || conf.role === "none") return false; // retired (D-2026-105)
     const roles = meta.roles || {};
     if (conf.role && (roles[conf.role]?.domains || []).includes(domain)) return true;
     return domain === "lighting" && !!conf.zone;
@@ -3410,7 +3399,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ([, s]) => s.domain === d && s.ui !== false
       );
       const devices = listed.filter(
-        (e) => DEVICE_DOMAINS[d]?.includes(e.domain) || this._promotedTo(d, area, e, meta)
+        (e) =>
+          ((area.entities || {})[e.id] || {}).role !== "none" && // retired (D-2026-105)
+          (DEVICE_DOMAINS[d]?.includes(e.domain) ||
+            this._promotedTo(d, area, e, meta))
       );
       const out = devices.filter((e) => (area.opt_out || []).includes(e.id)).length;
       const on = area.domains[d] !== false;

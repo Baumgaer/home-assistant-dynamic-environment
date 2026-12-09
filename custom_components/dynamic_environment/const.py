@@ -181,6 +181,10 @@ ALL_DOMAINS: Final[tuple[str, ...]] = V1_DOMAINS + V2_DOMAINS
 # ---------------------------------------------------------------------------
 # Roles
 # ---------------------------------------------------------------------------
+#: explicit "this entity is a plain fact" — suppresses auto-discovery
+#: even for entities whose type would auto-join a controller, e.g. a
+#: lamp Home Assistant mislabelled as a light (D-2026-105)
+ROLE_NONE: Final = "none"
 ROLE_MAIN_LIGHT: Final = "main_light"
 ROLE_AMBIENT_LIGHT: Final = "ambient_light"
 ROLE_TASK_LIGHT: Final = "task_light"

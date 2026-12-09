@@ -68,6 +68,7 @@ from .const import (
     ROLE_ILLUMINANCE,
     ROLE_MAIN_LIGHT,
     ROLE_NIGHT_LIGHT,
+    ROLE_NONE,
     ROLE_PRESENCE,
     ROLE_REGISTRY,
     ROLE_SPEAKER,
@@ -124,6 +125,14 @@ _LIGHT_TYPE_ROLE = {
     "task": ROLE_TASK_LIGHT,
     "night": ROLE_NIGHT_LIGHT,
 }
+
+
+def _demoted(area) -> frozenset[str]:
+    """Entities of *area* retired to plain facts (D-2026-105)."""
+    if area is None:
+        return frozenset()
+    return frozenset(e for e, conf in area.entities.items() if conf.role == ROLE_NONE)
+
 
 ON_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
@@ -418,8 +427,14 @@ class DynamicEnvironmentCoordinator:
             fid = floor_of.get(area_id)
             if not fid or fid in one_robot:
                 continue
+            gone = _demoted(cfg.areas.get(area_id))
             robot = next(
-                (e for e in sorted(entity_ids) if e.startswith("vacuum.")), None
+                (
+                    e
+                    for e in sorted(entity_ids)
+                    if e.startswith("vacuum.") and e not in gone
+                ),
+                None,
             )
             if robot:
                 one_robot[fid] = robot
@@ -434,6 +449,10 @@ class DynamicEnvironmentCoordinator:
                 if not area.participates(entity_id):
                     continue
                 forced = area.entities.get(entity_id)
+                if forced is not None and forced.role == ROLE_NONE:
+                    # explicitly a plain fact — not even auto-discovery
+                    # may claim it (a fake lamp HA declared a light)
+                    continue
                 if forced is not None and forced.role:
                     # the user moved this entity to a role of their choice
                     buckets.setdefault(forced.role, []).append(entity_id)
@@ -485,8 +504,14 @@ class DynamicEnvironmentCoordinator:
                 robot = one_robot.get(floor_of.get(area_id) or "")
                 legacy = False
                 if robot is None:
+                    gone = _demoted(area)
                     robot = next(
-                        (e for e in sorted(entity_ids) if e.startswith("vacuum.")), None
+                        (
+                            e
+                            for e in sorted(entity_ids)
+                            if e.startswith("vacuum.") and e not in gone
+                        ),
+                        None,
                     )
                 if robot is None and len(set(one_robot.values())) == 1:
                     robot = next(iter(one_robot.values()))
@@ -519,6 +544,7 @@ class DynamicEnvironmentCoordinator:
                         ZoneLight(entity=eid, type=conf.light_type)
                         for eid, conf in sorted(area.entities.items())
                         if conf.zone == name
+                        and conf.role != ROLE_NONE
                         and area.participates(eid)
                         and eid.split(".", 1)[0] in ("light", "switch", "fan")
                     ],

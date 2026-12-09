@@ -492,6 +492,70 @@ async def test_plug_lamp_promoted_to_lighting(hass: HomeAssistant) -> None:
     assert "switch.lr_plug" in coord.areas["living_room"].held
 
 
+async def test_role_none_retires_entities_to_plain_facts(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-105: a retired entity belongs to no controller at all.
+
+    Home Assistant mislabels devices — a "lamp" that is really only a
+    socket, a cover that is a projector screen. *Role none* retires
+    them: neither explicit role lists, auto-discovery, nor configured
+    openings may claim them again, while everything unretained keeps
+    running as before.
+    """
+    on_calls = async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    for name in ("kitchen_deco", "kitchen_deco2"):
+        entry = reg.async_get_or_create("light", "test", name, suggested_object_id=name)
+        reg.async_update_entity(entry.entity_id, area_id="kitchen")
+    hass.states.async_set("light.kitchen_deco", "off")
+    hass.states.async_set("light.kitchen_deco2", "off")
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["entities"] = {"light.lr_ceiling": {"role": "none"}}
+    raw["areas"]["kitchen"]["entities"] = {
+        # the fake blind behind a configured opening retires with it
+        "cover.kitchen_west": {"role": "none"},
+        # the mislabelled lamp never joins the lighting...
+        "light.kitchen_deco": {"role": "none"},
+        # ...while its unretained neighbour is auto-discovered as usual
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    lr = coord.config.areas["living_room"]
+    assert "light.lr_ceiling" not in lr.role("main_light")
+    assert "light.lr_floor_lamp" in lr.role("main_light")
+    assert not lr.controlled_by("light.lr_ceiling")
+
+    kit = coord.config.areas["kitchen"]
+    assert "light.kitchen_deco" not in kit.role("main_light")
+    assert "light.kitchen_deco2" in kit.role("main_light")
+    covers = [w.cover for w in kit.all_windows()]
+    assert "cover.kitchen_west" not in covers
+    assert "cover.kitchen_south" in covers
+
+    # and the household feels it: the room lights up — over the retired
+    # lamp, which the house no longer touches
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set("sensor.lux_lr", "30")
+    await coord.force_recompute()
+    lit = {
+        e
+        for call in on_calls
+        for e in (
+            call.data["entity_id"]
+            if isinstance(call.data.get("entity_id"), list)
+            else [call.data.get("entity_id")]
+        )
+    }
+    assert "light.lr_floor_lamp" in lit
+    assert not {"light.lr_ceiling", "light.kitchen_deco"} & lit
+
+
 async def test_automation_flips_count_as_hands_for_lighting(
     hass: HomeAssistant,
 ) -> None:

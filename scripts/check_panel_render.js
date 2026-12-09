@@ -119,6 +119,7 @@ global.Option = class extends El {
     super("option");
     this.label = label;
     this.value = value;
+    this._text = label; // so option labels are readable in textContent too
   }
 };
 global.document = {
@@ -363,6 +364,17 @@ const fullCfg = {
     },
   },
 };
+// a mislabelled lamp retires to plain fact (D-2026-105): the fake lamp
+// must not ride the lighting row — it rests among the facts alone
+fullCfg.area_entities.kitchen.push({
+  id: "light.kitchen_deco",
+  domain: "light",
+  name: "Deco Fake",
+  device_class: null,
+});
+fullCfg.config.areas.kitchen.entities = {
+  "light.kitchen_deco": { role: "none", light_type: "main", zone: "", kind: "window" },
+};
 view._state = {
   collapsed: new Set(),
   cfgDirty: false,
@@ -429,6 +441,75 @@ try {
   console.error("FAIL: promoted _deviceSheet(switch.kitchen_plug) threw:", err);
   process.exit(1);
 }
-console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets");
+// the retired fake lamp (D-2026-105): it never joins the lighting and
+// is listed once only — among the facts
+const deco = fullCfg.area_entities.kitchen.find((e) => e.id === "light.kitchen_deco");
+if (view._promotedTo("lighting", kitchen, deco, fullCfg.meta)) {
+  console.error("FAIL: a role-none entity is still promoted to the lighting");
+  process.exit(1);
+}
+const mentions = pageText.split("Deco Fake").length - 1;
+if (mentions !== 1) {
+  console.error(`FAIL: retired lamp should rest in the facts alone, seen ${mentions}x`);
+  process.exit(1);
+}
+if (!pageText.includes("Ceiling")) {
+  console.error("FAIL: real lamps must still show in the lighting row");
+  process.exit(1);
+}
+// the sheets' one type question, same everywhere: auto, conversion,
+// retirement — details only where the device really is a lamp
+const captureSheet = (fn) => {
+  let body = null;
+  const real = view._sheet;
+  view._sheet = (title, subtitle, b, onDone) => {
+    body = b;
+  };
+  try {
+    fn();
+  } finally {
+    view._sheet = real;
+  }
+  return body ? body.textContent : "";
+};
+const sheetNeedles = (text, must, mustNot, who) => {
+  for (const n of must)
+    if (!text.includes(n)) {
+      console.error(`FAIL: ${who} sheet misses ${JSON.stringify(n)}`);
+      process.exit(1);
+    }
+  for (const n of mustNot)
+    if (text.includes(n)) {
+      console.error(`FAIL: ${who} sheet shows ${JSON.stringify(n)} against the rules`);
+      process.exit(1);
+    }
+};
+const AUTO = "auto (by device type)";
+const NONE = "no role — fact only";
+sheetNeedles(
+  captureSheet(() => view._deviceSheet("kitchen", kitchen, deco)),
+  [AUTO, NONE],
+  ["Light type", "Zone"],
+  "retired fake lamp"
+);
+sheetNeedles(
+  captureSheet(() =>
+    view._deviceSheet(
+      "kitchen",
+      kitchen,
+      fullCfg.area_entities.kitchen.find((e) => e.id === "light.kitchen_ceiling")
+    )
+  ),
+  [AUTO, NONE, "lamp", "Light type", "Zone"],
+  [],
+  "real lamp"
+);
+sheetNeedles(
+  captureSheet(() => view._deviceSheet("kitchen", kitchen, plug)),
+  [AUTO, NONE, "lamp", "Light type", "Zone"],
+  [],
+  "promoted plug"
+);
+console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets + unified type picker");
 // the panel code arms heartbeat timers — leave no dangling process
 process.exit(0);

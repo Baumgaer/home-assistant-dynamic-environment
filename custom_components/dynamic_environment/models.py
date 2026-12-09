@@ -82,6 +82,7 @@ from .const import (
     PERSON_CONF_WAKE_TIME_WEEKEND,
     PERSON_CONF_WAKE_TIMES,
     ROLE_BLINDS,
+    ROLE_NONE,
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
     SHADE_DOWN_TRIGGERS,
@@ -212,7 +213,8 @@ class EntityConfig:
     """
 
     #: role the auto-detection would otherwise derive from the entity's
-    #: domain/device class; "" keeps the auto role
+    #: domain/device class; "" keeps the auto role, ROLE_NONE makes the
+    #: entity a plain fact no controller claims (D-2026-105)
     role: str = ""
     light_type: str = "main"  # one of const.LIGHT_TYPES
     #: global zone name this lamp joins; "" = plain room light
@@ -222,7 +224,7 @@ class EntityConfig:
     kind: str = "window"
 
     def __post_init__(self) -> None:
-        if self.role and self.role not in ROLE_REGISTRY:
+        if self.role and self.role not in ROLE_REGISTRY and self.role != ROLE_NONE:
             raise ConfigError(f"entity setting: unknown role '{self.role}'")
         if self.light_type not in LIGHT_TYPES:
             raise ConfigError(f"entity setting: unknown light type '{self.light_type}'")
@@ -486,15 +488,16 @@ class AreaConfig:
 
         Explicit entries keep priority (and order); auto-discovered
         entities follow unless the entity was opted out or the user gave
-        it a different role in :attr:`entities`.
+        it a different role in :attr:`entities`. A retired entity (role
+        none, D-2026-105) belongs to no role at all.
         """
         out = [
             e
             for e in self.roles.get(role, [])
-            if e not in self.excluded and e not in self.opt_out
+            if e not in self.excluded and e not in self.opt_out and not self.retired(e)
         ]
         for ent in self.auto.get(role, []):
-            if ent in out or not self.participates(ent):
+            if ent in out or not self.participates(ent) or self.retired(ent):
                 continue
             forced = self.entities.get(ent)
             if forced is not None and forced.role and forced.role != role:
@@ -503,8 +506,20 @@ class AreaConfig:
         return out
 
     def all_windows(self) -> list[WindowConfig]:
-        """Configured openings plus the area's auto-discovered covers."""
-        return [*self.windows, *self.auto_windows]
+        """Configured openings plus the area's auto-discovered covers.
+
+        A cover retired to fact (D-2026-105) opens nothing — the
+        decision outranks even an opening built around it; the opening
+        config survives and revives with the cover.
+        """
+        return [
+            w for w in (*self.windows, *self.auto_windows) if not self.retired(w.cover)
+        ]
+
+    def retired(self, entity_id: str) -> bool:
+        """True when the entity was explicitly retired to a plain fact."""
+        conf = self.entities.get(entity_id)
+        return conf is not None and conf.role == ROLE_NONE
 
     def controlled_by(self, entity_id: str) -> bool:
         """Entities the integration itself moves in this area (D-2026-53).
@@ -512,9 +527,10 @@ class AreaConfig:
         Everything the role view resolves — explicit assignments and
         auto-discovery — plus the openings' covers and contacts and the
         lights owned by zones: a hand on any of them counts as manual
-        operation. Opted-out entities never do.
+        operation. Opted-out entities never do — and never a retired
+        fact either (D-2026-105).
         """
-        if not self.participates(entity_id):
+        if not self.participates(entity_id) or self.retired(entity_id):
             return False
         if entity_id in self.membership:
             return True
@@ -714,7 +730,7 @@ _GLOBAL_ZONE_SCHEMA = vol.Schema(
 
 _ENTITY_CONF_SCHEMA = vol.Schema(
     {
-        vol.Optional("role", default=""): vol.Any("", vol.In(ROLE_REGISTRY)),
+        vol.Optional("role", default=""): vol.Any("", ROLE_NONE, vol.In(ROLE_REGISTRY)),
         vol.Optional("light_type", default="main"): vol.In(LIGHT_TYPES),
         vol.Optional("zone", default=""): str,
         vol.Optional("kind", default="window"): vol.In(("window", "door")),

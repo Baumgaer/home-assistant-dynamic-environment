@@ -5,6 +5,19 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Every device sheet now asks the same type question.** The picker
+  offers *auto (by device type)* as the default everywhere — including
+  auto-discovered entities —, the conversions that make sense (a plug
+  or fan can become a lamp; sensors choose their role), and *no role —
+  fact only* for devices Home Assistant mislabelled: a "lamp" that is
+  really only a socket now retires to a plain fact — no controller
+  claims it any more, lighting, openings, zones and the manual hold
+  included, and it stays visible and readable among the facts (the
+  choice is stored and revives when taken back). Nonsensical
+  conversions (a sensor as a lamp, anything as a heater, a blind as a
+  lamp) are deliberately not offered (D-2026-105).
+
 ### Changed
 - **A hand is a hand, wherever it touches.** Switching a promoted
   plug lamp by hand now holds it like any other lamp, and a smart

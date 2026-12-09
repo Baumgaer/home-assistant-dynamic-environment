@@ -3138,3 +3138,33 @@ it. And the promoted device now rests in the lighting **alone** — no
 second listing under facts. The unifying rule, said once: *Sensors &
 facts converts types, the controller owns the details* — which holds
 for sensors (role there, tuning here) exactly as for plugs.
+
+## D-2026-105 · Every sheet asks the type question — and lets devices retire
+
+**Context.** The plug picker broke the editor's one rule: every other
+sheet defaulted to *auto*, only it invented its own "just power"
+entry. The user asked for the consistent form — convert anything into
+anything *where that makes sense*, auto-discovered entities included —
+and named the case the old design could not answer: Home Assistant
+mislabels devices, and a "lamp" that is really only a socket had no
+way out. Auto-discovery claims entities by *type*, so emptying the
+role would only return an entity to the very type that misled.
+
+**Decision.** One type question, same shape on every device sheet:
+*auto (by device type)* first — the default everywhere, also on
+auto-discovered entities, where it simply shows what already happens —
+then the conversions, then *no role — fact only*. Conversions are
+bounded by what the runtime can actually do with an entity: lamps,
+plugs and fans may become lamps; sensors choose among the live sensor
+roles (the dead legacy roles are no longer offered); nothing else may
+be converted, because a sensor has nothing to switch, a blind has no
+on/off, a plug announces nothing and only a climate entity takes a
+temperature. Meaningless choices are no choices. *No role* (stored as
+role `none`) retires an entity everywhere at once — out of role views
+and auto-discovery, out of configured openings, zone lamps and the
+floor's vacuum candidates, and out of the manual hold — while it stays
+listed as a fact and rules may still read it. The decision outranks
+even explicit role lists, and it survives in the config: re-choosing
+revives everything. In the lists a retired device leaves the
+controller rows for the facts, a promoted one lives in its section
+alone.
