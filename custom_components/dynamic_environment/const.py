@@ -407,6 +407,16 @@ BOUNDS_BY_DOMAIN: Final[dict[str, tuple[str, ...]]] = {
     for domain in ALL_DOMAINS
 }
 
+#: Shading percent bounds whose numbers the household reads back from
+#: cover cards: the dashboard entity (and the editor) show these in the
+#: counting direction of the room's own covers (D-2026-100) — the value
+#: on the slider is the number the cover card will show. Devices that
+#: count from the open end need no mirroring; the HA-conventioned ones
+#: show the complement of the stored closing degree (D-2026-66).
+COVER_PERCENT_BOUNDS: Final[frozenset[str]] = frozenset(
+    {"shade_position", "night_blind_position", "vent_position"}
+)
+
 #: Global (not per-area) bounds/defaults
 DEFAULT_CONSIDERATION_MAX_MIN: Final = 120
 CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"

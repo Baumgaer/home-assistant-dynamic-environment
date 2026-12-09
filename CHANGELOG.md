@@ -5,6 +5,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Changed
+- **Shading percents now read like the cover card.** The editor said
+  "Never more open than 60" while the dashboard card of the same blind
+  read "zu 40 % geöffnet" — one decision in two counting directions
+  (D-2026-66 stored closing degrees; Home Assistant documents the
+  opposite for cards). Every shading percent — the room's bounds and
+  the window's sun, ventilation and limit fields, on the dashboard and
+  in the editor — now shows and takes the number the cover's own card
+  shows, detected per device: explicit setting first, then the end
+  stop the cover reports, then the documented convention. Devices that
+  count from the open end keep their number untouched — nothing
+  mirrors where nothing needs mirroring. Stored values are unchanged
+  (D-2026-100).
+
 ### Added
 - **The editor save presses apply.** Editing the night position and
   seeing nothing move was respect taken too far: the reload after a

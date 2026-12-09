@@ -245,6 +245,31 @@ async def test_editor_panel_registered(hass: HomeAssistant, de_entry) -> None:
     assert async_panel_exists(hass, "dynamic-environment-editor")
 
 
+async def test_editor_config_api_reports_cover_direction(
+    hass: HomeAssistant, hass_client, de_entry
+) -> None:
+    """D-2026-100: the panel needs the counting direction per cover.
+
+    The meta carries, for every cover the shading can reach, whether
+    the device counts from the open end — the panel mirrors percent
+    fields exactly where the dashboard card will show the complement
+    (mirrored fields are marked ``dash``)."""
+    client = await hass_client()
+    base = "/api/dynamic_environment_editor"
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 0})
+    body = await (await client.get(f"{base}/config")).json()
+    meta = body["meta"]
+    # an HA-conventioned cover (closed at 0) counts from the closed end
+    assert meta["cover_from_open"]["cover.kitchen_west"] is False
+    # blinds with nothing reported yet fall back to the convention
+    assert meta["cover_from_open"]["cover.kitchen_blind"] is False
+    # percent bounds the household reads back from cards are mirrored
+    assert meta["bounds"]["night_blind_position"]["dash"] is True
+    assert meta["bounds"]["shade_position"]["dash"] is True
+    assert meta["bounds"]["vent_position"]["dash"] is True
+    assert meta["bounds"]["lux_min"]["dash"] is False
+
+
 async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> None:
     """D-2026-23: the Environment editor reads and writes the whole config."""
     import test_integration

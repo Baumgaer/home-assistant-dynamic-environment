@@ -3156,41 +3156,86 @@ class DynamicEnvironmentEditor extends HTMLElement {
     extras.appendChild(extrasSum);
     const extrasBody = document.createElement("div");
     extrasBody.className = "de-extrasBody";
+    // shading percents mirror to this opening's cover counting when the
+    // dashboard card will show the complement (D-2026-100)
+    const wMirror = this._dashOpen(w.cover);
+    const wHint = ` — ${this._pctHint(wMirror)}`;
     extrasBody.append(
       this._fieldRow(
         this._t("editor.shade_pos", "Shading position (%)"),
-        this._t("editor.shade_pos_help", "Empty = the room's shade-position value."),
-        optionalNumber(w.position, (v) => {
-          w.position = v;
-          this._cfgEdited();
-        }, 0, 100, 5)
+        this._t(
+          "editor.shade_pos_help",
+          "Where this roller shutter stands in full sun. Empty = the room's value."
+        ) +
+          wHint,
+        optionalNumber(
+          w.position,
+          (v) => {
+            w.position = v;
+            this._cfgEdited();
+          },
+          0,
+          100,
+          5,
+          wMirror
+        )
       ),
       this._fieldRow(
         this._t("editor.shade_vent", "Ventilation position (%)"),
         this._t(
           "editor.shade_vent_help",
-          "Empty = the room's ventilation position."
-        ),
-        optionalNumber(w.vent_position, (v) => {
-          w.vent_position = v;
-          this._cfgEdited();
-        }, 0, 100, 5)
+          "Where this opening waits while the window is open. Empty = the room's ventilation position."
+        ) +
+          wHint,
+        optionalNumber(
+          w.vent_position,
+          (v) => {
+            w.vent_position = v;
+            this._cfgEdited();
+          },
+          0,
+          100,
+          5,
+          wMirror
+        )
       ),
       this._fieldRow(
         this._t("editor.shade_min", "Never more open than (%)"),
-        this._t("editor.shade_min_help", "Never opens it past this — sun, night rest and rules obey it."),
-        optionalNumber(w.pos_min, (v) => {
-          w.pos_min = v ?? 0;
-          this._cfgEdited();
-        }, 0, 100, 5)
+        this._t(
+          "editor.shade_min_help",
+          "Nothing ever drives it open past this — sun, night rest and rules all obey it."
+        ) +
+          wHint,
+        optionalNumber(
+          w.pos_min,
+          (v) => {
+            w.pos_min = v ?? 0;
+            this._cfgEdited();
+          },
+          0,
+          100,
+          5,
+          wMirror
+        )
       ),
       this._fieldRow(
         this._t("editor.shade_max", "Never more closed than (%)"),
-        this._t("editor.shade_max_help", "Never closes it past this — sun, night rest and rules obey it."),
-        optionalNumber(w.pos_max, (v) => {
-          w.pos_max = v ?? 100;
-          this._cfgEdited();
-        }, 0, 100, 5)
+        this._t(
+          "editor.shade_max_help",
+          "Nothing ever drives it closed past this — sun, night rest and rules all obey it."
+        ) +
+          wHint,
+        optionalNumber(
+          w.pos_max,
+          (v) => {
+            w.pos_max = v ?? 100;
+            this._cfgEdited();
+          },
+          0,
+          100,
+          5,
+          wMirror
+        )
       ),
       this._fieldRow(
         this._t("editor.shade_id", "Window id"),
@@ -3453,33 +3498,66 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return out;
   }
 
+  _dashOpen(cover) {
+    // dashboard parity (D-2026-100): show the number the way this
+    // device's card counts it — a cover that counts from the open end
+    // already displays the stored number untouched, unknown devices
+    // follow the documented HA convention (mirror)
+    const dirs = this._state.cfg?.meta?.cover_from_open || {};
+    return cover ? dirs[cover] !== true : true;
+  }
+
+  _roomDashOpen(area) {
+    const covers = [
+      ...((area.roles && area.roles.blinds) || []),
+      ...((area.windows || []).map((w) => w.cover).filter(Boolean)),
+    ];
+    if (!covers.length) return true;
+    return covers.some((c) => this._dashOpen(c));
+  }
+
+  _pctHint(mirror) {
+    // one short line saying which counting the field speaks
+    return mirror
+      ? this._t(
+          "editor.pct_open_hint",
+          "Shows the same number as the dashboard card (100 % = fully open)."
+        )
+      : this._t(
+          "editor.pct_mirror_hint",
+          "This device counts from the open end — the number already stands as the dashboard shows it."
+        );
+  }
+
   _boundRow(area, name, spec) {
     const row = document.createElement("div");
     row.className = "de-fieldRow";
+    // shading percents speak the room's counting (D-2026-100)
+    const mirror = spec.dash && this._roomDashOpen(area);
+    const shown = (v) => (mirror ? 100 - v : v);
     const input = document.createElement("input");
     input.type = "number";
     input.min = spec.min;
     input.max = spec.max;
     input.step = spec.step;
     const set = area.bounds?.[name];
-    input.value = set ?? "";
-    input.placeholder = `${spec.default}`;
+    input.value = set == null ? "" : shown(set);
+    input.placeholder = `${shown(spec.default)}`;
     input.title = this._tf(
       "editor.default_hint",
-      { value: `${spec.default}${spec.unit ? " " + spec.unit : ""}` },
+      { value: `${shown(spec.default)}${spec.unit ? " " + spec.unit : ""}` },
       `default: ${spec.default}`
     );
     input.addEventListener("change", () => {
       if (input.value === "") delete area.bounds[name];
-      else area.bounds[name] = Number(input.value);
+      else area.bounds[name] = shown(Number(input.value));
       this._cfgEdited();
     });
     const label = labelText(this._t(`editor.bounds.${name}.label`, name));
     label.title = name;
-    const help = el("div", {
-      class: "de-fieldHelp",
-      text: this._t(`editor.bounds.${name}.help`),
-    });
+    const baseHelp = this._t(`editor.bounds.${name}.help`);
+    const helpText = spec.dash ? `${baseHelp} — ${this._pctHint(mirror)}` : baseHelp;
+    const help = el("div", { class: "de-fieldHelp", text: helpText });
     const cell = el("div", { class: "de-inputCell" }, input);
     if (spec.unit) cell.appendChild(el("span", { class: "de-unit", text: spec.unit }));
     row.append(label, cell, help);
@@ -4207,16 +4285,23 @@ function numberField(label, help, value, onChange, { min, max, step } = {}) {
   return row;
 }
 
-function optionalNumber(value, onChange, min, max, step) {
+function optionalNumber(value, onChange, min, max, step, mirror) {
+  // mirror: the field shows the dashboard's counting (opening degrees)
+  // while the config stores closing degrees (D-2026-100)
+  const show = (v) => (mirror && v != null ? 100 - v : v);
   const input = document.createElement("input");
   input.type = "number";
   input.min = min;
   input.max = max;
   input.step = step;
-  input.value = value ?? "";
-  input.addEventListener("change", () =>
-    onChange(input.value === "" ? null : Number(input.value))
-  );
+  input.value = show(value) ?? "";
+  input.addEventListener("change", () => {
+    if (input.value === "") onChange(null);
+    else {
+      const v = Number(input.value);
+      onChange(mirror ? 100 - v : v);
+    }
+  });
   return input;
 }
 

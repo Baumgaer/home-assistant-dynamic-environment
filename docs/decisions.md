@@ -3010,3 +3010,33 @@ layers hold again as always. A plain config change without the mark
 full meaning there, and manual holds and venting are untouched by the
 pass: it re-asserts the automation's own decisions, it does not seize
 anyone's devices.
+
+## D-2026-100 · Percent fields speak the dashboard's counting
+
+**Context.** The configuration counts blind positions in closing
+degrees (D-2026-66) — deliberately, because the household's own
+devices proved that covers can count from either end and the closing
+degree is the stable anchor between them. But Home Assistant documents
+the opposite for cover *cards* (0 % = closed, 100 % = open), and the
+household reads its blind positions off those cards. Every shading
+percent therefore met the user twice in two languages: the editor's
+"Never more open than 60" and the card's "zu 40 % geöffnet" were the
+same decision stated in opposite counting — and one of the two felt
+like a bug.
+
+**Decision.** Everything the household *shows* speaks the direction the
+cover card will show; everything the system *stores* stays closing
+degrees (D-2026-66 untouched, no migration). One shared verdict —
+explicit setting first, then the end stop the cover itself reports,
+then the documented convention — answers "does this device count from
+the open end?"; the shading converts commands with it, and the number
+entities and the editor mirror the stored percent with it: a field and
+the card of the same cover always display the same number. Mirroring
+applies where it is needed and not otherwise — a room of open-end
+devices already shows the stored number, so nothing flips there;
+unknown devices follow the documented convention. Percent bounds get a
+`dash` mark in the editor meta and a one-line hint naming the counting
+("Shows the same number as the dashboard card"); help texts that said
+"drives down" became direction-neutral. The room verdict falls to
+mirroring whenever *any* of its covers counts the HA way — mixed rooms
+are rare, the common case is what must feel effortless.

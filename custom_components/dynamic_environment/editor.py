@@ -37,11 +37,13 @@ from .const import (
     ALL_DOMAINS,
     AREA_CLASSES,
     BOUNDS,
+    COVER_PERCENT_BOUNDS,
     DATA_DIR,
     DOMAIN,
     DOMAIN_SHADING,
     LIGHT_TYPES,
     MODE_REGISTRY,
+    ROLE_BLINDS,
     ROLE_REGISTRY,
     RULESETS_USER_DIR,
 )
@@ -870,6 +872,25 @@ class ConfigView(_EditorView):
                 }
                 for name, spec in ROLE_REGISTRY.items()
             },
+            # shading percents the household compares with cover cards:
+            # the panel mirrors these to the room's counting direction
+            # (D-2026-100), whose verdict travels right here
+            "cover_from_open": {
+                cover: coord.cover_from_open(cover)
+                for cover in sorted(
+                    {
+                        w.cover
+                        for area in coord.config.areas.values()
+                        for w in area.all_windows()
+                        if w.cover
+                    }
+                    | {
+                        cover
+                        for area in coord.config.areas.values()
+                        for cover in area.role(ROLE_BLINDS)
+                    }
+                )
+            },
             "bounds": {
                 name: {
                     "domain": spec.domain,
@@ -878,6 +899,7 @@ class ConfigView(_EditorView):
                     "max": spec.max,
                     "step": spec.step,
                     "unit": spec.unit,
+                    "dash": name in COVER_PERCENT_BOUNDS,
                     "ui": spec.ui,
                 }
                 for name, spec in BOUNDS.items()

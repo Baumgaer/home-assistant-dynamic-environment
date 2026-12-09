@@ -2594,6 +2594,48 @@ async def test_editor_save_reapplies_the_saved_positions(hass: HomeAssistant) ->
     assert lr_moves() == []
 
 
+async def test_shading_bounds_mirror_the_dashboard_count(hass: HomeAssistant) -> None:
+    """D-2026-100: shading percents show as the cover card counts them.
+
+    The configuration keeps closing degrees (D-2026-66); the number
+    entity mirrors them exactly when the room's own covers will display
+    the complement on the dashboard — and leaves them untouched for
+    devices that already count from the open end."""
+    raw = raw_for_test_house()
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["bounds"]["night_blind_position"] = 80
+    lr["windows"] = [{"id": "west", "cover": "cover.lr_west", "azimuth": 270.0}]
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    entity = "number.dynamic_environment_living_room_night_blind_position"
+
+    # an HA-conventioned cover (0 % = closed) shows the complement on
+    # its card — so does the entity: stored 80 reads as 20
+    hass.states.async_set("cover.lr_west", "closed", {"current_position": 0})
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert float(hass.states.get(entity).state) == 20
+
+    # writing from the dashboard mirrors back: typed 30 stores 70
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity, "value": 30}, blocking=True
+    )
+    assert coord.config.areas["living_room"].bounds["night_blind_position"] == 70, (
+        "the dashboard number is what the household meant"
+    )
+
+    # a legacy device that counts from the open end already shows the
+    # stored number untouched — no mirroring, the number simply matches
+    coord.store.mutate(
+        lambda cfg: setattr(
+            cfg.areas["living_room"].windows[0], "cover_position_mode", "open_zero"
+        )
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get(entity).state) == 70
+
+
 async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     """D-2026-60/61: the bedroom morning is governed by waking up.
 

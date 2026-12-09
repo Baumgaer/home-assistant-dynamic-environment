@@ -48,6 +48,7 @@ from ..const import (
     ROLE_WINDOW_CONTACT,
 )
 from ..engine.timeutil import in_window, minutes_of
+from ..models import cover_counts_from_open
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
@@ -883,28 +884,15 @@ class ShadingController(DomainController):
     def _counts_from_open(self, cover: str) -> bool:
         """Does this device count position from the open end (0 % = open)?
 
-        Auto mode reads the end stops: a cover at rest reports state and
-        position together, and the pair says which end is which —
-        "closed at 100" can only mean the legacy counting. Anywhere in
-        between there is nothing to learn, and the documented Home
-        Assistant semantics (0 % = closed) hold.
+        The shared verdict (D-2026-66) — the same one the editor and
+        the number entities use to show percentages the way this
+        device's dashboard card will (D-2026-100).
         """
-        for area in self.coord.config.areas.values():
-            for window in area.windows:
-                if window.cover == cover:
-                    if window.cover_position_mode == "open_zero":
-                        return True
-                    if window.cover_position_mode == "closed_zero":
-                        return False
-        state = self.coord.hass.states.get(cover)
-        if state is not None:
-            pos = getattr(state, "attributes", {}).get("current_position")
-            if isinstance(pos, int) and pos in (0, 100):
-                if state.state == "closed":
-                    return pos == 100
-                if state.state == "open":
-                    return pos == 0
-        return False
+        return cover_counts_from_open(
+            cover,
+            (w for area in self.coord.config.areas.values() for w in area.windows),
+            self.coord.hass.states.get(cover),
+        )
 
     def _direction_word(self, cover: str) -> str:
         return "0=open" if self._counts_from_open(cover) else "0=closed"

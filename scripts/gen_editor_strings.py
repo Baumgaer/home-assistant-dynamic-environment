@@ -202,11 +202,13 @@ EN = {
     "shade_anytime": "any sun height",
     "shade_details": "Details",
     "shade_pos": "Closing target (%)",
-    "shade_pos_help": "Empty = the room's shade-position value.",
+    "shade_pos_help": "Where this roller shutter stands in full sun. Empty = the room's value.",
     "shade_min": "Never more open than (%)",
     "shade_min_help": "Lower bound for the sun-driven closing.",
     "shade_max": "Never more closed than (%)",
     "shade_max_help": "Upper bound for the sun-driven closing.",
+    "pct_open_hint": "Shows the same number as the dashboard card (100 % = fully open).",
+    "pct_mirror_hint": "This device counts from the open end — the number already stands as the dashboard shows it.",
     "shade_id": "Window id",
     "shade_id_help": "Internal name of this window.",
     "shade_rest_note": "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake.",
@@ -374,7 +376,7 @@ EN = {
         ],
         "shade_position": [
             "Shading position",
-            "How far blinds close on strong sun (0 = open, 100 = closed).",
+            "How far roller shutters stand against the sun — a middle value keeps the view and takes the glare.",
         ],
         "shade_lux_min": [
             "Shading from",
@@ -386,7 +388,7 @@ EN = {
         ],
         "night_blind_position": [
             "Night blind position",
-            "Position blinds keep through the night-rest window (0 = no night rest here).",
+            "Roller shutters stay at this position through the night — fully up means this room does not sleep in.",
         ],
         "night_blinds_at_dusk": [
             "Close at first dusk",
@@ -654,11 +656,13 @@ DE = {
     "shade_anytime": "jede Sonnenhöhe",
     "shade_details": "Details",
     "shade_pos": "Zielposition (%)",
-    "shade_pos_help": "Leer = der Beschattungswert des Raums.",
+    "shade_pos_help": "Wo dieser Rollladen bei voller Sonne steht. Leer lassen, um den Wert des Raums zu benutzen.",
     "shade_min": "Nie offener als (%)",
     "shade_min_help": "Untergrenze der sonnengetriebenen Position.",
     "shade_max": "Nie geschlossener als (%)",
     "shade_max_help": "Obergrenze der sonnengetriebenen Position.",
+    "pct_open_hint": "Zeigt dieselbe Zahl wie die Dashboard-Karte (100 % = ganz offen).",
+    "pct_mirror_hint": "Dieses Gerät zählt von der offenen Seite — die Zahl steht schon so im Dashboard.",
     "shade_id": "Fenster-ID",
     "shade_id_help": "Interner Name dieses Fensters.",
     "shade_rest_note": "Nachts folgt jeder Antrieb, der für die Nachtruhe angehakt ist, seinem eigenen Down-/Up-Plan — auch ohne Sonnenschutz. Schlafzimmer-Morgen warten auf die Schlafenden.",
@@ -826,7 +830,7 @@ DE = {
         ],
         "shade_position": [
             "Beschattungsposition",
-            "Wie weit Rollläden bei starker Sonne schließen (0 = offen, 100 = zu).",
+            "Wie weit Rollläden gegen die Sonne stehen — ein mittlerer Wert lässt den Durchblick und nimmt die Blendung.",
         ],
         "shade_lux_min": [
             "Beschattung ab",
@@ -838,7 +842,7 @@ DE = {
         ],
         "night_blind_position": [
             "Nachtposition Rollläden",
-            "Position während der Nachtruhe (0 = keine Nachtruhe hier).",
+            "Auf dieser Stellung bleiben die Rollläden über die Nacht — ganz oben bedeutet: dieser Raum schläft nicht.",
         ],
         "night_blinds_at_dusk": [
             "Schon in der Dämmerung schließen",

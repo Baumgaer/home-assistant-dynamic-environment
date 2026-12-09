@@ -537,13 +537,15 @@
     "shade_anytime": "any sun height",
     "shade_details": "Details",
     "shade_pos": "Shading position (%)",
-    "shade_pos_help": "How far this roller shutter drives down in full sun. Leave it empty to use the room's value.",
+    "shade_pos_help": "Where this roller shutter stands in full sun. Empty = the room's value.",
     "shade_vent": "Ventilation position (%)",
     "shade_vent_help": "Where this opening waits while the window is open. Empty = the room's ventilation position.",
     "shade_min": "Never more open than (%)",
     "shade_min_help": "Nothing ever drives it open past this — sun, night rest and rules all obey it.",
     "shade_max": "Never more closed than (%)",
     "shade_max_help": "Nothing ever drives it closed past this — sun, night rest and rules all obey it.",
+    "pct_open_hint": "Shows the same number as the dashboard card (100 % = fully open).",
+    "pct_mirror_hint": "This device counts from the open end — the number already stands as the dashboard shows it.",
     "shade_id": "Window id",
     "shade_id_help": "The technical name of this window (for automations, for example). You normally change nothing here.",
     "shade_rest_note": "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake.",
@@ -717,7 +719,7 @@
       },
       "shade_position": {
         "label": "Shading position",
-        "help": "How far roller shutters drive down against the sun: 0 = stay up, 100 = fully down. Between 20 and 60 is often right — you can still look outside and the glare is gone."
+        "help": "How far roller shutters stand against the sun — a middle value keeps the view and takes the glare."
       },
       "shade_lux_min": {
         "label": "Shading from",
@@ -729,7 +731,7 @@
       },
       "night_blind_position": {
         "label": "Night blind position",
-        "help": "In this position roller shutters stay through the night: 100 = fully closed for sleeping, for example. 0 = this room does not sleep in."
+        "help": "Roller shutters stay at this position through the night — fully up means this room does not sleep in."
       },
       "vent_position": {
         "label": "Ventilation position",

@@ -537,13 +537,15 @@
     "shade_anytime": "jede Sonnenhöhe",
     "shade_details": "Details",
     "shade_pos": "Beschattungsposition (%)",
-    "shade_pos_help": "Wie weit dieser Rollladen bei voller Sonne herunterfährt. Leer lassen, um den Wert des Raums zu benutzen.",
+    "shade_pos_help": "Wo dieser Rollladen bei voller Sonne steht. Leer lassen, um den Wert des Raums zu benutzen.",
     "shade_vent": "Lüftungsposition (%)",
     "shade_vent_help": "Wo diese Öffnung wartet, solange das Fenster offen ist. Leer = Lüftungsposition des Raums.",
     "shade_min": "Nie offener als (%)",
     "shade_min_help": "Nie fährt es weiter auf als bis hierher — Sonne, Nachtruhe und Regeln halten sich daran.",
     "shade_max": "Nie geschlossener als (%)",
     "shade_max_help": "Nie fährt es weiter zu als bis hierher — Sonne, Nachtruhe und Regeln halten sich daran.",
+    "pct_open_hint": "Zeigt dieselbe Zahl wie die Dashboard-Karte (100 % = ganz offen).",
+    "pct_mirror_hint": "Dieses Gerät zählt von der offenen Seite — die Zahl steht schon so im Dashboard.",
     "shade_id": "Fenster-ID",
     "shade_id_help": "Der technische Name dieses Fensters (zum Beispiel für Automationen). Normalerweise änderst du hier nichts.",
     "shade_rest_note": "Nachts folgt jeder Antrieb, der für die Nachtruhe angehakt ist, seinem eigenen Down-/Up-Plan — auch ohne Sonnenschutz. Schlafzimmer-Morgen warten auf die Schlafenden.",
@@ -717,7 +719,7 @@
       },
       "shade_position": {
         "label": "Beschattungsposition",
-        "help": "Wie weit Rollläden gegen die Sonne herunterfahren: 0 = oben bleiben, 100 = ganz runter. Zwischen 20 und 60 passt oft — man sieht noch raus und die Blendung ist weg."
+        "help": "Wie weit Rollläden gegen die Sonne stehen — ein mittlerer Wert lässt den Durchblick und nimmt die Blendung."
       },
       "shade_lux_min": {
         "label": "Beschattung ab",
@@ -729,7 +731,7 @@
       },
       "night_blind_position": {
         "label": "Nachtposition Rollläden",
-        "help": "Diese Stellung halten Rollläden über die Nacht: zum Beispiel 100 = ganz zu zum Schlafen. 0 = dieser Raum schläft nicht mit ein."
+        "help": "Auf dieser Stellung bleiben die Rollläden über die Nacht — ganz oben bedeutet: dieser Raum schläft nicht."
       },
       "vent_position": {
         "label": "Lüftungsposition",

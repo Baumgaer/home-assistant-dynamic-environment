@@ -61,6 +61,7 @@ from .const import (
     MODE_FOLLOW,
     PERIODIC_TICK_MIN,
     ROLE_AMBIENT_LIGHT,
+    ROLE_BLINDS,
     ROLE_CLEANER,
     ROLE_CLEANING_CALENDAR,
     ROLE_ILLUMINANCE,
@@ -83,7 +84,13 @@ from .engine.rules import DictFacts
 from .engine.smoothing import median
 from .engine.timeutil import in_window, minutes_of, minutes_until, wake_band
 from .models import AreaConfig as AreaConfigT
-from .models import HouseConfig, WindowConfig, ZoneConfig, ZoneLight
+from .models import (
+    HouseConfig,
+    WindowConfig,
+    ZoneConfig,
+    ZoneLight,
+    cover_counts_from_open,
+)
 from .rules_runtime import Intent, RulesRuntime
 from .runtime import AreaRuntime, HouseRuntime
 from .store import ConfigStore
@@ -1123,6 +1130,47 @@ class DynamicEnvironmentCoordinator:
     # ------------------------------------------------------------------ facts
     def bound(self, area_id: str, name: str) -> float:
         return self.config.bound(area_id, name)
+
+    def cover_from_open(self, cover: str) -> bool:
+        """Does this device count position from the open end (0 % = open)?
+
+        The direction the household sees (D-2026-100): the editor and
+        the number entities show percentages the way this device's
+        dashboard card will display them — the same verdict the shading
+        converts commands with (D-2026-66).
+        """
+        return cover_counts_from_open(
+            cover,
+            (w for area in self.config.areas.values() for w in area.windows),
+            self.hass.states.get(cover),
+        )
+
+    def shading_covers(self, area_id: str) -> list[str]:
+        """Every cover the room's shading steers — blinds role plus the
+        windows' own covers (D-2026-100: what a room's percent fields
+        will actually move)."""
+        area = self.config.areas.get(area_id)
+        if area is None:
+            return []
+        covers = list(area.role(ROLE_BLINDS))
+        covers += [
+            w.cover for w in area.all_windows() if w.cover and w.cover not in covers
+        ]
+        return covers
+
+    def shading_shows_open(self, area_id: str) -> bool:
+        """Will this room's percent bounds read as opening degrees?
+
+        True on the documented convention — a room shows the complement
+        of its stored closing degrees whenever any of its covers counts
+        the HA way (or none is known yet); a room of open-end-counting
+        devices already displays the stored number as it stands
+        (D-2026-100).
+        """
+        covers = self.shading_covers(area_id)
+        if not covers:
+            return True
+        return any(not self.cover_from_open(cover) for cover in covers)
 
     def _domain_enabled(self, domain: str, scope_key: str) -> bool:
         if scope_key == "":

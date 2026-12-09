@@ -7,7 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import BOUNDS, BOUNDS_BY_DOMAIN, DOMAIN
+from .const import BOUNDS, BOUNDS_BY_DOMAIN, COVER_PERCENT_BOUNDS, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
 from .entities import DEEntityBase, async_precreate
 from .models import ConfigError
@@ -47,6 +47,7 @@ class Bound(DEEntityBase, NumberEntity):
         )
         self._area_id = area_id
         self._bound = bound
+        self._mirror = bound in COVER_PERCENT_BOUNDS
         self._attr_native_min_value = spec.min
         self._attr_native_max_value = spec.max
         self._attr_native_step = spec.step
@@ -54,9 +55,18 @@ class Bound(DEEntityBase, NumberEntity):
 
     @property
     def native_value(self) -> float:
-        return self.coord.bound(self._area_id, self._bound)
+        value = self.coord.bound(self._area_id, self._bound)
+        # dashboard parity (D-2026-100): shading percents show as the
+        # room's own cover cards will count them — the complement for
+        # HA-conventioned covers, the stored number untouched for
+        # devices that count from the open end
+        if self._mirror and self.coord.shading_shows_open(self._area_id):
+            return 100 - value
+        return value
 
     async def async_set_native_value(self, value: float) -> None:
+        if self._mirror and self.coord.shading_shows_open(self._area_id):
+            value = 100 - value
         value = max(
             self._attr_native_min_value, min(value, self._attr_native_max_value)
         )

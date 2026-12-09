@@ -10,6 +10,7 @@ no ad-hoc dict access anywhere else.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -350,6 +351,37 @@ class WindowConfig:
                 raise ConfigError(
                     f"window '{self.id}': {name} {value!r} is not HH:MM"
                 ) from None
+
+
+def cover_counts_from_open(
+    cover: str, windows: Iterable[WindowConfig], state: object
+) -> bool:
+    """Does this device count position from the open end (0 % = open)?
+
+    The one verdict of the counting direction (D-2026-66): the shading
+    converts commands with it, the coordinator shows the household
+    percentages the way this device's dashboard card will (D-2026-100).
+    An explicit setting on the opening wins; otherwise the end stop the
+    cover itself reports decides — a cover at rest reports state and
+    position together and the pair says which end is which ("closed at
+    100" can only mean the legacy counting). Anywhere in between there
+    is nothing to learn, and the documented Home Assistant semantics
+    (0 % = closed) hold.
+    """
+    for window in windows:
+        if window.cover == cover:
+            if window.cover_position_mode == "open_zero":
+                return True
+            if window.cover_position_mode == "closed_zero":
+                return False
+    attributes = getattr(state, "attributes", None) or {}
+    pos = attributes.get("current_position")
+    if isinstance(pos, int) and pos in (0, 100):
+        if getattr(state, "state", None) == "closed":
+            return pos == 100
+        if getattr(state, "state", None) == "open":
+            return pos == 0
+    return False
 
 
 @dataclass(slots=True)
