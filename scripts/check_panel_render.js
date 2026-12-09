@@ -328,6 +328,7 @@ const fullCfg = {
       { id: "light.kitchen_ceiling", domain: "light", name: "Ceiling", device_class: null },
       { id: "light.kitchen_strip", domain: "light", name: "Strip", device_class: null },
       { id: "binary_sensor.kitchen_window", domain: "binary_sensor", name: "Window", device_class: "window" },
+      { id: "switch.kitchen_plug", domain: "switch", name: "Plug", device_class: null },
       { id: "climate.kitchen_thermostat", domain: "climate", name: "Thermostat", device_class: null },
       { id: "media_player.kitchen_speaker", domain: "media_player", name: "Speaker", device_class: null },
     ],
@@ -411,6 +412,22 @@ for (const ent of fullCfg.area_entities.kitchen) {
     console.error(`FAIL: _deviceSheet(${ent.id}) threw:`, err);
     process.exit(1);
   }
+}
+// the promoted plug lamp (D-2026-104): the sheet follows the lamp
+// decision — role conversion before, kind and zone after promotion
+const plug = fullCfg.area_entities.kitchen.find((e) => e.id === "switch.kitchen_plug");
+kitchen.entities = kitchen.entities || {};
+kitchen.entities["switch.kitchen_plug"] = {
+  role: "ambient_light",
+  light_type: "main",
+  zone: "",
+  kind: "window",
+};
+try {
+  view._deviceSheet("kitchen", kitchen, plug);
+} catch (err) {
+  console.error("FAIL: promoted _deviceSheet(switch.kitchen_plug) threw:", err);
+  process.exit(1);
 }
 console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets");
 // the panel code arms heartbeat timers — leave no dangling process

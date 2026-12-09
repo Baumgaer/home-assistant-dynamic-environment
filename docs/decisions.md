@@ -3117,3 +3117,24 @@ weather protection, utility control — legitimately move them and must
 not be locked out. Honest edges: radios bound directly at the mesh
 already flip the lamp with their own context and always were hands;
 buttons whose integration reports no bus event stay invisible.
+
+## D-2026-104 · Conversion is one word, details live where the device lives
+
+**Context.** The plug promotion (D-2026-102) overshoot: the sheet of
+a plain plug offered four lighting roles, a light kind and a zone —
+details of a lamp the plug is not (yet). Everywhere else the editor
+is consistent: at *Sensors & facts* a sensor picks what it **is**
+(one role), and the controller section tunes what that means.
+
+**Decision.** The device sheet asks one thing per layer. A
+non-lamp device (plug, fan) offers one conversion: *lamp* — stored as
+`main_light`, the honest default, because a lamp on a plug is a room
+lamp until told otherwise. Only a lamp — a real light or a promoted
+one — shows the kind picker and the zone; a promoted device's kind is
+stored **as its role** (the picker maps kind ↔ role), so one number
+decides both where it lives and which role it plays. Demoting clears
+the zone with the role: what rode on the lamp decision returns with
+it. And the promoted device now rests in the lighting **alone** — no
+second listing under facts. The unifying rule, said once: *Sensors &
+facts converts types, the controller owns the details* — which holds
+for sensors (role there, tuning here) exactly as for plugs.

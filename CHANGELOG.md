@@ -19,9 +19,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   switch and fan of the room — smart plugs, fan outlets and the
   switches of blinds all presented themselves as lights. Plugs and
   switches now rest under *Sensors & facts* first, and a lamp really
-  hanging in a plug is promoted there with one choice (pick a lighting
-  type under Role): it then appears under — and moves with — the
-  lighting; power commands reach it through the generic services,
+  hanging in a plug is promoted there with one word — *lamp*: it then
+  appears under — and moves with — the lighting, where its kind
+  (main/ambient/task/night) and zone are set like any other lamp's
+  (D-2026-104); power commands reach it through the generic services,
   because Home Assistant rejects `light.turn_on` at a switch (its
   own brightness wishes stop at the plug). Blind switches simply stop
   pretending to be lamps (D-2026-102).

@@ -2170,7 +2170,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _factsSection(areaId, area) {
     const z = this._state;
     const all = (z.cfg.area_entities || {})[areaId] || [];
-    const listed = all.filter((e) => !DEVICE_DOMAIN_SET.has(e.domain));
+    // what a controller steers is no fact — promoted devices (a plug
+    // lamp, D-2026-104) live in their section alone
+    const listed = all.filter(
+      (e) =>
+        !DEVICE_DOMAIN_SET.has(e.domain) &&
+        !this._promotedTo("lighting", area, e, z.cfg.meta)
+    );
     const gone = this._goneDevices(areaId, area, all);
     if (!listed.length && !gone.length) return document.createDocumentFragment();
     const summary = [];
@@ -2298,62 +2304,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
       })
     );
     if (["light", "switch", "fan"].includes(ent.domain)) {
-      // a lamp on a plug is still a lamp — type and zone for all of them
-      body.appendChild(
-        this._fieldRow(
-          this._t("editor.zone_light_type", "Light type"),
-          this._t(
-            "editor.light_type_help",
-            "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
-          ),
-          selectBox(
-            (meta.light_types || ["main", "ambient", "task", "night"]).map((tp) => ({
-              id: tp,
-              label: this._t(`editor.light_types.${tp}`, tp),
-            })),
-            conf.light_type || "main",
-            (v) => {
-              conf.light_type = v;
-              this._cfgDirty();
-            }
-          )
-        )
-      );
-      const zoneNames = Object.keys(z.cfg.config.global.zones || {}).filter(
-        (n) => ((z.cfg.config.global.zones[n] || {}).rooms || []).includes(areaId)
-      );
-      body.appendChild(
-        this._fieldRow(
-          this._t("editor.entity_zone", "Zone"),
-          this._t(
-            "editor.entity_zone_help",
-            "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration."
-          ),
-          selectBox(
-            [
-              { id: "", label: this._t("editor.entity_zone_none", "no zone — room light") },
-              ...zoneNames.map((n) => ({ id: n, label: n })),
-            ],
-            conf.zone || "",
-            (v) => {
-              conf.zone = v;
-              this._cfgDirty();
-            }
-          )
-        )
-      );
-      if (ent.domain === "switch") {
-        // a plug normally just feeds power — a lamp hanging in it is
-        // said here, and the plug then joins the lighting (D-2026-102)
-        const lampRoles = Object.entries(meta.roles || {}).filter(
-          ([, spec]) => (spec.domains || []).includes("lighting")
-        );
+      // D-2026-104: becoming a lamp is one decision ("what type of
+      // device is this?"), its details — kind and zone — belong to the
+      // lighting. A promoted plug stores the kind AS its role, so the
+      // kind picker writes the role there and the light type here.
+      const typeToRole = (tp) =>
+        (meta.roles || {})[`${tp}_light`] ? `${tp}_light` : "main_light";
+      const roleToType = (role) =>
+        (role || "").replace(/_light$/, "") || "main";
+      const promoted =
+        (conf.role || "").endsWith("_light") || !!(conf.zone || "");
+      const isLamp = ent.domain === "light" || promoted;
+      if (ent.domain !== "light") {
+        // a plug or fan normally just feeds power — a lamp hanging in
+        // it is said here, in one word (D-2026-102, D-2026-104)
         body.appendChild(
           this._fieldRow(
             this._t("editor.entity_role", "Role"),
             this._t(
               "editor.entity_role_switch_help",
-              "Only when a lamp hangs in this plug — with a lighting type it shows up and moves under the lighting."
+              "Only when a lamp hangs in this plug — it then shows up under the lighting; kind and zone you set there."
             ),
             selectBox(
               [
@@ -2364,14 +2334,70 @@ class DynamicEnvironmentEditor extends HTMLElement {
                     "no lighting — just power"
                   ),
                 },
-                ...lampRoles.map(([role]) => ({
-                  id: role,
-                  label: this._t(`editor.role_names.${role}`, role),
-                })),
+                {
+                  id: "leuchte",
+                  label: this._t("editor.role_as_lamp", "lamp"),
+                },
               ],
-              lampRoles.some(([role]) => role === conf.role) ? conf.role : "",
+              promoted ? "leuchte" : "",
               (v) => {
-                conf.role = v;
+                // promoting keeps an already-chosen kind; demoting
+                // gives the entity back to Sensors & facts — the zone
+                // rode on the lamp decision, so it goes with it
+                conf.role = v === "" ? "" : conf.role || "main_light";
+                if (v === "") conf.zone = "";
+                this._cfgDirty();
+              }
+            )
+          )
+        );
+      }
+      if (isLamp) {
+        // a lamp is a lamp — kind and zone for every one of them
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.zone_light_type", "Light type"),
+            this._t(
+              "editor.light_type_help",
+              "Main = circadian room light · Ambient = soft base · Task = working light · Night = only by night."
+            ),
+            selectBox(
+              (meta.light_types || ["main", "ambient", "task", "night"]).map(
+                (tp) => ({
+                  id: tp,
+                  label: this._t(`editor.light_types.${tp}`, tp),
+                })
+              ),
+              ent.domain === "light" ? conf.light_type || "main" : roleToType(conf.role),
+              (v) => {
+                if (ent.domain === "light") conf.light_type = v;
+                else conf.role = typeToRole(v);
+                this._cfgDirty();
+              }
+            )
+          )
+        );
+        const zoneNames = Object.keys(z.cfg.config.global.zones || {}).filter(
+          (n) => ((z.cfg.config.global.zones[n] || {}).rooms || []).includes(areaId)
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.entity_zone", "Zone"),
+            this._t(
+              "editor.entity_zone_help",
+              "Lamps in an occupied zone follow you; plain room lamps only light the room as a whole. Manage zones under Global configuration."
+            ),
+            selectBox(
+              [
+                {
+                  id: "",
+                  label: this._t("editor.entity_zone_none", "no zone — room light"),
+                },
+                ...zoneNames.map((n) => ({ id: n, label: n })),
+              ],
+              conf.zone || "",
+              (v) => {
+                conf.zone = v;
                 this._cfgDirty();
               }
             )
