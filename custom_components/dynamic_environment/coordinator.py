@@ -56,6 +56,7 @@ from .const import (
     FACT_ENERGY_PRICE,
     FACT_HOUSE_MODE,
     FACT_SECURITY,
+    INTERACTION_WINDOW_S,
     MODE_AWAY,
     MODE_DERIVE,
     MODE_FOLLOW,
@@ -128,6 +129,39 @@ ON_STATES = ("on", "occupied", "detected", "true")
 PASSABLE_STATES = ("on", "open", "opening")
 BLOCKED_STATES = ("off", "closed", "closing")
 
+#: bus events that say "someone operated a device": the standardized
+#: ``event`` domain (event entities — Zigbee2MQTT, ZHA remotes, Shelly,
+#: ESPHome, input_button, …) plus the legacy remote-button families
+#: (D-2026-103). A seen press lets an automation-driven lighting flip
+#: read as a hand — what an automation flips on its own schedule (night
+#: scenes, presence simulation) is a still not a hand.
+_INTERACTION_EVENTS = frozenset(
+    {
+        "event",
+        "zha:action",
+        "zha:button_short_press",
+        "zha:button_double_press",
+        "zha:button_triple_press",
+        "zha:button_long_press",
+        "zha:button_long_release",
+        "zha:remote_button_short_press",
+        "zha:remote_button_double_press",
+        "zha:remote_button_long_press",
+        "zha:remote_button_long_release",
+        "deconz_event",
+        "hue_event",
+        "shelly:click",
+        "shelly:double_click",
+        "shelly:long_click",
+        "esphome:click",
+        "esphome:double_click",
+        "esphome:long_press",
+        "homematic.keypress",
+        "homematicip_cloud.keypress",
+        "tasmota:action",
+    }
+)
+
 #: entity kinds a human hand can hold, mapped to their domain (D-2026-32)
 _MANUAL_DOMAINS = {"light": "lighting", "cover": "shading", "climate": "heating"}
 
@@ -183,6 +217,9 @@ class DynamicEnvironmentCoordinator:
         self.controllers: list[DomainController] = build_controllers(self)
         self._listeners: set[Callable[[], None]] = set()
         self._our_contexts: deque[str] = deque(maxlen=512)
+        #: last seen button press on the bus (D-2026-103) — the moment an
+        #: automation-driven lighting flip may still read as a hand
+        self._last_interaction: datetime | None = None
         #: (controller domain, area) of the dispatch currently running —
         #: every service call issued under it is logged against it (D-2026-86)
         self._action_ctx: tuple[str, str | None] | None = None
@@ -544,6 +581,12 @@ class DynamicEnvironmentCoordinator:
                     self.hass, sorted(watched), self._on_state_event
                 )
             )
+        # every button press the bus ever reports, for the hand
+        # correlation of automation-driven flips (D-2026-103)
+        for event_type in sorted(_INTERACTION_EVENTS):
+            self._removals.append(
+                self.hass.bus.async_listen(event_type, self._note_interaction)
+            )
         self._removals.append(
             async_track_state_added_domain(self.hass, ["light"], self._on_state_event)
         )
@@ -649,6 +692,14 @@ class DynamicEnvironmentCoordinator:
             self._schedule_tick()
 
     @callback
+    def _note_interaction(self, event: Event) -> None:
+        """Someone operated a device — a button, a dial, a scene pad
+        (D-2026-103). The moment is remembered briefly; its only job is
+        to tell an automation-driven lighting flip apart from an
+        automation acting on its own."""
+        self._last_interaction = dt_util.now()
+
+    @callback
     def _track_override(self, event: Event) -> None:
         """A hand on a controlled device holds *that device* (D-2026-32).
 
@@ -668,12 +719,34 @@ class DynamicEnvironmentCoordinator:
             return
         kind = entity_id.split(".", 1)[0]
         domain = _MANUAL_DOMAINS.get(kind)
+        if domain is None and kind in ("switch", "fan"):
+            # a promoted device — the plug lamp (D-2026-102) — is its
+            # controller's kind: a hand works it like any lamp (D-2026-103)
+            domain = self._promoted_kind(entity_id)
         if domain is None:
             return
         if event.context.id in self._our_contexts:
             return
-        if event.context.parent_id is not None:
-            return  # automation-driven, not a human
+        if event.context.parent_id is not None and event.context.user_id is None:
+            # automation-driven, not a human hand — with one exception
+            # (D-2026-103): a smart switch behind an automation reaches
+            # the lamp through an automation, and the context cannot
+            # tell a button press from a night scene. What *can* tell
+            # them is the press itself on the bus: only a flip that
+            # closely follows a seen interaction is a hand — and only
+            # a real flip of a lighting device (attribute trims are
+            # adaptive lighting, and blinds answer other automations
+            # legitimately).
+            new = event.data["new_state"]
+            if domain != DOMAIN_LIGHTING or old.state == new.state:
+                return
+            recent = (
+                self._last_interaction is not None
+                and (dt_util.now() - self._last_interaction).total_seconds()
+                <= INTERACTION_WINDOW_S
+            )
+            if not recent:
+                return
         for area_id, area in self.config.live_areas().items():
             if (
                 area.controlled_by(entity_id)
@@ -699,6 +772,23 @@ class DynamicEnvironmentCoordinator:
                     self._persist_manual()
                     self._schedule_tick()
                 return
+
+    def _promoted_kind(self, entity_id: str) -> str | None:
+        """Which controller drives this foreign-domain device (D-2026-103).
+
+        A plug promoted into a lighting role — or into a zone, whose
+        lamps follow the person — is the lighting's lamp; the role view
+        has already digested the promotion, so this only asks it. Only
+        the lighting promotes across domains today.
+        """
+        for area in self.config.live_areas().values():
+            for role in _LIGHT_TYPE_ROLE.values():
+                if entity_id in area.role(role):
+                    return DOMAIN_LIGHTING
+            for zone in area.zones.values():
+                if any(light.entity == entity_id for light in zone.lights):
+                    return DOMAIN_LIGHTING
+        return None
 
     def _schedule_tick(self) -> None:
         if self._ticking:

@@ -613,6 +613,9 @@ FACT_AREA_AWAY_IN: Final = "away_in_min"
 TICK_DEBOUNCE_S: Final = 1.0
 #: Periodic tick for time-driven logic (minutes).
 PERIODIC_TICK_MIN: Final = 1
+#: How briefly a seen button press may precede an automation-driven
+#: lighting flip for that flip to read as a human hand (D-2026-103).
+INTERACTION_WINDOW_S: Final = 5.0
 
 #: Storage folder below the HA config dir for user rulesets and exports.
 DATA_DIR: Final = "dynamic_environment"

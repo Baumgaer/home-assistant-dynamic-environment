@@ -3091,3 +3091,29 @@ at a switch entity, so a lighting power command fans out where needed
 the rest receive ``homeassistant.turn_on/off`` with nothing but their
 entity, because a switch cannot dim. Auto-discovery itself never
 promotes: what the domain does not prove, the household has to say.
+
+## D-2026-103 · Hands reach devices through promotions and buttons
+
+**Context.** Two holes had opened in the manual hold (D-2026-32). A
+plug lamp promoted into the lighting (D-2026-102) is a switch entity —
+the hold logic read only the entity's domain, so touching that lamp by
+hand was ignored. And a smart radio button whose automation switches
+the lamp left an automation context on the change, which the hold
+logic had always dismissed as "not a human" — the house then overrode
+the lamp minutes later, straight over the occupant's pressed button.
+
+**Decision.** A promoted device is its controller's kind: the hold
+logic asks the role view, not the domain prefix — a switch in a
+lighting role (or a zone) is lighting's lamp and held as one. The
+button case cannot be solved in the event context — a pressed button
+and a night scene look identical there — but the press itself speaks:
+interactions ride the bus (the standardized ``event`` domain and the
+legacy remote families: ``zha:action``, ``deconz_event``, …). So a
+lighting flip that arrives through an automation is a hand **only
+within a few seconds of a seen interaction**, and only when it is a
+real on/off flip. Attribute trims (adaptive light) never hold; blinds
+and heaters keep the strict rule whole, because their automations —
+weather protection, utility control — legitimately move them and must
+not be locked out. Honest edges: radios bound directly at the mesh
+already flip the lamp with their own context and always were hands;
+buttons whose integration reports no bus event stay invisible.

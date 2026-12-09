@@ -484,6 +484,85 @@ async def test_plug_lamp_promoted_to_lighting(hass: HomeAssistant) -> None:
         "a switch takes power, not brightness"
     )
 
+    # and a hand on the plug lamp — app or the plug's own button — is a
+    # hand like any other: the house keeps its hands off the lamp now
+    # (D-2026-103)
+    hass.states.async_set("switch.lr_plug", "on")
+    await hass.async_block_till_done()
+    assert "switch.lr_plug" in coord.areas["living_room"].held
+
+
+async def test_automation_flips_count_as_hands_for_lighting(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-103: a smart switch behind an automation is still a hand.
+
+    The context cannot tell a button press from a night scene, but the
+    press itself speaks on the bus — so a lighting flip through an
+    automation is a hand only right after a seen interaction. A flip
+    without one (a scene, a schedule, a simulation) is not, an
+    attribute-only move never is, and blinds keep answering other
+    automations untouched."""
+    from homeassistant.const import EVENT_STATE_CHANGED
+    from homeassistant.core import Context, State
+
+    await setup_de(hass)
+    coord = coord_of(hass)
+    automation = Context(parent_id="automation-run")
+
+    def flip(entity_id: str, to: str, frm: str) -> None:
+        hass.bus.async_fire(
+            EVENT_STATE_CHANGED,
+            {
+                "entity_id": entity_id,
+                "old_state": State(entity_id, frm),
+                "new_state": State(entity_id, to),
+            },
+            context=automation,
+        )
+
+    def press() -> None:
+        # the standardized event domain — a Zigbee button's single press
+        hass.bus.async_fire(
+            "event",
+            {"entity_id": "event.lr_button", "event_type": "button_single"},
+        )
+
+    # a night scene flips the light with no press before → no hand
+    flip("light.lr_ceiling", "off", "on")
+    await hass.async_block_till_done()
+    assert "light.lr_ceiling" not in coord.areas["living_room"].held
+
+    # a press, and the automation behind the button switches off → hold
+    press()
+    await hass.async_block_till_done()
+    flip("light.lr_ceiling", "on", "off")
+    await hass.async_block_till_done()
+    assert "light.lr_ceiling" in coord.areas["living_room"].held
+
+    # an automation that only trims attributes → no hand, even right
+    # after a press (adaptive lighting moves no switch)
+    press()
+    await hass.async_block_till_done()
+    hass.bus.async_fire(
+        EVENT_STATE_CHANGED,
+        {
+            "entity_id": "light.lr_floor_lamp",
+            "old_state": State("light.lr_floor_lamp", "on", {"brightness": 128}),
+            "new_state": State("light.lr_floor_lamp", "on", {"brightness": 200}),
+        },
+        context=automation,
+    )
+    await hass.async_block_till_done()
+    assert "light.lr_floor_lamp" not in coord.areas["living_room"].held
+
+    # a blind flipped right after a press still stays drivable
+    press()
+    await hass.async_block_till_done()
+    flip("cover.kitchen_west", "closed", "open")
+    await hass.async_block_till_done()
+    assert "cover.kitchen_west" not in coord.areas["kitchen"].held
+
 
 async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     on_calls = async_mock_service(hass, "light", "turn_on")

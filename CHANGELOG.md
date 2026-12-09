@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **A hand is a hand, wherever it touches.** Switching a promoted
+  plug lamp by hand now holds it like any other lamp, and a smart
+  button that reaches the light through a Home Assistant automation
+  holds it too — but only when the press was actually seen on the bus
+  within a few seconds (standardized `event` entities plus the known
+  remote formats). Automation flips on their own — night scenes,
+  presence simulation, adaptive-light trims — are still not a hand,
+  and blinds and heaters keep the strict rule so weather protection
+  and utility automations may still move them (D-2026-103).
 - **Lighting shows lamps only.** The lighting section listed every
   switch and fan of the room — smart plugs, fan outlets and the
   switches of blinds all presented themselves as lights. Plugs and
