@@ -3000,16 +3000,20 @@ against chasing the world, not against being asked to show a decision.
 
 **Decision.** An editor save is a press of "apply". The save marks the
 entry (module state, it survives the reload it triggers itself), and
-the reloaded setup — a beat later, once the platforms have restored
-their entities — runs a **re-assert pass**: every controller forgets
-which commands it last sent, the sun path asserts its computed targets
-across the dead band, and the blackout re-positions even a latched
-decision to the freshly saved position. One pass, then the respect
-layers hold again as always. A plain config change without the mark
-(store write, service, restart) never re-asserts — respect keeps its
-full meaning there, and manual holds and venting are untouched by the
-pass: it re-asserts the automation's own decisions, it does not seize
-anyone's devices.
+the reloaded setup — as soon as it completes — runs a **re-assert
+pass**: every controller forgets which commands it last sent, the sun
+path asserts its computed targets across the dead band, and the
+blackout re-positions even a latched decision to the freshly saved
+position. One pass, then the respect layers hold again as always. A
+plain config change without the mark (store write, service, restart)
+never re-asserts — respect keeps its full meaning there, and manual
+holds and venting are untouched by the pass: it re-asserts the
+automation's own decisions, it does not seize anyone's devices. (The
+first implementation waited five seconds "for the world to settle";
+on inspection the reload settles by itself — setup has awaited its
+first tick and the platform forwarding, and the tick's own debounce is
+the only beat the pass needs — so the pass now runs with the loop turn
+after setup completes.)
 
 ## D-2026-100 · Percent fields speak the dashboard's counting
 

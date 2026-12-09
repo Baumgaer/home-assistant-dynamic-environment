@@ -162,9 +162,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # user should stay on the panel). Without a configured entry it just
     # shows its "no entry" status.
     if consume_editor_save(entry.entry_id):
-        # the save pressed "apply" (D-2026-99): a beat after the world
-        # settled, the house re-asserts what the saved configuration
-        # asks for — the household sees the change while editing it
+        # the save pressed "apply" (D-2026-99): with setup finished, the
+        # house re-asserts what the saved configuration asks for — the
+        # household sees the change while editing it
         def _apply_saved(_now: datetime) -> None:
             coord.request_reapply()
 

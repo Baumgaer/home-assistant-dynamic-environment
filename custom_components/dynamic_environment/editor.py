@@ -64,9 +64,11 @@ API_BASE = "/api/dynamic_environment_editor"
 #: the saved configuration asks for instead of waiting for an event.
 _PENDING_APPLY: set[str] = set()
 
-#: beats between the reloaded setup and the re-assert — the platforms
-#: restore their entities in between, the household waits this once
-APPLY_AFTER_SAVE_S = 5
+#: beats between the reloaded setup and the re-assert — the setup itself
+#: already awaited its first tick and the platform forwarding, and the
+#: tick's own debounce is the settling beat, so the re-assert goes out
+#: with the loop turn right after setup completes
+APPLY_AFTER_SAVE_S = 0
 
 
 def consume_editor_save(entry_id: str) -> bool:
