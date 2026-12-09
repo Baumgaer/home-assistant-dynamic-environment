@@ -2982,3 +2982,31 @@ end* changed. A hand that stops the robot is not affected —
 And a robot that pauses (D-2026-97) waits rather than cleans:
 the counter only ticks while the state is `cleaning`, so resuming
 continues the proof where it stood.
+
+## D-2026-99 · The editor save presses apply
+
+**Context.** Every path into the configuration except one re-evaluates
+the house the moment it changes: the dashboard's number entities write
+through the store, and the store listener rebuilds and ticks
+immediately. The editor panel is the exception — saving reloads the
+entry, and the fresh coordinator meets a house that already follows
+the old numbers: the blackout latches were restored from the store and
+"unchanged" means "idle", the anti-thrash memories start clean and
+hold covers without demand where they stand. The household edits the
+night position at ten to eight and sees nothing happen — the change
+lands, invisibly, with the next event that moves the cover anyway.
+That is respect doing its job at the wrong moment: respect protects
+against chasing the world, not against being asked to show a decision.
+
+**Decision.** An editor save is a press of "apply". The save marks the
+entry (module state, it survives the reload it triggers itself), and
+the reloaded setup — a beat later, once the platforms have restored
+their entities — runs a **re-assert pass**: every controller forgets
+which commands it last sent, the sun path asserts its computed targets
+across the dead band, and the blackout re-positions even a latched
+decision to the freshly saved position. One pass, then the respect
+layers hold again as always. A plain config change without the mark
+(store write, service, restart) never re-asserts — respect keeps its
+full meaning there, and manual holds and venting are untouched by the
+pass: it re-asserts the automation's own decisions, it does not seize
+anyone's devices.

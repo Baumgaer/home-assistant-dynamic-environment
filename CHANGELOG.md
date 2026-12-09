@@ -5,6 +5,31 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **The editor save presses apply.** Editing the night position and
+  seeing nothing move was respect taken too far: the reload after a
+  save met restored latches and clean anti-thrash memories, so the
+  saved number only landed with the next event that moved the cover
+  anyway. A save now marks the entry, and the reloaded setup runs one
+  **re-assert pass** — every controller forgets what it last sent, the
+  sun path asserts its targets across the dead band, the blackout
+  re-positions even a latched decision — and the change is visible
+  while you are still looking at the editor. Manual holds and venting
+  keep their say; plain config writes without a save stay quiet
+  (D-2026-99).
+
+### Changed
+- **CI owns the version number.** Merging a `fix`/`feat` (or a
+  `BREAKING CHANGE`) to `main` now publishes itself: python-semantic-release
+  derives the next version from the Conventional Commits, stamps the manifest,
+  tags and writes the release notes — every step a small release with real
+  notes instead of one big link-only one. `CHANGELOG.md` stays hand-written.
+  The **`beta` branch** publishes `-rc` pre-releases on the same rules, which
+  HACS installs through its “show beta” switch; merging `beta` back resolves
+  the open rc into the stable release.
+
+## 0.9.9 — 2026-12-08
+
 ### Fixed
 - **A robot that gives up now reads as a failure.** When the Roborock
   cannot reach its target it says "target unreachable" in its app only,
@@ -16,16 +41,6 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   where the booking lives (`…_next_attempt` says when), unresolved mark
   after the last attempt (`…_clean_failed`), and the verdict reads
   "robot came back after 63 s — target unreachable?" (D-2026-98).
-
-### Changed
-- **CI owns the version number.** Merging a `fix`/`feat` (or a
-  `BREAKING CHANGE`) to `main` now publishes itself: python-semantic-release
-  derives the next version from the Conventional Commits, stamps the manifest,
-  tags and writes the release notes — every step a small release with real
-  notes instead of one big link-only one. `CHANGELOG.md` stays hand-written.
-  The **`beta` branch** publishes `-rc` pre-releases on the same rules, which
-  HACS installs through its “show beta” switch; merging `beta` back resolves
-  the open rc into the stable release.
 
 ## 0.9.8 — 2026-12-08
 

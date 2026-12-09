@@ -601,6 +601,18 @@ class DynamicEnvironmentCoordinator:
     async def force_recompute(self) -> None:
         await self._tick()
 
+    def request_reapply(self) -> None:
+        """Show the household what its saved configuration means now
+        (D-2026-99): every controller forgets what it last sent and the
+        shading blackout re-positions even latched decisions — the next
+        tick then re-asserts the current targets instead of waiting for
+        the next event to notice the change. Manual holds and venting
+        keep their say; only the automation's own re-assertion is armed.
+        """
+        for controller in self.controllers:
+            controller.reassert()
+        self._schedule_tick()
+
     # ------------------------------------------------------------------ events
     @callback
     def _on_periodic(self, _now: datetime) -> None:
@@ -736,6 +748,8 @@ class DynamicEnvironmentCoordinator:
                 if not self._dirty:
                     break
         finally:
+            for controller in self.controllers:
+                controller.tick_finished()
             self._ticking = False
         for listener in list(self._listeners):
             listener()

@@ -56,6 +56,25 @@ PANEL_PATH = "dynamic-environment-editor"
 STATIC_URL = "/dynamic_environment_editor_static"
 API_BASE = "/api/dynamic_environment_editor"
 
+#: entry ids whose save is waiting to be applied (D-2026-99). The editor
+#: save reloads the entry; module state survives that reload, so the new
+#: coordinator can pick the flag up during its setup and re-assert what
+#: the saved configuration asks for instead of waiting for an event.
+_PENDING_APPLY: set[str] = set()
+
+#: beats between the reloaded setup and the re-assert — the platforms
+#: restore their entities in between, the household waits this once
+APPLY_AFTER_SAVE_S = 5
+
+
+def consume_editor_save(entry_id: str) -> bool:
+    """True once per editor save — the fresh setup applies it and forgets."""
+    if entry_id in _PENDING_APPLY:
+        _PENDING_APPLY.discard(entry_id)
+        return True
+    return False
+
+
 # filenames may legitimately contain umlauts
 _FILE_RE = re.compile(
     r"^[A-Za-z0-9ÄÖÜäöüß][A-Za-z0-9ÄÖÜäöüß._-]*\.ya?ml$"  # english-ok
@@ -897,6 +916,7 @@ class ConfigView(_EditorView):
         except ConfigError as err:
             return self._fail(f"Configuration rejected: {err}", 422)
         _prune_removed_areas(hass, coord.entry, coord.config, candidate)
+        _PENDING_APPLY.add(coord.entry.entry_id)  # D-2026-99 see below
         hass.config_entries.async_update_entry(coord.entry, data=dict(body))
         hass.async_create_task(hass.config_entries.async_reload(coord.entry.entry_id))
         _LOGGER.info("editor wrote the house configuration (entry reloading)")

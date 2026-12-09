@@ -2537,6 +2537,63 @@ async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
     assert west_moves() == [], "no up/down/up churn around the blackout"
 
 
+async def test_editor_save_reapplies_the_saved_positions(hass: HomeAssistant) -> None:
+    """D-2026-99: saving in the editor shows its effect at once.
+
+    A plain config change respects what stands (the latch holds its
+    decision, nothing re-commands); the editor save additionally asks
+    for the re-assert — the blackout repositions the closed blind to
+    the freshly saved night position without waiting for an event."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["roles"]["blinds"] = ["cover.lr_west"]
+    lr["bounds"]["night_blind_position"] = 80
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 100})
+
+    def lr_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if c.data["entity_id"] == ["cover.lr_west"]
+        ]
+
+    # night falls — the blind closes to the configured 80 % (HA counts
+    # the open end: 20)
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    assert lr_moves() == [20]
+
+    # the number alone changes (no editor save): the latch owns the
+    # decision and the blind stands where it is — respect stays
+    moves.clear()
+    coord.store.mutate(
+        lambda cfg: cfg.areas["living_room"].bounds.__setitem__(
+            "night_blind_position", 60
+        )
+    )
+    await hass.async_block_till_done()
+    assert lr_moves() == [], "a tick never re-positions a latched decision"
+
+    # the editor save's re-assert pass: what the config asks for now
+    # goes out immediately — 60 % closed is HA's 40
+    coord.request_reapply()
+    await coord.force_recompute()
+    assert lr_moves() == [40]
+
+    # and the pass was a one-shot: after it, respect holds again
+    moves.clear()
+    await coord.force_recompute()
+    assert lr_moves() == []
+
+
 async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     """D-2026-60/61: the bedroom morning is governed by waking up.
 

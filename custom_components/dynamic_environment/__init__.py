@@ -8,6 +8,7 @@ entities/ and coordinator.py.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import ConfigEntryNotReady, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -38,7 +40,7 @@ from .const import (
     SERVICE_UNSCHEDULE_CLEAN,
 )
 from .coordinator import DynamicEnvironmentCoordinator
-from .editor import async_setup_editor
+from .editor import APPLY_AFTER_SAVE_S, async_setup_editor, consume_editor_save
 from .models import ConfigError
 from .store import ConfigStore
 
@@ -159,6 +161,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # instance-level UI (saving a configuration reloads the entry, and the
     # user should stay on the panel). Without a configured entry it just
     # shows its "no entry" status.
+    if consume_editor_save(entry.entry_id):
+        # the save pressed "apply" (D-2026-99): a beat after the world
+        # settled, the house re-asserts what the saved configuration
+        # asks for — the household sees the change while editing it
+        def _apply_saved(_now: datetime) -> None:
+            coord.request_reapply()
+
+        entry.async_on_unload(async_call_later(hass, APPLY_AFTER_SAVE_S, _apply_saved))
     for error in coord.rules.errors:
         _LOGGER.warning("ruleset problem: %s", error)
     return True

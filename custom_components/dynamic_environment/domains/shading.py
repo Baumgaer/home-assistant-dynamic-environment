@@ -154,6 +154,18 @@ class ShadingController(DomainController):
         # it is climbing — the night rhythm's direction of decision
         self._prev_elev: float | None = None
         self._rising: bool = False
+        # one re-assert round after an editor save (D-2026-99): the
+        # blackout re-positions even latched decisions this tick only
+        self._reassert_once = False
+
+    def reassert(self) -> None:
+        super().reassert()
+        for mem in self._shade.values():
+            mem.assert_next = True
+        self._reassert_once = True
+
+    def tick_finished(self) -> None:
+        self._reassert_once = False
 
     def _sun_rising(self, house: HouseView) -> bool:
         """Is the sun climbing? (D-2026-91)
@@ -560,7 +572,7 @@ class ShadingController(DomainController):
                 **facts,
             )
             return  # no rhythm trigger speaks: hold whatever the last decision was
-        if closed is want:
+        if closed is want and not self._reassert_once:
             self.note(view.area_id, f"{why} — unchanged, idle", **facts)
             return
         if await self._positions(covers, position if want else 0):
@@ -628,7 +640,7 @@ class ShadingController(DomainController):
                     entry["wake_held"] = True
                     verdict = f"schedule: {cover} up due — wake-up gate defers"
                 continue  # neither trigger speaks — hold
-            if closed is want:
+            if closed is want and not self._reassert_once:
                 entry["idle"] = "unchanged"
                 continue  # the latch already knows this decision
             if await self._positions([cover], position if want else 0):

@@ -176,6 +176,19 @@ class DomainController(ABC):
             return
         self._last_commands[(area_id, kind)] = value
 
+    def reassert(self) -> None:
+        """A config save asked to show its effect (D-2026-99): forget what
+        was last sent so the next tick re-commands what the config wants.
+        Respect layers (manual holds, venting) keep their say — a save
+        shows the household its decisions, it does not seize the devices.
+        """
+        self._last_commands.clear()
+
+    def tick_finished(  # noqa: B027  (intentional default no-op)
+        self,
+    ) -> None:
+        """End-of-tick housekeeping (base: nothing to finish)."""
+
     def purge_entity_cache(self, entity_ids: list[str]) -> None:
         """Drop the ``issue`` dedup entries targeting these entities.
 
