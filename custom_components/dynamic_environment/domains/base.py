@@ -101,6 +101,33 @@ class DomainController(ABC):
         when a target entity is missing — callers must then not record the
         world as changed.
 
+        A lamp the user promoted from a plug answers the generic power
+        services, not the light ones — HA rejects ``light.turn_on`` at a
+        switch entity (D-2026-102). A lighting power command therefore
+        fans out: light-domain targets keep the light service with all
+        its attributes, the rest go to ``homeassistant.turn_on/off``
+        with nothing but their entity — a switch cannot dim.
+        """
+        commands: list[tuple[str, str, dict[str, Any]]] = [(domain, service, payload)]
+        if domain == "light" and service in ("turn_on", "turn_off"):
+            target = payload.get("entity_id")
+            entities = target if isinstance(target, list) else [target]
+            lamps = [e for e in entities if str(e).startswith("light.")]
+            others = [e for e in entities if not str(e).startswith("light.")]
+            if others:
+                commands = []
+                if lamps:
+                    commands.append((domain, service, {**payload, "entity_id": lamps}))
+                commands.append(("homeassistant", service, {"entity_id": others}))
+        delivered = True
+        for cmd_domain, cmd_service, cmd_payload in commands:
+            if not await self._issue_one(cmd_domain, cmd_service, **cmd_payload):
+                delivered = False
+        return delivered
+
+    async def _issue_one(self, domain: str, service: str, **payload: Any) -> bool:
+        """One service call, deduplicated against what was just sent.
+
         Only the *last* command per entity survives: a different command to
         the same entity (on vs. off, new brightness) changes the world that
         any other cached command used to assume, so those entries are

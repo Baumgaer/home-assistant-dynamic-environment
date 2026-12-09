@@ -480,6 +480,8 @@
     "entity_zone_none": "keine Zone — Raumlicht",
     "entity_role": "Rolle",
     "entity_role_help": "Was bedeutet dieser Sensor für den Raum? Auto erkennt es von selbst am Sensortyp (Bewegungsmelder → Präsenz, Helligkeitssensor → Helligkeit). Wähle nur dann etwas anderes, wenn der Typ täuscht — zum Beispiel ein Bewegungsmelder im Flur, der das Licht melden soll.",
+    "role_switch_auto": "keine Beleuchtung — nur Strom",
+    "entity_role_switch_help": "Nur wenn eine Leuchte an dieser Steckdose hängt — mit einer Beleuchtungsart erscheint sie in der Beleuchtung und wird vom Haus bewegt.",
     "role_auto": "auto (nach Sensortyp)",
     "entity_speaker_hint": "Dieser Lautsprecher geht für Ansagen leiser und spricht Mitteilungen, die für diesen Raum ankommen.",
     "entity_vacuum_hint": "Saugroboter laufen über die Etage — stell sie oben auf der Etagen-Karte ein, nicht hier.",

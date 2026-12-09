@@ -3068,3 +3068,26 @@ On a Celsius instance nothing moves anywhere; the delta fields simply
 trade "K" for the household-native "°C" (identical size, familiar
 word). Changing the unit system reloads the entry, which is when the
 entities read it — no live re-formatting of half the dashboard.
+
+## D-2026-102 · A plug is not a lamp
+
+**Context.** The editor's device grouping (D-2026-78) put every
+switch and fan of a room under the lighting section — the comment
+claimed those were the buckets the coordinator fills, but the
+coordinator's auto-discovery never put a switch into a lighting role.
+So smart plugs, fan outlets and the switches of blinds all presented
+themselves as lights: too much of a good thing. A household cannot
+trust a section called *lighting* to mean lamps anymore.
+
+**Decision.** The lighting section shows lamps — domain `light` — and
+nothing else. Everything else that can be switched (switches, fans)
+rests in *Sensors & facts* first, and can be **promoted** there: a
+switch given a lighting role (or a zone) appears under the lighting,
+joins the lighting role and is driven. Promotion is the whole
+escape hatch — a real lamp hanging in a plug says so once and behaves
+like any other lamp. Driving follows suit: HA rejects ``light.turn_on``
+at a switch entity, so a lighting power command fans out where needed
+— light-domain targets keep the light service with all attributes,
+the rest receive ``homeassistant.turn_on/off`` with nothing but their
+entity, because a switch cannot dim. Auto-discovery itself never
+promotes: what the domain does not prove, the household has to say.

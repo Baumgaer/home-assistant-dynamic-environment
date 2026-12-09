@@ -436,6 +436,55 @@ async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) ->
     assert coord.house.source == "manual"
 
 
+async def test_plug_lamp_promoted_to_lighting(hass: HomeAssistant) -> None:
+    """D-2026-102: a plug drives a lamp only when the household says so.
+
+    Auto-discovery keeps plugs (and a blind's switches) out of the
+    lighting whatever stands in the room; an explicit role moves one
+    into a lighting role, and power commands reach it through the
+    generic services — HA rejects ``light.turn_on`` at a switch."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.dynamic_environment.const import ROLE_MAIN_LIGHT
+
+    reg = er.async_get(hass)
+    for name in ("lr_plug", "lr_dumb_plug"):
+        entry = reg.async_get_or_create(
+            "switch", "test", name, suggested_object_id=name
+        )
+        reg.async_update_entity(entry.entity_id, area_id="living_room")
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["entities"] = {
+        "switch.lr_plug": {"role": "main_light"},
+    }
+    # _apply_auto buckets live states — both plugs must be present at setup
+    hass.states.async_set("switch.lr_plug", "off")
+    hass.states.async_set("switch.lr_dumb_plug", "off")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    area = coord.config.areas["living_room"]
+    assert "switch.lr_plug" in area.role(ROLE_MAIN_LIGHT), "promoted by role"
+    assert "switch.lr_dumb_plug" not in area.role(ROLE_MAIN_LIGHT)
+
+    lighting = next(c for c in coord.controllers if c.domain == "lighting")
+    light_calls = async_mock_service(hass, "light", "turn_on")
+    power_calls = async_mock_service(hass, "homeassistant", "turn_on")
+    # issue() never fires at ghosts — the states must exist
+    hass.states.async_set("light.lr_ceiling", "off")
+    hass.states.async_set("switch.lr_plug", "off")
+    assert await lighting.issue(
+        "light",
+        "turn_on",
+        entity_id=["light.lr_ceiling", "switch.lr_plug"],
+        brightness=200,
+    )
+    assert [c.data["entity_id"] for c in light_calls] == [["light.lr_ceiling"]]
+    assert light_calls[0].data["brightness"] == 200
+    assert [c.data for c in power_calls] == [{"entity_id": ["switch.lr_plug"]}], (
+        "a switch takes power, not brightness"
+    )
+
+
 async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     on_calls = async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")

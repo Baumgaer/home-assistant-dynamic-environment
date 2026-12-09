@@ -485,9 +485,11 @@ const DOMAIN_ICONS = {
 
 // which device domains live inside which controller section (D-2026-78);
 // anything not listed here is a fact provider and lands in "Sensors &
-// facts" — the same buckets the coordinator's auto-discovery fills
+// facts" — the same buckets the coordinator's auto-discovery fills.
+// Lighting shows lamps only (D-2026-102): a plug or a blind's switch is
+// not a lamp by domain — it joins the lighting by an explicit role.
 const DEVICE_DOMAINS = {
-  lighting: ["light", "switch", "fan"],
+  lighting: ["light"],
   shading: ["cover"],
   heating: ["climate", "water_heater"],
   tasks: ["vacuum"],
@@ -2340,6 +2342,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
           )
         )
       );
+      if (ent.domain === "switch") {
+        // a plug normally just feeds power — a lamp hanging in it is
+        // said here, and the plug then joins the lighting (D-2026-102)
+        const lampRoles = Object.entries(meta.roles || {}).filter(
+          ([, spec]) => (spec.domains || []).includes("lighting")
+        );
+        body.appendChild(
+          this._fieldRow(
+            this._t("editor.entity_role", "Role"),
+            this._t(
+              "editor.entity_role_switch_help",
+              "Only when a lamp hangs in this plug — with a lighting type it shows up and moves under the lighting."
+            ),
+            selectBox(
+              [
+                {
+                  id: "",
+                  label: this._t(
+                    "editor.role_switch_auto",
+                    "no lighting — just power"
+                  ),
+                },
+                ...lampRoles.map(([role]) => ({
+                  id: role,
+                  label: this._t(`editor.role_names.${role}`, role),
+                })),
+              ],
+              lampRoles.some(([role]) => role === conf.role) ? conf.role : "",
+              (v) => {
+                conf.role = v;
+                this._cfgDirty();
+              }
+            )
+          )
+        );
+      }
     } else if (ent.domain === "cover") {
       // a cover's whole opening editor lives in the sheet (D-2026-79)
       win = (area.windows || []).find((x) => x.cover === ent.id) || null;
@@ -3322,6 +3360,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // One expandable block per controller (D-2026-78): every domain shows,
   // the header's power switch turns the controller on and off, and the
   // devices it drives sit inside it. New rooms start with all domains on.
+  // a device the household explicitly told what it is shows up in that
+  // controller's section even where its domain alone would not put it
+  // (D-2026-102: a lamp on a plug, promoted to a light role or a zone)
+  _promotedTo(domain, area, ent, meta) {
+    if (domain === "shading") return false; // openings frame their own rows
+    const conf = (area.entities || {})[ent.id];
+    if (!conf) return false;
+    const roles = meta.roles || {};
+    if (conf.role && (roles[conf.role]?.domains || []).includes(domain)) return true;
+    return domain === "lighting" && !!conf.zone;
+  }
+
   _domainSections(areaId, area, cls) {
     const z = this._state;
     const meta = z.cfg.meta;
@@ -3333,7 +3383,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const specs = Object.entries(meta.bounds).filter(
         ([, s]) => s.domain === d && s.ui !== false
       );
-      const devices = listed.filter((e) => DEVICE_DOMAINS[d]?.includes(e.domain));
+      const devices = listed.filter(
+        (e) => DEVICE_DOMAINS[d]?.includes(e.domain) || this._promotedTo(d, area, e, meta)
+      );
       const out = devices.filter((e) => (area.opt_out || []).includes(e.id)).length;
       const on = area.domains[d] !== false;
       const groupRoles = this._domainRoles(d, area, meta);
