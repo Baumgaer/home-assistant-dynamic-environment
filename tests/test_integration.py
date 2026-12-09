@@ -2636,6 +2636,44 @@ async def test_shading_bounds_mirror_the_dashboard_count(hass: HomeAssistant) ->
     assert float(hass.states.get(entity).state) == 70
 
 
+async def test_temperature_bounds_speak_the_instance_unit(hass: HomeAssistant) -> None:
+    """D-2026-101: configured Celsius, shown in the instance's unit.
+
+    On a Fahrenheit instance the number entities carry °F values —
+    absolute temperatures shift and scale, deltas only scale (2 °C of
+    setback are 3.6 °F, never 35.6) — and typed figures land back in
+    the store as Celsius."""
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    raw = raw_for_test_house()
+    lr = raw["areas"]["living_room"]
+    lr["domains"]["heating"] = True
+    lr["bounds"]["comfort_temp"] = 21.0
+    lr["bounds"]["eco_delta"] = 2.0
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    comfort = "number.dynamic_environment_living_room_comfort_temp"
+    eco = "number.dynamic_environment_living_room_eco_delta"
+
+    state = hass.states.get(comfort)
+    assert float(state.state) == pytest.approx(69.8)
+    assert state.attributes["unit_of_measurement"] == "°F"
+    assert float(state.attributes["min"]) == pytest.approx(41)  # 5 °C
+    assert float(state.attributes["max"]) == pytest.approx(86)  # 30 °C
+
+    eco_state = hass.states.get(eco)
+    assert float(eco_state.state) == pytest.approx(3.6), "a delta scales, never shifts"
+    assert float(eco_state.attributes["max"]) == pytest.approx(18)  # 10 °C
+
+    # typing 72.5 °F stores 22.5 °C — the canon stays Celsius
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": comfort, "value": 72.5}, blocking=True
+    )
+    stored = coord.config.areas["living_room"].bounds["comfort_temp"]
+    assert stored == pytest.approx(22.5)
+
+
 async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     """D-2026-60/61: the bedroom morning is governed by waking up.
 

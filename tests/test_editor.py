@@ -268,6 +268,14 @@ async def test_editor_config_api_reports_cover_direction(
     assert meta["bounds"]["shade_position"]["dash"] is True
     assert meta["bounds"]["vent_position"]["dash"] is True
     assert meta["bounds"]["lux_min"]["dash"] is False
+    # D-2026-101: temperature bounds arrive typed — on this °C instance
+    # the frame is Celsius and the panel converts only if the instance
+    # speaks another unit
+    assert meta["bounds"]["comfort_temp"]["temp"] == "abs"
+    assert meta["bounds"]["comfort_temp"]["unit"] == "°C"
+    assert meta["bounds"]["eco_delta"]["temp"] == "delta"
+    assert meta["bounds"]["eco_delta"]["unit"] == "°C"
+    assert meta["bounds"]["lux_min"]["temp"] == ""
 
 
 async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> None:

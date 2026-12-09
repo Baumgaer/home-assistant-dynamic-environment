@@ -51,6 +51,7 @@ from .engine.rules import RuleError, load_rules
 from .models import ConfigError, WindowConfig
 from .models import dump as dump_config
 from .models import parse as parse_config
+from .units import to_display
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -858,6 +859,9 @@ class ConfigView(_EditorView):
             )
         for rows in area_entities.values():
             rows.sort(key=lambda r: (r["domain"], r["name"].lower()))
+        # the unit temperatures speak on this instance (D-2026-101) —
+        # the same unit system the dashboard thermostats use
+        unit_of = hass.config.units.temperature_unit
         meta = {
             "classes": sorted(AREA_CLASSES),
             "domains": list(V1_DOMAINS),
@@ -896,11 +900,31 @@ class ConfigView(_EditorView):
             "bounds": {
                 name: {
                     "domain": spec.domain,
-                    "default": spec.default,
-                    "min": spec.min,
-                    "max": spec.max,
-                    "step": spec.step,
-                    "unit": spec.unit,
+                    # temperature bounds arrive in the instance's unit
+                    # system (D-2026-101) — the panel only converts the
+                    # typed and stored figures, the frame around them
+                    # (default, range, step, unit) is already converted
+                    "default": (
+                        to_display(spec.default, unit_of, spec.temp == "delta")
+                        if spec.temp
+                        else spec.default
+                    ),
+                    "min": (
+                        to_display(spec.min, unit_of, spec.temp == "delta")
+                        if spec.temp
+                        else spec.min
+                    ),
+                    "max": (
+                        to_display(spec.max, unit_of, spec.temp == "delta")
+                        if spec.temp
+                        else spec.max
+                    ),
+                    # a step is always a difference
+                    "step": (
+                        to_display(spec.step, unit_of, True) if spec.temp else spec.step
+                    ),
+                    "unit": unit_of if spec.temp else spec.unit,
+                    "temp": spec.temp,
                     "dash": name in COVER_PERCENT_BOUNDS,
                     "ui": spec.ui,
                 }

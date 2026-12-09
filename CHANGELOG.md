@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Temperatures read like the rest of the house.** The heating
+  settings asked for reductions in "K" — eco 2 K, night 2.5 K —
+  which reads as Kelvin and is not how anyone at home talks about a
+  thermostat. Stored figures stay Celsius underneath (no migration);
+  every surface — dashboard number entities and the editor's fields —
+  now speaks the instance's unit system, the same one the thermostat
+  cards follow, so no second unit setting is needed anywhere. On a
+  Celsius instance the deltas simply show "°C"; on Fahrenheit or
+  Kelvin systems absolute temperatures shift and scale (21 °C read
+  69.8 °F) while reductions scale only — 2 °C of setback are 3.6 °F,
+  never 35.6 (D-2026-101).
 - **Shading percents now read like the cover card.** The editor said
   "Never more open than 60" while the dashboard card of the same blind
   read "zu 40 % geöffnet" — one decision in two counting directions

@@ -327,6 +327,11 @@ class BoundSpec:
     max: float
     step: float = 1.0
     unit: str | None = None
+    #: Temperature bound: stored canon is Celsius, presentation follows
+    #: the instance's unit system (D-2026-101). "abs" = a temperature,
+    #: "delta" = a difference (which scales but never shifts: 2 °C are
+    #: 3.6 °F, not 35.6 °F); "" = not a temperature.
+    temp: str = ""
     #: Offer this bound in the editor. False = the calendar or another
     #: first-class setting owns the decision (D-2026-46: the cleaning
     #: window is calendar days now); the bound still works as an entity.
@@ -369,20 +374,74 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         # times carry their own from-to band now, so no room-wide slack
         # is needed; the loader strips the old bound
         # -- heating ---------------------------------------------------------
-        BoundSpec("comfort_temp", DOMAIN_HEATING, 21.0, 5, 30, step=0.5, unit="°C"),
-        BoundSpec("eco_delta", DOMAIN_HEATING, 2.0, 0, 10, step=0.5, unit="K"),
-        BoundSpec("eco_deep_delta", DOMAIN_HEATING, 5.0, 0, 10, step=0.5, unit="K"),
-        BoundSpec("sleep_delta", DOMAIN_HEATING, 2.5, 0, 10, step=0.5, unit="K"),
+        BoundSpec(
+            "comfort_temp",
+            DOMAIN_HEATING,
+            21.0,
+            5,
+            30,
+            step=0.5,
+            unit="°C",
+            temp="abs",
+        ),
+        BoundSpec(
+            "eco_delta",
+            DOMAIN_HEATING,
+            2.0,
+            0,
+            10,
+            step=0.5,
+            unit="°C",
+            temp="delta",
+        ),
+        BoundSpec(
+            "eco_deep_delta",
+            DOMAIN_HEATING,
+            5.0,
+            0,
+            10,
+            step=0.5,
+            unit="°C",
+            temp="delta",
+        ),
+        BoundSpec(
+            "sleep_delta",
+            DOMAIN_HEATING,
+            2.5,
+            0,
+            10,
+            step=0.5,
+            unit="°C",
+            temp="delta",
+        ),
         BoundSpec("eco_deep_min", DOMAIN_HEATING, 60, 0, 1440, unit="min"),
         BoundSpec("quick_trip_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
         BoundSpec("resume_buffer_min", DOMAIN_HEATING, 20, 0, 240, unit="min"),
         BoundSpec("preset_hold_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
         BoundSpec(
-            "setback_hysteresis_k", DOMAIN_HEATING, 0.5, 0, 5, step=0.1, unit="K"
+            "setback_hysteresis_k",
+            DOMAIN_HEATING,
+            0.5,
+            0,
+            5,
+            step=0.1,
+            unit="°C",
+            temp="delta",
         ),
         BoundSpec("max_changes_per_day", DOMAIN_HEATING, 12, 0, 96),
-        BoundSpec("frost_min", DOMAIN_HEATING, 5.0, 0, 15, step=0.5, unit="°C"),
-        BoundSpec("consideration_delta", DOMAIN_HEATING, 1.0, 0, 5, step=0.5, unit="K"),
+        BoundSpec(
+            "frost_min", DOMAIN_HEATING, 5.0, 0, 15, step=0.5, unit="°C", temp="abs"
+        ),
+        BoundSpec(
+            "consideration_delta",
+            DOMAIN_HEATING,
+            1.0,
+            0,
+            5,
+            step=0.5,
+            unit="°C",
+            temp="delta",
+        ),
         BoundSpec("eco_delay_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
         # venting buffers (D-2026-36): how long a window must stay open
         # before the heating steps back — and how long it waits after

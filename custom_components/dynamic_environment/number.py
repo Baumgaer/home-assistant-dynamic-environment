@@ -11,6 +11,7 @@ from .const import BOUNDS, BOUNDS_BY_DOMAIN, COVER_PERCENT_BOUNDS, DOMAIN
 from .coordinator import DynamicEnvironmentCoordinator
 from .entities import DEEntityBase, async_precreate
 from .models import ConfigError
+from .units import to_display, to_stored
 
 
 async def async_setup_entry(
@@ -48,10 +49,23 @@ class Bound(DEEntityBase, NumberEntity):
         self._area_id = area_id
         self._bound = bound
         self._mirror = bound in COVER_PERCENT_BOUNDS
-        self._attr_native_min_value = spec.min
-        self._attr_native_max_value = spec.max
-        self._attr_native_step = spec.step
-        self._attr_native_unit_of_measurement = spec.unit
+        # temperature bounds speak the instance's unit system (D-2026-101,
+        # read once at setup — changing the unit system reloads anyway);
+        # the stored canon underneath stays Celsius
+        self._temp = spec.temp
+        self._delta = spec.temp == "delta"
+        if spec.temp:
+            self._unit = coord.hass.config.units.temperature_unit
+            self._attr_native_unit_of_measurement = self._unit
+            self._attr_native_min_value = to_display(spec.min, self._unit, self._delta)
+            self._attr_native_max_value = to_display(spec.max, self._unit, self._delta)
+            # a step is a difference whatever the bound is
+            self._attr_native_step = to_display(spec.step, self._unit, True)
+        else:
+            self._attr_native_min_value = spec.min
+            self._attr_native_max_value = spec.max
+            self._attr_native_step = spec.step
+            self._attr_native_unit_of_measurement = spec.unit
 
     @property
     def native_value(self) -> float:
@@ -62,6 +76,8 @@ class Bound(DEEntityBase, NumberEntity):
         # devices that count from the open end
         if self._mirror and self.coord.shading_shows_open(self._area_id):
             return 100 - value
+        if self._temp:
+            return to_display(value, self._unit, self._delta)
         return value
 
     async def async_set_native_value(self, value: float) -> None:
@@ -70,6 +86,8 @@ class Bound(DEEntityBase, NumberEntity):
         value = max(
             self._attr_native_min_value, min(value, self._attr_native_max_value)
         )
+        if self._temp:
+            value = to_stored(value, self._unit, self._delta)
 
         def apply(cfg) -> None:  # cfg: HouseConfig
             cfg.areas[self._area_id].bounds[self._bound] = value

@@ -3532,9 +3532,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _boundRow(area, name, spec) {
     const row = document.createElement("div");
     row.className = "de-fieldRow";
-    // shading percents speak the room's counting (D-2026-100)
+    // shading percents speak the room's counting (D-2026-100);
+    // temperatures speak the instance's unit system (D-2026-101) —
+    // the frame (default, min, max, step, unit) arrives converted,
+    // only the figures themselves travel through these two
     const mirror = spec.dash && this._roomDashOpen(area);
-    const shown = (v) => (mirror ? 100 - v : v);
+    const kind = spec.temp || null;
+    const shown = (v) => {
+      if (mirror) return 100 - v;
+      return kind ? tempToDisplay(v, kind, spec.unit) : v;
+    };
+    const stored = (v) => {
+      if (mirror) return 100 - v;
+      return kind ? tempToStored(v, kind, spec.unit) : v;
+    };
     const input = document.createElement("input");
     input.type = "number";
     input.min = spec.min;
@@ -3542,15 +3553,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
     input.step = spec.step;
     const set = area.bounds?.[name];
     input.value = set == null ? "" : shown(set);
-    input.placeholder = `${shown(spec.default)}`;
+    const defShown = mirror ? 100 - spec.default : spec.default;
+    input.placeholder = `${defShown}`;
     input.title = this._tf(
       "editor.default_hint",
-      { value: `${shown(spec.default)}${spec.unit ? " " + spec.unit : ""}` },
+      { value: `${defShown}${spec.unit ? " " + spec.unit : ""}` },
       `default: ${spec.default}`
     );
     input.addEventListener("change", () => {
       if (input.value === "") delete area.bounds[name];
-      else area.bounds[name] = shown(Number(input.value));
+      else area.bounds[name] = stored(Number(input.value));
       this._cfgEdited();
     });
     const label = labelText(this._t(`editor.bounds.${name}.label`, name));
@@ -4283,6 +4295,21 @@ function numberField(label, help, value, onChange, { min, max, step } = {}) {
   row.append(labelText(label), input);
   if (help) row.appendChild(el("div", { class: "de-fieldHelp", text: help }));
   return row;
+}
+
+function tempToDisplay(v, kind, unit) {
+  // D-2026-101: the config stores Celsius; the field speaks the
+  // instance's unit system. Deltas are differences — they scale, they
+  // never shift (a 2 °C setback is 3.6 °F, not 35.6 °F).
+  if (unit === "°F") return Number((kind === "delta" ? v * 1.8 : v * 1.8 + 32).toFixed(2));
+  if (unit === "K") return Number((kind === "delta" ? v : v + 273.15).toFixed(2));
+  return v;
+}
+
+function tempToStored(v, kind, unit) {
+  if (unit === "°F") return Number((kind === "delta" ? v / 1.8 : (v - 32) / 1.8).toFixed(2));
+  if (unit === "K") return Number((kind === "delta" ? v : v - 273.15).toFixed(2));
+  return v;
 }
 
 function optionalNumber(value, onChange, min, max, step, mirror) {

@@ -3044,3 +3044,27 @@ unknown devices follow the documented convention. Percent bounds get a
 "drives down" became direction-neutral. The room verdict falls to
 mirroring whenever *any* of its covers counts the HA way — mixed rooms
 are rare, the common case is what must feel effortless.
+
+## D-2026-101 · Temperatures speak the instance's unit system
+
+**Context.** The heating configuration showed its reductions as "K"
+— 2 K eco, 2.5 K night — which a German household reads as Kelvin
+and correctly distrusts: nobody at home sets a thermostat in Kelvin.
+The question came up whether the integration should ask for the unit
+itself (its own setting, the home location, an environment source).
+
+**Decision.** It does not ask — the question is asked once per home
+already: the instance's unit system, the same one its thermostat
+cards follow. A second knob inside the integration could only ever
+contradict the dashboard. So the **stored canon stays Celsius** (no
+migration, rules and logs keep their Celsius figures) and **every
+presentation converts** with `hass.config.units.temperature_unit`:
+the number entities, the editor's fields and their frame (default,
+range, step, unit travel pre-converted, marked `temp: abs|delta`).
+Absolute temperatures shift and scale (21 °C read 69.8 °F); deltas
+are differences and only ever scale — a setback of 2 °C is 3.6 °F,
+never 35.6 — and steps count as differences whatever the bound is.
+On a Celsius instance nothing moves anywhere; the delta fields simply
+trade "K" for the household-native "°C" (identical size, familiar
+word). Changing the unit system reloads the entry, which is when the
+entities read it — no live re-formatting of half the dashboard.
