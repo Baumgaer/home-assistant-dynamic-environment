@@ -377,6 +377,8 @@ fullCfg.area_entities.kitchen.push({
 });
 fullCfg.config.areas.kitchen.entities = {
   "light.kitchen_deco": { role: "none", light_type: "main", zone: "", kind: "window" },
+  // a switch that says it is a socket (D-2026-109): a fact, never a device
+  "switch.kitchen_power": { role: "outlet", light_type: "main", zone: "", kind: "window" },
 };
 view._state = {
   collapsed: new Set(),
@@ -497,6 +499,26 @@ if (retiredBadge !== "no role — fact only") {
   process.exit(1);
 }
 delete kitchen.entities["light.retired_probe"];
+// the socket truth (D-2026-109): a switch labelled as an outlet rests
+// among the facts alone — never steered, never masquerading as a lamp
+const socketMentions = pageText.split("Power Strip").length - 1;
+if (socketMentions !== 1) {
+  console.error(
+    `FAIL: socket switch should rest in the facts alone, seen ${socketMentions}x`
+  );
+  process.exit(1);
+}
+kitchen.entities["switch.socket_probe"] = { role: "outlet" };
+const socketBadge = view._entityBadge(kitchen, {
+  id: "switch.socket_probe",
+  domain: "switch",
+  device_class: null,
+});
+if (socketBadge !== "plug") {
+  console.error(`FAIL: socket badge says ${JSON.stringify(socketBadge)}`);
+  process.exit(1);
+}
+delete kitchen.entities["switch.socket_probe"];
 // the sheets' one type question, same everywhere: auto, conversion,
 // retirement — details only where the device really is a lamp
 const captureSheet = (fn) => {
@@ -526,6 +548,79 @@ const sheetNeedles = (text, must, mustNot, who) => {
 };
 const AUTO = "auto (by device type)";
 const NONE = "no role — fact only";
+// read the type field's real option values out of the captured sheet:
+// the select whose values include "none" is the one being asked here
+const sheetOptionIds = (fn) => {
+  let body = null;
+  const real = view._sheet;
+  view._sheet = (title, subtitle, b, onDone) => {
+    body = b;
+  };
+  try {
+    fn();
+  } finally {
+    view._sheet = real;
+  }
+  const selects = [];
+  const walk = (n) => {
+    for (const c of n.children || []) {
+      if (String(c.tagName).toUpperCase() === "SELECT") selects.push(c);
+      walk(c);
+    }
+  };
+  if (body) walk(body);
+  for (const sel of selects) {
+    const vals = (sel.children || [])
+      .filter((o) => String(o.tagName).toUpperCase() === "OPTION")
+      .map((o) => o.value);
+    if (vals.includes("none")) return vals;
+  }
+  return [];
+};
+const wantOptions = (got, want, who) => {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    console.error(`FAIL: ${who} type options are ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    process.exit(1);
+  }
+};
+// the type field per device family (D-2026-109): only a switch may
+// state that it is really a plug; every sheet keeps auto and retirement
+wantOptions(
+  sheetOptionIds(() =>
+    view._deviceSheet("kitchen", kitchen, {
+      id: "switch.type_probe",
+      domain: "switch",
+      name: "Probe",
+      device_class: null,
+    })
+  ),
+  ["", "leuchte", "outlet", "none"],
+  "switch"
+);
+wantOptions(
+  sheetOptionIds(() =>
+    view._deviceSheet("kitchen", kitchen, {
+      id: "light.type_probe",
+      domain: "light",
+      name: "Probe",
+      device_class: null,
+    })
+  ),
+  ["", "leuchte", "none"],
+  "light"
+);
+wantOptions(
+  sheetOptionIds(() =>
+    view._deviceSheet("kitchen", kitchen, {
+      id: "fan.type_probe",
+      domain: "fan",
+      name: "Probe",
+      device_class: null,
+    })
+  ),
+  ["", "leuchte", "none"],
+  "fan"
+);
 sheetNeedles(
   captureSheet(() => view._deviceSheet("kitchen", kitchen, deco)),
   [AUTO, NONE],

@@ -671,6 +671,45 @@ async def test_lighting_auto_flow_and_override(hass: HomeAssistant) -> None:
     assert ["light.lr_ceiling"] in lit_now, "released lamp must follow the look"
 
 
+async def test_outlet_role_names_the_socket_under_the_switch(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-109: the truth label for a switch HA cannot know is a plug.
+
+    Some sockets never report their outlet class — the role *outlet*
+    states the truth the household knows: the thing is driven by no
+    controller and senses nothing, and above all it never masquerades
+    as a lamp, not even when a hand-written config lets a zone ride
+    along.
+    """
+    async_mock_service(hass, "homeassistant", "turn_on")
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    entry = reg.async_get_or_create(
+        "switch", "test", "kitchen_socket", suggested_object_id="kitchen_socket"
+    )
+    reg.async_update_entity(entry.entity_id, area_id="kitchen")
+    hass.states.async_set("switch.kitchen_socket", "off")
+    raw = raw_for_test_house()
+    raw["global"]["zones"] = {
+        "sofa": {"presence": [], "rooms": ["kitchen"], "sleep": False}
+    }
+    raw["areas"]["kitchen"]["entities"] = {
+        # a hand-edited config may pair the truth with a zone — the
+        # outlet still rides no zone light
+        "switch.kitchen_socket": {"role": "outlet", "zone": "sofa"},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    kit = coord.config.areas["kitchen"]
+    assert "switch.kitchen_socket" not in kit.role("main_light")
+    assert "switch.kitchen_socket" in kit.role("outlet"), "the label survives"
+    assert not kit.controlled_by("switch.kitchen_socket")
+    zone = kit.zones["sofa"]
+    assert [light.entity for light in zone.lights] == [], "a socket is no lamp"
+
+
 async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     """Legacy parity: an empty room is a fresh start (deaktivierte_lampe)."""
     async_mock_service(hass, "light", "turn_on")

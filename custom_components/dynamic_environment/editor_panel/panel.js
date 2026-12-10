@@ -2226,11 +2226,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const all = (z.cfg.area_entities || {})[areaId] || [];
     // what a controller steers is no fact — promoted devices (a plug
     // lamp, D-2026-104) live in their section alone; a retired entity
-    // (role none, D-2026-105) is a fact even where its type says otherwise
-    const factOnly = (e) => ((area.entities || {})[e.id] || {}).role === "none";
+    // (role none, D-2026-105) and a switch labelled as the socket it
+    // is (D-2026-109) are facts even where their type says otherwise
+    const plainFact = (e) =>
+      ["none", "outlet"].includes(((area.entities || {})[e.id] || {}).role);
     const listed = all.filter(
       (e) =>
-        factOnly(e) ||
+        plainFact(e) ||
         (!DEVICE_DOMAIN_SET.has(e.domain) &&
           !this._promotedTo("lighting", area, e, z.cfg.meta))
     );
@@ -2321,6 +2323,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const conf = (area.entities || {})[ent.id];
     if (conf && conf.role === "none")
       return this._t("editor.role_none", "no role — fact only");
+    if (conf && conf.role === "outlet") return t("outlet", "plug");
     if (conf && conf.role) return this._t(`editor.role_names.${conf.role}`, conf.role);
     const dc = ent.device_class;
     switch (ent.domain) {
@@ -2385,6 +2388,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     ];
     if (deviceLike)
       roleOpts.push({ id: "leuchte", label: this._t("editor.role_as_lamp", "lamp") });
+    if (ent.domain === "switch")
+      // a switch may state the truth Home Assistant could not read
+      // from its missing outlet class — a plug is informed about,
+      // never driven, so this labels rather than converts (D-2026-109)
+      roleOpts.push({ id: "outlet", label: this._t("editor.role_outlet", "plug") });
     if (sensorLike)
       roleOpts.push(
         ...Object.entries(meta.roles || {})
@@ -2420,7 +2428,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           // promoting keeps an already-chosen kind; anything demoting
           // gives the zone back with it — the zone rode on the lamp
           conf.role = v === "leuchte" ? (asLamp ? conf.role : "main_light") : v;
-          if (v === "" || v === "none") conf.zone = "";
+          if (v === "" || v === "none" || v === "outlet") conf.zone = "";
           this._cfgDirty();
         })
       )

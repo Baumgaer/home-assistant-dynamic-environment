@@ -185,6 +185,11 @@ ALL_DOMAINS: Final[tuple[str, ...]] = V1_DOMAINS + V2_DOMAINS
 #: even for entities whose type would auto-join a controller, e.g. a
 #: lamp Home Assistant mislabelled as a light (D-2026-105)
 ROLE_NONE: Final = "none"
+#: a switch that is really a socket — the truth label Home Assistant
+#: could not read from a missing outlet device class. Like ROLE_NONE it
+#: belongs to no controller; it only tells the household what stands
+#: there (D-2026-109)
+ROLE_OUTLET: Final = "outlet"
 ROLE_MAIN_LIGHT: Final = "main_light"
 ROLE_AMBIENT_LIGHT: Final = "ambient_light"
 ROLE_TASK_LIGHT: Final = "task_light"

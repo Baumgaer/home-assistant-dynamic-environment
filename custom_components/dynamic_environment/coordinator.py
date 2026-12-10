@@ -69,6 +69,7 @@ from .const import (
     ROLE_MAIN_LIGHT,
     ROLE_NIGHT_LIGHT,
     ROLE_NONE,
+    ROLE_OUTLET,
     ROLE_PRESENCE,
     ROLE_REGISTRY,
     ROLE_SPEAKER,
@@ -544,7 +545,7 @@ class DynamicEnvironmentCoordinator:
                         ZoneLight(entity=eid, type=conf.light_type)
                         for eid, conf in sorted(area.entities.items())
                         if conf.zone == name
-                        and conf.role != ROLE_NONE
+                        and conf.role not in (ROLE_NONE, ROLE_OUTLET)
                         and area.participates(eid)
                         and eid.split(".", 1)[0] in ("light", "switch", "fan")
                     ],

@@ -5,6 +5,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **A switch can now say it is a plug.** Many sockets never report
+  Home Assistant's outlet device class, so the house called them
+  switches with no way to object. The type field offers *plug* for
+  switches: a truth label like *no role* — steered by no controller,
+  riding no zone light, and its flips are never held as a hand
+  against the integration. The full conversion matrix was audited on
+  the way: every other answer stays absent exactly where the target
+  controller could not consume the source (D-2026-109).
+
 ### Fixed
 - **Switches, sensors and facts are now named what Home Assistant
   calls them.** Every switch was badged *plug* — only the outlet

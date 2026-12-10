@@ -83,6 +83,7 @@ from .const import (
     PERSON_CONF_WAKE_TIMES,
     ROLE_BLINDS,
     ROLE_NONE,
+    ROLE_OUTLET,
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
     SHADE_DOWN_TRIGGERS,
@@ -214,7 +215,8 @@ class EntityConfig:
 
     #: role the auto-detection would otherwise derive from the entity's
     #: domain/device class; "" keeps the auto role, ROLE_NONE makes the
-    #: entity a plain fact no controller claims (D-2026-105)
+    #: entity a plain fact no controller claims (D-2026-105), ROLE_OUTLET
+    #: labels a switch as the socket it is (D-2026-109)
     role: str = ""
     light_type: str = "main"  # one of const.LIGHT_TYPES
     #: global zone name this lamp joins; "" = plain room light
@@ -224,7 +226,11 @@ class EntityConfig:
     kind: str = "window"
 
     def __post_init__(self) -> None:
-        if self.role and self.role not in ROLE_REGISTRY and self.role != ROLE_NONE:
+        if (
+            self.role
+            and self.role not in ROLE_REGISTRY
+            and self.role not in (ROLE_NONE, ROLE_OUTLET)
+        ):
             raise ConfigError(f"entity setting: unknown role '{self.role}'")
         if self.light_type not in LIGHT_TYPES:
             raise ConfigError(f"entity setting: unknown light type '{self.light_type}'")
@@ -532,6 +538,12 @@ class AreaConfig:
         """
         if not self.participates(entity_id) or self.retired(entity_id):
             return False
+        conf = self.entities.get(entity_id)
+        if conf is not None and conf.role == ROLE_OUTLET:
+            # the socket truth (D-2026-109): labelled, steered by no
+            # controller — a flip here is an appliance or an automation,
+            # never a hand against the integration
+            return False
         if entity_id in self.membership:
             return True
         if any(entity_id in members for members in self.auto.values()):
@@ -730,7 +742,9 @@ _GLOBAL_ZONE_SCHEMA = vol.Schema(
 
 _ENTITY_CONF_SCHEMA = vol.Schema(
     {
-        vol.Optional("role", default=""): vol.Any("", ROLE_NONE, vol.In(ROLE_REGISTRY)),
+        vol.Optional("role", default=""): vol.Any(
+            "", ROLE_NONE, ROLE_OUTLET, vol.In(ROLE_REGISTRY)
+        ),
         vol.Optional("light_type", default="main"): vol.In(LIGHT_TYPES),
         vol.Optional("zone", default=""): str,
         vol.Optional("kind", default="window"): vol.In(("window", "door")),

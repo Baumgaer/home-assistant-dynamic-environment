@@ -3250,3 +3250,45 @@ entity says *no role — fact only*. The icon table gained the same
 classes. Classification and strings only: stored data, role ids and
 behaviour are untouched — the row finally tells the truth it always
 meant to.
+
+## D-2026-109 · Every type question, all of its honest answers
+
+**Context.** The type field had grown one conversion per family but
+had never been audited as a whole: could every entity become
+everything it truthfully is, and was every offered answer actually
+meaningful? The question that exposed the gap — "why can a switch
+become a lamp but not a plug?" — names a real household need: many
+sockets never report Home Assistant's `outlet` device class, so the
+house calls them switches and the household cannot say otherwise.
+
+**Decision.** A conversion is honest exactly when the target's
+consumer can consume the source — the role registry's declared
+domains are the contract. The full matrix, · meaning "impossible by
+that contract" and therefore correctly absent:
+
+| from ↓ · to → | lamp | window/door | heating | speaker | robot | live roles | plug | no role |
+|---|---|---|---|---|---|---|---|---|
+| light | pin | · | · | · | · | · | · | ✓ |
+| switch | ✓ | · | · | · | · | · | **✓ new** | ✓ |
+| fan | ✓ | · | · | · | · | · | · | ✓ |
+| cover | · | ✓ (kind) | · | · | · | · | · | ✓ |
+| climate | · | · | ✓ auto | · | · | · | · | ✓ |
+| media_player | · | · | · | ✓ auto | · | · | · | ✓ |
+| vacuum | · | · | · | · | ✓ floor | · | · | ✓ |
+| binary_sensor | · | · | · | · | · | ✓ by class | · | ✓ |
+| sensor | · | · | · | · | · | ✓ by class | · | ✓ |
+
+Lamp reaches light, switch and fan because a promoted lamp is driven
+through the domain-neutral switch services; heating stops at climate
+because its service is `climate.set_temperature`; live roles follow
+each role's declared domains (only the dead legacy `contact` ever
+accepted switches — retired by D-2026-46); a media player could be
+powered but never *means* light, and offering it would promise a lamp
+that cannot dim. **Plug** joins as the first *truth label*: like
+*no role* it belongs to no controller — it only states what stands
+there, offered for switches alone, where the class HA could not read
+is the household's known fact. An outlet is steered by nothing, rides
+no zone light, and its flips are never a hand against the
+integration (D-2026-53): `controlled_by` answers no to label-only
+roles. Domains that neither inform nor are driven (button, scene,
+update, …) stay unlisted entirely — an inert fact informs nothing.
