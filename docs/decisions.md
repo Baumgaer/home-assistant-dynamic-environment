@@ -3368,15 +3368,30 @@ its own will now truly sleeps its own night, and its gate defers
 bedroom blinds the way the house gate defers the house. Lying in bed
 is not sleeping: the bedroom gate asks.
 
-**Editor.** The gate rows became the automation editor's block
-palette, inline: And/Or/Not as building blocks (the word switchable in
-place), State/Value/Time as conditions, nesting without limit. Entity
-leaves use the entity picker; states and attribute values are free
-text *with* suggestions — the domain's common states, the entity's
-real attributes, its current values — pick where the world offers
+**Editor.** The gate rows became the automation editor's popup
+culture, inline. Wherever a stack lives, its conditions rest as quiet
+summary rows — one line that says what the node asks; the pencil
+opens the condition's edit popup, the plus opens the palette popup
+with the building blocks first (And/Or/Not, each describing what it
+combines) and the conditions after (State/Value/Time). Inside the
+edit popup a group stacks its children as cards in the floors' and
+rooms' own visual language — caret, icon, summary, collapsible,
+delete in the head — and a child's card builds its body only when it
+is opened for the first time. Editing is live like the device sheet;
+the head's discard button rewinds the whole node. Entity leaves use
+the entity picker; states and attribute values are free text *with*
+suggestions — the domain's common states, the entity's real
+attributes, its current values — pick where the world offers
 choices, type where it does not. Time leaves get the wake bands'
 weekday chips. Half-typed conditions never leave the browser: the
 save prunes every node that could not validate, groups down to what
-survived inside them. The same stack editor rules the house gate,
-each script's `when`, the new *Room scenes* section and the *Night
-rest gate* under the room's night rhythm.
+survived inside them. The same popups rule the house gate, each
+script's `when`, the *Room scenes* and the *Night rest gate*.
+
+**Room settings, carded.** The night rest gate is a room-level rule,
+not a shading detail — it rules every controller of the room. So the
+room's own settings split into collapsible cards in the global
+configuration's language: *Basics* (its type and hysteresis), *Room
+scenes* (its mode scripts) and *Night rest gate* (its night), each
+head carrying its summary. The night rhythm stays with the blinds,
+whose schedule it is.

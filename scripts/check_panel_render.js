@@ -702,7 +702,7 @@ if (gate0.state !== undefined || gate0.is !== "playing") {
 for (const needle of [
   "Sleep entry conditions", // the house gate is a stack now
   "Room scenes", // every room scenes its own way
-  "Night rest gate", // and gates its own night
+  "Night rest gate", // and gates its own night — room-level, not per controller
   "Add condition", // the palette stands ready
 ]) {
   if (!pageText.includes(needle)) {
@@ -710,18 +710,67 @@ for (const needle of [
     process.exit(1);
   }
 }
-// a nested stack renders: the And word is a choice (its select carries
-// and/or/not) and the time leaf shows its own word
-const stackBox = view._condList([
-  { and: [{ entity: "switch.a", is: "on" }, { time: { from: "22:00", to: "06:00" } }] },
-]);
-const stackSelects = walk({ children: [stackBox] }, []);
-if (!stackSelects.some((s) => (s.children || []).some((o) => o.value === "not"))) {
-  console.error("FAIL: the And group offers no and/or/not choice");
+// rows speak, popups edit: a nested stack reads as one summary line,
+// the edit popup carries the children as stack cards, the palette
+// offers blocks and conditions with their words
+const captureSheetEl = (fn) => {
+  let body = null;
+  const real = view._sheet;
+  view._sheet = (title, subtitle, b, onDone, o) => {
+    body = b;
+    return { close: () => {} };
+  };
+  try {
+    fn();
+  } finally {
+    view._sheet = real;
+  }
+  return body;
+};
+const nested = {
+  and: [
+    { entity: "switch.a", is: "on" },
+    { time: { from: "22:00", to: "06:00" } },
+  ],
+};
+if (view._condSummary(nested) !== "And · 2") {
+  console.error(`FAIL: group summary reads ${JSON.stringify(view._condSummary(nested))}`);
   process.exit(1);
 }
-if (!stackBox.textContent.includes("Time")) {
-  console.error("FAIL: the time leaf lost its word");
+const editBody = captureSheetEl(() => view._condEditSheet(nested, () => {}));
+const editText = editBody ? editBody.textContent : "";
+for (const needle of ["switch.a = on", "Add condition"]) {
+  if (!editText.includes(needle)) {
+    console.error(`FAIL: the edit popup misses ${JSON.stringify(needle)}`);
+    process.exit(1);
+  }
+}
+if (!editBody || !editBody.children.some((c) => (c.attrs?.class || "").includes("de-condCard"))) {
+  console.error("FAIL: nested conditions do not stack as cards");
+  process.exit(1);
+}
+const pickBody = captureSheetEl(() => view._condPickSheet(() => {}));
+const pickText = pickBody ? pickBody.textContent : "";
+for (const needle of [
+  "Building blocks",
+  "Conditions",
+  "And",
+  "Or",
+  "Not",
+  "State",
+  "Value",
+  "Time",
+]) {
+  if (!pickText.includes(needle)) {
+    console.error(`FAIL: the palette misses ${JSON.stringify(needle)}`);
+    process.exit(1);
+  }
+}
+// a leaf's form renders — the value leaf shows its comparison and the
+// attribute combo without throwing
+const leafForm = view._condLeafForm({ entity: "", op: ">", value: "" }, "value");
+if (!leafForm.children.length) {
+  console.error("FAIL: the value leaf renders no fields");
   process.exit(1);
 }
 // mode-script rows grow the optional when-condition (D-2026-111)
@@ -770,7 +819,7 @@ if (
   process.exit(1);
 }
 console.log(
-  "PANEL RENDER OK: condition stacks (nesting, legacy gate, save prune) + room scenes + night gate"
+  "PANEL RENDER OK: condition popups (palette, stack cards, summaries) + save prune + room cards"
 );
 console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets + unified type picker");
 // the panel code arms heartbeat timers — leave no dangling process

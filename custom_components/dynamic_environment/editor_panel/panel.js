@@ -460,17 +460,24 @@ details[open] > summary .de-caret { transform:none; }
 .de-gateWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
 .de-gateRow input[type=number] { width:64px; border:1px solid var(--divider-color); border-radius:8px;
   background:var(--card-background-color); color:var(--primary-text-color); padding:7px 8px; font:inherit; }
-/* condition stacks (D-2026-111) — the automation editor's blocks, inline */
+/* condition stacks (D-2026-111) — quiet rows in the page, popups for
+   the editing, and stack cards in the floors' visual language inside */
 .de-condList { display:flex; flex-direction:column; gap:6px; margin:6px 0 10px; }
-.de-condList .de-condList { margin:4px 0 6px; }
-.de-condNode { border:1px solid var(--divider-color); border-radius:10px; padding:8px 10px;
-  background:var(--card-background-color); }
-.de-condGroup { border-style:dashed; }
-.de-condHead { display:flex; gap:8px; align-items:center; }
-.de-condHead .de-condX { margin-left:auto; }
-.de-condWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
-.de-condPalette { display:flex; flex-wrap:wrap; gap:4px; padding:4px 0; }
+.de-condRow { display:flex; gap:8px; align-items:center; border:1px solid var(--divider-color);
+  border-radius:10px; padding:8px 10px; background:var(--card-background-color); }
+.de-condText { flex:1; min-width:0; overflow-wrap:anywhere; }
+.de-condEmpty { color:var(--secondary-text-color); font-style:italic; }
+.de-condPickList { display:flex; flex-direction:column; }
+.de-condPick { display:flex; gap:12px; align-items:center; text-align:left; width:100%;
+  background:none; border:none; color:inherit; font:inherit; cursor:pointer;
+  padding:10px 6px; border-radius:10px; }
+.de-condPick:hover { background:rgba(128,128,128,.1); }
+.de-condPickText { display:flex; flex-direction:column; gap:2px; }
+.de-condPickText small { color:var(--secondary-text-color); }
+.de-condCard { margin:6px 0; }
+.de-condKids { display:flex; flex-direction:column; }
 .de-condWhen { margin:0 0 8px 14px; }
+.de-condWhen .de-condRow { margin-top:4px; }
 .de-condWhenAdd { margin:0 0 8px 14px; opacity:.8; }
 .de-combo { display:inline-flex; }
 .de-combo input { min-width:120px; }
@@ -1284,6 +1291,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // ------------------------------------------------- condition stacks (D-2026-111)
+  // the automation editor's own way: the palette is a popup, every
+  // condition is edited in a popup, and inside the popup nested groups
+  // stack as cards the way floors, rooms and controllers do — collapsed
+  // until opened. The stack itself rests in the page as quiet rows.
 
   _condNormalize(node) {
     // the legacy gate row spoke {entity, state} — the stack speaks "is"
@@ -1301,6 +1312,53 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (node.time) return "time";
     if (node.is !== undefined || node.state !== undefined) return "state";
     return "value";
+  }
+
+  _condWords() {
+    return {
+      and: this._t("editor.cond_and", "And"),
+      or: this._t("editor.cond_or", "Or"),
+      not: this._t("editor.cond_not", "Not"),
+      time: this._t("editor.cond_time", "Time"),
+      state: this._t("editor.cond_state", "State"),
+      value: this._t("editor.cond_value", "Value"),
+    };
+  }
+
+  _condIcon(kind) {
+    return (
+      {
+        and: "mdi:alpha-a-circle-outline",
+        or: "mdi:alpha-o-circle-outline",
+        not: "mdi:alpha-n-circle-outline",
+        state: "mdi:eye-check-outline",
+        value: "mdi:numeric",
+        time: "mdi:clock-outline",
+      }[kind] || "mdi:help-circle-outline"
+    );
+  }
+
+  /// one line that says what a node asks — the row's text, the card's
+  /// summary, the popup's subtitle
+  _condSummary(node) {
+    const kind = this._condKind(node);
+    const words = this._condWords();
+    if (kind === "and" || kind === "or" || kind === "not")
+      return `${words[kind]} · ${node[kind].length}`;
+    if (kind === "time") {
+      const t = node.time || {};
+      const span = t.from || t.to ? `${t.from || "…"}–${t.to || "…"}` : "";
+      const days = (t.days || []).map((d) => this._dayName(d)).join(" ");
+      return [span, days].filter(Boolean).join(" · ");
+    }
+    const label = labelOf(this._hass, node.entity) || "?";
+    if (kind === "state") {
+      const wanted = Array.isArray(node.is) ? node.is.join(", ") : node.is || "";
+      return `${label} = ${wanted}${node.for_min ? ` · ${node.for_min} min` : ""}`;
+    }
+    return `${label}${node.attribute ? `[${node.attribute}]` : ""} ${
+      node.op || "?"
+    } ${node.value ?? ""}`;
   }
 
   /// the states a domain commonly reports — the combo offers them next
@@ -1358,9 +1416,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return el("span", { class: "de-combo" }, input, dl);
   }
 
-  /// one editable condition stack — the gate list of D-2026-42 grown
-  /// into the automation editor's block palette: And/Or/Not nest freely,
-  /// State/Value/Time ask (D-2026-111)
+  /// the stack as quiet rows in the page — the pencil opens the editor
+  /// popup, the plus opens the palette popup (D-2026-111)
   _condList(list, opts = {}) {
     const box = el("div", { class: "de-condList" });
     const draw = () => {
@@ -1368,54 +1425,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
       list.forEach((node, i) => {
         this._condNormalize(node);
         box.appendChild(
-          this._condNodeBox(node, () => {
+          this._condRow(node, () => this._condEditSheet(node, draw), () => {
             list.splice(i, 1);
             this._cfgDirty();
             draw();
-          }, draw)
+          })
         );
       });
-      const palette = el("div", { class: "de-condPalette" });
-      palette.style.display = "none";
-      const add = (make) => {
-        list.push(make());
-        this._cfgDirty();
-        draw();
-      };
-      const block = (ic, label, make) =>
-        palette.appendChild(
-          button(ic + " " + label, { class: "de-text", onclick: () => add(make) })
-        );
-      block("mdi:alpha-a-circle-outline", this._t("editor.cond_and", "And"), () => ({
-        and: [{ entity: "", is: "" }],
-      }));
-      block("mdi:alpha-o-circle-outline", this._t("editor.cond_or", "Or"), () => ({
-        or: [{ entity: "", is: "" }],
-      }));
-      block("mdi:alpha-n-circle-outline", this._t("editor.cond_not", "Not"), () => ({
-        not: [{ entity: "", is: "" }],
-      }));
-      block("mdi:eye-check-outline", this._t("editor.cond_state", "State"), () => ({
-        entity: "",
-        is: "",
-      }));
-      block("mdi:numeric", this._t("editor.cond_value", "Value"), () => ({
-        entity: "",
-        op: ">",
-        value: "",
-      }));
-      block("mdi:clock-outline", this._t("editor.cond_time", "Time"), () => ({
-        time: { from: "22:00", to: "06:00" },
-      }));
-      box.appendChild(palette);
       box.appendChild(
         button(
-          "mdi:plus " + (opts.addLabel || this._t("editor.cond_add", "Add condition")),
+          "mdi:plus " +
+            (opts.addLabel || this._t("editor.cond_add", "Add condition")),
           {
             class: "de-text",
-            onclick: () => {
-              palette.style.display = palette.style.display === "none" ? "" : "none";
-            },
+            onclick: () =>
+              this._condPickSheet((node) => {
+                list.push(node);
+                this._cfgDirty();
+                draw();
+                this._condEditSheet(node, draw);
+              }),
           }
         )
       );
@@ -1424,192 +1453,371 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return box;
   }
 
-  _condNodeBox(node, remove, refresh) {
-    const kind = this._condKind(node);
-    const words = {
-      and: this._t("editor.cond_and", "And"),
-      or: this._t("editor.cond_or", "Or"),
-      not: this._t("editor.cond_not", "Not"),
-      time: this._t("editor.cond_time", "Time"),
-      state: this._t("editor.cond_state", "State"),
-      value: this._t("editor.cond_value", "Value"),
-    };
-    const isGroup = kind === "and" || kind === "or" || kind === "not";
-    const wrap = el("div", {
-      class: "de-condNode de-cond_" + kind + (isGroup ? " de-condGroup" : ""),
-    });
-    const head = el("div", { class: "de-condHead" });
-    if (isGroup) {
-      // the word is a choice too — And flips to Or without a rebuild
-      head.appendChild(
-        selectBox(
-          ["and", "or", "not"].map((k) => ({ id: k, label: words[k] })),
-          kind,
-          (v) => {
-            node[v] = node[kind];
-            delete node[kind];
-            this._cfgDirty();
-            refresh();
-          }
-        )
-      );
-    } else {
-      head.appendChild(el("span", { class: "de-condWord", text: words[kind] }));
-    }
-    head.appendChild(
-      button("mdi:close", {
-        class: "de-text de-condX",
-        onclick: () => remove(),
+  _condRow(node, onEdit, onRemove) {
+    const text = this._condSummary(node);
+    const row = el("div", { class: "de-condRow" });
+    row.appendChild(icon(this._condIcon(this._condKind(node))));
+    row.appendChild(
+      el("span", {
+        class: "de-condText" + (text ? "" : " de-condEmpty"),
+        text:
+          text || this._t("editor.cond_untyped", "nothing asked yet — tap to edit"),
       })
     );
-    wrap.appendChild(head);
+    row.appendChild(
+      iconButton(
+        "mdi:pencil-outline",
+        onEdit,
+        this._t("editor.cond_edit", "Edit condition")
+      )
+    );
+    row.appendChild(
+      iconButton(
+        "mdi:delete-outline",
+        onRemove,
+        this._t("editor.cond_remove", "Remove condition")
+      )
+    );
+    return row;
+  }
 
-    if (kind === "and" || kind === "or" || kind === "not") {
-      wrap.appendChild(this._condList(node[kind]));
-      return wrap;
-    }
-    const line = el("div", { class: "de-gateRow" });
-    if (kind === "time") {
-      node.time = node.time || {};
-      const t = node.time;
-      line.appendChild(
-        el("span", { class: "de-gateWord", text: this._t("editor.cond_from", "from") })
-      );
-      line.appendChild(
-        timeInput(t.from || "22:00", (v) => {
-          t.from = v;
-          this._cfgDirty();
-        })
-      );
-      line.appendChild(
-        el("span", { class: "de-gateWord", text: this._t("editor.cond_to", "to") })
-      );
-      line.appendChild(
-        timeInput(t.to || "06:00", (v) => {
-          t.to = v;
-          this._cfgDirty();
-        })
-      );
-      // the same weekday chips the wake bands use; no day ticked is
-      // every day — unlike a band, a time window may stand alone
-      const days = new Set(t.days || []);
-      for (let d = 0; d < 7; d++) {
-        const chip = el("label", { class: "de-dayChip" });
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = days.has(d);
-        cb.addEventListener("change", () => {
-          if (cb.checked) days.add(d);
-          else days.delete(d);
-          t.days = [...days].sort((a, b) => a - b);
-          this._cfgDirty();
-        });
-        chip.append(cb, document.createTextNode(" " + this._dayName(d)));
-        line.appendChild(chip);
-      }
-      wrap.appendChild(line);
-      wrap.appendChild(
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.cond_time_help",
-            "The window may wrap past midnight; with no day ticked it rules every day."
-          ),
-        })
-      );
-      return wrap;
-    }
-    // the entity leaves — State asks for a state, Value compares one
-    line.appendChild(
-      this._entityPicker({
-        value: node.entity || "",
-        ph: kind === "state" ? "media_player.bedroom" : "sensor.bedroom_temperature",
-        onChange: (v) => {
-          node.entity = v;
-          this._cfgDirty();
-          refresh(); // the suggestions follow the picked entity
-        },
-      })
-    );
-    if (kind === "state") {
-      line.appendChild(
-        this._comboInput(
-          Array.isArray(node.is) ? node.is.join(",") : node.is || "",
-          (v) => {
-            node.is = v;
-            this._cfgDirty();
-          },
-          this._stateOptions(node.entity),
-          "playing"
+  /// the palette as a popup — building blocks first, then conditions,
+  /// each saying in one line what it asks (D-2026-111)
+  _condPickSheet(onPick) {
+    const body = el("div", { class: "de-condPickList" });
+    const section = (label) =>
+      body.appendChild(el("div", { class: "de-subLabel", text: label }));
+    const block = (kind, desc, make) => {
+      const b = el("button", { class: "de-condPick" });
+      b.appendChild(icon(this._condIcon(kind)));
+      b.appendChild(
+        el(
+          "span",
+          { class: "de-condPickText" },
+          el("strong", { text: this._condWords()[kind] }),
+          el("small", { text: desc })
         )
       );
-      line.appendChild(
-        el("span", { class: "de-gateWord", text: this._t("editor.cond_for", "for") })
+      b.addEventListener("click", () => {
+        dlg.close();
+        onPick(make());
+      });
+      body.appendChild(b);
+    };
+    section(this._t("editor.cond_blocks", "Building blocks"));
+    block(
+      "and",
+      this._t("editor.cond_and_help", "Holds while every condition inside holds."),
+      () => ({ and: [{ entity: "", is: "" }] })
+    );
+    block(
+      "or",
+      this._t("editor.cond_or_help", "Holds while at least one inside holds."),
+      () => ({ or: [{ entity: "", is: "" }] })
+    );
+    block(
+      "not",
+      this._t("editor.cond_not_help", "Holds while nothing inside holds."),
+      () => ({ not: [{ entity: "", is: "" }] })
+    );
+    section(this._t("editor.cond_conditions", "Conditions"));
+    block(
+      "state",
+      this._t("editor.cond_state_help", "An entity reports one of these states."),
+      () => ({ entity: "", is: "" })
+    );
+    block(
+      "value",
+      this._t(
+        "editor.cond_value_help",
+        "A state or attribute compared against a number or word."
+      ),
+      () => ({ entity: "", op: ">", value: "" })
+    );
+    block(
+      "time",
+      this._t(
+        "editor.cond_time_block_help",
+        "The clock stands inside a window, on chosen days."
+      ),
+      () => ({ time: { from: "22:00", to: "06:00" } })
+    );
+    const dlg = this._sheet(
+      this._t("editor.cond_add", "Add condition"),
+      this._t(
+        "editor.cond_add_help",
+        "A block combines conditions; a condition asks the house."
+      ),
+      body
+    );
+  }
+
+  /// one condition edited in a popup — live like the device sheet, the
+  /// head's discard button rewinds everything this popup touched
+  /// (D-2026-111)
+  _condEditSheet(node, refresh) {
+    this._condNormalize(node);
+    const snap = JSON.parse(JSON.stringify(node));
+    this._sheet(
+      this._condWords()[this._condKind(node)],
+      this._condSummary(node) ||
+        this._t("editor.cond_untyped", "nothing asked yet — tap to edit"),
+      this._condEditBody(node),
+      () => refresh(),
+      {
+        onDiscard: () => {
+          for (const k of Object.keys(node)) delete node[k];
+          Object.assign(node, snap);
+          this._cfgDirty();
+        },
+      }
+    );
+  }
+
+  /// the popup's body — groups stack their children as cards in the
+  /// floors' visual language, collapsible; leaves show their form
+  _condEditBody(node) {
+    const kind = this._condKind(node);
+    if (kind === "time") return this._condTimeForm(node);
+    if (kind !== "and" && kind !== "or" && kind !== "not")
+      return this._condLeafForm(node, kind);
+    const box = el("div", { class: "de-condKids" });
+    const draw = () => {
+      box.replaceChildren();
+      node[kind].forEach((child, i) =>
+        box.appendChild(
+          this._condCard(child, () => {
+            node[kind].splice(i, 1);
+            this._cfgDirty();
+            draw();
+          })
+        )
       );
-      const forMin = document.createElement("input");
-      forMin.type = "number";
-      forMin.min = "0";
-      forMin.max = "720";
-      forMin.step = "5";
-      forMin.className = "de-gateFor";
-      forMin.value = String(node.for_min ?? 0);
-      forMin.title = this._t(
-        "editor.sleep_gate_for_help",
-        "the state must hold this long before it counts — 0 decides at once"
+      box.appendChild(
+        button("mdi:plus " + this._t("editor.cond_add", "Add condition"), {
+          class: "de-text",
+          onclick: () =>
+            this._condPickSheet((made) => {
+              node[kind].push(made);
+              this._cfgDirty();
+              draw();
+            }),
+        })
       );
-      forMin.addEventListener("change", () => {
-        node.for_min = Number(forMin.value) || 0;
+    };
+    draw();
+    return box;
+  }
+
+  /// a nested condition as a card — the head, caret and body the floors,
+  /// rooms and controllers wear; nothing builds before it opens once
+  _condCard(node, remove) {
+    this._condNormalize(node);
+    const root = el("div", { class: "de-exp de-condCard" });
+    const head = el("div", { class: "de-expHead" });
+    head.appendChild(icon("mdi:chevron-down", "de-expCaret"));
+    head.appendChild(icon(this._condIcon(this._condKind(node)), "de-cardIcon"));
+    head.appendChild(
+      el("h3", {
+        class: "de-expTitle",
+        text: this._condWords()[this._condKind(node)],
+      })
+    );
+    const text = this._condSummary(node);
+    head.appendChild(
+      el("span", {
+        class: "de-expSummary",
+        text:
+          text || this._t("editor.cond_untyped", "nothing asked yet — tap to edit"),
+      })
+    );
+    const del = iconButton(
+      "mdi:delete-outline",
+      () => remove(),
+      this._t("editor.cond_remove", "Remove condition")
+    );
+    del.classList.add("de-expDel");
+    del.addEventListener("click", (ev) => ev.stopPropagation());
+    head.appendChild(del);
+    const body = el("div", { class: "de-expBody" });
+    root.append(head, el("div", { class: "de-expAnim" }, body));
+    body.style.display = "none";
+    let built = false;
+    head.addEventListener("click", () => {
+      const open = root.classList.toggle("de-expOpen");
+      body.style.display = open ? "" : "none";
+      if (open && !built) {
+        built = true;
+        body.appendChild(this._condEditBody(node));
+      }
+    });
+    return root;
+  }
+
+  /// a time leaf — the window and the weekday chips; no day ticked is
+  /// every day, the window may wrap past midnight
+  _condTimeForm(node) {
+    node.time = node.time || {};
+    const t = node.time;
+    const line = el("div", { class: "de-gateRow" });
+    line.appendChild(
+      el("span", { class: "de-gateWord", text: this._t("editor.cond_from", "from") })
+    );
+    line.appendChild(
+      timeInput(t.from || "22:00", (v) => {
+        t.from = v;
+        this._cfgDirty();
+      })
+    );
+    line.appendChild(
+      el("span", { class: "de-gateWord", text: this._t("editor.cond_to", "to") })
+    );
+    line.appendChild(
+      timeInput(t.to || "06:00", (v) => {
+        t.to = v;
+        this._cfgDirty();
+      })
+    );
+    const days = new Set(t.days || []);
+    for (let d = 0; d < 7; d++) {
+      const chip = el("label", { class: "de-dayChip" });
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = days.has(d);
+      cb.addEventListener("change", () => {
+        if (cb.checked) days.add(d);
+        else days.delete(d);
+        t.days = [...days].sort((a, b) => a - b);
         this._cfgDirty();
       });
-      line.appendChild(forMin);
-      line.appendChild(
-        el("span", { class: "de-gateWord", text: this._t("editor.cond_min", "min") })
-      );
-    } else {
-      const attrs = Object.keys(this._hass?.states?.[node.entity]?.attributes || {});
-      line.appendChild(
-        this._comboInput(
-          node.attribute || "",
-          (v) => {
-            node.attribute = v.trim();
-            this._cfgDirty();
-            refresh(); // the value suggestions follow the attribute
-          },
-          attrs.sort(),
-          this._t("editor.cond_attribute_ph", "attribute — empty: the state")
-        )
-      );
-      line.appendChild(
-        selectBox(
-          [
-            ["==", this._t("editor.cond_op_eq", "is")],
-            ["!=", this._t("editor.cond_op_ne", "is not")],
-            ["<", this._t("editor.cond_op_lt", "below")],
-            ["<=", this._t("editor.cond_op_le", "at or below")],
-            [">", this._t("editor.cond_op_gt", "above")],
-            [">=", this._t("editor.cond_op_ge", "at or above")],
-          ].map(([id, label]) => ({ id, label })),
-          node.op || ">",
-          (v) => {
-            node.op = v;
-            this._cfgDirty();
-          }
-        )
-      );
-      line.appendChild(
-        this._comboInput(
-          node.value ?? "",
-          (v) => {
-            node.value = v;
-            this._cfgDirty();
-          },
-          this._valueOptions(node.entity, node.attribute),
-          "21"
-        )
-      );
+      chip.append(cb, document.createTextNode(" " + this._dayName(d)));
+      line.appendChild(chip);
     }
-    wrap.appendChild(line);
-    return wrap;
+    line.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.cond_time_help",
+          "The window may wrap past midnight; with no day ticked it rules every day."
+        ),
+      })
+    );
+    return line;
+  }
+
+  /// a leaf's form — entity, states, comparison; the fields rebuild
+  /// themselves when the entity changes, their suggestions follow it
+  _condLeafForm(node, kind) {
+    const form = el("div", { class: "de-gateRow" });
+    const redraw = () => form.replaceChildren(...build());
+    const build = () => {
+      const parts = [];
+      parts.push(
+        this._entityPicker({
+          value: node.entity || "",
+          ph:
+            kind === "state"
+              ? "media_player.bedroom"
+              : "sensor.bedroom_temperature",
+          onChange: (v) => {
+            node.entity = v;
+            this._cfgDirty();
+            redraw(); // the suggestions follow the picked entity
+          },
+        })
+      );
+      if (kind === "state") {
+        parts.push(
+          this._comboInput(
+            Array.isArray(node.is) ? node.is.join(",") : node.is || "",
+            (v) => {
+              node.is = v;
+              this._cfgDirty();
+            },
+            this._stateOptions(node.entity),
+            "playing"
+          )
+        );
+        parts.push(
+          el("span", {
+            class: "de-gateWord",
+            text: this._t("editor.cond_for", "for"),
+          })
+        );
+        const forMin = document.createElement("input");
+        forMin.type = "number";
+        forMin.min = "0";
+        forMin.max = "720";
+        forMin.step = "5";
+        forMin.className = "de-gateFor";
+        forMin.value = String(node.for_min ?? 0);
+        forMin.title = this._t(
+          "editor.sleep_gate_for_help",
+          "the state must hold this long before it counts — 0 decides at once"
+        );
+        forMin.addEventListener("change", () => {
+          node.for_min = Number(forMin.value) || 0;
+          this._cfgDirty();
+        });
+        parts.push(forMin);
+        parts.push(
+          el("span", {
+            class: "de-gateWord",
+            text: this._t("editor.cond_min", "min"),
+          })
+        );
+      } else {
+        const attrs = Object.keys(
+          this._hass?.states?.[node.entity]?.attributes || {}
+        );
+        parts.push(
+          this._comboInput(
+            node.attribute || "",
+            (v) => {
+              node.attribute = v.trim();
+              this._cfgDirty();
+              redraw(); // the value suggestions follow the attribute
+            },
+            attrs.sort(),
+            this._t("editor.cond_attribute_ph", "attribute — empty: the state")
+          )
+        );
+        parts.push(
+          selectBox(
+            [
+              ["==", "eq", "is"],
+              ["!=", "ne", "is not"],
+              ["<", "lt", "below"],
+              ["<=", "le", "at or below"],
+              [">", "gt", "above"],
+              [">=", "ge", "at or above"],
+            ].map(([id, k, fb]) => ({
+              id,
+              label: this._t(`editor.cond_op_${k}`, fb),
+            })),
+            node.op || ">",
+            (v) => {
+              node.op = v;
+              this._cfgDirty();
+            }
+          )
+        );
+        parts.push(
+          this._comboInput(
+            node.value ?? "",
+            (v) => {
+              node.value = v;
+              this._cfgDirty();
+            },
+            this._valueOptions(node.entity, node.attribute),
+            "21"
+          )
+        );
+      }
+      return parts;
+    };
+    form.append(...build());
+    return form;
   }
 
   _dayName(d) {
@@ -1624,7 +1832,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   /// mode-script rows — one list builder for the house and every room
   /// (D-2026-41, per-room D-2026-111); each row may grow a condition
-  /// that refines when the script runs
+  /// that refines when the script runs, edited in the same popups
   _modeScriptRows(list) {
     const meta = this._state.cfg.meta;
     const box = document.createElement("div");
@@ -1673,27 +1881,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
             })
           );
           when.appendChild(
-            this._condNodeBox(
+            this._condRow(
               row.when,
+              () => this._condEditSheet(row.when, draw),
               () => {
                 delete row.when;
                 this._cfgDirty();
                 draw();
-              },
-              draw
+              }
             )
           );
           box.appendChild(when);
         } else {
           box.appendChild(
-            button("mdi:plus " + this._t("editor.mode_script_when_add", "Add condition"), {
-              class: "de-text de-condWhenAdd",
-              onclick: () => {
-                row.when = { entity: "", is: "" };
-                this._cfgDirty();
-                draw();
-              },
-            })
+            button(
+              "mdi:plus " + this._t("editor.mode_script_when_add", "Add condition"),
+              {
+                class: "de-text de-condWhenAdd",
+                onclick: () =>
+                  this._condPickSheet((made) => {
+                    row.when = made;
+                    this._cfgDirty();
+                    draw();
+                    this._condEditSheet(row.when, draw);
+                  }),
+              }
+            )
           );
         }
       });
@@ -2075,10 +2288,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
           }
         : null,
       build: (body) => {
-        body.appendChild(this._basicsSection(areaId, area));
-        // a room may override the house mode (D-2026-111) — so it scenes
-        // its own way too: scripts of its own for entering a mode
-        body.appendChild(this._roomScenesSection(area));
+        // the room's own settings, card by card like the global
+        // configuration (D-2026-111) — each one collapsible, each one
+        // carrying its summary in the head
+        body.appendChild(this._roomBasicsCard(areaId, area));
+        body.appendChild(this._roomScenesCard(areaId, area));
+        body.appendChild(this._roomNightCard(areaId, area));
         // the controllers are a chapter of their own below the room's
         // own settings — heading with a short reading, like the floors
         body.appendChild(
@@ -2100,47 +2315,23 @@ class DynamicEnvironmentEditor extends HTMLElement {
     });
   }
 
-  _roomScenesSection(area) {
-    // the room's own mode scripts (D-2026-111): the children's night
-    // light fires when *this room* becomes Sleep, whatever the house
-    // is doing — same rows as the house card, bound to the room
-    const box = this._section(
-      "mdi:palette-swatch",
-      this._t("editor.room_scripts", "Room scenes"),
-      this._t(
-        "editor.room_scripts_help",
-        "A room can override the house's mode — these scripts fire when this room enters a mode, even while the rest of the house stays in another. Each one may carry a condition of its own."
-      )
-    );
-    area.mode_scripts = area.mode_scripts || [];
-    const scripts = this._modeScriptRows(area.mode_scripts);
-    box.appendChild(scripts.box);
-    box.appendChild(
-      button("mdi:plus " + this._t("editor.room_scripts_add", "Add room script"), {
-        class: "de-text",
-        onclick: () => {
-          area.mode_scripts.push({ mode: "Sleep", entity: "" });
-          this._cfgDirty();
-          scripts.draw();
-        },
-      })
-    );
-    return box;
-  }
+  // the room's own settings as collapsible cards, in the global
+  // configuration's visual language (D-2026-111): the head summarizes,
+  // the body edits — scenes of its own, and the gate that rules when
+  // the room's night begins
 
-  _basicsSection(areaId, area) {
+  _roomBasicsCard(areaId, area) {
     const z = this._state;
     const meta = z.cfg.meta;
-    const box = this._section(
+    const cls = area.class || "inhabited";
+    const card = this._card(
+      `room:${areaId}:basics`,
       "mdi:sofa-outline",
       this._t("editor.basics", "Basics"),
-      this._t(
-        "editor.basics_help",
-        "What kind of room this is and how it counts presence — everything else is decided by the controllers below."
-      )
+      [document.createTextNode(this._t(`editor.class_names.${cls}`, cls))]
     );
     area.domains = area.domains || {};
-    box.appendChild(
+    card.body.appendChild(
       this._fieldRow(
         this._t("editor.class", "Room type"),
         this._t("editor.class_help"),
@@ -2150,6 +2341,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           (v) => {
             area.class = v;
             this._cfgDirty();
+            this._cfgEdited();
           }
         )
       )
@@ -2157,7 +2349,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // controllers are switched where they are read and folded open —
     // every domain section head carries its own power switch (D-2026-78)
     if ((area.class || "") === "mixed") {
-      box.appendChild(
+      card.body.appendChild(
         numberField(
           this._t("editor.promote_after", "Count as live after (min)"),
           this._t("editor.promote_after_help"),
@@ -2169,7 +2361,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           { min: 0, max: 240, step: 1 }
         )
       );
-      box.appendChild(
+      card.body.appendChild(
         numberField(
           this._t("editor.demote_after", "Fall back after (min)"),
           this._t("editor.demote_after_help"),
@@ -2182,7 +2374,89 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       );
     }
-    return box;
+    return card;
+  }
+
+  _roomScenesCard(areaId, area) {
+    // the room's own mode scripts (D-2026-111): the children's night
+    // light fires when *this room* becomes Sleep, whatever the house
+    // is doing — same rows as the house card, bound to the room
+    area.mode_scripts = area.mode_scripts || [];
+    const card = this._card(
+      `room:${areaId}:scenes`,
+      "mdi:palette-swatch",
+      this._t("editor.room_scripts", "Room scenes"),
+      [
+        document.createTextNode(
+          this._tf(
+            "editor.count_scripts",
+            { n: area.mode_scripts.length },
+            `${area.mode_scripts.length} scripts`
+          )
+        ),
+      ]
+    );
+    card.body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.room_scripts_help",
+          "A room can override the house's mode — these scripts fire when this room enters a mode, even while the rest of the house stays in another. Each one may carry a condition of its own."
+        ),
+      })
+    );
+    const scripts = this._modeScriptRows(area.mode_scripts);
+    card.body.appendChild(scripts.box);
+    card.body.appendChild(
+      button("mdi:plus " + this._t("editor.room_scripts_add", "Add room script"), {
+        class: "de-text",
+        onclick: () => {
+          area.mode_scripts.push({ mode: "Sleep", entity: "" });
+          this._cfgDirty();
+          scripts.draw();
+        },
+      })
+    );
+    return card;
+  }
+
+  _roomNightCard(areaId, area) {
+    // the room's night rest gate (D-2026-111): it rules the whole room,
+    // every controller — while one of these holds, the room's night has
+    // not begun; lying in bed with music running is not sleeping yet
+    area.sleep_gate = area.sleep_gate || [];
+    for (const node of area.sleep_gate) this._condNormalize(node);
+    const card = this._card(
+      `room:${areaId}:night`,
+      "mdi:power-sleep",
+      this._t("editor.room_gate", "Night rest gate"),
+      [
+        document.createTextNode(
+          area.sleep_gate.length
+            ? this._tf(
+                "editor.count_conditions",
+                { n: area.sleep_gate.length },
+                `${area.sleep_gate.length} conditions`
+              )
+            : this._t("editor.room_gate_open", "night falls freely")
+        ),
+      ]
+    );
+    card.body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.room_gate_help",
+          "While one of these holds, this room's night rest has not begun — whoever lies in bed with music running is not sleeping yet. Every close and open that follows the night rest waits, and so does the blackout."
+        ),
+      })
+    );
+    card.body.appendChild(
+      this._condList(area.sleep_gate, {
+        addLabel: this._t("editor.room_gate_add", "Add night condition"),
+      })
+    );
+    return card;
   }
 
   // the room's own preparation announcement (D-2026-94): what the robot
@@ -3222,36 +3496,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     drawRhythm();
     box.appendChild(rhythmBox);
-    // the room's night rest gate (D-2026-111): lying in bed is not
-    // sleeping yet — while one of these holds, this room's night has
-    // not begun and every night_rest trigger waits
-    area.sleep_gate = area.sleep_gate || [];
-    box.appendChild(
-      el("div", {
-        class: "de-subLabel",
-        text: this._t("editor.room_gate", "Night rest gate"),
-      })
-    );
-    box.appendChild(
-      el("div", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.room_gate_help",
-          "While one of these holds, this room's night rest has not begun — whoever lies in bed with music running is not sleeping yet. Every close and open that follows the night rest waits, and so does the blackout."
-        ),
-      })
-    );
-    box.appendChild(
-      this._condList(area.sleep_gate, {
-        addLabel: this._t("editor.room_gate_add", "Add night condition"),
-      })
-    );
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
         text: this._t(
           "editor.shade_rest_note",
-          "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake."
+          "At night every cover switched on for Night rest follows its own down and up schedule — sun shading not required. Bedroom mornings wait for the sleepers to wake; when the room's night rest gate asks, the whole night waits with it."
         ),
       })
     );
