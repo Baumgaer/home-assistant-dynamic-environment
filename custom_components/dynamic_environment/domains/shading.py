@@ -871,6 +871,8 @@ class ShadingController(DomainController):
         for cover in covers:
             limited = self._hard_limit(cover, position)
             device = limited if self._counts_from_open(cover) else 100 - limited
+            if self._at_target(cover, device):
+                continue  # the world already stands where the house wants it
             groups.setdefault(device, []).append(cover)
         delivered = True
         for device, group in groups.items():
@@ -882,6 +884,48 @@ class ShadingController(DomainController):
             ):
                 delivered = False
         return delivered
+
+    def _at_target(self, cover: str, device: int) -> bool:
+        """Does the device's own report already sit at the target (D-2026-107)?
+
+        Re-asserts — a manual hold releasing at dawn or twelve hours, a
+        reload that cleared the dedup, a boot into darkness — respect
+        the physical world (D-2026-82), and that includes the world
+        *already being where the demand wants it*. A blind reporting its
+        end stop needs no second push; the push is an audible travel in
+        a room where nobody wanted anything changed. Only the device's
+        own report counts: where nothing observed the position, the
+        command still goes out.
+        """
+        state = self.coord.hass.states.get(cover)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return False
+        if self._counts_from_open(cover):
+            closed, opened = 100, 0
+        else:
+            closed, opened = 0, 100
+        if device == closed and state.state == "closed":
+            return True
+        if device == opened and state.state == "open":
+            return True
+        # mid positions: the reported number counts like the wire only
+        # while the verdict came from the reports themselves — a declared
+        # mode that contradicts them keeps every command going out
+        if self._direction_declared(cover):
+            return False
+        pos = (getattr(state, "attributes", None) or {}).get("current_position")
+        if isinstance(pos, (int, float)) and not isinstance(pos, bool):
+            return float(pos) == float(device)
+        return False
+
+    def _direction_declared(self, cover: str) -> bool:
+        """Is the cover's counting mode stated rather than auto-learned?"""
+        return any(
+            getattr(w, "cover_position_mode", "auto") != "auto"
+            for area in self.coord.config.areas.values()
+            for w in area.all_windows()
+            if w.cover == cover
+        )
 
     def _hard_limit(self, cover: str, position: int) -> int:
         """Clamp a closing demand into the cover's travel limits (D-2026-84).

@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **Re-asserts no longer drive covers that already report the target.**
+  When an evening's manual holds expired twelve hours later, releasing
+  them re-asserted the night blackout — and every blind that stood
+  down, reporting *closed*, travelled down again through the night;
+  reloads and boots in darkness do the same to the whole house at
+  once. A cover whose own report sits at the demanded end stop (or,
+  for mid positions, reports the demanded number under its learned
+  counting) is now left standing; unobserved positions still get the
+  command, and a release still re-asserts over a human's different
+  position — the world is consulted, not ignored (D-2026-107).
 - **A night boot or reload no longer raises freshly closed blinds.**
   After sunset the next sunrise comes before the next sunset — the
   boot question "which way is the sun travelling?" had read exactly

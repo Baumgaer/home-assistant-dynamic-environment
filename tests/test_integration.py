@@ -2901,7 +2901,8 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     hass.states.async_set("binary_sensor.presence_lr", "off")
     hass.states.async_set("binary_sensor.kitchen_window", "off")
     hass.states.async_set("binary_sensor.rene_alarm", "off")
-    hass.states.async_set("cover.lr_west", "closed", {"current_position": 100})
+    # the blind stands open — the night rest's closing still has to happen
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
     hass.states.async_set(
         "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 5.0}
     )
@@ -2925,6 +2926,16 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
         assert coord.areas["living_room"].wake_held
         # setback active while the house sleeps
         assert sleep_target in [c.data.get("temperature") for c in temps]
+        # the blind travels and reports its arrival (D-2026-107: reports
+        # decide whether a later re-assert needs to move anything)
+        from homeassistant.core import Context
+
+        hass.states.async_set(
+            "cover.lr_west",
+            "closed",
+            {"current_position": 100},
+            context=Context(parent_id="device-update"),
+        )
 
         # the night rest ends before the wake-up window does — the dawn
         # up trigger must NOT open the opening, and the setback holds
@@ -3400,10 +3411,10 @@ async def test_cover_position_direction_counts_from_the_closed_end(
     await setup_de(hass, raw)
     coord = coord_of(hass)
     hass.states.async_set("binary_sensor.kitchen_window", "off")
-    # end stops: west reads itself legacy (closed sits at 100), south
-    # reads itself standard — but its declared mode says otherwise
-    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
-    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+    # end stops: west reads itself legacy (open sits at 0); south reports
+    # mid-travel — its declared open_zero must outrank any reading of it
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    hass.states.async_set("cover.kitchen_south", "opening", {"current_position": 50})
 
     def positions_of(entity_id: str) -> list[int]:
         return [c.data["position"] for c in moves if entity_id in _cover_targets(c)]
@@ -3425,6 +3436,18 @@ async def test_cover_position_direction_counts_from_the_closed_end(
     # declared open_zero outranks the standard-looking report
     assert positions_of("cover.kitchen_south") == [100]
 
+    # the devices travel and report where they now stand — a device's own
+    # report inherits its command's context, so it is not a hand (D-2026-53)
+    from homeassistant.core import Context
+
+    device_report = Context(parent_id="device-update")
+    hass.states.async_set(
+        "cover.kitchen_west", "closed", {"current_position": 100}, context=device_report
+    )
+    hass.states.async_set(
+        "cover.kitchen_south", "closed", {"current_position": 10}, context=device_report
+    )
+
     # civil dawn → fully open (closing degree 0) mirrored the same ways —
     # south only opens to its pos_min 10, the hard travel limit (D-2026-84)
     moves.clear()
@@ -3433,6 +3456,16 @@ async def test_cover_position_direction_counts_from_the_closed_end(
     assert positions_of("cover.kitchen_blind") == [100]
     assert positions_of("cover.kitchen_west") == [0]
     assert positions_of("cover.kitchen_south") == [10]
+
+    # and a cover whose report already sits at the demanded position is
+    # never pushed a second time (D-2026-107) — re-asserts respect the
+    # world, and a world standing open where open is wanted stays put
+    hass.states.async_set(
+        "cover.kitchen_west", "open", {"current_position": 0}, context=device_report
+    )
+    moves.clear()
+    await coord.force_recompute()
+    assert positions_of("cover.kitchen_west") == []
 
 
 async def test_global_exceptions_take_entities_out_of_play(

@@ -3196,3 +3196,31 @@ designed — a config or update *should* re-show the household's
 decisions; it was the lying direction that seized the devices, and
 the live logbook (close at dusk, reopen at reload, re-close two
 minutes later) is the witness.
+
+## D-2026-107 · A device reporting the target needs no second push
+
+**Context.** A household woke to blinds travelling at four in the
+morning: the evening's manual holds (a hand on a glitching blind)
+expired twelve hours later, and releasing a hold re-asserts the
+house's demand — D-2026-82 says a device given back returns to the
+rhythm, and the purge forces the command even when nothing else
+changed. The rhythm wanted *down*; every blind stood down, reported
+*closed* — and was commanded down again, audibly, through the night.
+Every reload or boot in darkness does the same thing to the whole
+house at once: the dedup cache is empty and the re-assert travels
+every cover regardless of what the devices report.
+
+**Decision.** Re-asserts respect the physical world — that includes
+the world *already standing where the demand wants it*. Before a
+cover position command leaves the shading controller, the device's
+own report is asked: an end stop matching the demand (state *closed*
+or *open* against the target end) settles it; for mid positions the
+reported number counts only while the counting verdict came from the
+reports themselves — a declared position mode that contradicts them
+keeps every command going out. Where nothing observed the position
+(unknown state, no feedback), the command still goes — an unobserved
+world may differ. Only the cover domain is guarded: a re-issued
+light switch is silent, a re-travelled blind is not. The release
+doctrine stands untouched; it now consults the world instead of
+ignoring it. (Releasing a hold may still re-issue the *first* move
+after a human left a device somewhere else — that is the point.)
