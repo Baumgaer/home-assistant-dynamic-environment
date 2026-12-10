@@ -597,6 +597,23 @@ wantOptions(
   ["", "leuchte", "outlet", "none"],
   "switch"
 );
+// the plug is never a dead end (D-2026-109): a switch labelled as a
+// socket can still be asked to become a lamp — the label states what
+// hangs there today, the lamp is what it may light tomorrow
+kitchen.entities["switch.type_probe"] = { role: "outlet" };
+wantOptions(
+  sheetOptionIds(() =>
+    view._deviceSheet("kitchen", kitchen, {
+      id: "switch.type_probe",
+      domain: "switch",
+      name: "Probe",
+      device_class: null,
+    })
+  ),
+  ["", "leuchte", "outlet", "none"],
+  "outlet-labelled switch"
+);
+delete kitchen.entities["switch.type_probe"];
 wantOptions(
   sheetOptionIds(() =>
     view._deviceSheet("kitchen", kitchen, {
