@@ -3369,11 +3369,10 @@ bedroom blinds the way the house gate defers the house. Lying in bed
 is not sleeping: the bedroom gate asks.
 
 **Editor.** The gate rows became the automation editor's popup
-culture, inline. Wherever a stack lives, its conditions rest as quiet
-summary rows — one line that says what the node asks; the pencil
-opens the condition's edit popup, the plus opens the palette popup
-with the building blocks first (And/Or/Not, each describing what it
-combines) and the conditions after (State/Value/Time). Inside the
+culture, inline. Wherever a stack lives, its conditions rest as cards
+in the floors' own visual language — the head says in one line what
+the node asks and unfolds to its fields; the pencil opens the full
+edit popup, the plus opens the palette popup. Inside the
 edit popup a group stacks its children as cards in the floors' and
 rooms' own visual language — caret, icon, summary, collapsible,
 delete in the head — and a child's card builds its body only when it
@@ -3386,12 +3385,17 @@ choices, type where it does not. Time leaves get the wake bands'
 weekday chips. Half-typed conditions never leave the browser: the
 save prunes every node that could not validate, groups down to what
 survived inside them. The same popups rule the house gate, each
-script's `when`, the *Room scenes* and the *Night rest gate*.
+script's `when`, the rooms' *Mode scripts* and their *Night & quiet*
+gate. The palette itself is the automation editor's dialog: a search
+field, the tabs by state / by target / by type / by block — by target
+unfolds the house's areas into their entities and desktop shows the
+hint pane beside the list, just like HA's.
 
 **Room settings, carded.** The night rest gate is a room-level rule,
 not a shading detail — it rules every controller of the room. So the
-room's own settings split into collapsible cards in the global
-configuration's language: *Basics* (its type and hysteresis), *Room
-scenes* (its mode scripts) and *Night rest gate* (its night), each
-head carrying its summary. The night rhythm stays with the blinds,
-whose schedule it is.
+room's own settings hide under one *Room-specific configuration* head
+and split into collapsible cards in the global configuration's
+language: *Basics* (its type and hysteresis), *Mode scripts* (its
+own scripts — the house's word, they are the same kind) and *Night &
+quiet* (its gate), each head carrying its summary. The night rhythm
+stays with the blinds, whose schedule it is.

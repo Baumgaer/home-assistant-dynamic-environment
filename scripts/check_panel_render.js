@@ -701,8 +701,9 @@ if (gate0.state !== undefined || gate0.is !== "playing") {
 }
 for (const needle of [
   "Sleep entry conditions", // the house gate is a stack now
-  "Room scenes", // every room scenes its own way
-  "Night rest gate", // and gates its own night — room-level, not per controller
+  "Mode scripts", // house and rooms speak one word for their scripts
+  "Room-specific configuration", // the room's cards hide under one head
+  "night falls freely", // a room without a night gate says so
   "Add condition", // the palette stands ready
 ]) {
   if (!pageText.includes(needle)) {
@@ -752,14 +753,13 @@ if (!editBody || !editBody.children.some((c) => (c.attrs?.class || "").includes(
 const pickBody = captureSheetEl(() => view._condPickSheet(() => {}));
 const pickText = pickBody ? pickBody.textContent : "";
 for (const needle of [
-  "Building blocks",
-  "Conditions",
-  "And",
-  "Or",
-  "Not",
-  "State",
-  "Value",
-  "Time",
+  "By state",
+  "By target",
+  "By type",
+  "By block",
+  "Pick a target",
+  "Not home",
+  "Playing",
 ]) {
   if (!pickText.includes(needle)) {
     console.error(`FAIL: the palette misses ${JSON.stringify(needle)}`);
