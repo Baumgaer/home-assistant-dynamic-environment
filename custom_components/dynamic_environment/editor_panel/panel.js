@@ -2393,6 +2393,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
       // from its missing outlet class — a plug is informed about,
       // never driven, so this labels rather than converts (D-2026-109)
       roleOpts.push({ id: "outlet", label: this._t("editor.role_outlet", "plug") });
+    if (ent.domain === "switch")
+      // and a switch may admit it only senses: relay modules and
+      // Zigbee relays in sensor mode arrive as switches though they
+      // report doors, openings and people — the reading roles ask
+      // nothing an on/off state cannot tell (D-2026-110)
+      roleOpts.push(
+        ...["presence", "window_contact", "door_contact"]
+          .filter((role) => ((meta.roles || {})[role] || {}).domains?.length)
+          .map((role) => ({
+            id: role,
+            label: this._t(`editor.role_names.${role}`, role),
+          }))
+      );
     if (sensorLike)
       roleOpts.push(
         ...Object.entries(meta.roles || {})
@@ -2428,7 +2441,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
           // promoting keeps an already-chosen kind; anything demoting
           // gives the zone back with it — the zone rode on the lamp
           conf.role = v === "leuchte" ? (asLamp ? conf.role : "main_light") : v;
-          if (v === "" || v === "none" || v === "outlet") conf.zone = "";
+          // only a lamp rides a zone — auto, the plug label and the
+          // reading roles give it back (D-2026-110)
+          if (!(conf.role || "").endsWith("_light")) conf.zone = "";
           this._cfgDirty();
         })
       )
@@ -3451,9 +3466,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (domain === "shading") return false; // openings frame their own rows
     const conf = (area.entities || {})[ent.id];
     if (!conf || conf.role === "none") return false; // retired (D-2026-105)
-    const roles = meta.roles || {};
-    if (conf.role && (roles[conf.role]?.domains || []).includes(domain)) return true;
-    return domain === "lighting" && !!conf.zone;
+    // Only the lamp ever drives a foreign domain (the promoted plug,
+    // D-2026-104); every other controller's devices are listed by
+    // their own domain. A role therefore joins a device list only
+    // where that controller can drive the thing — a switch told to
+    // sense parades no section, it informs from the facts shelf
+    // (D-2026-110).
+    if (domain !== "lighting") return false;
+    if (conf.zone) return true;
+    const spec = (meta.roles || {})[conf.role];
+    return (
+      !!spec &&
+      (spec.domains || []).includes("lighting") &&
+      ["light", "switch", "fan"].includes(ent.domain)
+    );
   }
 
   _domainSections(areaId, area, cls) {

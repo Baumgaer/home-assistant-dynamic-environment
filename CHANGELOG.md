@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **A switch can now admit it only senses.** Relay modules, Zigbee
+  relays in sensor mode and wall buttons often arrive as `switch`
+  although they report doors, openings and people — the type field
+  offers them the reading roles (presence, window contact, door
+  contact), and their flips stay the sensor speaking: never a
+  command, never a manual hold. Two rules fell out: only a lamp
+  rides a zone, and a device joins a controller's list only where
+  that controller can actually drive it — a motion sensor given the
+  presence role no longer parades as a lamp (D-2026-110).
 - **A switch can now say it is a plug.** Many sockets never report
   Home Assistant's outlet device class, so the house called them
   switches with no way to object. The type field offers *plug* for

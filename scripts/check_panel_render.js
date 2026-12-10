@@ -355,6 +355,7 @@ const fullCfg = {
       bed: ROLE_SPEC(["lighting"], ["binary_sensor"]),
       illuminance: ROLE_SPEC(["lighting"], ["sensor"]),
       window_contact: ROLE_SPEC(["shading", "heating"], ["binary_sensor"]),
+      door_contact: ROLE_SPEC(["shading", "heating"], ["binary_sensor"]),
       blinds: { prefixes: ["cover"], device_classes: [], domains: ["shading"], ui: true },
       thermostats: ROLE_SPEC(["heating"], ["climate"]),
       cleaner: ROLE_SPEC(["tasks"], ["vacuum"]),
@@ -594,12 +595,14 @@ wantOptions(
       device_class: null,
     })
   ),
-  ["", "leuchte", "outlet", "none"],
+  ["", "leuchte", "outlet", "presence", "window_contact", "door_contact", "none"],
   "switch"
 );
 // the plug is never a dead end (D-2026-109): a switch labelled as a
 // socket can still be asked to become a lamp — the label states what
-// hangs there today, the lamp is what it may light tomorrow
+// hangs there today, the lamp is what it may light tomorrow. And a
+// switch may admit it only senses (D-2026-110): the reading roles are
+// on offer too, while light and fan keep the plain pair.
 kitchen.entities["switch.type_probe"] = { role: "outlet" };
 wantOptions(
   sheetOptionIds(() =>
@@ -610,10 +613,36 @@ wantOptions(
       device_class: null,
     })
   ),
-  ["", "leuchte", "outlet", "none"],
+  ["", "leuchte", "outlet", "presence", "window_contact", "door_contact", "none"],
   "outlet-labelled switch"
 );
 delete kitchen.entities["switch.type_probe"];
+// a sensing switch informs — it never parades as a device of the
+// controllers that read it; only the drivable lamp joins its section
+kitchen.entities["binary_sensor.presence_probe"] = { role: "presence" };
+kitchen.entities["switch.sensing_probe"] = { role: "window_contact" };
+kitchen.entities["switch.lamp_probe"] = { role: "main_light" };
+const probe = (id, domain) => ({ id, domain, name: id, device_class: null });
+for (const bad of [
+  ["binary_sensor.presence_probe", "binary_sensor"],
+  ["switch.sensing_probe", "switch"],
+]) {
+  if (view._promotedTo("lighting", kitchen, probe(...bad), fullCfg.meta)) {
+    console.error(`FAIL: ${bad[0]} with a reading role parades as a lamp`);
+    process.exit(1);
+  }
+  if (view._promotedTo("heating", kitchen, probe(...bad), fullCfg.meta)) {
+    console.error(`FAIL: ${bad[0]} with a reading role parades in heating`);
+    process.exit(1);
+  }
+}
+if (!view._promotedTo("lighting", kitchen, probe("switch.lamp_probe", "switch"), fullCfg.meta)) {
+  console.error("FAIL: the promoted plug lamp no longer joins the lighting");
+  process.exit(1);
+}
+delete kitchen.entities["binary_sensor.presence_probe"];
+delete kitchen.entities["switch.sensing_probe"];
+delete kitchen.entities["switch.lamp_probe"];
 wantOptions(
   sheetOptionIds(() =>
     view._deviceSheet("kitchen", kitchen, {

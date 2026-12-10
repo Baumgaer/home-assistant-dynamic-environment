@@ -3269,7 +3269,7 @@ that contract" and therefore correctly absent:
 | from ↓ · to → | lamp | window/door | heating | speaker | robot | live roles | plug | no role |
 |---|---|---|---|---|---|---|---|---|
 | light | pin | · | · | · | · | · | · | ✓ |
-| switch | ✓ | · | · | · | · | · | **✓ new** | ✓ |
+| switch | ✓ | · | · | · | · | ✓ manual (D-2026-110) | **✓ new** | ✓ |
 | fan | ✓ | · | · | · | · | · | · | ✓ |
 | cover | · | ✓ (kind) | · | · | · | · | · | ✓ |
 | climate | · | · | ✓ auto | · | · | · | · | ✓ |
@@ -3292,3 +3292,30 @@ no zone light, and its flips are never a hand against the
 integration (D-2026-53): `controlled_by` answers no to label-only
 roles. Domains that neither inform nor are driven (button, scene,
 update, …) stay unlisted entirely — an inert fact informs nothing.
+
+## D-2026-110 · A switch may admit it only senses
+
+**Context.** Home Assistant mislabels in both directions. D-2026-105
+retired lamps that were really sockets; the mirror case is sensors
+that arrive as `switch`: relay modules reporting a reed contact,
+Zigbee relays in sensor mode, wall buttons — all on/off states, all
+speaking the same language the window contacts and presence sensors
+already speak. The type field offered switches only lamp, plug and
+retirement, so the household could not say "this switch only reports
+a door".
+
+**Decision.** A switch's type field also offers the *reading* roles —
+presence, window contact, door contact: everything a role's consumers
+learn from an on/off state and nothing more (brightness stays out —
+it demands numbers). The backend needed no new contract: an explicit
+role was always domain-free bucketing, and hand doctrine already
+ignores switches unless promoted. Two consequences fell out and are
+now doctrine. **Zone rides a lamp only**: any role change that does
+not end in `_light` gives the zone back. **Section membership
+follows drivability**: a role joins a controller's device list only
+where that controller can drive the entity's domain — before this,
+giving a motion sensor the presence role had it parading as a lamp;
+reading roles inform from the facts shelf, the drivable plug lamp
+joins the lighting as ever. Follow-up agreed: the *heater plug*
+(on/off heating with hysteresis and a safety ceiling) as its own
+feature — the one remaining on/off target worth building.

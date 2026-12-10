@@ -710,6 +710,44 @@ async def test_outlet_role_names_the_socket_under_the_switch(
     assert [light.entity for light in zone.lights] == [], "a socket is no lamp"
 
 
+async def test_switch_can_say_it_only_senses(hass: HomeAssistant) -> None:
+    """D-2026-110: a mislabelled sensor behind a switch state.
+
+    Relay modules and Zigbee relays in sensor mode reach Home
+    Assistant as switches although they report doors, openings and
+    people — the reading roles ask nothing an on/off state cannot
+    tell. An explicit reading role joins the role's readers, while
+    the switch stays what it is to the house: informed about, never
+    commanded, never held as a hand.
+    """
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    for name in ("kitchen_reed", "kitchen_button"):
+        entry = reg.async_get_or_create(
+            "switch", "test", name, suggested_object_id=name
+        )
+        reg.async_update_entity(entry.entity_id, area_id="kitchen")
+    hass.states.async_set("switch.kitchen_reed", "off")
+    hass.states.async_set("switch.kitchen_button", "off")
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["entities"] = {
+        "switch.kitchen_reed": {"role": "window_contact"},
+        "switch.kitchen_button": {"role": "presence"},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    kit = coord.config.areas["kitchen"]
+    assert "switch.kitchen_reed" in kit.role("window_contact")
+    assert "switch.kitchen_button" in kit.role("presence")
+    # the reading roles steer nothing — the switch is no lamp
+    assert "switch.kitchen_button" not in kit.role("main_light")
+    # and a flip is the sensor speaking, not a hand against the house
+    hass.states.async_set("switch.kitchen_button", "on")
+    await coord.force_recompute()
+    assert "switch.kitchen_button" not in coord.areas["kitchen"].held
+
+
 async def test_empty_room_ends_override(hass: HomeAssistant) -> None:
     """Legacy parity: an empty room is a fresh start (deaktivierte_lampe)."""
     async_mock_service(hass, "light", "turn_on")
