@@ -3319,3 +3319,64 @@ reading roles inform from the facts shelf, the drivable plug lamp
 joins the lighting as ever. Follow-up agreed: the *heater plug*
 (on/off heating with hysteresis and a safety ceiling) as its own
 feature — the one remaining on/off target worth building.
+
+## D-2026-111 · The condition stack, rooms of their own word
+
+**Context.** Three asks from the household, one doctrine behind them:
+a room is a citizen, not an echo of the house. Mode scripts existed
+house-wide only — yet a room that overrides the house mode scenes its
+own way (the children's night light belongs to *their* Sleep, not the
+house's). The sleep gate (D-2026-42) existed house-wide only — yet
+"Nachtruhebedingungen pro Raum": whoever lies in bed with music
+running is not sleeping yet, and the bedroom's night must not begin
+before its own conditions clear. And the flat gate row ("when <entity>
+reports <states> for <n> min") was a fraction of what an automation
+can ask — the household wanted the full stack: And, Or, Not, values
+picked rather than typed, building blocks to insert.
+
+**Decision.** One condition language everywhere, spoken by a new
+`conditions.py`. A node is one dictionary: the groups `and`/`or`/`not`
+nest without limit; a state leaf `{"entity", "is", "for_min"}`
+(`is` a word or list, comma words accepted); a value leaf
+`{"entity", "attribute"?, "op", "value"}` over `== != < <= > >=` —
+numbers compare as numbers, words as words, and a word never wins an
+order; a time leaf `{"time": {from, to, days}}` with midnight-wrapping
+window and weekdays (Monday is 0, unticked means every day). The
+legacy gate row `{"entity", "state", "for_min"}` loads as sugar for
+the state leaf and stores in the new shape from the first save on.
+A gate *list* is an OR. The evaluator never short-circuits — every
+branch is asked, or the for-min clocks (D-2026-44) of the unanswered
+branches would freeze — and whoever drives an evaluation owns the
+clock dict and prunes it to the paths that matched. With no clock
+dict the check is one-shot: a for-min leaf then reads the entity's
+own report of how long the state has stood (the moment a mode script
+is asked whether it may fire).
+
+**Room mode scripts.** `AreaConfig.mode_scripts` fires when *this
+room* enters a mode — whether the house carried it there or the room
+walked in through its own override. The house's baseline doctrine
+holds: the first pass only records, entering fires, staying does not;
+house and room scripts share the row builder and the `when` condition
+a script may carry.
+
+**The room's night rest.** `AreaView.night_rest` is the room's own:
+its effective mode is Sleep *and* no node of the room's `sleep_gate`
+holds. The shading triggers that read the night rest (`night_rest`
+down/up, the blackout) read this word instead of the house mode —
+a room that follows the house behaves exactly as before, a room of
+its own will now truly sleeps its own night, and its gate defers
+bedroom blinds the way the house gate defers the house. Lying in bed
+is not sleeping: the bedroom gate asks.
+
+**Editor.** The gate rows became the automation editor's block
+palette, inline: And/Or/Not as building blocks (the word switchable in
+place), State/Value/Time as conditions, nesting without limit. Entity
+leaves use the entity picker; states and attribute values are free
+text *with* suggestions — the domain's common states, the entity's
+real attributes, its current values — pick where the world offers
+choices, type where it does not. Time leaves get the wake bands'
+weekday chips. Half-typed conditions never leave the browser: the
+save prunes every node that could not validate, groups down to what
+survived inside them. The same stack editor rules the house gate,
+each script's `when`, the new *Room scenes* section and the *Night
+rest gate* under the room's night rhythm.

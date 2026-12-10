@@ -3677,7 +3677,8 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     assert coord.house.source == "time"
 
     # the stretch passes — now the gate holds the house awake
-    coord._gate_since[0] -= timedelta(minutes=10)
+    gate_key = "$house[0]"
+    coord._cond_clocks["house"][gate_key] -= timedelta(minutes=10)
     await coord.force_recompute()
     assert coord.house.mode == "Auto"
     assert coord.house.source == "gate"
@@ -3686,7 +3687,7 @@ async def test_sleep_gate_for_min_needs_the_state_to_settle(
     hass.states.async_set("media_player.living_room", "idle")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"
-    assert 0 not in coord._gate_since
+    assert not coord._cond_clocks["house"]
     hass.states.async_set("media_player.living_room", "playing")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"  # fresh clock, not five minutes again
@@ -4732,3 +4733,196 @@ async def test_global_zones_follow_their_rooms(hass: HomeAssistant) -> None:
     occupied = hass.states.get("binary_sensor.dynamic_environment_living_room_occupied")
     assert occupied.state == "on", "the zone's presence sensor counts"
     assert on
+
+
+# -------------------------------------- room scenes & condition stacks (D-2026-111)
+
+
+async def test_room_mode_scripts_fire_when_the_room_enters(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-111: a room may override the house mode — its own scripts
+    fire when *the room* enters a mode, even while the house never does."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    nightlight = async_mock_service(hass, "scene", "kids_night")
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["mode_scripts"] = [
+        {"mode": "Sleep", "entity": "scene.kids_night"}
+    ]
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    assert nightlight == []  # the boot baseline never fires scripts
+
+    # the room picks Sleep on its own — the house stays Auto
+    coord.async_set_select("living_room", "Sleep")
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert coord.areas["living_room"].mode == "Sleep"
+    assert coord.house.mode == "Auto"
+    assert len(nightlight) == 1
+
+    await coord.force_recompute()
+    assert len(nightlight) == 1  # staying in Sleep does not re-run
+
+    # leaving and re-entering fires once again
+    coord.async_set_select("living_room", "Auto")
+    await coord.force_recompute()
+    coord.async_set_select("living_room", "Sleep")
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert len(nightlight) == 2
+
+
+async def test_room_night_gate_defers_the_rooms_night(hass: HomeAssistant) -> None:
+    """D-2026-111: lying in bed is not sleeping yet — the room's own gate
+    holds its night rest, so every night_rest trigger waits with it."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "is": "playing"}
+    ]
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    coord.async_set_select("kitchen", "Sleep")
+    hass.states.async_set("media_player.living_room", "playing")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Sleep"
+    assert not coord.area_view("kitchen", dt_util.now()).night_rest, (
+        "music still running — the room's night has not begun"
+    )
+
+    # the music ends — now the room truly sleeps
+    hass.states.async_set("media_player.living_room", "idle")
+    await coord.force_recompute()
+    assert coord.area_view("kitchen", dt_util.now()).night_rest
+
+
+async def test_mode_script_condition_holds_the_scene(hass: HomeAssistant) -> None:
+    """D-2026-111: a mode script may carry a condition — the good-night
+    scene runs on entering Sleep only while the house is actually quiet."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    goodnight = async_mock_service(hass, "script", "goodnight")
+    raw = raw_for_test_house()
+    raw["global"]["mode_scripts"] = [
+        {
+            "mode": "Sleep",
+            "entity": "script.goodnight",
+            "when": {"entity": "media_player.living_room", "is": "idle"},
+        }
+    ]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("media_player.living_room", "playing")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    coord.async_set_select(None, "Sleep")
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert coord.house.mode == "Sleep"
+    assert goodnight == []  # the speaker is still going — not now
+
+    # manual Sleep is entered once; the scene waits for its moment, so a
+    # later entry (leaving and returning) fires it with the player idle
+    coord.async_set_select(None, "Auto")
+    await coord.force_recompute()
+    hass.states.async_set("media_player.living_room", "idle")
+    coord.async_set_select(None, "Sleep")
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert len(goodnight) == 1
+
+
+async def test_nested_sleep_gate_holds_the_house(hass: HomeAssistant) -> None:
+    """D-2026-111: the gate list speaks the full automation stack — a
+    nested And/Not gate bites exactly as written and clears on its terms."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
+    lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
+    raw = raw_for_test_house()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": f"{lo // 60:02d}:{lo % 60:02d}",
+            "end": f"{hi // 60:02d}:{hi % 60:02d}",
+            "mode": "Sleep",
+        }
+    ]
+    # the house only waits while the speaker plays AND the mute is off
+    raw["global"]["sleep_gate"] = [
+        {
+            "and": [
+                {"entity": "media_player.living_room", "is": "playing"},
+                {"not": [{"entity": "switch.mute", "is": "on"}]},
+            ]
+        }
+    ]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("media_player.living_room", "playing")
+    hass.states.async_set("switch.mute", "off")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    await coord.force_recompute()
+    assert coord.house.mode == "Auto"  # the nested gate holds the house awake
+    assert coord.house.source == "gate"
+
+    # the mute speaks — the Not turns false and the gate lets go
+    hass.states.async_set("switch.mute", "on")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"
+    assert coord.house.source == "time"
+
+
+def test_condition_stack_config_round_trip() -> None:
+    """D-2026-111: legacy rows load as sugar, stacks store as written —
+    house and room alike, through parse and dump unharmed."""
+    from custom_components.dynamic_environment.models import dump, parse
+
+    raw = raw_for_test_house()
+    raw["global"]["mode_scripts"] = [
+        {
+            "mode": "Sleep",
+            "entity": "script.goodnight",
+            "when": {
+                "and": [
+                    {"entity": "media_player.living_room", "is": "idle"},
+                    {"time": {"from": "21:00", "to": "23:00"}},
+                ]
+            },
+        }
+    ]
+    raw["global"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "state": "playing", "for_min": 5},
+        {
+            "or": [
+                {"entity": "person.rene", "is": "home"},
+                {"entity": "switch.tv", "is": "on"},
+            ]
+        },
+    ]
+    raw["areas"]["kitchen"]["mode_scripts"] = [
+        {"mode": "Sleep", "entity": "scene.kitchen_night"}
+    ]
+    raw["areas"]["kitchen"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "is": "playing"}
+    ]
+    config = parse(raw)
+    gate = config.global_.sleep_gate
+    assert gate[0]["is"] == ["playing"] and "state" not in gate[0]  # legacy sugar
+    assert gate[0]["for_min"] == 5
+    assert len(gate[1]["or"]) == 2
+    script = config.global_.mode_scripts[0]
+    assert script.when["and"][1]["time"] == {"from": "21:00", "to": "23:00"}
+    assert config.areas["kitchen"].mode_scripts[0].entity == "scene.kitchen_night"
+    assert config.areas["kitchen"].sleep_gate[0]["is"] == ["playing"]
+    assert parse(dump(config)) == config  # every node survives the trip
+    # scripts keep their condition — and rows without one store without it
+    assert "when" in dump(config)["global"]["mode_scripts"][0]
+    assert dump(config)["areas"]["kitchen"]["mode_scripts"][0] == {
+        "mode": "Sleep",
+        "entity": "scene.kitchen_night",
+    }

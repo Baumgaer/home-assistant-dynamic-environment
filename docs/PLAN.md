@@ -249,6 +249,15 @@ Entry "Dynamic Environment"
 │  ├─ night_rest: [start, end] · consideration_max_min
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ time_profiles: [{ start, end, mode }]
+│  ├─ mode_scripts: [{ mode, entity, when? }]   # D-2026-41/111
+│  │          (scripts/scenes fired when the house *enters* a mode;
+│  │          an optional condition refines the firing)
+│  ├─ sleep_gate: [condition…]                  # D-2026-42/44/111
+│  │          (an OR of condition nodes that defers time/alarm Sleep;
+│  │          condition = {entity, is, for_min?} | {entity, attribute?,
+│  │          op, value} | {time: {from?, to?, days?}} | {and|or|not: …}
+│  │          — the automation stack, nestable; legacy rows {entity,
+│  │          state, for_min} load as the state leaf)
 │  ├─ persons: [{ person, wake_times: [{ days: [0–6], start, end }]
 │  │              (the person's wake bands — from–to per weekday group,
 │  │              D-2026-90; replaces wake_time/wake_time_weekend),
@@ -286,6 +295,13 @@ Entry "Dynamic Environment"
 │        │   (dusk|dark|night_rest|time / dawn|morning|night_rest|time,
 │        │   D-2026-89/91/92; time reads night_down_time/night_up_time;
 │        │   replaces the retired night_blinds_at_dusk toggle)
+│        ├─ mode_scripts: [{ mode, entity, when? }]
+│        │   (the room's own scripts for entering a mode — a room may
+│        │   override the house mode, D-2026-111)
+│        ├─ sleep_gate: [condition…]
+│        │   (conditions deferring this room's night rest: the room's
+│        │   night is Sleep-mode + free gate, and lying in bed with
+│        │   music running is not sleeping yet, D-2026-111)
 │        ├─ prep_message / prep_urgency / prep_lead_min — what the
 │        │   robot announces before a cleaning attempt in this room,
 │        │   how loudly and how far ahead ({room} names the room;

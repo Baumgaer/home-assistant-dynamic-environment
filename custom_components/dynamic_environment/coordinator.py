@@ -30,6 +30,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .conditions import evaluate
 from .const import (
     BOUNDS,
     CLASS_TRANSIT,
@@ -60,6 +61,7 @@ from .const import (
     MODE_AWAY,
     MODE_DERIVE,
     MODE_FOLLOW,
+    MODE_SLEEP,
     PERIODIC_TICK_MIN,
     ROLE_AMBIENT_LIGHT,
     ROLE_BLINDS,
@@ -221,7 +223,12 @@ class DynamicEnvironmentCoordinator:
         self.store = store
         self.house = HouseRuntime()
         self._mode_davor: str | None = None  # last house mode, for mode scripts
-        self._gate_since: dict[int, datetime] = {}  # sleep gate → since (D-2026-44)
+        #: last mode per area — the rooms' own mode scripts fire on the
+        #: room *entering* a mode (D-2026-111)
+        self._area_mode_before: dict[str, str] = {}
+        #: per-gate-list condition clocks (D-2026-44 matured through
+        #: the full condition stack, D-2026-111): context → path → since
+        self._cond_clocks: dict[str, dict[str, datetime]] = {}
         self.areas: dict[str, AreaRuntime] = {}
         self.rules = RulesRuntime()
         self.controllers: list[DomainController] = build_controllers(self)
@@ -1139,11 +1146,12 @@ class DynamicEnvironmentCoordinator:
         )
         # sleep gate (D-2026-42): a still-running bedroom speaker, say,
         # defers the time/alarm-driven switch into Sleep; entering Sleep by
-        # hand is never blocked. Once the gate clears the switch happens.
+        # hand is never blocked. Once the gate clears the switch happens —
+        # the gates speak the full condition stack (D-2026-111).
         if (
             self.house.mode == "Sleep"
             and self.house.source in ("time", "alarm")
-            and self._sleep_gate_active(now)
+            and self._gates_hold("house", cfg.global_.sleep_gate, now)
         ):
             self.house.mode = "Auto" if self.house.at_home else "Away"
             self.house.source = "gate"
@@ -1175,6 +1183,14 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas[st.area_id]
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
+            # the room's own mode scripts (D-2026-111): a room enters a
+            # mode when the house carries it there or when its own
+            # override walks it in; the first pass only records the
+            # baseline, like the house's
+            before = self._area_mode_before.get(st.area_id)
+            if before is not None and rt.mode != before:
+                self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
+            self._area_mode_before[st.area_id] = rt.mode
 
     @staticmethod
     def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
@@ -1197,36 +1213,47 @@ class DynamicEnvironmentCoordinator:
             return not info["bed_sensor"]
         return now_min >= band[1]
 
-    def _sleep_gate_active(self, now: datetime) -> bool:
-        """True while any configured sleep-gate condition holds (D-2026-42).
+    def _gates_hold(self, key: str, nodes: list[dict], now: datetime) -> bool:
+        """True while any gate of one condition stack is active (D-2026-42/111).
 
-        A condition with ``for_min`` only bites once the state has been
-        reported for that stretch (D-2026-44) — media that plays for five
-        minutes is "still going", a skipped ad is not.
+        A stack is an OR: any node that holds lets the gate bite. Every
+        node is evaluated whatever the outcome — the ``for_min``
+        leaves (D-2026-44) must keep maturing even while another gate
+        already blocks, and leaves that stop matching lose their clock
+        so the next stretch starts fresh.
         """
-        states = self.hass.states
-        matched: set[int] = set()
-        blocking = False
-        for idx, gate in enumerate(self.config.global_.sleep_gate):
-            state = states.get(gate.entity)
-            if state is None or state.state in ("unknown", "unavailable"):
-                continue  # an unreadable blocker must not hold the house awake
-            wanted = {s.strip() for s in gate.state.split(",") if s.strip()}
-            if state.state not in wanted:
-                continue
-            matched.add(idx)
-            since = self._gate_since.setdefault(idx, now)
-            if not gate.for_min or now - since >= timedelta(minutes=gate.for_min):
-                blocking = True
-        # only continuously matching conditions keep their clock
-        self._gate_since = {i: t for i, t in self._gate_since.items() if i in matched}
-        return blocking
+        if not nodes:
+            return False
+        clocks = self._cond_clocks.setdefault(key, {})
+        matched: set[str] = set()
+        said = [
+            evaluate(node, self.hass.states, now, clocks, matched, f"${key}[{i}]")
+            for i, node in enumerate(nodes)
+        ]
+        self._cond_clocks[key] = {k: t for k, t in clocks.items() if k in matched}
+        return any(said)
 
-    def _fire_mode_scripts(self, mode: str) -> None:
-        """Run every script bound to the mode the house just entered (D-2026-41)."""
+    def _fire_mode_scripts(
+        self, mode: str, scripts: list | None = None, key: str = "house"
+    ) -> None:
+        """Run the scripts bound to a just-entered mode (D-2026-41/111).
+
+        House scripts and a room's own scripts share the mechanism —
+        ``key`` separates their condition clocks. A script with a
+        ``when`` condition runs only while it holds at the moment of
+        entering; its ``for_min`` reads the entity's own report of how
+        long the state has stood.
+        """
         services = self.hass.services
-        for ms in self.config.global_.mode_scripts:
+        now = dt_util.utcnow()
+        for idx, ms in enumerate(
+            self.config.global_.mode_scripts if scripts is None else scripts
+        ):
             if ms.mode != mode:
+                continue
+            if ms.when and not evaluate(
+                ms.when, self.hass.states, now, None, set(), f"${key}[{idx}]"
+            ):
                 continue
             svc_domain, _, service = ms.entity.partition(".")
             if not svc_domain or not service:
@@ -1235,12 +1262,13 @@ class DynamicEnvironmentCoordinator:
                 _LOGGER.warning("mode script %s is not callable", ms.entity)
                 continue
             # the action log quotes the mode as the why (D-2026-86)
+            who = "house" if key == "house" else f"room {key}"
             self.hass.async_create_task(
                 self.async_issue(
                     svc_domain,
                     service,
                     {},
-                    reason=f"house mode → {mode}: {ms.entity}",
+                    reason=f"{who} mode → {mode}: {ms.entity}",
                 )
             )
 
@@ -1383,6 +1411,14 @@ class DynamicEnvironmentCoordinator:
             people_in_room=rt.people_in_room,
             consideration=rt.consideration.active,
             sleeping=rt.sleeping,
+            # the room's own night rest (D-2026-111): Sleep in the
+            # room's effective mode and no night gate of the room
+            # deferring it — whoever lies in bed with music running
+            # is not sleeping yet
+            night_rest=(
+                rt.mode == MODE_SLEEP
+                and not self._gates_hold(f"area:{area_id}", area.sleep_gate, now)
+            ),
             wake_held=rt.wake_held,
             override=rt.override_active(now),
             held=frozenset(rt.held),

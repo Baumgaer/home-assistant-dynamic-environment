@@ -610,12 +610,12 @@ async def test_schedule_night_rest_pair() -> None:
     assert positions(controller) == [100]  # up holds, night rest off —
     # a due up trigger opens even without any prior close (D-2026-91)
     controller.coord.commands.clear()
-    controller._house = replace(controller._house, mode="Sleep")
-    await controller._night_rest(view())
-    assert positions(controller) == [0]  # the global night rest began
+    # the room's night rest begins (D-2026-111: the coordinator resolves
+    # Sleep mode plus free night gates into this one word)
+    await controller._night_rest(view(mode="Sleep", night_rest=True))
+    assert positions(controller) == [0]  # the night rest began
     controller.coord.commands.clear()
-    controller._house = replace(controller._house, mode="Auto")
-    await controller._night_rest(view())
+    await controller._night_rest(view(night_rest=False))
     assert positions(controller) == [100]  # and ended
 
 

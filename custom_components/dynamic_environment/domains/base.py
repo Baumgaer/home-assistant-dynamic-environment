@@ -65,6 +65,10 @@ class AreaView:
     away_min: float | None = None
     #: someone sleeps here (D-2026-24); consideration stays the dimming cue
     sleeping: bool = False
+    #: the room's own night rest (D-2026-111): its effective mode is
+    #: Sleep and no night gate of the room defers it — the night_rest
+    #: trigger and the blackout read this, not the house mode
+    night_rest: bool = False
     #: bedroom wake-up gate (D-2026-60): while true the night is not
     #: provably over — blackout UP triggers defer and the heating night
     #: setback keeps holding

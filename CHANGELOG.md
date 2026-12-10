@@ -6,6 +6,24 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Conditions are now as capable as an automation's.** The sleep
+  entry conditions grew into the full stack: And, Or and Not nest
+  without limit, conditions are inserted as building blocks the way
+  the automation editor does it, and states and attribute values are
+  offered for selection — the entity's real attributes, its current
+  values and the domain's common states — instead of only typing.
+  Value comparisons (`above 21`, `is not locked`), time windows with
+  weekday chips and a duration a state must hold all arrive as
+  blocks too. Old gate rows load unchanged (D-2026-111).
+- **Rooms scene themselves, and gate their own night.** A room can
+  override the house mode — so it now runs *its own* mode scripts
+  when the room enters a mode (the children's night light with
+  their Sleep, whatever the rest of the house does), and every
+  script, the house's too, may carry an "only when" condition.
+  Each room also gained a night rest gate: while one of its
+  conditions holds — the speaker still playing, say — that room's
+  night has not begun and every blind following the night rest
+  waits; lying in bed is not sleeping yet (D-2026-111).
 - **A switch can now admit it only senses.** Relay modules, Zigbee
   relays in sensor mode and wall buttons often arrive as `switch`
   although they report doors, openings and people — the type field

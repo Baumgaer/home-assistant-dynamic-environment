@@ -16,6 +16,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from .conditions import validate_condition
 from .const import (
     ALL_DOMAINS,
     AREA_CLASSES,
@@ -439,6 +440,14 @@ class AreaConfig:
     #: stands for the room's name and an empty text keeps the built-in
     #: default — unlike the preparation, this one cannot go silent
     blocked_message: str = ""
+    #: scripts fired when *this room* enters a mode (D-2026-111) — a
+    #: room may override the house mode, so its scenes are its own:
+    #: the children's night light when the room becomes Sleep
+    mode_scripts: list[ModeScript] = field(default_factory=list)
+    #: conditions deferring this room's night rest (D-2026-111): while
+    #: any node holds, the room's night has not begun — lying in bed
+    #: with music running is not sleeping yet
+    sleep_gate: list[dict] = field(default_factory=list)
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -584,27 +593,18 @@ class TimeProfile:
 
 @dataclass(slots=True)
 class ModeScript:
-    """Script or scene fired when the house enters ``mode`` (D-2026-41)."""
+    """Script or scene fired when the house enters ``mode`` (D-2026-41).
+
+    The optional ``when`` condition stack (D-2026-111) refines the
+    firing: the script runs on entering the mode only while the
+    condition holds — "good-night scene, but only once the house is
+    actually quiet".
+    """
 
     mode: str
     entity: str  # script.x / scene.y — called as the matching service
-
-
-@dataclass(slots=True)
-class SleepGate:
-    """A condition that keeps the house out of Sleep while it holds (D-2026-42).
-
-    The gate is *active* while ``entity`` reports any of the comma-separated
-    states in ``state`` (e.g. ``media_player.bedroom`` = ``playing``); an
-    active gate defers the time/alarm-driven switch into Sleep until it
-    clears — a manual Sleep selection is never blocked.
-    """
-
-    entity: str
-    state: str
-    #: the state must hold this long before the gate bites (D-2026-44) —
-    #: "media still playing for five minutes" is a decision, not an ad
-    for_min: int = 0
+    #: condition node (conditions.py) or None = always fire
+    when: dict | None = None
 
 
 @dataclass(slots=True)
@@ -617,7 +617,9 @@ class GlobalConfig:
     persons: list[PersonConfig] = field(default_factory=list)
     time_profiles: list[TimeProfile] = field(default_factory=list)
     mode_scripts: list[ModeScript] = field(default_factory=list)
-    sleep_gate: list[SleepGate] = field(default_factory=list)
+    #: condition stack list (conditions.py) keeping the house out of
+    #: Sleep while any node holds (D-2026-42, full stack D-2026-111)
+    sleep_gate: list[dict] = field(default_factory=list)
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
     #: hours a manual hold survives without a new hand on the device
@@ -806,6 +808,15 @@ _WINDOW_SCHEMA = vol.Schema(
     }
 )
 
+_MODE_SCRIPT_SCHEMA = vol.Schema(
+    {
+        vol.Required("mode"): vol.In(MODE_REGISTRY),
+        vol.Required("entity"): _ENTITY_ID,
+        # fire only while this condition holds (D-2026-111)
+        vol.Optional("when"): validate_condition,
+    }
+)
+
 _AREA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_CLASS): vol.In(AREA_CLASSES),
@@ -838,6 +849,12 @@ _AREA_SCHEMA = vol.Schema(
             vol.Coerce(int), vol.Range(min=0, max=120)
         ),
         vol.Optional(CONF_BLOCKED_MESSAGE, default=""): str,
+        # the room's own scripts for entering a mode (D-2026-111) —
+        # a room that overrides the house mode scenes its own way
+        vol.Optional(CONF_MODE_SCRIPTS, default=list): [_MODE_SCRIPT_SCHEMA],
+        # conditions that defer this room's night rest (D-2026-111):
+        # while any holds, the room's night has not begun
+        vol.Optional(CONF_SLEEP_GATE, default=list): [validate_condition],
     }
 )
 
@@ -856,21 +873,6 @@ _PROFILE_SCHEMA = vol.Schema(
     }
 )
 
-_MODE_SCRIPT_SCHEMA = vol.Schema(
-    {
-        vol.Required("mode"): vol.In(MODE_REGISTRY),
-        vol.Required("entity"): _ENTITY_ID,
-    }
-)
-
-_SLEEP_GATE_SCHEMA = vol.Schema(
-    {
-        vol.Required("entity"): _ENTITY_ID,
-        vol.Required("state"): str,
-        vol.Optional("for_min", default=0): vol.All(vol.Coerce(int), vol.Range(0, 720)),
-    }
-)
-
 _GLOBAL_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_WEATHER_ENTITY): vol.Any(None, _ENTITY_ID),
@@ -879,7 +881,7 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_PERSONS, default=list): [_PERSON_SCHEMA],
         vol.Optional(CONF_TIME_PROFILES, default=list): [_PROFILE_SCHEMA],
         vol.Optional(CONF_MODE_SCRIPTS, default=list): [_MODE_SCRIPT_SCHEMA],
-        vol.Optional(CONF_SLEEP_GATE, default=list): [_SLEEP_GATE_SCHEMA],
+        vol.Optional(CONF_SLEEP_GATE, default=list): [validate_condition],
         vol.Optional(CONF_NIGHT_REST, default=list(DEFAULT_NIGHT_REST)): vol.All(
             [str], vol.Length(2, 2)
         ),
@@ -1156,12 +1158,12 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             for p in g[CONF_TIME_PROFILES]
         ],
         mode_scripts=[
-            ModeScript(mode=s["mode"], entity=s["entity"]) for s in g[CONF_MODE_SCRIPTS]
+            ModeScript(mode=s["mode"], entity=s["entity"], when=s.get("when") or None)
+            for s in g[CONF_MODE_SCRIPTS]
         ],
-        sleep_gate=[
-            SleepGate(entity=s["entity"], state=s["state"], for_min=s["for_min"])
-            for s in g[CONF_SLEEP_GATE]
-        ],
+        # the gate list speaks the full condition stack (D-2026-111);
+        # the schema has normalised legacy rows into nodes already
+        sleep_gate=[dict(s) for s in g[CONF_SLEEP_GATE]],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
         manual_release_h=g[CONF_MANUAL_RELEASE_H],
@@ -1249,6 +1251,13 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
             blocked_message=str(a[CONF_BLOCKED_MESSAGE]).strip(),
+            mode_scripts=[
+                ModeScript(
+                    mode=s["mode"], entity=s["entity"], when=s.get("when") or None
+                )
+                for s in a[CONF_MODE_SCRIPTS]
+            ],
+            sleep_gate=[dict(s) for s in a[CONF_SLEEP_GATE]],
             excluded=excluded,
         )
 
@@ -1291,13 +1300,15 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 for p in config.global_.time_profiles
             ],
             CONF_MODE_SCRIPTS: [
-                {"mode": s.mode, "entity": s.entity}
+                {
+                    "mode": s.mode,
+                    "entity": s.entity,
+                    **({"when": s.when} if s.when else {}),
+                }
                 for s in config.global_.mode_scripts
             ],
-            CONF_SLEEP_GATE: [
-                {"entity": s.entity, "state": s.state, "for_min": s.for_min}
-                for s in config.global_.sleep_gate
-            ],
+            # the gate list is the condition stack itself (D-2026-111)
+            CONF_SLEEP_GATE: [dict(s) for s in config.global_.sleep_gate],
             CONF_NIGHT_REST: list(config.global_.night_rest),
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
             CONF_MANUAL_RELEASE_H: config.global_.manual_release_h,
@@ -1381,6 +1392,15 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,
                 CONF_BLOCKED_MESSAGE: a.blocked_message,
+                CONF_MODE_SCRIPTS: [
+                    {
+                        "mode": s.mode,
+                        "entity": s.entity,
+                        **({"when": s.when} if s.when else {}),
+                    }
+                    for s in a.mode_scripts
+                ],
+                CONF_SLEEP_GATE: [dict(gate) for gate in a.sleep_gate],
             }
             for area_id, a in config.areas.items()
         },

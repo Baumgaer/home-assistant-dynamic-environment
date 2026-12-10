@@ -691,6 +691,87 @@ sheetNeedles(
   [],
   "promoted plug"
 );
+// ------------------------------------------------- condition stacks (D-2026-111)
+// the legacy sleep-gate row renders inside the new stack and is
+// normalised on the way — the old {state} shape never survives a render
+const gate0 = fullCfg.config.global.sleep_gate[0];
+if (gate0.state !== undefined || gate0.is !== "playing") {
+  console.error(`FAIL: legacy gate row survived rendering as ${JSON.stringify(gate0)}`);
+  process.exit(1);
+}
+for (const needle of [
+  "Sleep entry conditions", // the house gate is a stack now
+  "Room scenes", // every room scenes its own way
+  "Night rest gate", // and gates its own night
+  "Add condition", // the palette stands ready
+]) {
+  if (!pageText.includes(needle)) {
+    console.error(`FAIL: rendered page misses ${JSON.stringify(needle)}`);
+    process.exit(1);
+  }
+}
+// a nested stack renders: the And word is a choice (its select carries
+// and/or/not) and the time leaf shows its own word
+const stackBox = view._condList([
+  { and: [{ entity: "switch.a", is: "on" }, { time: { from: "22:00", to: "06:00" } }] },
+]);
+const stackSelects = walk({ children: [stackBox] }, []);
+if (!stackSelects.some((s) => (s.children || []).some((o) => o.value === "not"))) {
+  console.error("FAIL: the And group offers no and/or/not choice");
+  process.exit(1);
+}
+if (!stackBox.textContent.includes("Time")) {
+  console.error("FAIL: the time leaf lost its word");
+  process.exit(1);
+}
+// mode-script rows grow the optional when-condition (D-2026-111)
+const scriptRows = view._modeScriptRows([{ mode: "Sleep", entity: "script.goodnight" }]);
+if (!scriptRows.box.textContent.includes("Add condition")) {
+  console.error("FAIL: a script row without a condition shows no way to add one");
+  process.exit(1);
+}
+// what never validates never leaves the browser (the save prune)
+const hook = global.window.__dePanel;
+const kept = hook.pruneConds([
+  { entity: "", is: "" }, // half-typed — dropped
+  { entity: "switch.a", is: "on", for_min: 5 },
+  { and: [{ entity: "", is: "" }] }, // group with nothing whole inside
+  { or: [{ entity: "switch.b", is: "off" }, { entity: "", op: ">", value: "" }] },
+  { time: { from: "22:00", to: "", days: [] } }, // tidied to its half
+  { entity: "sensor.t", op: ">", value: "21" }, // words that are numbers
+]);
+if (kept.length !== 4) {
+  console.error(`FAIL: prune kept ${JSON.stringify(kept)}`);
+  process.exit(1);
+}
+if (kept[0].for_min !== 5 || kept[1].or.length !== 1) {
+  console.error("FAIL: prune mangled the survivors");
+  process.exit(1);
+}
+if (kept[2].time.to !== undefined || kept[2].time.days !== undefined) {
+  console.error("FAIL: the time window kept its empties");
+  process.exit(1);
+}
+if (kept[3].value !== 21) {
+  console.error("FAIL: the numeric word was not read as a number");
+  process.exit(1);
+}
+const keptScripts = hook.pruneScriptRows([
+  { mode: "Sleep", entity: "", when: { entity: "a.b", is: "on" } }, // rowless
+  { mode: "Home", entity: "script.x", when: { entity: "", is: "" } }, // conditionless
+  { mode: "Away", entity: "scene.gone", when: { entity: "a.b", is: "on" } },
+]);
+if (
+  keptScripts.length !== 2 ||
+  keptScripts[0].when !== undefined ||
+  !keptScripts[1].when
+) {
+  console.error(`FAIL: script prune says ${JSON.stringify(keptScripts)}`);
+  process.exit(1);
+}
+console.log(
+  "PANEL RENDER OK: condition stacks (nesting, legacy gate, save prune) + room scenes + night gate"
+);
 console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets + unified type picker");
 // the panel code arms heartbeat timers — leave no dangling process
 process.exit(0);

@@ -42,7 +42,6 @@ from typing import TYPE_CHECKING, Any
 from ..const import (
     DOMAIN_SHADING,
     MODE_MANUAL,
-    MODE_SLEEP,
     ROLE_BLINDS,
     ROLE_DOOR_CONTACT,
     ROLE_WINDOW_CONTACT,
@@ -543,8 +542,8 @@ class ShadingController(DomainController):
             return
         area = self.coord.config.areas[view.area_id]
         time_holds = _area_time_window(area, minutes_of(house.now))
-        down = self._down_word(area.night_down_at, house, time_holds)
-        up = self._up_word(area.night_up_at, house, time_holds)
+        down = self._down_word(area.night_down_at, house, time_holds, view.night_rest)
+        up = self._up_word(area.night_up_at, house, time_holds, not view.night_rest)
         rising = self._sun_rising(house)
         closed = self.remember(view.area_id, "nacht")
         facts = {
@@ -696,7 +695,7 @@ class ShadingController(DomainController):
             time_holds = _area_time_window(area, now_min)
         else:
             time_holds = _schedule_window(window, now_min)
-        return self._down_word(trig, house, time_holds)
+        return self._down_word(trig, house, time_holds, view.night_rest)
 
     def _up_now(
         self, view: AreaView, window: WindowConfig, house: HouseView, now_min: int
@@ -714,10 +713,12 @@ class ShadingController(DomainController):
             time_holds = _area_time_window(area, now_min)
         else:
             time_holds = _schedule_window(window, now_min)
-        return self._up_word(trig, house, time_holds)
+        return self._up_word(trig, house, time_holds, not view.night_rest)
 
     @staticmethod
-    def _down_word(trig: str, house: HouseView, time_holds: bool | None) -> bool:
+    def _down_word(
+        trig: str, house: HouseView, time_holds: bool | None, night_holds: bool
+    ) -> bool:
         """One down trigger evaluated; "time" reads its own night hours."""
         if trig == "dusk":
             return house.elevation is not None and (
@@ -728,13 +729,17 @@ class ShadingController(DomainController):
                 house.elevation <= NIGHT_CLOSE_ELEVATION
             )
         if trig == "night_rest":
-            # the *real* global night rest — Sleep mode, whose entry the
-            # sleep gates (D-2026-42) can defer, not just its time window
-            return house.mode == MODE_SLEEP
+            # the room's own night rest (D-2026-111): its effective mode
+            # is Sleep — whose entry the house gates and the room's own
+            # night gates (the D-2026-42 doctrine) can defer — resolved
+            # per area into ``night_holds``
+            return night_holds
         return time_holds is True
 
     @staticmethod
-    def _up_word(trig: str, house: HouseView, time_holds: bool | None) -> bool:
+    def _up_word(
+        trig: str, house: HouseView, time_holds: bool | None, night_over: bool
+    ) -> bool:
         """One up trigger evaluated; "time" reads its own night hours."""
         if trig == "dawn":
             return house.elevation is not None and (
@@ -745,7 +750,7 @@ class ShadingController(DomainController):
                 house.elevation >= NIGHT_MORNING_ELEVATION
             )
         if trig == "night_rest":
-            return house.mode != MODE_SLEEP
+            return night_over
         return time_holds is False
 
     # ---------------------------------------------------------- vent guard
