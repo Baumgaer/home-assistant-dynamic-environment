@@ -54,6 +54,7 @@ const DOMAIN_MDI = {
   weather: "mdi:weather-partly-cloudy",
 };
 const DEVCLASS_MDI = {
+  battery: "mdi:battery",
   door: "mdi:door-closed",
   garage_door: "mdi:garage",
   illuminance: "mdi:brightness-5",
@@ -66,6 +67,59 @@ const DEVCLASS_MDI = {
   humidity: "mdi:water-percent",
   temperature: "mdi:thermometer",
   window: "mdi:window-closed-variant",
+  power: "mdi:flash",
+  energy: "mdi:lightning-bolt",
+  pm25: "mdi:air-filter",
+  pm10: "mdi:air-filter",
+  aqi: "mdi:air-filter",
+  carbon_dioxide: "mdi:molecule-co2",
+  carbon_monoxide: "mdi:molecule-co",
+  smoke: "mdi:smoke",
+  gas: "mdi:gas-cylinder",
+  moisture: "mdi:water",
+  vibration: "mdi:vibrate",
+  pressure: "mdi:gauge",
+  wind_speed: "mdi:weather-windy",
+  wind_direction: "mdi:compass-outline",
+};
+// one plain word per Home Assistant device class — what the thing IS in
+// household terms, named the way Home Assistant names it (D-2026-108).
+// Rows show this instead of leaking the English class key; each entry
+// is the catalogue key with its English word as the fallback.
+const DEVICE_CLASS_BADGE = {
+  // things that report open or shut
+  window: ["contact", "contact"],
+  door: ["contact", "contact"],
+  opening: ["contact", "contact"],
+  garage_door: ["contact", "contact"],
+  gate: ["contact", "contact"],
+  lock: ["contact", "contact"],
+  // things that sense people
+  motion: ["motion", "motion sensor"],
+  occupancy: ["motion", "motion sensor"],
+  presence: ["motion", "motion sensor"],
+  occupancy_sensing: ["motion", "motion sensor"],
+  // living readings
+  temperature: ["temperature", "temperature"],
+  humidity: ["humidity", "humidity"],
+  illuminance: ["brightness", "brightness"],
+  pressure: ["pressure", "air pressure"],
+  wind_speed: ["wind", "wind"],
+  wind_direction: ["wind", "wind"],
+  pm25: ["air", "air quality"],
+  pm10: ["air", "air quality"],
+  aqi: ["air", "air quality"],
+  carbon_dioxide: ["air", "air quality"],
+  volatile_organic_compounds: ["air", "air quality"],
+  // energy
+  power: ["power", "power"],
+  energy: ["energy", "energy"],
+  battery: ["battery", "battery"],
+  // alarms
+  smoke: ["smoke_alarm", "smoke alarm"],
+  carbon_monoxide: ["co_alarm", "CO alarm"],
+  gas: ["gas_alarm", "gas alarm"],
+  moisture: ["water_alarm", "water alarm"],
 };
 function entityIcon(hass, eid) {
   const attrs = hass?.states?.[eid]?.attributes;
@@ -2258,19 +2312,27 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // short plain-language "what is this thing" for the row — mirrors what
-  // auto-discovery will do, so the row tells the truth before saving
+  // auto-discovery will do, so the row tells the truth before saving.
+  // Consistent with Home Assistant's own naming (D-2026-108): a switch
+  // is only a plug where HA reports the outlet class, every sensor
+  // class gets its household word, and no internal key ever leaks.
   _entityBadge(area, ent) {
     const t = (key, fb) => this._t(`editor.badges.${key}`, fb);
     const conf = (area.entities || {})[ent.id];
+    if (conf && conf.role === "none")
+      return this._t("editor.role_none", "no role — fact only");
     if (conf && conf.role) return this._t(`editor.role_names.${conf.role}`, conf.role);
+    const dc = ent.device_class;
     switch (ent.domain) {
       case "light":
+        return conf && conf.zone ? t("lamp_zone", "zone lamp") : t("lamp", "lamp");
       case "switch":
-      case "fan":
+        // HA itself tells the two apart — only an outlet is a plug
+        if (dc === "outlet") return t("outlet", "plug");
         if (conf && conf.zone) return t("lamp_zone", "zone lamp");
-        if (ent.domain === "switch") return t("switch", "switch");
-        if (ent.domain === "fan") return t("fan", "fan");
-        return t("lamp", "lamp");
+        return t("switch", "switch");
+      case "fan":
+        return t("fan", "fan");
       case "cover":
         return conf && conf.kind === "door"
           ? t("cover_door", "door")
@@ -2279,16 +2341,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
         return t("thermostat", "thermostat");
       case "media_player":
         return t("speaker", "speaker");
-      case "switch":
-        return t("switch", "switch");
-      case "fan":
-        return t("fan", "fan");
       case "vacuum":
         return t("robot", "vacuum robot");
-      default:
-        if (ent.device_class)
-          return this._t(`editor.role_names.${ent.device_class}`, ent.device_class);
-        return t("sensor", "sensor");
+      default: {
+        const word = DEVICE_CLASS_BADGE[dc];
+        if (word) return t(word[0], word[1]);
+        return ent.domain === "binary_sensor"
+          ? t("detector", "detector")
+          : t("sensor", "sensor");
+      }
     }
   }
 

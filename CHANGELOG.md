@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **Switches, sensors and facts are now named what Home Assistant
+  calls them.** Every switch was badged *plug* — only the outlet
+  device class is one, everything else is a switch again — and most
+  sensors printed their raw English class key (`temperature`,
+  `motion`, `window`) or a blanket *sensor*. Each common device class
+  now carries its own word (contact, motion sensor, humidity, air
+  quality, smoke alarm …), unknown ones say *detector* or *sensor*,
+  and retired entities finally read *no role — fact only* instead of
+  leaking `none` (D-2026-108).
 - **Re-asserts no longer drive covers that already report the target.**
   When an evening's manual holds expired twelve hours later, releasing
   them re-asserted the night blackout — and every blind that stood

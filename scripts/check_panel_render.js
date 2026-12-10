@@ -329,7 +329,10 @@ const fullCfg = {
       { id: "light.kitchen_ceiling", domain: "light", name: "Ceiling", device_class: null },
       { id: "light.kitchen_strip", domain: "light", name: "Strip", device_class: null },
       { id: "binary_sensor.kitchen_window", domain: "binary_sensor", name: "Window", device_class: "window" },
-      { id: "switch.kitchen_plug", domain: "switch", name: "Plug", device_class: null },
+      { id: "binary_sensor.kitchen_motion", domain: "binary_sensor", name: "Motion", device_class: "motion" },
+      { id: "sensor.kitchen_temperature", domain: "sensor", name: "Temp", device_class: "temperature" },
+      { id: "switch.kitchen_plug", domain: "switch", name: "Plug", device_class: "outlet" },
+      { id: "switch.kitchen_power", domain: "switch", name: "Power Strip", device_class: null },
       { id: "climate.kitchen_thermostat", domain: "climate", name: "Thermostat", device_class: null },
       { id: "media_player.kitchen_speaker", domain: "media_player", name: "Speaker", device_class: null },
     ],
@@ -457,6 +460,43 @@ if (!pageText.includes("Ceiling")) {
   console.error("FAIL: real lamps must still show in the lighting row");
   process.exit(1);
 }
+// the type words speak Home Assistant's own naming (D-2026-108): a
+// switch is a switch, only the outlet class is a plug, and every
+// common sensor class has a household word — no internal key leaks
+const badgeCases = [
+  [{ id: "switch.a", domain: "switch", device_class: null }, "switch"],
+  [{ id: "switch.b", domain: "switch", device_class: "outlet" }, "plug"],
+  [{ id: "binary_sensor.c", domain: "binary_sensor", device_class: "window" }, "contact"],
+  [{ id: "binary_sensor.d", domain: "binary_sensor", device_class: "motion" }, "motion sensor"],
+  [{ id: "binary_sensor.e", domain: "binary_sensor", device_class: "smoke" }, "smoke alarm"],
+  [{ id: "binary_sensor.f", domain: "binary_sensor", device_class: "vibration" }, "detector"],
+  [{ id: "sensor.g", domain: "sensor", device_class: "temperature" }, "temperature"],
+  [{ id: "sensor.h", domain: "sensor", device_class: "carbon_dioxide" }, "air quality"],
+  [{ id: "sensor.i", domain: "sensor", device_class: null }, "sensor"],
+  [{ id: "fan.j", domain: "fan", device_class: null }, "fan"],
+  [{ id: "cover.k", domain: "cover", device_class: "blind" }, "window"],
+  [{ id: "light.l", domain: "light", device_class: null }, "lamp"],
+];
+for (const [ent, want] of badgeCases) {
+  const got = view._entityBadge(kitchen, ent);
+  if (got !== want) {
+    console.error(
+      `FAIL: badge(${ent.id}) says ${JSON.stringify(got)}, want ${JSON.stringify(want)}`
+    );
+    process.exit(1);
+  }
+}
+// a retired entity shows its retirement, not the internal key "none"
+kitchen.entities["light.retired_probe"] = { role: "none" };
+const retiredBadge = view._entityBadge(
+  kitchen,
+  { id: "light.retired_probe", domain: "light", device_class: null },
+);
+if (retiredBadge !== "no role — fact only") {
+  console.error(`FAIL: retired badge says ${JSON.stringify(retiredBadge)}`);
+  process.exit(1);
+}
+delete kitchen.entities["light.retired_probe"];
 // the sheets' one type question, same everywhere: auto, conversion,
 // retirement — details only where the device really is a lamp
 const captureSheet = (fn) => {

@@ -3224,3 +3224,29 @@ light switch is silent, a re-travelled blind is not. The release
 doctrine stands untouched; it now consults the world instead of
 ignoring it. (Releasing a hold may still re-issue the *first* move
 after a human left a device somewhere else — that is the point.)
+
+## D-2026-108 · The row names the thing Home Assistant named
+
+**Context.** A household noticed their cover configuration switches
+listed among the sensors as *Steckdose* — they are plainly switches.
+The audit found the row badge had turned every `switch.*` into a plug
+(the word D-2026-104 chose for promoted plug-lamps had leaked into the
+generic switch badge), and the fallback for sensors looked device
+classes up in the *role* catalogue, whose keys are role ids — so
+nearly every lookup missed and printed the raw English class key
+(`temperature`, `motion`, `window`) or a blanket *Sensor*; retired
+entities even leaked the internal `none`.
+
+**Decision.** The panel names a device the way Home Assistant names
+it. A switch is a plug only where Home Assistant itself reports the
+*outlet* device class — everything else is a switch. One shared table
+gives every common device class of both sensor domains its own
+household word — contact, motion sensor, temperature, humidity,
+brightness, air quality, power, energy, battery, air pressure, wind,
+and the alarm kinds — each with its English word as the fallback, so
+no internal key can surface even before the catalogue loads. An
+unknown class says *detector* (binary sensor) or *sensor*; a retired
+entity says *no role — fact only*. The icon table gained the same
+classes. Classification and strings only: stored data, role ids and
+behaviour are untouched — the row finally tells the truth it always
+meant to.
