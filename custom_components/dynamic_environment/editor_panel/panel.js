@@ -489,6 +489,9 @@ details[open] > summary .de-caret { transform:none; }
 .de-condPickList { flex:1; min-width:0; display:flex; flex-direction:column;
   max-height:52vh; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
   overscroll-behavior:contain; }
+/* nothing inside the scrolling column may squeeze — a two-line row
+   squashed to the button's 40px floor pokes its id into the next row */
+.de-condPickList > * { flex:none; }
 .de-condPickSection { display:flex; gap:8px; align-items:center; margin:10px 0 2px;
   padding:7px 10px; background:rgba(128,128,128,.13); border-radius:10px;
   font-weight:600; font-size:.85em; letter-spacing:.03em; }

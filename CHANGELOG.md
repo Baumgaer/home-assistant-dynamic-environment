@@ -70,6 +70,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **Palette rows are never squashed.** The scrolling list is a flex
+  column and its rows were allowed to shrink — a two-line entity row
+  squeezed to the buttons' 40 px floor bled its id into the label
+  below it, which is why long ids "overlapped" exactly when the list
+  scrolled. Rows no longer shrink at all.
 - **Palette rows stopped overlapping.** A long description or entity
   id pushed itself under its neighbour — the text block never took
   the row's width; it flexes now, long names end in an ellipsis and
