@@ -3417,7 +3417,15 @@ panel never receives them). A leaf card never opens: everything on
 the entity level is edited in the popup — head or pencil lead there —
 and only blocks stack children. The sheet's close gesture asks every
 scroll the finger touched before it drags — scrolling a long list
-never swallows the dialog. Inside a leaf the entity is the question
+never swallows the dialog; the category bands themselves fold, so a
+long room is a tap, not a scroll. The house's corners speak for
+themselves: every category in a scope offers a *group state* leaf —
+the whole area, floor, device or label asked at once, *all of them*
+or *any* — and because the engine resolves the scope through the
+registries at every check, blinds added to the room later still
+answer; an unreadable entity never counts as reporting, an empty
+corner says no, and without a resolver the leaf cannot answer and
+says no either. Inside a leaf the entity is the question
 itself: no clear button in its field, the card's trash is the only
 way to let go — and inside a popup the field rows wear no frame, the
 sheet is their container.

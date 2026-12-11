@@ -862,6 +862,15 @@ const findPickRow = (node, label) => {
   }
   return null;
 };
+const findFold = (node, label) => {
+  if (hasCls(node, "de-condPickFold") && node.textContent.includes(label))
+    return node;
+  for (const c of node.children || []) {
+    const f = findFold(c, label);
+    if (f) return f;
+  }
+  return null;
+};
 const bad = (what) => {
   console.error(`FAIL: the palette ${what}`);
   process.exit(1);
@@ -914,6 +923,16 @@ const paletteDrill = async () => {
     bad("crumb lost its way back");
   findPickRow(list, "Kitchen").dispatch("click");
   if (!list.textContent.includes("Covers")) bad("a room lost its categories");
+  if (!list.textContent.includes("All or any of them together"))
+    bad("a category lost its group question");
+  const foldBoxOf = () => {
+    const b = findFold(list, "Covers");
+    return list.children[list.children.indexOf(b) + 1];
+  };
+  findFold(list, "Covers").dispatch("click");
+  if (foldBoxOf().style.display !== "none") bad("a category band did not fold shut");
+  findFold(list, "Covers").dispatch("click");
+  if (foldBoxOf().style.display === "none") bad("a category band did not open again");
   findPickRow(list, "Kitchen West").dispatch("click");
   if (!picked || picked.entity !== "cover.kitchen_west" || picked.is !== "open")
     bad("a picked cover did not come back as an open state leaf");
@@ -928,7 +947,33 @@ const paletteDrill = async () => {
   findPickRow(list2, "Bath light").dispatch("click");
   if (!picked2 || picked2.entity !== "light.bath_light" || picked2.is !== "on")
     bad("a picked light did not come back as an on state leaf");
+  let picked3 = null;
+  const sheet3 = captureSheetEl(() => view._condPickSheet((n) => (picked3 = n)));
+  const list3 = findEl(sheet3, "de-condPickList");
+  findPickRow(list3, "Ground").dispatch("click");
+  findPickRow(list3, "Kitchen").dispatch("click");
+  const coversBand = findFold(list3, "Covers");
+  const coversBox = list3.children[list3.children.indexOf(coversBand) + 1];
+  findPickRow(coversBox, "All or any of them together").dispatch("click");
+  if (
+    !picked3 ||
+    picked3.scope?.kind !== "area" ||
+    picked3.scope?.id !== "kitchen" ||
+    !picked3.scope?.domains?.includes("cover") ||
+    picked3.match !== "all" ||
+    !picked3.is
+  )
+    bad("the group question came back wrong");
 };
+
+// a half-typed group question never leaves the browser either
+const keptScope = global.window.__dePanel.pruneConds([
+  { scope: { kind: "area", id: "k", domains: ["cover"] }, is: "closed", match: "all" },
+  { scope: { kind: "area", id: "" }, is: "closed" }, // nowhere asked
+  { scope: { kind: "area", id: "k" }, is: "" }, // no state wanted
+]);
+if (keptScope.length !== 1)
+  bad(`save prune mishandles scope leaves: ${JSON.stringify(keptScope)}`);
 
 paletteDrill().then(
   () => {

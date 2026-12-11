@@ -1213,6 +1213,70 @@ class DynamicEnvironmentCoordinator:
             return not info["bed_sensor"]
         return now_min >= band[1]
 
+    def _scope_entities(self, scope: dict) -> list[str]:
+        """The entities one condition scope covers (D-2026-111).
+
+        An area resolves like the editor does — the entity's own area,
+        its device's as fallback; a floor covers every area on it; a
+        device its own entities; a label everything the registries
+        mark with it. The domain and device-class filters narrow the
+        answer, the device class reading the entity's own report first
+        and the registry's original class as backup.
+        """
+        from homeassistant.helpers import (
+            area_registry,
+            device_registry,
+            entity_registry,
+        )
+
+        kind, sid = scope.get("kind"), scope.get("id")
+        domains = scope.get("domains") or []
+        classes = scope.get("device_class") or []
+        ent_reg = entity_registry.async_get(self.hass)
+        dev_reg = device_registry.async_get(self.hass)
+        areas_on_floor: set[str] = set()
+        if kind == "floor":
+            areas_on_floor = {
+                a.id
+                for a in area_registry.async_get(self.hass).async_list_areas()
+                if a.floor_id == sid
+            }
+
+        def area_of(entry) -> str | None:
+            if entry.area_id:
+                return entry.area_id
+            dev = dev_reg.async_get(entry.device_id) if entry.device_id else None
+            return dev.area_id if dev else None
+
+        out: list[str] = []
+        for entry in ent_reg.entities.values():
+            if kind == "area":
+                if area_of(entry) != sid:
+                    continue
+            elif kind == "floor":
+                if area_of(entry) not in areas_on_floor:
+                    continue
+            elif kind == "device":
+                if entry.device_id != sid:
+                    continue
+            elif kind == "label":
+                if sid not in (entry.labels or ()):
+                    continue
+            else:
+                return []
+            eid = entry.entity_id
+            if domains and eid.split(".", 1)[0] not in domains:
+                continue
+            if classes:
+                state = self.hass.states.get(eid)
+                cls = (
+                    state.attributes.get("device_class") if state else None
+                ) or entry.original_device_class
+                if cls not in classes:
+                    continue
+            out.append(eid)
+        return out
+
     def _gates_hold(self, key: str, nodes: list[dict], now: datetime) -> bool:
         """True while any gate of one condition stack is active (D-2026-42/111).
 
@@ -1227,7 +1291,15 @@ class DynamicEnvironmentCoordinator:
         clocks = self._cond_clocks.setdefault(key, {})
         matched: set[str] = set()
         said = [
-            evaluate(node, self.hass.states, now, clocks, matched, f"${key}[{i}]")
+            evaluate(
+                node,
+                self.hass.states,
+                now,
+                clocks,
+                matched,
+                f"${key}[{i}]",
+                self._scope_entities,
+            )
             for i, node in enumerate(nodes)
         ]
         self._cond_clocks[key] = {k: t for k, t in clocks.items() if k in matched}
@@ -1252,7 +1324,13 @@ class DynamicEnvironmentCoordinator:
             if ms.mode != mode:
                 continue
             if ms.when and not evaluate(
-                ms.when, self.hass.states, now, None, set(), f"${key}[{idx}]"
+                ms.when,
+                self.hass.states,
+                now,
+                None,
+                set(),
+                f"${key}[{idx}]",
+                self._scope_entities,
             ):
                 continue
             svc_domain, _, service = ms.entity.partition(".")

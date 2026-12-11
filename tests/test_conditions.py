@@ -247,3 +247,80 @@ def test_groups_keep_every_clock_maturing() -> None:
     matched: set[str] = set()
     assert not evaluate(node, states, NOON, clocks, matched)
     assert any(p.endswith("[1]") for p in matched), "the mature leaf kept no clock"
+
+
+# --------------------------------------------------------------- the scope leaf
+
+
+def scope(match: str = "all", **extra) -> dict:
+    """A question to a whole corner — the living room's covers for here."""
+    node = {
+        "scope": {"kind": "area", "id": "living", "domains": ["cover"]},
+        "is": "closed",
+        "match": match,
+    }
+    node.update(extra)
+    return node
+
+
+def both(_scope):  # a resolver: the corner holds a cover pair
+    return ["cover.a", "cover.b"]
+
+
+def test_scope_leaf_validates_and_normalizes() -> None:
+    node = validate_condition(
+        {
+            "scope": {"kind": "area", "id": "living"},
+            "is": "closed,open",
+            "match": "any",
+        }
+    )
+    assert node["is"] == ["closed", "open"]
+    assert node["match"] == "any"
+    assert node["for_min"] == 0
+    for bad in (
+        {"scope": {"kind": "house", "id": "x"}, "is": "on"},
+        {"scope": {"kind": "area", "id": ""}, "is": "on"},
+        {"scope": {"kind": "area", "id": "x"}, "is": ""},
+        {"scope": {"kind": "area", "id": "x"}},
+        {"scope": {"kind": "area", "id": "x", "nope": 1}, "is": "on"},
+        {"scope": {"kind": "area", "id": "x", "domains": []}, "is": "on"},
+        {"scope": {"kind": "area", "id": "x"}, "is": "on", "match": "some"},
+    ):
+        with pytest.raises(vol.Invalid):
+            validate_condition(bad)
+
+
+def test_scope_all_and_any() -> None:
+    mixed = States({"cover.a": "closed", "cover.b": "open"})
+    assert evaluate(scope("any"), mixed, NOON, {}, set(), resolver=both)
+    assert not evaluate(scope("all"), mixed, NOON, {}, set(), resolver=both)
+    closed = States({"cover.a": "closed", "cover.b": "closed"})
+    assert evaluate(scope("all"), closed, NOON, {}, set(), resolver=both)
+
+
+def test_an_empty_corner_answers_no_either_way() -> None:
+    for match in ("any", "all"):
+        assert not evaluate(
+            scope(match), States({}), NOON, {}, set(), resolver=lambda _s: []
+        )
+
+
+def test_an_unreadable_entity_never_answers_all() -> None:
+    states = States({"cover.a": "closed", "cover.b": "unavailable"})
+    assert evaluate(scope("any"), states, NOON, {}, set(), resolver=both)
+    assert not evaluate(scope("all"), states, NOON, {}, set(), resolver=both)
+
+
+def test_scope_without_a_resolver_stays_quiet() -> None:
+    assert not evaluate(scope(), States({"cover.a": "closed"}), NOON, {}, set())
+
+
+def test_scope_for_min_matures_on_its_own_clock() -> None:
+    states = States({"cover.a": "closed"})
+    node = scope(for_min=10)
+    clocks: dict[str, datetime] = {}
+    one = lambda _scope: ["cover.a"]  # noqa: E731
+    assert not evaluate(node, states, NOON, clocks, set(), resolver=one)
+    late = NOON + timedelta(minutes=11)
+    assert evaluate(node, states, late, clocks, set(), resolver=one)

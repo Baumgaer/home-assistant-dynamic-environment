@@ -342,6 +342,10 @@ EN = {
     "cond_cat_binary": "Sensors",
     "cond_cat_rest": "Other states",
     "cond_rooms": "Rooms",
+    "cond_group": "Group state",
+    "cond_group_hint": "All or any of them together",
+    "cond_match_any": "any of them",
+    "cond_match_all": "all of them",
     "room_config": "Room-specific configuration",
     "room_config_help": "What this room decides all by itself — its type, its own mode scripts, its night. Whatever a single device looks after lives one level below, with the controllers.",
     "state_words": {
@@ -910,6 +914,10 @@ DE = {
     "cond_cat_binary": "Melder",
     "cond_cat_rest": "Weitere Zustände",
     "cond_rooms": "Räume",
+    "cond_group": "Gruppenzustand",
+    "cond_group_hint": "Alle oder jede dieser Gruppe auf einmal",
+    "cond_match_any": "mindestens eine",
+    "cond_match_all": "alle zusammen",
     "room_config": "Raumspezifische Konfiguration",
     "room_config_help": "Was dieser Raum allein für sich entscheidet — seine Art, eigene Modus-Skripte und seine Nacht. Was ein einzelnes Gerät angeht, wohnt eine Ebene tiefer bei den Reglern.",
     "state_words": {

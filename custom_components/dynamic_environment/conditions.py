@@ -15,6 +15,19 @@ blocks:
     number or a word; ``op`` is one of ``== != < <= > >=``. Numbers
     compare as numbers, everything else as words.
 
+``{"scope": s, "is": "closed" | [...], "match": "all" | "any",
+"for_min": int}``
+    a whole corner of the house asked at once: ``s`` is
+    ``{"kind": "area" | "floor" | "device" | "label", "id": id,
+    "domains": [d]?, "device_class": [c]?}`` — everything the entity
+    registries attribute to that area, floor, device or label,
+    narrowed by domain and device class when given. ``match`` decides
+    whether every entity must report the state ("are all the blinds
+    down?") or at least one ("is any light on?"). An unreadable entity
+    never counts as reporting, so an empty corner answers *no* to
+    both; whoever evaluates hands a resolver that maps the scope to
+    entity ids — without one the leaf cannot answer and says *no*.
+
 ``{"time": {"from": "22:00", "to": "06:00", "days": [0, 6]}}``
     the clock stands inside the window (wrapping midnight), on one of
     the days (Monday is 0) — each part optional, days alone is a day
@@ -94,6 +107,46 @@ def validate_condition(node: Any) -> dict:
             not isinstance(d, int) or not 0 <= d <= 6 for d in days
         ):
             raise _bad(node, "days must be weekday numbers 0..6")
+        return node
+    if "scope" in keys:
+        # the scope leaf — a whole corner of the house asked at once
+        if keys - {"scope", "is", "match", "for_min"}:
+            raise _bad(node, "scope takes is, match and for_min only")
+        scope = node["scope"]
+        if not isinstance(scope, dict) or not scope:
+            raise _bad(node, "scope needs kind and id")
+        extra = set(scope) - {"kind", "id", "domains", "device_class"}
+        if extra:
+            raise _bad(node, f"unknown scope part {extra.pop()!r}")
+        if scope.get("kind") not in ("area", "floor", "device", "label"):
+            raise _bad(node, "scope kind must be area, floor, device or label")
+        if not isinstance(scope.get("id"), str) or not scope["id"]:
+            raise _bad(node, "scope needs an id")
+        for part in ("domains", "device_class"):
+            words = scope.get(part)
+            if words is not None and (
+                not isinstance(words, list)
+                or not words
+                or not all(isinstance(w, str) and w for w in words)
+            ):
+                raise _bad(node, f"scope {part} must be a list of words")
+        wanted = node.get("is")
+        if isinstance(wanted, str):
+            node["is"] = wanted = [w.strip() for w in wanted.split(",") if w.strip()]
+        if (
+            not isinstance(wanted, list)
+            or not wanted
+            or not all(isinstance(w, str) for w in wanted)
+        ):
+            raise _bad(node, "a scope asks for states as words")
+        match = node.get("match", "all")
+        if match not in ("any", "all"):
+            raise _bad(node, "match must be any or all")
+        node["match"] = match
+        for_min = node.get("for_min", 0) or 0
+        if not isinstance(for_min, int) or not 0 <= for_min <= 720:
+            raise _bad(node, "for_min must be 0..720")
+        node["for_min"] = for_min
         return node
     if "entity" not in keys:
         raise _bad(node, "entity, time or a group block is required")
@@ -181,6 +234,7 @@ def evaluate(
     clocks: dict[str, datetime] | None,
     matched: set[str],
     path: str = "$",
+    resolver: Any = None,
 ) -> bool:
     """Does this condition hold right now?
 
@@ -194,27 +248,28 @@ def evaluate(
     the check is a one-shot: a ``for_min`` leaf reads the entity's own
     report of how long the state has stood instead of a register
     (D-2026-111 — the moment a mode script is asked whether it may
-    fire).
+    fire). ``resolver`` maps a scope leaf's scope to entity ids;
+    without it a scope leaf cannot answer and says no.
     """
     keys = set(node)
     if "and" in keys:
         # every child is evaluated even when one has already said no —
         # short-circuiting would freeze the for-min clocks of the rest
         said = [
-            evaluate(child, states, now, clocks, matched, f"{path}.and[{i}]")
+            evaluate(child, states, now, clocks, matched, f"{path}.and[{i}]", resolver)
             for i, child in enumerate(node["and"])
         ]
         return all(said)
     if "or" in keys:
         said = [
-            evaluate(child, states, now, clocks, matched, f"{path}.or[{i}]")
+            evaluate(child, states, now, clocks, matched, f"{path}.or[{i}]", resolver)
             for i, child in enumerate(node["or"])
         ]
         return any(said)
     if "not" in keys:
         # holds while none of the children hold (the automation's not)
         said = [
-            evaluate(child, states, now, clocks, matched, f"{path}.not[{i}]")
+            evaluate(child, states, now, clocks, matched, f"{path}.not[{i}]", resolver)
             for i, child in enumerate(node["not"])
         ]
         return not any(said)
@@ -231,6 +286,35 @@ def evaluate(
         if end:
             return minutes_of(now) < parse_hhmm(end)
         return True
+    if "scope" in keys:
+        wanted = node["is"]
+        if isinstance(wanted, str):
+            wanted = [wanted]  # the validated shape is a list — be kind
+        eids = resolver(node["scope"]) if resolver else []
+        # an unreadable entity never counts as reporting; an empty
+        # scope holds nothing to answer with, so it says no either way
+        said = []
+        for eid in eids:
+            state = states.get(eid)
+            said.append(
+                state is not None
+                and state.state not in _UNREADABLE
+                and state.state in [w for w in wanted if w]
+            )
+        if said:
+            holds = all(said) if node.get("match", "all") == "all" else any(said)
+        else:
+            holds = False
+        if not holds:
+            return False
+        for_min = node.get("for_min") or 0
+        if not for_min:
+            return True
+        if clocks is None:
+            return True  # one-shot: the group reports no clock of its own
+        since = clocks.setdefault(path, now)
+        matched.add(path)
+        return now - since >= timedelta(minutes=for_min)
     state = states.get(node["entity"])
     if "is" in node:
         if state is None or state.state in _UNREADABLE:

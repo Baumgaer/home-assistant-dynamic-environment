@@ -495,6 +495,12 @@ details[open] > summary .de-caret { transform:none; }
 .de-condPickSection .de-icon { width:18px; height:18px; flex:none;
   color:var(--secondary-text-color); }
 .de-condPickSection:first-child { margin-top:0; }
+.de-condPickFold { cursor:pointer; }
+.de-condPickFold:hover { background:rgba(128,128,128,.22); }
+.de-condPickCaret { margin-inline-start:auto; flex:none;
+  color:var(--secondary-text-color); }
+.de-condPickFoldBox { display:flex; flex-direction:column; gap:2px; }
+.de-condScopeNote { width:100%; color:var(--secondary-text-color); font-size:.9em; }
 .de-condPickPane { display:none; }
 .de-condPickPaneHelp { color:var(--secondary-text-color); font-size:.9em; margin-top:6px; }
 .de-condPickItem { display:flex; gap:12px; align-items:center; text-align:left; width:100%;
@@ -502,7 +508,8 @@ details[open] > summary .de-caret { transform:none; }
   padding:9px 6px 9px 22px; border-radius:10px; }
 .de-condPickItem:hover { background:rgba(128,128,128,.1); }
 .de-condPickChevron { margin-inline-start:auto; flex:none; color:var(--secondary-text-color); }
-.de-condPickItemText { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.de-condPickItemText { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+.de-condPickItemText strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-condPickItemText small { color:var(--secondary-text-color); overflow-wrap:anywhere; }
 .de-condPickNone { padding:14px 6px; color:var(--secondary-text-color); font-style:italic; }
 @media (min-width:1024px) {
@@ -1398,6 +1405,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _condKind(node) {
     for (const g of ["and", "or", "not"]) if (Array.isArray(node[g])) return g;
     if (node.time) return "time";
+    if (node.scope) return "scope";
     if (node.is !== undefined || node.state !== undefined) return "state";
     return "value";
   }
@@ -1410,6 +1418,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       time: this._t("editor.cond_time", "Time"),
       state: this._t("editor.cond_state", "State"),
       value: this._t("editor.cond_value", "Value"),
+      scope: this._t("editor.cond_group", "Group state"),
     };
   }
 
@@ -1422,8 +1431,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
         state: "mdi:eye-check-outline",
         value: "mdi:numeric",
         time: "mdi:clock-outline",
+        scope: "mdi:circle-multiple-outline",
       }[kind] || "mdi:help-circle-outline"
     );
+  }
+
+  /// where a scope leaf points — the corner of the house and the kind
+  /// of entity it asks
+  _scopeLabel(scope) {
+    const s = scope || {};
+    const where =
+      s.kind === "area"
+        ? this._areaName(s.id)
+        : s.kind === "floor"
+          ? (this._state.cfg?.ha_floors || []).find((f) => f.id === s.id)?.name ||
+            s.id
+          : s.kind === "device"
+            ? this._state.deviceNames?.[s.id] || s.id
+            : this._state.labelReg?.[s.id]?.name || s.id;
+    const what = [...(s.domains || []), ...(s.device_class || [])].join(" · ");
+    return [where, what].filter(Boolean).join(" · ");
   }
 
   /// one line that says what a node asks — the row's text, the card's
@@ -1438,6 +1465,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const span = t.from || t.to ? `${t.from || "…"}–${t.to || "…"}` : "";
       const days = (t.days || []).map((d) => this._dayName(d)).join(" ");
       return [span, days].filter(Boolean).join(" · ");
+    }
+    if (kind === "scope") {
+      const wanted = Array.isArray(node.is) ? node.is.join(", ") : node.is || "";
+      const match =
+        node.match === "any"
+          ? this._t("editor.cond_match_any", "any")
+          : this._t("editor.cond_match_all", "all");
+      return `${this._scopeLabel(node.scope)} = ${wanted} · ${match}${
+        node.for_min ? ` · ${node.for_min} min` : ""
+      }`;
     }
     const label = labelOf(this._hass, node.entity) || "?";
     if (kind === "state") {
@@ -1561,6 +1598,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     let query = "";
     let path = []; // [{k, id, label}] — where in the house one stands
     let titleEl = null;
+    const folds = new Map(); // which category bands are open (default: open)
     const list = el("div", { class: "de-condPickList" });
     const crumb = el("div", { class: "de-condCrumb" });
     const pane = el("div", { class: "de-condPickPane" });
@@ -1760,6 +1798,38 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const c = a.device_class || a.original_device_class || "";
       return CATS.find((cat) => cat[3](d, c));
     };
+    // which entities of a scope a category's group question covers —
+    // the engine reads these words straight out of the stored leaf
+    const SCOPE_FILTER = {
+      "editor.cond_cat_occupancy": {
+        domains: ["binary_sensor"],
+        device_class: ["occupancy", "motion"],
+      },
+      "editor.cond_cat_windows": {
+        domains: ["binary_sensor"],
+        device_class: ["window", "door", "garage_door", "opening"],
+      },
+      "editor.cond_cat_moisture": {
+        domains: ["binary_sensor"],
+        device_class: ["moisture", "leak"],
+      },
+      "editor.cond_cat_problem": {
+        domains: ["binary_sensor"],
+        device_class: ["problem", "safety", "smoke", "gas", "carbon_monoxide"],
+      },
+      "editor.cond_cat_battery": {
+        domains: ["binary_sensor"],
+        device_class: ["battery"],
+      },
+      "editor.cond_cat_covers": { domains: ["cover"] },
+      "editor.cond_cat_lights": { domains: ["light"] },
+      "editor.cond_cat_switches": { domains: ["switch", "input_boolean"] },
+      "editor.cond_cat_fans": { domains: ["fan"] },
+      "editor.cond_cat_media": { domains: ["media_player"] },
+      "editor.cond_persons": { domains: ["person"] },
+      "editor.cond_cat_selects": { domains: ["select", "input_select"] },
+      "editor.cond_cat_binary": { domains: ["binary_sensor"] },
+    };
 
     const typeEntries = () => [
       {
@@ -1883,7 +1953,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       });
       return b;
     };
-    const entityRows = (eids) => {
+    const entityRows = (eids, step) => {
       const sorted = [...new Set(eids)].sort((a, b) =>
         labelOf(hass, a).localeCompare(labelOf(hass, b))
       );
@@ -1895,9 +1965,33 @@ class DynamicEnvironmentEditor extends HTMLElement {
         g[1].push(eid);
       }
       for (const [cat, ids] of groups) {
-        pickSection(cat[0], this._t(cat[1], cat[2]));
+        const box = catBand(
+          cat[0],
+          this._t(cat[1], cat[2]),
+          step && `cats/${step.k}:${step.id}/${cat[1]}`
+        );
+        // the scope's own question first: all or any of this category
+        const flt = step && SCOPE_FILTER[cat[1]];
+        if (flt) {
+          const shape = cat[4]();
+          box.appendChild(
+            row({
+              label: this._t(cat[1], cat[2]),
+              small: this._t(
+                "editor.cond_group_hint",
+                "All or any of them together"
+              ),
+              icon: "mdi:circle-multiple-outline",
+              make: () => ({
+                scope: { kind: step.k, id: step.id, ...flt },
+                is: shape.is ?? "",
+                match: "all",
+              }),
+            })
+          );
+        }
         for (const eid of ids.slice(0, 80))
-          list.appendChild(
+          box.appendChild(
             row({
               label: labelOf(hass, eid) || eid,
               small: eid,
@@ -1906,7 +2000,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             })
           );
         if (ids.length > 80)
-          list.appendChild(
+          box.appendChild(
             el("div", {
               class: "de-condPickNone",
               text: `… +${ids.length - 80}`,
@@ -1914,11 +2008,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
           );
       }
     };
-    const deviceRows = (ids) => {
+    const deviceRows = (ids, step) => {
       if (!ids.length) return;
-      pickSection("mdi:memory", this._t("editor.cond_devices", "Devices"));
+      const box = catBand(
+        "mdi:memory",
+        this._t("editor.cond_devices", "Devices"),
+        step && `devices/${step.k}:${step.id}`
+      );
       for (const id of ids)
-        list.appendChild(
+        box.appendChild(
           row({
             label: deviceName(id),
             small: String(deviceEntities(id).length),
@@ -1932,6 +2030,30 @@ class DynamicEnvironmentEditor extends HTMLElement {
       icon: registryIcon(a.icon) || "mdi:home-variant-outline",
       drill: { k: "area", id: a.id, label: this._areaName(a.id) },
     });
+    // a category band; with a fold key it opens and closes its box of
+    // rows — long rooms should not force long scrolls
+    const catBand = (ic, label, foldKey) => {
+      if (!foldKey) {
+        pickSection(ic, label);
+        return list;
+      }
+      const open = folds.get(foldKey) !== false;
+      const band = el("div", { class: "de-condPickSection de-condPickFold" });
+      band.appendChild(icon(ic));
+      band.appendChild(el("span", { text: label }));
+      band.appendChild(
+        icon(open ? "mdi:chevron-up" : "mdi:chevron-down", "de-condPickCaret")
+      );
+      band.addEventListener("click", () => {
+        folds.set(foldKey, !open);
+        draw();
+      });
+      list.appendChild(band);
+      const box = el("div", { class: "de-condPickFoldBox" });
+      list.appendChild(box);
+      if (!open) box.style.display = "none";
+      return box;
+    };
 
     // -- the levels ---------------------------------------------------------
     const scopeEntities = (step) =>
@@ -2153,7 +2275,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
       const step = path[path.length - 1];
       if (!step) drawRoot();
-      else if (step.k === "devices") deviceRows(homelessDevices());
+      else if (step.k === "devices") deviceRows(homelessDevices(), step);
       else {
         // on a floor the rooms come first — one taps through to the
         // scope one wants, the way HA's target dialog reads
@@ -2168,9 +2290,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
             );
             for (const a of rooms) list.appendChild(row(areaRowData(a)));
           }
-          deviceRows(devicesIn(areasOnFloor(step.id).map((a) => a.id)));
-        } else if (step.k === "area") deviceRows(devicesIn([step.id]));
-        entityRows(scopeEntities(step));
+          deviceRows(devicesIn(areasOnFloor(step.id).map((a) => a.id)), step);
+        } else if (step.k === "area")
+          deviceRows(devicesIn([step.id]), step);
+        entityRows(
+          scopeEntities(step),
+          ["area", "floor", "device", "label"].includes(step.k) ? step : null
+        );
       }
       if (!list.children.length) list.appendChild(empty);
     };
@@ -2383,7 +2509,88 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
   /// a leaf's form — entity, states, comparison; the fields rebuild
   /// themselves when the entity changes, their suggestions follow it
+  /// a scope leaf's form — where the question points, whether all or
+  /// any of them must answer, the states and the stretch (D-2026-111)
+  _condScopeForm(node) {
+    const form = el("div", { class: "de-gateRow" });
+    form.appendChild(
+      el("div", {
+        class: "de-condScopeNote",
+        text: this._scopeLabel(node.scope),
+      })
+    );
+    form.appendChild(
+      selectBox(
+        [
+          ["any", "cond_match_any", "any of them"],
+          ["all", "cond_match_all", "all of them"],
+        ].map(([id, k, fb]) => ({
+          id,
+          label: this._t(`editor.${k}`, fb),
+        })),
+        node.match || "all",
+        (v) => {
+          node.match = v;
+          this._cfgDirty();
+        }
+      )
+    );
+    form.appendChild(
+      this._comboInput(
+        Array.isArray(node.is) ? node.is.join(",") : node.is || "",
+        (v) => {
+          node.is = v;
+          this._cfgDirty();
+        },
+        [
+          "on",
+          "off",
+          "open",
+          "closed",
+          "home",
+          "not_home",
+          "locked",
+          "unlocked",
+          "playing",
+          "paused",
+          "idle",
+        ],
+        "closed"
+      )
+    );
+    form.appendChild(
+      el("span", {
+        class: "de-gateWord",
+        text: this._t("editor.cond_for", "for"),
+      })
+    );
+    const forMin = document.createElement("input");
+    forMin.type = "number";
+    forMin.min = "0";
+    forMin.max = "720";
+    forMin.step = "5";
+    forMin.className = "de-gateFor";
+    forMin.value = String(node.for_min ?? 0);
+    forMin.title = this._t(
+      "editor.sleep_gate_for_help",
+      "the state must hold this long before it counts — 0 decides at once"
+    );
+    forMin.addEventListener("change", () => {
+      node.for_min = Number(forMin.value) || 0;
+      this._cfgDirty();
+    });
+    form.append(forMin);
+    form.appendChild(
+      el("span", {
+        class: "de-gateWord",
+        text: this._t("editor.cond_min", "min"),
+      })
+    );
+    return form;
+  }
+
   _condLeafForm(node, kind) {
+    if (kind === "scope") return this._condScopeForm(node);
     const form = el("div", { class: "de-gateRow" });
     const redraw = () => form.replaceChildren(...build());
     const build = () => {
@@ -5920,6 +6127,10 @@ function condComplete(node) {
   if (node.time) {
     const t = node.time;
     return !!(t.from || t.to || (t.days || []).length);
+  }
+  if (node.scope) {
+    const wanted = node.is;
+    return !!(node.scope.id && (Array.isArray(wanted) ? wanted.length : wanted));
   }
   if (node.is !== undefined || node.state !== undefined) {
     const wanted = node.is ?? node.state;

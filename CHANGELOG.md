@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The house's corners answer for themselves.** Every category in a
+  room, floor, device or label now offers its group row — *Rollladen,
+  alle zusammen*: one condition asks the whole corner at once, *all
+  of them* or *at least one* ("when all blinds in the living room are
+  down"), and it stays true, because the engine resolves the corner
+  through the registries at every single check rather than copying
+  the entity list at creation — a blind added to the room later is
+  asked from the start. An unreadable entity never counts as
+  reporting; an empty corner says no. The group's edit popup carries
+  the all/any choice, the states and the hold time (D-2026-111).
 - **The condition palette is Home Assistant's target dialog.** Where
   tabs were, the dialog now drills: *Home* lists the floors and their
   rooms, a room opens into its devices and its entities under state
@@ -60,6 +70,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **Palette rows stopped overlapping.** A long description or entity
+  id pushed itself under its neighbour — the text block never took
+  the row's width; it flexes now, long names end in an ellipsis and
+  long ids wrap inside their own line. Category headings fold.
 - **A condition's entity is no longer erasable.** The picker's ×
   stood in the leaf's entity field too, and one tap deleted what the
   condition asks — the field is not clearable now, the condition's
