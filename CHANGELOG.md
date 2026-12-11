@@ -6,11 +6,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The condition palette is Home Assistant's target dialog.** Where
+  tabs were, the dialog now drills: *Home* lists the floors and their
+  rooms, a room opens into its devices and its entities under state
+  headings — occupancy, windows, covers, lights, temperature, grouped
+  like the automation editor's quick states, and picking one already
+  knows the condition's shape; *Other* holds the clock, the persons,
+  the five leaf types and the blocks; *Unassigned* holds entities and
+  devices without a room; *Labels* holds the label registry. The
+  dialog's title follows the drill, a crumb carries the way back, and
+  the search still spans everything at once (D-2026-111).
 - **Conditions are now as capable as an automation's.** The sleep
   entry conditions grew into the full stack, edited in popups like
-  Home Assistant does it: a palette popup with search field and the
-  tabs *by state, by target, by type, by block* — by target unfolds
-  the rooms into their entities — and inside the edit popup nested
+  Home Assistant does it: a palette popup in the automation editor's
+  target-dialog shape — and inside the edit popup nested
   conditions stack as cards, collapsible the way floors and rooms
   are. States and attribute values are offered
   for selection — the entity's real attributes, its current values
@@ -60,18 +69,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 - **The condition palette breathes and shows its shelves.** A long
   entity id no longer collides with its description in the picker's
   suggestion list; search results now stand on labelled, iconed bands
-  per category; *by type* offers the five shapes the language speaks —
-  state, state for a while, value, attribute value, time window — and
-  *by target* divides the rooms by the house's floors, with a free
-  entity and the clock resting under *Other*. Scrolling a palette list
+  per category; the five shapes the language speaks — state, state
+  for a while, value, attribute value, time window — are all on
+  offer, and the rooms divide by the house's floors. Scrolling a
+  palette list
   no longer closes the popup on phones: the close gesture now feels
   through the touched content whether anything can still scroll back
   up (D-2026-111).
 - **The condition dialog keeps its height.** The bottom drawer grew
-  and shrank with every tab and every opened group — the search field
-  and tabs slid out from under the thumb — and the tabs wrapped over
-  several lines on phones. Both condition popups now stand at a fixed
-  height and the tabs slide sideways instead of wrapping.
+  and shrank with every list change — the search field and buttons
+  slid out from under the thumb. Its lists now cap at a scrollable
+  height: the dialog stands as tall as its content needs, never
+  taller, and the capped lists stop the jumping.
 - **The stack's entity level no longer folds.** Leaf cards (state,
   value, time) opened inline and their fields could be erased right
   out from under the editor; now only blocks fold to their children

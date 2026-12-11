@@ -764,14 +764,13 @@ if (!leafCard.textContent.includes("switch.a = on")) {
 const pickBody = captureSheetEl(() => view._condPickSheet(() => {}));
 const pickText = pickBody ? pickBody.textContent : "";
 for (const needle of [
-  "By state",
-  "By target",
-  "By type",
-  "By block",
   "Pick a target",
   "Rooms follow the house's floors",
-  "Not home",
-  "Playing",
+  "Time",
+  "Attribute value",
+  "Unassigned",
+  "Entities",
+  "Not",
 ]) {
   if (!pickText.includes(needle)) {
     console.error(`FAIL: the palette misses ${JSON.stringify(needle)}`);
@@ -830,9 +829,119 @@ if (
   console.error(`FAIL: script prune says ${JSON.stringify(keptScripts)}`);
   process.exit(1);
 }
-console.log(
-  "PANEL RENDER OK: condition popups (palette, stack cards, summaries) + save prune + room cards"
+// ------------------------------------------------------ palette drill-down ---
+// the target dialog with registries over a fake socket: floors unfold into
+// rooms, a room into devices and state-category entities, the search finds
+// its way across scopes, and a pick hands the finished leaf back
+El.prototype.addEventListener = function (type, fn) {
+  if (!this._handlers) this._handlers = {};
+  if (!this._handlers[type]) this._handlers[type] = [];
+  this._handlers[type].push(fn);
+};
+El.prototype.dispatch = function (type, ev) {
+  for (const h of (this._handlers || {})[type] || [])
+    h({ target: this, stopPropagation: () => {}, touches: [], ...(ev || {}) });
+};
+const hasCls = (n, cls) =>
+  String((n.attrs && n.attrs.class) || "").includes(cls) ||
+  !!(n._classes && n._classes.has(cls));
+const findEl = (node, cls) => {
+  if (hasCls(node, cls)) return node;
+  for (const c of node.children || []) {
+    const f = findEl(c, cls);
+    if (f) return f;
+  }
+  return null;
+};
+const findPickRow = (node, label) => {
+  if (hasCls(node, "de-condPickItem") && node.textContent.includes(label))
+    return node;
+  for (const c of node.children || []) {
+    const f = findPickRow(c, label);
+    if (f) return f;
+  }
+  return null;
+};
+const bad = (what) => {
+  console.error(`FAIL: the palette ${what}`);
+  process.exit(1);
+};
+const paletteDrill = async () => {
+  view._state.cfg.ha_areas.push({
+    id: "bath",
+    name: "Bath",
+    floor_id: "ground",
+    configured: false,
+  });
+  view._hass.states["light.bath_light"] = {
+    entity_id: "light.bath_light",
+    attributes: { friendly_name: "Bath light" },
+  };
+  view._hass.states["sensor.orphan"] = {
+    entity_id: "sensor.orphan",
+    attributes: {},
+  };
+  view._hass.callWS = async (msg) => {
+    if (msg.type === "config/entity_registry/list")
+      return [
+        { entity_id: "cover.kitchen_west", area_id: "kitchen", device_id: "dev1", labels: ["shades"] },
+        { entity_id: "binary_sensor.kitchen_window", area_id: "kitchen", device_id: "dev1" },
+        { entity_id: "light.bath_light", area_id: "bath" },
+        { entity_id: "sensor.orphan", device_id: "dev9" },
+      ];
+    if (msg.type === "config/device_registry/list")
+      return [
+        { id: "dev1", name_by_user: "Window motor", area_id: "kitchen" },
+        { id: "dev9", name: "Stray plug", area_id: null },
+      ];
+    return [{ label_id: "shades", name: "Shades" }];
+  };
+  await view._loadEntityAreas();
+  if (!view._state.registries) bad("kept its registries unloaded");
+  let picked = null;
+  const sheet = captureSheetEl(() => view._condPickSheet((n) => (picked = n)));
+  const list = findEl(sheet, "de-condPickList");
+  if (!list.textContent.includes("Ground")) bad("root lost its floors");
+  if (!list.textContent.includes("Shades")) bad("root lost the label registry");
+  if (!list.textContent.includes("Unassigned")) bad("root lost the homeless");
+  findPickRow(list, "Ground").dispatch("click");
+  if (!list.textContent.includes("Kitchen") || !list.textContent.includes("Bath"))
+    bad("a floor lost its rooms");
+  if (!list.textContent.includes("Window motor")) bad("a floor lost its devices");
+  if (!list.textContent.includes("Lights") || !list.textContent.includes("Covers"))
+    bad("a floor lost the state categories");
+  if (!findEl(sheet, "de-condCrumb").textContent.includes("Back"))
+    bad("crumb lost its way back");
+  findPickRow(list, "Kitchen").dispatch("click");
+  if (!list.textContent.includes("Covers")) bad("a room lost its categories");
+  findPickRow(list, "Kitchen West").dispatch("click");
+  if (!picked || picked.entity !== "cover.kitchen_west" || picked.is !== "open")
+    bad("a picked cover did not come back as an open state leaf");
+  let picked2 = null;
+  const sheet2 = captureSheetEl(() => view._condPickSheet((n) => (picked2 = n)));
+  const input = findEl(sheet2, "de-condPickSearch");
+  input.value = "Bath";
+  input.dispatch("input");
+  const list2 = findEl(sheet2, "de-condPickList");
+  if (!list2.textContent.includes("Bath light")) bad("the search lost the entity");
+  if (!list2.textContent.includes("By target")) bad("the search lost the room");
+  findPickRow(list2, "Bath light").dispatch("click");
+  if (!picked2 || picked2.entity !== "light.bath_light" || picked2.is !== "on")
+    bad("a picked light did not come back as an on state leaf");
+};
+
+paletteDrill().then(
+  () => {
+    console.log(
+      "PANEL RENDER OK: condition popups (palette, stack cards, summaries) + save prune + room cards"
+    );
+    console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets + unified type picker");
+    console.log("PANEL RENDER OK: palette drill-down (registries, floors, rooms, categories, search, pick)");
+    // the panel code arms heartbeat timers — leave no dangling process
+    process.exit(0);
+  },
+  (err) => {
+    console.error(`FAIL: the palette drill crashed: ${err && err.stack}`);
+    process.exit(1);
+  }
 );
-console.log("PANEL RENDER OK: full page (floors, device rows, facts, persons) + sheets + unified type picker");
-// the panel code arms heartbeat timers — leave no dangling process
-process.exit(0);

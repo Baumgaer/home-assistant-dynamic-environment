@@ -3396,21 +3396,26 @@ weekday chips. Half-typed conditions never leave the browser: the
 save prunes every node that could not validate, groups down to what
 survived inside them. The same popups rule the house gate, each
 script's `when`, the rooms' *Mode scripts* and their *Night & quiet*
-gate. The palette itself is the automation editor's dialog: a search
-field, the tabs by state / by target / by type / by block — by target
-unfolds the house's areas into their entities and desktop shows the
-hint pane beside the list, just like HA's. The dialog keeps its
-height while its tabs change — buttons stay under the thumb — its
-search runs across all four tabs at once, the categories dividing the
-hits, and the targets know their areas because the panel fetches the
-entity registries when the frontend does not hand them over (a custom
+gate. The palette itself is the automation editor's target dialog,
+rebuilt in our language's shape: a search field above a list that
+drills — *Home* lays the floors and their rooms out, a room (or
+floor, device or label) unfolds into its devices and its entities
+under state headings (occupancy, windows & doors, covers, lights,
+temperature…), each heading carrying the leaf shape its picks take;
+*Other* holds the persons, the five leaf shapes the language can
+speak — state, state for a while, value, attribute value, time
+window — and the blocks; *Unassigned* holds entities and devices
+without a room; *Labels* holds the label registry. The dialog's title
+follows the drill and a crumb carries the way back; desktop shows the
+hint pane beside the list, just like HA's. Lists cap at a scrollable
+height — the dialog stands as tall as it needs, never taller, so
+nothing slides from under the thumb — and the search spans floors,
+rooms, labels, entities, states, types and blocks at once, banded by
+category. The targets know their areas because the panel fetches the
+registries itself when the frontend does not hand them over (a custom
 panel never receives them). A leaf card never opens: everything on
 the entity level is edited in the popup — head or pencil lead there —
-and only blocks stack children. Floors divide the rooms, *Other*
-holds a free entity and the clock, the search marks its categories
-with banded, iconed headings, and the by-type list offers the five
-shapes the language can speak: state, state for a while, value,
-attribute value, time window. The sheet's close gesture asks every
+and only blocks stack children. The sheet's close gesture asks every
 scroll the finger touched before it drags — scrolling a long list
 never swallows the dialog. Inside a leaf the entity is the question
 itself: no clear button in its field, the card's trash is the only
