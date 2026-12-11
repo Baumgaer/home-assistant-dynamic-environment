@@ -6,6 +6,32 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **A mode script learns where its mode was entered.** When the
+  coordinator runs a script it now hands it the moment and its origin
+  as call data — `mode`, plus `area_id` and `area_name` (empty and
+  `house` for the house itself) — so one script can serve every room
+  and still know whose night light it is lighting; a room no longer
+  needs its own copy of the house's script to say where it applies.
+  Scenes are called bare, as they take no service data (D-2026-111).
+
+### Changed
+- **The editor opens quiet.** Every section starts folded now — floors,
+  rooms, controllers, facts, the lot; only what one has opened comes
+  back open, and the first visit is a readable outline rather than a
+  wall of fields.
+- **A room keeps its own reading.** *Sensors & facts* moved out of the
+  controller pile into *Room-specific configuration*, under *Night &
+  quiet* — what the room senses belongs to the room. Its head wears
+  the same gauge as its content.
+- **One kind, one icon.** The house's mode scripts and a room's both
+  wear the script page, and a room's night wears the house's starried
+  moon — the two settings that are the same thing finally look it.
+- **Script rows tidy up.** A row is deleted with the same trash can the
+  rest of the editor uses — not an unlabelled *X* — and it stands on
+  the line of its fields; the zone heads keep their rhythm when they
+  wrap.
+
+### Added
 - **The house's corners answer for themselves.** Every category in a
   room, floor, device or label now offers its group row — *Rollladen,
   alle zusammen*: one condition asks the whole corner at once, *all

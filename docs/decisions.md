@@ -3440,3 +3440,21 @@ global configuration's language: *Basics* (its type and hysteresis),
 kind) and *Night & quiet* (its gate), each card head carrying its
 summary and folding. The night rhythm stays with the blinds, whose
 schedule it is.
+
+**Where a mode was entered is the script's to know, and the editor
+starts quiet.** A room's script used to need its own copy of the
+house's just to know whose night it was lighting — so the coordinator
+now quotes the origin to every script it runs: `mode`, `area_id` and
+`area_name`, empty and `house` for the house itself. One script
+serves every room and branches on where it was called; scenes, which
+reject unknown service data, are still called bare. Around that the
+editor took its seventh round of wishes: every section starts folded
+(the memory keeps the *open* ones now, under a fresh key — the old
+fold-list would read as a never-opened page), *Sensors & facts* moved
+into *Room-specific configuration* under *Night & quiet* because what
+a room senses is the room's own reading, the two *Mode scripts* heads
+and the two *Night & quiet* heads each settled on one shared icon
+(`mdi:script-text-outline`, `mdi:weather-night`), a script row is
+deleted with the trash the rest of the editor uses rather than an
+unlabelled *X* — on the line of its fields — and the zone heads keep
+their rhythm when they wrap.

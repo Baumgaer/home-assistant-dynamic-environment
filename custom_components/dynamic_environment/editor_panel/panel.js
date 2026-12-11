@@ -327,8 +327,9 @@ details[open] > summary .de-caret { transform:none; }
 /* sub-cards (zones, sleepers, covers) — tonal surface, Material nesting */
 .de-subCard { background:var(--secondary-background-color); border-radius:12px;
   padding:14px 16px; margin:12px 0; }
-.de-subHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.de-subHead { display:flex; gap:8px; align-items:center; flex-wrap:wrap; row-gap:10px; }
 .de-subHead strong { font-weight:500; }
+.de-subHead input[type=text] { flex:1 1 150px; max-width:260px; }
 .de-subHead .de-iconButton,
 .de-row > .de-iconButton { margin-left:auto; }
 
@@ -586,7 +587,7 @@ if (!document.getElementById("de-editor-styleEl")) {
   document.head.appendChild(styleEl);
 }
 
-const COLLAPSE_KEY = "dynamic_environ…psed";
+const COLLAPSE_KEY = "dynamic_environ…nded";
 const GROUPS_KEY = "dynamic_environ…oups";
 
 // heading icons for the per-controller groups
@@ -633,7 +634,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       cfg: null, // {config, ha_areas, proposals, meta}
       cfgDirty: false,
       status: null, // {kind:'ok'|'error', text}
-      collapsed: readCollapsed(),
+      expanded: readExpanded(),
       loaded: false,
     };
   }
@@ -799,22 +800,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
     raw.global = raw.global || {};
     raw.graph = raw.graph || { edges: [] };
     this._state.cfg = resp.data;
-    // first impression of the tree (D-2026-80): floors and rooms open,
-    // the controller sections and facts start folded — only until the
-    // user's own toggling has persisted anything
+    // first impression of the tree (round-7 wish): everything folded
+    // until one has opened it — the memory keeps only the open ones
     let stored = null;
     try {
       stored = localStorage.getItem(COLLAPSE_KEY);
     } catch {
-      stored = "[]"; // private mode — keep the seeded defaults in memory
+      stored = "[]"; // private mode — folded for this visit only
     }
     if (!stored) {
-      const seed = new Set();
-      for (const a of resp.data.ha_areas || []) {
-        for (const d of resp.data.meta?.domains || []) seed.add(`domain:${a.id}:${d}`);
-        seed.add(`facts:${a.id}`);
-      }
-      this._state.collapsed = seed;
+      this._state.expanded = new Set();
     }
     this._render();
   }
@@ -1025,7 +1020,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // Toggling never re-renders the panel; only power/delete actions do.
   _expandable(id, opts = {}) {
     const z = this._state;
-    const collapsed = z.collapsed.has(id);
+    // sections start folded (round-7 wish) — only what one has opened
+    // before comes back open
+    const collapsed = !z.expanded.has(id);
     const off = !!opts.off;
     const root = el(
       "div",
@@ -1085,7 +1082,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const isOpen = () => root.classList.contains("de-expOpen");
     const persist = () => {
       try {
-        localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...z.collapsed]));
+        localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...z.expanded]));
       } catch {
         /* private mode — collapse just won't persist */
       }
@@ -1104,7 +1101,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     root.setOpen = (open) => {
       if (open) {
-        z.collapsed.delete(id);
+        z.expanded.add(id);
         root.classList.add("de-expOpen");
         anim.style.display = "";
         ensureBuilt();
@@ -1113,7 +1110,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           if (anim.isConnected !== false) anim.style.height = "";
         });
       } else {
-        z.collapsed.add(id);
+        z.expanded.delete(id);
         root.classList.remove("de-expOpen");
         animate(`${anim.offsetHeight || anim.scrollHeight || 400}px`, "0px", () => {
           if (anim.isConnected !== false) {
@@ -2749,14 +2746,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
         line.appendChild(
-          button("mdi:close", {
-            class: "de-text",
-            onclick: () => {
-              list.splice(i, 1);
-              this._cfgDirty();
-              draw();
-            },
-          })
+          (() => {
+            const del = iconButton(
+              "mdi:delete-outline",
+              () => {
+                list.splice(i, 1);
+                this._cfgDirty();
+                draw();
+              },
+              this._t("editor.delete", "Delete")
+            );
+            del.style.marginLeft = "auto";
+            return del;
+          })()
         );
         box.appendChild(line);
         if (row.when) {
@@ -2809,7 +2811,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // a mode — including the modes Auto walks into on its own
     const card = this._card(
       "global.scripts",
-      "mdi:palette",
+      "mdi:script-text-outline",
       this._t("editor.mode_scripts", "Mode scripts"),
       [
         document.createTextNode(
@@ -3179,7 +3181,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         // the controllers' — the cards below are what folds (D-2026-111)
         body.appendChild(
           this._section(
-            "mdi:sofa-outline",
+            "mdi:sofa",
             this._t("editor.room_config", "Room-specific configuration"),
             this._t(
               "editor.room_config_help",
@@ -3190,6 +3192,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
         body.appendChild(this._roomBasicsCard(areaId, area));
         body.appendChild(this._roomScenesCard(areaId, area));
         body.appendChild(this._roomNightCard(areaId, area));
+        // what the room senses is the room's own reading too — it belongs
+        // to the room's settings, not to the controllers below
+        body.appendChild(this._factsSection(areaId, area));
         // the controllers are a chapter of their own below the room's
         // own settings — heading with a short reading, like the floors
         body.appendChild(
@@ -3205,7 +3210,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
         // every device lives inside the controller that drives it
         // (D-2026-78) — the room shows its devices domain by domain
         body.appendChild(this._domainSections(areaId, area, cls));
-        body.appendChild(this._factsSection(areaId, area));
         body.appendChild(this._advancedSection(areaId, area));
       },
     });
@@ -3222,7 +3226,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const cls = area.class || "inhabited";
     const card = this._card(
       `room:${areaId}:basics`,
-      "mdi:sofa-outline",
+      "mdi:sofa",
       this._t("editor.basics", "Basics"),
       [document.createTextNode(this._t(`editor.class_names.${cls}`, cls))]
     );
@@ -3280,7 +3284,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     area.mode_scripts = area.mode_scripts || [];
     const card = this._card(
       `room:${areaId}:scenes`,
-      "mdi:palette-swatch",
+      // the house's scripts and the room's are one kind — one icon
+      "mdi:script-text-outline",
       // the room's scripts wear the house's word — they are the same
       // kind of script, only bound to this room (D-2026-111)
       this._t("editor.mode_scripts", "Mode scripts"),
@@ -3326,7 +3331,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
     for (const node of area.sleep_gate) this._condNormalize(node);
     const card = this._card(
       `room:${areaId}:night`,
-      "mdi:power-sleep",
+      // the room's night wears the house's moon (D-2026-111)
+      "mdi:weather-night",
       // the room's night under the house's word for night (D-2026-111)
       this._t("editor.night_title", "Night & quiet"),
       [
@@ -3775,7 +3781,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         this._tf("editor.count_entities", { n: listed.length }, `${listed.length} sensors`)
       );
     return this._expandable(`facts:${areaId}`, {
-      icon: "mdi:sensors",
+      icon: "mdi:gauge",
       title: this._t("editor.facts", "Sensors & facts"),
       summary,
       build: (body) => {
@@ -5883,7 +5889,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 // ---------------------------------------------------------------------------
 // small DOM helpers
 // ---------------------------------------------------------------------------
-function readCollapsed() {
+function readExpanded() {
   try {
     return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || "[]"));
   } catch {

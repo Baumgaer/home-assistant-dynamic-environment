@@ -382,7 +382,7 @@ fullCfg.config.areas.kitchen.entities = {
   "switch.kitchen_power": { role: "outlet", light_type: "main", zone: "", kind: "window" },
 };
 view._state = {
-  collapsed: new Set(),
+  expanded: new Set(),
   cfgDirty: false,
   status: null,
   cfg: fullCfg,
@@ -399,6 +399,15 @@ try {
   console.error("FAIL: _render threw:", err);
   process.exit(1);
 }
+// sections start folded now — open them all so the dump still reads
+// every body, exactly as a user who expands the page would
+(() => {
+  const openAll = (node) => {
+    if (typeof node.setOpen === "function") node.setOpen(true);
+    for (const c of node.children || []) openAll(c);
+  };
+  openAll(view._$content);
+})();
 // the redesign must actually be in the tree: floors card + global zones
 // card + per-domain device rows (D-2026-78) + facts + person card +
 // an auto-listed new room (D-2026-77)

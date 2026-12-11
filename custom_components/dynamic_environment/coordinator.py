@@ -1305,6 +1305,21 @@ class DynamicEnvironmentCoordinator:
         self._cond_clocks[key] = {k: t for k, t in clocks.items() if k in matched}
         return any(said)
 
+    def _mode_origin(self, key: str) -> dict:
+        """Where a mode was entered — quoted to the script it fires.
+
+        The house passes an empty ``area_id`` and the name ``house``; a
+        room passes its own id and registered name, so one script can
+        serve every room and still know whose night light it is
+        lighting (D-2026-111).
+        """
+        if key == "house":
+            return {"area_id": "", "area_name": "house"}
+        from homeassistant.helpers import area_registry
+
+        area = area_registry.async_get(self.hass).async_get_area(key)
+        return {"area_id": key, "area_name": area.name if area else key}
+
     def _fire_mode_scripts(
         self, mode: str, scripts: list | None = None, key: str = "house"
     ) -> None:
@@ -1314,7 +1329,9 @@ class DynamicEnvironmentCoordinator:
         ``key`` separates their condition clocks. A script with a
         ``when`` condition runs only while it holds at the moment of
         entering; its ``for_min`` reads the entity's own report of how
-        long the state has stood.
+        long the state has stood. Scripts are told the mode and where
+        it was entered (``mode``, ``area_id``, ``area_name``) as call
+        data; scenes take no data and stay untouched with it.
         """
         services = self.hass.services
         now = dt_util.utcnow()
@@ -1341,11 +1358,18 @@ class DynamicEnvironmentCoordinator:
                 continue
             # the action log quotes the mode as the why (D-2026-86)
             who = "house" if key == "house" else f"room {key}"
+            # scripts read the origin as call variables — scenes reject
+            # unknown service data, so they keep being called bare
+            data = (
+                {"mode": mode, **self._mode_origin(key)}
+                if svc_domain == "script"
+                else {}
+            )
             self.hass.async_create_task(
                 self.async_issue(
                     svc_domain,
                     service,
-                    {},
+                    data,
                     reason=f"{who} mode → {mode}: {ms.entity}",
                 )
             )

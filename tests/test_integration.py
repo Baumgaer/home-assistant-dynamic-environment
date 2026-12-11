@@ -4776,6 +4776,38 @@ async def test_room_mode_scripts_fire_when_the_room_enters(
     assert len(nightlight) == 2
 
 
+async def test_mode_scripts_are_told_where_the_mode_was_entered(
+    hass: HomeAssistant,
+    area_registry: ar.AreaRegistry,
+) -> None:
+    """D-2026-111: a script reads the mode and its origin as call data —
+    one script may serve the house and every room and still know whose
+    night it is lighting. Scenes take no data and stay called bare."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    goodnight = async_mock_service(hass, "script", "goodnight")
+    area_registry.async_create("Living Room")
+    raw = raw_for_test_house()
+    raw["global"]["mode_scripts"] = [{"mode": "Sleep", "entity": "script.goodnight"}]
+    raw["areas"]["living_room"]["mode_scripts"] = [
+        {"mode": "Sleep", "entity": "script.goodnight"}
+    ]
+    hass.states.async_set("person.rene", "home")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+
+    coord.async_set_select(None, "Sleep")
+    coord.async_set_select("living_room", "Sleep")
+    await coord.force_recompute()
+    await hass.async_block_till_done()
+    assert len(goodnight) == 2
+    house, room = goodnight
+    assert house.data == {"mode": "Sleep", "area_id": "", "area_name": "house"}
+    assert room.data["mode"] == "Sleep"
+    assert room.data["area_id"] == "living_room"
+    assert room.data["area_name"] == "Living Room"
+
+
 async def test_room_night_gate_defers_the_rooms_night(hass: HomeAssistant) -> None:
     """D-2026-111: lying in bed is not sleeping yet — the room's own gate
     holds its night rest, so every night_rest trigger waits with it."""
