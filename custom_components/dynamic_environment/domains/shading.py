@@ -909,17 +909,21 @@ class ShadingController(DomainController):
             closed, opened = 100, 0
         else:
             closed, opened = 0, 100
+        pos = (getattr(state, "attributes", None) or {}).get("current_position")
+        reported = isinstance(pos, (int, float)) and not isinstance(pos, bool)
         if device == closed and state.state == "closed":
             return True
-        if device == opened and state.state == "open":
+        # "open" only proves the fully open end stop when nothing reports
+        # a number — a cover at 20 % is HA-"open" and nowhere near up,
+        # and it must still receive the morning push (office, 2026-12-11)
+        if device == opened and state.state == "open" and not reported:
             return True
         # mid positions: the reported number counts like the wire only
         # while the verdict came from the reports themselves — a declared
         # mode that contradicts them keeps every command going out
         if self._direction_declared(cover):
             return False
-        pos = (getattr(state, "attributes", None) or {}).get("current_position")
-        if isinstance(pos, (int, float)) and not isinstance(pos, bool):
+        if reported:
             return float(pos) == float(device)
         return False
 

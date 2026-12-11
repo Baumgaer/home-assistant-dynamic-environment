@@ -646,6 +646,7 @@
     "cond_other": "Other",
     "cond_none_found": "nothing matches",
     "room_config": "Room-specific configuration",
+    "room_config_help": "What this room decides all by itself — its type, its own mode scripts, its night. Whatever a single device looks after lives one level below, with the controllers.",
     "state_words": {
       "on": "On",
       "off": "Off",

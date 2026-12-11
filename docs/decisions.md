@@ -3225,6 +3225,16 @@ doctrine stands untouched; it now consults the world instead of
 ignoring it. (Releasing a hold may still re-issue the *first* move
 after a human left a device somewhere else — that is the point.)
 
+**Correction (2026-12-11).** A household woke to their office blinds
+still down at ten: the window's travel limit closed the blind to 80 %
+each evening — HA calls that *open* — and the morning's fully-open
+demand read the state word as the open end stop and never went out.
+*Closed* is a trustworthy end stop (HA reports it only at zero);
+*open* only means *not fully closed*. The state word therefore settles
+an open demand only where the cover reports no number at all; where a
+position is reported, the number alone decides — and a cover standing
+at 20 % still receives its morning push.
+
 ## D-2026-108 · The row names the thing Home Assistant named
 
 **Context.** A household noticed their cover configuration switches
@@ -3393,9 +3403,11 @@ hint pane beside the list, just like HA's.
 
 **Room settings, carded.** The night rest gate is a room-level rule,
 not a shading detail — it rules every controller of the room. So the
-room's own settings hide under one *Room-specific configuration* head
-and split into collapsible cards in the global configuration's
-language: *Basics* (its type and hysteresis), *Mode scripts* (its
-own scripts — the house's word, they are the same kind) and *Night &
-quiet* (its gate), each head carrying its summary. The night rhythm
-stays with the blinds, whose schedule it is.
+room's own settings gather under one *Room-specific configuration*
+reading — a plain heading with its own short reading, like the
+controllers' chapter, never collapsible — and split into cards in the
+global configuration's language: *Basics* (its type and hysteresis),
+*Mode scripts* (its own scripts — the house's word, they are the same
+kind) and *Night & quiet* (its gate), each card head carrying its
+summary and folding. The night rhythm stays with the blinds, whose
+schedule it is.

@@ -341,6 +341,46 @@ async def test_night_rest_closes_at_dusk_and_reopens_at_dawn() -> None:
     assert positions(controller) == [0]
 
 
+async def test_a_cover_at_twenty_percent_still_gets_the_open_push() -> None:
+    """The state word "open" is not the open end stop (D-2026-107).
+
+    A cover counting the HA way at 20 % calls itself "open" although it
+    is nowhere near up — the morning command must still go out. Only
+    where the reported number (or the end-stop state of a cover that
+    reports no number at all) confirms the demand may silence pass.
+    """
+    from types import SimpleNamespace
+
+    controller = night_controller(5.0)
+    states: dict[str, SimpleNamespace] = {}
+    controller.coord.hass.states.get = lambda eid: states.get(eid)  # type: ignore[method-assign]
+    cover = "cover.bed_blind"
+
+    # HA-standard: 20 % is "open" but 80 % down — the push goes out
+    states[cover] = SimpleNamespace(state="open", attributes={"current_position": 20})
+    assert await controller._positions([cover], 0)
+    assert [c["position"] for c in controller.commands_out("set_cover_position")] == [
+        100
+    ]
+    controller.coord.commands.clear()
+
+    # the reported number sits at the demand — silence
+    states[cover] = SimpleNamespace(state="open", attributes={"current_position": 100})
+    assert await controller._positions([cover], 0)
+    assert controller.commands_out("set_cover_position") == []
+
+    # a cover that reports no number: the state word is all the world
+    # says — "open" where open is wanted is believed
+    states[cover] = SimpleNamespace(state="open", attributes={})
+    assert await controller._positions([cover], 0)
+    assert controller.commands_out("set_cover_position") == []
+
+    # and the closed end stop stays trusted: "closed" means closed
+    states[cover] = SimpleNamespace(state="closed", attributes={})
+    assert await controller._positions([cover], 100)
+    assert controller.commands_out("set_cover_position") == []
+
+
 async def test_night_rhythm_opens_on_a_fresh_boot_at_day() -> None:
     """D-2026-91: a due up trigger is the permission — a restart in the
     morning opens covers that were already down, no prior close needed."""

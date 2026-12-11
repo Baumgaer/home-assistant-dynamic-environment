@@ -646,6 +646,7 @@
     "cond_other": "Sonstiges",
     "cond_none_found": "nichts passt",
     "room_config": "Raumspezifische Konfiguration",
+    "room_config_help": "Was dieser Raum allein für sich entscheidet — seine Art, eigene Modus-Skripte und seine Nacht. Was ein einzelnes Gerät angeht, wohnt eine Ebene tiefer bei den Reglern.",
     "state_words": {
       "on": "An",
       "off": "Aus",

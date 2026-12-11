@@ -472,36 +472,36 @@ details[open] > summary .de-caret { transform:none; }
 .de-combo input { min-width:120px; }
 /* the condition palette — the automation editor's dialog shape: search,
    tabs, a list of entries, and the hint pane on wide screens only */
-.de-pick { display:flex; flex-direction:column; gap:10px; }
-.de-pickSearch { width:100%; border:1px solid var(--divider-color); border-radius:12px;
+.de-condPick { display:flex; flex-direction:column; gap:10px; }
+.de-condPickSearch { width:100%; border:1px solid var(--divider-color); border-radius:12px;
   background:var(--card-background-color); color:var(--primary-text-color);
   padding:10px 12px; font:inherit; }
-.de-pickTabs { display:flex; gap:6px; flex-wrap:wrap;
+.de-condPickTabs { display:flex; gap:6px; flex-wrap:wrap;
   border-bottom:1px solid var(--divider-color); }
-.de-pickTab { background:none; border:none; border-bottom:2px solid transparent;
+.de-condPickTab { background:none; border:none; border-bottom:2px solid transparent;
   color:var(--secondary-text-color); font:inherit; padding:8px 10px; cursor:pointer; }
-.de-pickTab.is-on { color:var(--primary-text-color); font-weight:600;
+.de-condPickTab.is-on { color:var(--primary-text-color); font-weight:600;
   border-bottom-color:var(--primary-color); }
-.de-pickCols { display:flex; gap:14px; align-items:flex-start; }
-.de-pickList { flex:1; min-width:0; display:flex; flex-direction:column; }
-.de-pickPane { display:none; }
-.de-pickGroup { display:flex; gap:8px; align-items:center; width:100%; background:none;
+.de-condPickCols { display:flex; gap:14px; align-items:flex-start; }
+.de-condPickList { flex:1; min-width:0; display:flex; flex-direction:column; }
+.de-condPickPane { display:none; }
+.de-condPickGroup { display:flex; gap:8px; align-items:center; width:100%; background:none;
   border:none; color:inherit; font:inherit; text-align:left; padding:9px 6px;
   cursor:pointer; border-radius:10px; }
-.de-pickGroup:hover { background:rgba(128,128,128,.08); }
-.de-pickGroupLabel { flex:1; font-weight:500; overflow-wrap:anywhere; }
-.de-pickGroup small { color:var(--secondary-text-color); }
-.de-pickItem { display:flex; gap:12px; align-items:center; text-align:left; width:100%;
+.de-condPickGroup:hover { background:rgba(128,128,128,.08); }
+.de-condPickGroupLabel { flex:1; font-weight:500; overflow-wrap:anywhere; }
+.de-condPickGroup small { color:var(--secondary-text-color); }
+.de-condPickItem { display:flex; gap:12px; align-items:center; text-align:left; width:100%;
   background:none; border:none; color:inherit; font:inherit; cursor:pointer;
   padding:9px 6px 9px 22px; border-radius:10px; }
-.de-pickItem:hover { background:rgba(128,128,128,.1); }
-.de-pickItemText { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.de-pickItemText small { color:var(--secondary-text-color); overflow-wrap:anywhere; }
-.de-pickNone { padding:14px 6px; color:var(--secondary-text-color); font-style:italic; }
+.de-condPickItem:hover { background:rgba(128,128,128,.1); }
+.de-condPickItemText { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.de-condPickItemText small { color:var(--secondary-text-color); overflow-wrap:anywhere; }
+.de-condPickNone { padding:14px 6px; color:var(--secondary-text-color); font-style:italic; }
 @media (min-width:1024px) {
   .de-sheetWide { width:min(880px,94vw); }
-  .de-pickList { max-height:60vh; overflow-y:auto; }
-  .de-pickPane { display:block; flex:0 0 240px; align-self:stretch;
+  .de-condPickList { max-height:60vh; overflow-y:auto; }
+  .de-condPickPane { display:block; flex:0 0 240px; align-self:stretch;
     border-inline-start:1px solid var(--divider-color); padding-inline-start:14px;
     color:var(--secondary-text-color); font-size:.9em; }
 }
@@ -1486,22 +1486,22 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _condPickSheet(onPick) {
     const z = this._state;
     const hass = this._hass;
-    const body = el("div", { class: "de-pick" });
+    const body = el("div", { class: "de-condPick" });
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = this._t("editor.cond_search", "Search");
-    search.className = "de-pickSearch";
+    search.className = "de-condPickSearch";
     let query = "";
     search.addEventListener("input", () => {
       query = search.value;
       draw();
     });
-    const tabsBox = el("div", { class: "de-pickTabs" });
-    const list = el("div", { class: "de-pickList" });
+    const tabsBox = el("div", { class: "de-condPickTabs" });
+    const list = el("div", { class: "de-condPickList" });
     const pane = el(
       "div",
       {
-        class: "de-pickPane",
+        class: "de-condPickPane",
         text: this._t("editor.cond_pick_target", "Pick a target"),
       }
     );
@@ -1653,12 +1653,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }));
 
     const entryRow = (it) => {
-      const row = el("button", { class: "de-pickItem" });
+      const row = el("button", { class: "de-condPickItem" });
       row.appendChild(icon(it.icon));
       row.appendChild(
         el(
           "span",
-          { class: "de-pickItemText" },
+          { class: "de-condPickItemText" },
           el("strong", { text: it.label }),
           it.id || it.desc
             ? el("small", { text: it.desc || it.id })
@@ -1681,7 +1681,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ["block", this._t("editor.cond_tab_block", "By block")],
       ]) {
         const t = el("button", {
-          class: "de-pickTab" + (tab === k ? " is-on" : ""),
+          class: "de-condPickTab" + (tab === k ? " is-on" : ""),
           text: label,
         });
         t.addEventListener("click", () => {
@@ -1701,10 +1701,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
           );
           if (!items.length) continue;
           const open = q ? true : openGroups.has(g.id);
-          const head = el("button", { class: "de-pickGroup" });
+          const head = el("button", { class: "de-condPickGroup" });
           head.appendChild(icon(open ? "mdi:chevron-down" : "mdi:chevron-right"));
           head.appendChild(icon(g.icon));
-          head.appendChild(el("span", { class: "de-pickGroupLabel", text: g.label }));
+          head.appendChild(el("span", { class: "de-condPickGroupLabel", text: g.label }));
           head.appendChild(el("small", { text: String(items.length) }));
           head.addEventListener("click", () => {
             if (openGroups.has(g.id)) openGroups.delete(g.id);
@@ -1732,13 +1732,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
         if (!any)
           list.appendChild(
             el("div", {
-              class: "de-pickNone",
+              class: "de-condPickNone",
               text: this._t("editor.cond_none_found", "nothing matches"),
             })
           );
       }
     };
-    body.append(search, tabsBox, el("div", { class: "de-pickCols" }, list, pane));
+    body.append(search, tabsBox, el("div", { class: "de-condPickCols" }, list, pane));
     draw();
     const dlg = this._sheet(
       this._t("editor.cond_add", "Add condition"),
@@ -2498,41 +2498,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
           }
         : null,
       build: (body) => {
-        // the room's own settings under one head, card by card like
-        // the global configuration (D-2026-111) — each card collapsible,
-        // each carrying its summary in the head
-        const scripts = (area.mode_scripts || []).length;
-        const gates = (area.sleep_gate || []).length;
+        // the room's own settings under one reading, heading styled like
+        // the controllers' — the cards below are what folds (D-2026-111)
         body.appendChild(
-          this._expandable(`room:${areaId}:config`, {
-            icon: "mdi:armchair",
-            title: this._t(
-              "editor.room_config",
-              "Room-specific configuration"
-            ),
-            summary: [
-              scripts
-                ? this._tf(
-                    "editor.count_scripts",
-                    { n: scripts },
-                    `${scripts} scripts`
-                  )
-                : "",
-              gates
-                ? this._tf(
-                    "editor.count_conditions",
-                    { n: gates },
-                    `${gates} conditions`
-                  )
-                : this._t("editor.room_gate_open", "night falls freely"),
-            ],
-            build: (inner) => {
-              inner.appendChild(this._roomBasicsCard(areaId, area));
-              inner.appendChild(this._roomScenesCard(areaId, area));
-              inner.appendChild(this._roomNightCard(areaId, area));
-            },
-          })
+          this._section(
+            "mdi:armchair",
+            this._t("editor.room_config", "Room-specific configuration"),
+            this._t(
+              "editor.room_config_help",
+              "What this room decides all by itself — its type, its own mode scripts, its night. Whatever a single device looks after lives one level below, with the controllers."
+            )
+          )
         );
+        body.appendChild(this._roomBasicsCard(areaId, area));
+        body.appendChild(this._roomScenesCard(areaId, area));
+        body.appendChild(this._roomNightCard(areaId, area));
         // the controllers are a chapter of their own below the room's
         // own settings — heading with a short reading, like the floors
         body.appendChild(

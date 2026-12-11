@@ -312,6 +312,7 @@ EN = {
     "cond_other": "Other",
     "cond_none_found": "nothing matches",
     "room_config": "Room-specific configuration",
+    "room_config_help": "What this room decides all by itself — its type, its own mode scripts, its night. Whatever a single device looks after lives one level below, with the controllers.",
     "state_words": {
         "on": "On",
         "off": "Off",
@@ -848,6 +849,7 @@ DE = {
     "cond_other": "Sonstiges",
     "cond_none_found": "nichts passt",
     "room_config": "Raumspezifische Konfiguration",
+    "room_config_help": "Was dieser Raum allein für sich entscheidet — seine Art, eigene Modus-Skripte und seine Nacht. Was ein einzelnes Gerät angeht, wohnt eine Ebene tiefer bei den Reglern.",
     "state_words": {
         "on": "An",
         "off": "Aus",

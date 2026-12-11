@@ -28,8 +28,8 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   night has not begun and every blind following the night rest
   waits; lying in bed is not sleeping yet. The gate rules the whole
   room, so it lives where the room is configured, not at one
-  controller — and the room's own settings now hide under one
-  *Room-specific configuration* head and divide into collapsible
+  controller — and the room's own settings now gather under one
+  *Room-specific configuration* heading and divide into collapsible
   cards like the global configuration: Basics, Mode scripts,
   Night & quiet (D-2026-111).
 - **A switch can now admit it only senses.** Relay modules, Zigbee
@@ -51,6 +51,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **The entity pickers stand upright again.** The condition palette
+  had taken the pickers' own CSS name and stretched every entity
+  field and search row on the page to an enormous height; the palette
+  lives under its own name now (D-2026-111).
 - **Switches, sensors and facts are now named what Home Assistant
   calls them.** Every switch was badged *plug* — only the outlet
   device class is one, everything else is a switch again — and most
@@ -70,6 +74,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   counting) is now left standing; unobserved positions still get the
   command, and a release still re-asserts over a human's different
   position — the world is consulted, not ignored (D-2026-107).
+- **The morning push survives a cover that calls itself open.** Office
+  blinds stayed down all morning: their travel limit closed them to
+  80 % for the night — which Home Assistant reports as *open* — and
+  the fully-open demand read that state word as the open end stop and
+  cancelled itself, tick after tick. Now only a reported number can
+  silence an open demand (covers that report none keep the state
+  word's service), while *closed* stays trusted as an end stop
+  (D-2026-107 correction).
 - **A night boot or reload no longer raises freshly closed blinds.**
   After sunset the next sunrise comes before the next sunset — the
   boot question "which way is the sun travelling?" had read exactly
