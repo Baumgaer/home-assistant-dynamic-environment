@@ -3412,7 +3412,10 @@ with banded, iconed headings, and the by-type list offers the five
 shapes the language can speak: state, state for a while, value,
 attribute value, time window. The sheet's close gesture asks every
 scroll the finger touched before it drags — scrolling a long list
-never swallows the dialog.
+never swallows the dialog. Inside a leaf the entity is the question
+itself: no clear button in its field, the card's trash is the only
+way to let go — and inside a popup the field rows wear no frame, the
+sheet is their container.
 
 **Room settings, carded.** The night rest gate is a room-level rule,
 not a shading detail — it rules every controller of the room. So the

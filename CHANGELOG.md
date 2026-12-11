@@ -51,6 +51,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **A condition's entity is no longer erasable.** The picker's ×
+  stood in the leaf's entity field too, and one tap deleted what the
+  condition asks — the field is not clearable now, the condition's
+  own trash button is the way to let go. And the leaf popups shed
+  their framed rows: inside a sheet the fields stand on the sheet
+  itself, no second box around them.
 - **The condition palette breathes and shows its shelves.** A long
   entity id no longer collides with its description in the picker's
   suggestion list; search results now stand on labelled, iconed bands

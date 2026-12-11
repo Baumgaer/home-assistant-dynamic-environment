@@ -455,9 +455,10 @@ details[open] > summary .de-caret { transform:none; }
 
 /* footer */
 .de-addRow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0 20px; }
+/* the gate rows live inside popups now — the sheet is their container,
+   they need no frame of their own */
 .de-gateRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0;
-  border:1px solid var(--divider-color); border-radius:10px; padding:8px 10px;
-  background:var(--card-background-color); }
+  padding:8px 0; }
 .de-gateWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
 .de-gateRow input[type=number] { width:64px; border:1px solid var(--divider-color); border-radius:8px;
   background:var(--card-background-color); color:var(--primary-text-color); padding:7px 8px; font:inherit; }
@@ -2113,6 +2114,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       parts.push(
         this._entityPicker({
           value: node.entity || "",
+          noClear: true, // the leaf's entity is what it asks — no ×
           ph:
             kind === "state"
               ? "media_player.bedroom"
@@ -5202,6 +5204,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     input.placeholder = opts.ph || "entity_id …";
     const clear = el("button", { class: "de-pickClear", title: "×" });
     clear.appendChild(icon("mdi:close"));
+    // where the entity is the condition itself, it is not clearable —
+    // the whole condition is thrown away with its trash button instead
+    const noClear = !!opts.noClear;
     clear.style.display = "none";
     const drop = document.createElement("div");
     drop.className = "de-drop";
@@ -5231,7 +5236,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         clear.style.display = "none";
       } else if (values.length) {
         input.value = labelOf(hass, values[0]);
-        clear.style.display = "";
+        clear.style.display = noClear ? "none" : "";
       } else {
         input.value = "";
         clear.style.display = "none";
