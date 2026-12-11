@@ -465,6 +465,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-condList { display:flex; flex-direction:column; gap:6px; margin:6px 0 10px; }
 .de-condEmpty { color:var(--secondary-text-color); font-style:italic; }
 .de-condCard { margin:6px 0; }
+.de-condLeaf .de-expCaret { visibility:hidden; }
 .de-condKids { display:flex; flex-direction:column; }
 .de-condWhen { margin:0 0 8px 14px; }
 .de-condWhenAdd { margin:0 0 8px 14px; opacity:.8; }
@@ -472,18 +473,23 @@ details[open] > summary .de-caret { transform:none; }
 .de-combo input { min-width:120px; }
 /* the condition palette — the automation editor's dialog shape: search,
    tabs, a list of entries, and the hint pane on wide screens only */
+.de-sheetFixed { height:88vh; }
 .de-condPick { display:flex; flex-direction:column; gap:10px; }
 .de-condPickSearch { width:100%; border:1px solid var(--divider-color); border-radius:12px;
   background:var(--card-background-color); color:var(--primary-text-color);
   padding:10px 12px; font:inherit; }
-.de-condPickTabs { display:flex; gap:6px; flex-wrap:wrap;
+.de-condPickTabs { display:flex; gap:6px; flex-wrap:nowrap; overflow-x:auto;
   border-bottom:1px solid var(--divider-color); }
 .de-condPickTab { background:none; border:none; border-bottom:2px solid transparent;
-  color:var(--secondary-text-color); font:inherit; padding:8px 10px; cursor:pointer; }
+  color:var(--secondary-text-color); font:inherit; padding:8px 10px; cursor:pointer;
+  flex:none; white-space:nowrap; }
 .de-condPickTab.is-on { color:var(--primary-text-color); font-weight:600;
   border-bottom-color:var(--primary-color); }
 .de-condPickCols { display:flex; gap:14px; align-items:flex-start; }
-.de-condPickList { flex:1; min-width:0; display:flex; flex-direction:column; }
+.de-condPickList { flex:1; min-width:0; display:flex; flex-direction:column;
+  height:52vh; overflow-y:auto; }
+.de-condPickSection { font-size:.74em; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--secondary-text-color); padding:10px 6px 2px; }
 .de-condPickPane { display:none; }
 .de-condPickGroup { display:flex; gap:8px; align-items:center; width:100%; background:none;
   border:none; color:inherit; font:inherit; text-align:left; padding:9px 6px;
@@ -500,7 +506,8 @@ details[open] > summary .de-caret { transform:none; }
 .de-condPickNone { padding:14px 6px; color:var(--secondary-text-color); font-style:italic; }
 @media (min-width:1024px) {
   .de-sheetWide { width:min(880px,94vw); }
-  .de-condPickList { max-height:60vh; overflow-y:auto; }
+  .de-sheetFixed { height:auto; }
+  .de-condPickList { max-height:none; }
   .de-condPickPane { display:block; flex:0 0 240px; align-self:stretch;
     border-inline-start:1px solid var(--divider-color); padding-inline-start:14px;
     color:var(--secondary-text-color); font-size:.9em; }
@@ -703,6 +710,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._state.loaded = true;
     this._render();
     this._ensureCfg();
+    this._loadEntityAreas();
+  }
+
+  /// which area an entity stands in — the frontend's own registries when
+  /// the panel was handed them, the fetched ones as a fallback (a custom
+  /// panel does not subscribe to the entity registry by itself)
+  _entityArea(eid) {
+    const h = this._hass;
+    const entry = h.entities?.entities?.[eid];
+    if (entry) {
+      if (entry.area_id) return entry.area_id;
+      const dev = entry.device_id && h.devices?.[entry.device_id];
+      return dev?.area_id ?? null;
+    }
+    return this._state.entityAreas?.[eid] ?? null;
+  }
+
+  async _loadEntityAreas() {
+    const z = this._state;
+    if (z.entityAreas || !this._hass.callWS) return;
+    try {
+      const [entries, devices] = await Promise.all([
+        this._hass.callWS({ type: "config/entity_registry/list" }),
+        this._hass.callWS({ type: "config/device_registry/list" }),
+      ]);
+      const devArea = {};
+      for (const d of devices || []) if (d.area_id) devArea[d.id] = d.area_id;
+      const map = {};
+      for (const e of entries || []) {
+        const a = e.area_id || devArea[e.device_id];
+        if (a) map[e.entity_id] = a;
+      }
+      z.entityAreas = map;
+    } catch {
+      z.entityAreas = {}; // without a registry the palette lists all as homeless
+    }
   }
 
   async _ensureCfg() {
@@ -1508,13 +1551,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     let tab = "state";
     const openGroups = new Set();
 
-    const areaOf = (eid) => {
-      const entry = hass.entities?.entities?.[eid];
-      if (!entry) return null;
-      if (entry.area_id) return entry.area_id;
-      const dev = entry.device_id && hass.devices?.[entry.device_id];
-      return dev?.area_id ?? null;
-    };
+    const areaOf = (eid) => this._entityArea(eid);
     const entityEntries = (eids) =>
       eids
         .map((eid) => ({
@@ -1686,6 +1723,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         });
         t.addEventListener("click", () => {
           tab = k;
+          search.value = "";
+          query = "";
           draw();
         });
         tabsBox.appendChild(t);
@@ -1693,6 +1732,49 @@ class DynamicEnvironmentEditor extends HTMLElement {
       list.replaceChildren();
       const q = query.trim().toLowerCase();
       const hit = (s) => !q || String(s || "").toLowerCase().includes(q);
+      if (q) {
+        // a search runs across every tab at once — the categories
+        // divide the hits, each entry says where it stands
+        pane.style.display = "none";
+        const inEntry = (it) =>
+          String(it.label || "").toLowerCase().includes(q) ||
+          String(it.id || "").toLowerCase().includes(q) ||
+          String(it.desc || "").toLowerCase().includes(q);
+        const targets = [];
+        for (const g of targetGroups())
+          for (const it of g.items)
+            targets.push({
+              ...it,
+              desc: it.id ? `${it.id} · ${g.label}` : it.desc,
+            });
+        const cats = [
+          [this._t("editor.cond_tab_state", "By state"), stateEntries().filter(inEntry)],
+          [this._t("editor.cond_tab_target", "By target"), targets.filter(inEntry)],
+          [this._t("editor.cond_tab_type", "By type"), typeEntries().filter(inEntry)],
+          [this._t("editor.cond_tab_block", "By block"), blockEntries().filter(inEntry)],
+        ];
+        let anyHit = false;
+        for (const [label, items] of cats) {
+          if (!items.length) continue;
+          anyHit = true;
+          list.appendChild(
+            el("div", { class: "de-condPickSection", text: label })
+          );
+          for (const it of items.slice(0, 40)) list.appendChild(entryRow(it));
+          if (items.length > 40)
+            list.appendChild(
+              el("div", { class: "de-condPickNone", text: `… +${items.length - 40}` })
+            );
+        }
+        if (!anyHit)
+          list.appendChild(
+            el("div", {
+              class: "de-condPickNone",
+              text: this._t("editor.cond_none_found", "nothing matches"),
+            })
+          );
+        return;
+      }
       if (tab === "target") {
         pane.style.display = "";
         for (const g of targetGroups()) {
@@ -1740,6 +1822,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     body.append(search, tabsBox, el("div", { class: "de-condPickCols" }, list, pane));
     draw();
+    // the areas arrive with the entity registry — redraw once they are in
+    if (!this._state.entityAreas && hass.callWS)
+      this._loadEntityAreas().then(() => {
+        if (list.isConnected) draw();
+      });
     const dlg = this._sheet(
       this._t("editor.cond_add", "Add condition"),
       this._t(
@@ -1748,7 +1835,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ),
       body,
       null,
-      { wide: true }
+      { wide: true, fixed: true }
     );
   }
 
@@ -1765,6 +1852,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._condEditBody(node),
       () => refresh(),
       {
+        fixed: true,
         onDiscard: () => {
           for (const k of Object.keys(node)) delete node[k];
           Object.assign(node, snap);
@@ -1775,22 +1863,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   /// the popup's body — groups stack their children as cards in the
-  /// floors' visual language, collapsible; leaves show their form
-  _condEditBody(node) {
+  /// floors' visual language; leaves show their form. Children open
+  /// their own popups; the optional refreshHead keeps the group's own
+  /// summary honest while its body edits
+  _condEditBody(node, refreshHead) {
     const kind = this._condKind(node);
     if (kind === "time") return this._condTimeForm(node);
     if (kind !== "and" && kind !== "or" && kind !== "not")
       return this._condLeafForm(node, kind);
     const box = el("div", { class: "de-condKids" });
+    const redraw = () => {
+      draw();
+      if (refreshHead) refreshHead();
+    };
     const draw = () => {
       box.replaceChildren();
       node[kind].forEach((child, i) =>
         box.appendChild(
-          this._condCard(child, () => {
-            node[kind].splice(i, 1);
-            this._cfgDirty();
-            draw();
-          })
+          this._condCard(
+            child,
+            () => {
+              node[kind].splice(i, 1);
+              this._cfgDirty();
+              redraw();
+            },
+            () => this._condEditSheet(child, redraw)
+          )
         )
       );
       box.appendChild(
@@ -1800,7 +1898,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             this._condPickSheet((made) => {
               node[kind].push(made);
               this._cfgDirty();
-              draw();
+              redraw();
             }),
         })
       );
@@ -1810,28 +1908,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   /// a condition as a card — the head, caret and body the floors, rooms
-  /// and controllers wear; nothing builds before it opens once. The
-  /// optional pencil opens the editor popup for this node (D-2026-111)
+  /// and controllers wear. Blocks fold open to their children, built on
+  /// first opening; a leaf never folds — the entity level is edited in
+  /// the popup, and the head itself opens it (D-2026-111)
   _condCard(node, remove, edit) {
     this._condNormalize(node);
-    const root = el("div", { class: "de-exp de-condCard" });
+    const kind = this._condKind(node);
+    const group = kind === "and" || kind === "or" || kind === "not";
+    const root = el(
+      "div",
+      { class: "de-exp de-condCard" + (group ? "" : " de-condLeaf") }
+    );
     const head = el("div", { class: "de-expHead" });
     head.appendChild(icon("mdi:chevron-down", "de-expCaret"));
-    head.appendChild(icon(this._condIcon(this._condKind(node)), "de-cardIcon"));
+    head.appendChild(icon(this._condIcon(kind), "de-cardIcon"));
     head.appendChild(
-      el("h3", {
-        class: "de-expTitle",
-        text: this._condWords()[this._condKind(node)],
-      })
+      el("h3", { class: "de-expTitle", text: this._condWords()[kind] })
     );
-    const text = this._condSummary(node);
-    head.appendChild(
-      el("span", {
-        class: "de-expSummary" + (text ? "" : " de-condEmpty"),
-        text:
-          text || this._t("editor.cond_untyped", "nothing asked yet — tap to edit"),
-      })
-    );
+    const sum = el("span", { class: "de-expSummary" });
+    head.appendChild(sum);
+    const refresh = () => {
+      const text = this._condSummary(node);
+      sum.textContent =
+        text || this._t("editor.cond_untyped", "nothing asked yet — tap to edit");
+      sum.classList.toggle("de-condEmpty", !text);
+    };
+    refresh();
     if (edit) {
       const pen = iconButton(
         "mdi:pencil-outline",
@@ -1849,6 +1951,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     del.classList.add("de-expDel");
     del.addEventListener("click", (ev) => ev.stopPropagation());
     head.appendChild(del);
+    if (!group && edit) {
+      // a leaf's whole life is the popup — the head goes straight there
+      root.appendChild(head);
+      head.addEventListener("click", () => edit());
+      return root;
+    }
     const body = el("div", { class: "de-expBody" });
     root.append(head, el("div", { class: "de-expAnim" }, body));
     body.style.display = "none";
@@ -1858,7 +1966,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       body.style.display = open ? "" : "none";
       if (open && !built) {
         built = true;
-        body.appendChild(this._condEditBody(node));
+        body.appendChild(this._condEditBody(node, refresh));
       }
     });
     return root;
@@ -2502,7 +2610,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         // the controllers' — the cards below are what folds (D-2026-111)
         body.appendChild(
           this._section(
-            "mdi:armchair",
+            "mdi:sofa-outline",
             this._t("editor.room_config", "Room-specific configuration"),
             this._t(
               "editor.room_config_help",
@@ -3440,9 +3548,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _sheet(title, subtitle, bodyEl, onClose, opts = {}) {
     const scrim = el("div", { class: "de-sheetScrim" });
     // wide sheets are the desktop variant of the palette dialogs —
-    // on phones the sheet stays the full-width bottom drawer it is
+    // on phones the sheet stays the full-width bottom drawer it is;
+    // fixed sheets keep their height, so tab changes never shove the
+    // buttons out from under a thumb
     const sheet = el("div", {
-      class: "de-sheet" + (opts.wide ? " de-sheetWide" : ""),
+      class:
+        "de-sheet" +
+        (opts.wide ? " de-sheetWide" : "") +
+        (opts.fixed ? " de-sheetFixed" : ""),
       role: "dialog",
       "aria-modal": "true",
     });
@@ -5010,14 +5123,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const multi = !!opts.multi;
     const values = multi ? (opts.value || []).filter(Boolean) : [opts.value].filter(Boolean);
 
-    const areaOf = (eid) => {
-      const entry = hass.entities?.entities?.[eid];
-      if (!entry) return null;
-      if (entry.area_id) return entry.area_id;
-      // effective area: entities often inherit their device's area
-      const dev = entry.device_id && hass.devices?.[entry.device_id];
-      return dev?.area_id ?? null;
-    };
+    const areaOf = (eid) => this._entityArea(eid);
     const areaMatch = (eid) => !opts.areaId || areaOf(eid) === opts.areaId;
     // start with "this room only" when the room actually has candidates
     let roomOnly =

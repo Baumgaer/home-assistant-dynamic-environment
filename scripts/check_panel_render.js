@@ -750,6 +750,17 @@ if (!editBody || !editBody.children.some((c) => (c.attrs?.class || "").includes(
   console.error("FAIL: nested conditions do not stack as cards");
   process.exit(1);
 }
+// a leaf card is nothing but its head — the entity level never folds,
+// it walks into the popup (head click or pencil)
+const leafCard = view._condCard({ entity: "switch.a", is: "on" }, () => {}, () => {});
+if (!(leafCard.attrs?.class || "").includes("de-condLeaf") || leafCard.children.length !== 1) {
+  console.error("FAIL: a leaf card folds open or carries more than a head");
+  process.exit(1);
+}
+if (!leafCard.textContent.includes("switch.a = on")) {
+  console.error("FAIL: the leaf card's head lost its summary");
+  process.exit(1);
+}
 const pickBody = captureSheetEl(() => view._condPickSheet(() => {}));
 const pickText = pickBody ? pickBody.textContent : "";
 for (const needle of [

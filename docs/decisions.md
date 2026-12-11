@@ -3399,7 +3399,14 @@ script's `when`, the rooms' *Mode scripts* and their *Night & quiet*
 gate. The palette itself is the automation editor's dialog: a search
 field, the tabs by state / by target / by type / by block — by target
 unfolds the house's areas into their entities and desktop shows the
-hint pane beside the list, just like HA's.
+hint pane beside the list, just like HA's. The dialog keeps its
+height while its tabs change — buttons stay under the thumb — its
+search runs across all four tabs at once, the categories dividing the
+hits, and the targets know their areas because the panel fetches the
+entity registries when the frontend does not hand them over (a custom
+panel never receives them). A leaf card never opens: everything on
+the entity level is edited in the popup — head or pencil lead there —
+and only blocks stack children.
 
 **Room settings, carded.** The night rest gate is a room-level rule,
 not a shading detail — it rules every controller of the room. So the

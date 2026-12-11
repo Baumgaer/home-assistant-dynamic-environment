@@ -51,6 +51,23 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **The condition dialog keeps its height.** The bottom drawer grew
+  and shrank with every tab and every opened group — the search field
+  and tabs slid out from under the thumb — and the tabs wrapped over
+  several lines on phones. Both condition popups now stand at a fixed
+  height and the tabs slide sideways instead of wrapping.
+- **The stack's entity level no longer folds.** Leaf cards (state,
+  value, time) opened inline and their fields could be erased right
+  out from under the editor; now only blocks fold to their children
+  and a leaf goes straight into the popup — by head or by pencil —
+  while its card keeps the summary current.
+- **The condition palette sees the house.** *By target* had been
+  listing everything under *No area* — a custom panel is not handed
+  the entity registry, and the palette had nothing to ask; it fetches
+  the registries itself now, and the entity pickers' "this room only"
+  filter follows the same verdict. The search runs across all four
+  categories at once and groups its hits under their headings
+  (D-2026-111).
 - **The entity pickers stand upright again.** The condition palette
   had taken the pickers' own CSS name and stretched every entity
   field and search row on the page to an enormous height; the palette
