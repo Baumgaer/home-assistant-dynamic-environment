@@ -390,10 +390,11 @@ details[open] > summary .de-caret { transform:none; }
 .de-dropItem:hover, .de-dropItem.is-active { background:var(--secondary-background-color); }
 .de-dropItem .de-icon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }
-.de-dropCol { display:flex; flex-direction:column; min-width:0; }
+.de-dropCol { display:flex; flex-direction:column; min-width:0; overflow:hidden; }
 .de-dropItem .de-dropName { font-size:.92em; overflow:hidden; text-overflow:ellipsis;
   white-space:nowrap; }
-.de-dropItem .de-dropId { font-size:.76em; color:var(--secondary-text-color); }
+.de-dropItem .de-dropId { font-size:.76em; color:var(--secondary-text-color);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-dropEmpty { padding:12px 14px; font-size:.85em; color:var(--secondary-text-color); }
 .de-pickState { font-size:.82em; color:var(--secondary-text-color); white-space:nowrap; }
 
@@ -488,9 +489,14 @@ details[open] > summary .de-caret { transform:none; }
 .de-condPickCols { display:flex; gap:14px; align-items:flex-start; }
 .de-condPickList { flex:1; min-width:0; display:flex; flex-direction:column;
   height:52vh; overflow-y:auto; }
-.de-condPickSection { font-size:.74em; text-transform:uppercase; letter-spacing:.06em;
-  color:var(--secondary-text-color); padding:10px 6px 2px; }
+.de-condPickSection { display:flex; gap:8px; align-items:center; margin:10px 0 2px;
+  padding:7px 10px; background:rgba(128,128,128,.13); border-radius:10px;
+  font-weight:600; font-size:.85em; letter-spacing:.03em; }
+.de-condPickSection .de-icon { width:18px; height:18px; flex:none;
+  color:var(--secondary-text-color); }
+.de-condPickSection:first-child { margin-top:0; }
 .de-condPickPane { display:none; }
+.de-condPickPaneHelp { color:var(--secondary-text-color); font-size:.9em; margin-top:6px; }
 .de-condPickGroup { display:flex; gap:8px; align-items:center; width:100%; background:none;
   border:none; color:inherit; font:inherit; text-align:left; padding:9px 6px;
   cursor:pointer; border-radius:10px; }
@@ -1541,15 +1547,30 @@ class DynamicEnvironmentEditor extends HTMLElement {
     });
     const tabsBox = el("div", { class: "de-condPickTabs" });
     const list = el("div", { class: "de-condPickList" });
-    const pane = el(
-      "div",
-      {
-        class: "de-condPickPane",
-        text: this._t("editor.cond_pick_target", "Pick a target"),
-      }
+    const pane = el("div", { class: "de-condPickPane" });
+    pane.append(
+      el("div", { text: this._t("editor.cond_pick_target", "Pick a target") }),
+      el("p", {
+        class: "de-condPickPaneHelp",
+        text: this._t(
+          "editor.cond_pick_target_help",
+          "Rooms follow the house's floors. Under Other stand a free entity and the clock."
+        ),
+      })
     );
     let tab = "state";
     const openGroups = new Set();
+    // a band that divides the list — the search's categories and the
+    // target tab's floors both wear one
+    const pickSection = (ic, label) => {
+      const s = el("div", { class: "de-condPickSection" });
+      s.appendChild(icon(ic));
+      s.appendChild(el("span", { text: label }));
+      list.appendChild(s);
+    };
+    const floorNames = new Map(
+      (z.cfg?.ha_floors || []).map((f) => [f.floor_id, f.name || f.floor_id])
+    );
 
     const areaOf = (eid) => this._entityArea(eid);
     const entityEntries = (eids) =>
@@ -1569,6 +1590,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         byArea.get(a).push(eid);
       }
       const groups = [];
+      const floorOf = (areaId) => z.cfg?.config?.areas?.[areaId]?.floor || "";
       for (const ha of z.cfg?.ha_areas || []) {
         if (!byArea.has(ha.id)) continue;
         groups.push({
@@ -1576,6 +1598,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           label: this._areaName(ha.id),
           icon: registryIcon(ha.icon) || "mdi:home-variant-outline",
           items: entityEntries(byArea.get(ha.id)),
+          floor: floorOf(ha.id),
         });
         byArea.delete(ha.id);
       }
@@ -1587,6 +1610,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           label: this._t("editor.cond_no_area", "No area"),
           icon: "mdi:help-box-outline",
           items: entityEntries(homeless),
+          floor: "\uffff", // rank's tail — homeless and Other rest last
         });
       for (const [id, eids] of byArea)
         groups.push({
@@ -1594,6 +1618,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           label: this._areaName(id),
           icon: "mdi:home-variant-outline",
           items: entityEntries(eids),
+          floor: floorOf(id),
         });
       groups.push({
         id: "__other",
@@ -1601,13 +1626,29 @@ class DynamicEnvironmentEditor extends HTMLElement {
         icon: "mdi:tofu-outline",
         items: [
           {
+            label: this._t("editor.cond_own_entity", "Own entity — pick or type"),
+            id: "",
+            icon: "mdi:plus-circle-outline",
+            make: () => ({ entity: "", is: "" }),
+          },
+          {
             label: this._t("editor.cond_time", "Time"),
             id: "",
             icon: "mdi:clock-outline",
             make: () => ({ time: { from: "22:00", to: "06:00" } }),
           },
         ],
+        floor: "\uffff",
       });
+      // floors keep the registry's order, everything unhomed rests after
+      const rank = new Map(
+        (z.cfg?.ha_floors || []).map((f, i) => [f.floor_id, i])
+      );
+      groups.sort(
+        (a, b) =>
+          (rank.has(a.floor) ? rank.get(a.floor) : 900) -
+          (rank.has(b.floor) ? rank.get(b.floor) : 900)
+      );
       return groups;
     };
     const typeEntries = () => [
@@ -1621,6 +1662,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
         make: () => ({ entity: "", is: "" }),
       },
       {
+        label: this._t("editor.cond_state_for", "State for a while"),
+        icon: "mdi:timer-outline",
+        desc: this._t(
+          "editor.cond_state_for_help",
+          "A state that must hold for a while before it counts."
+        ),
+        make: () => ({ entity: "", is: "", for_min: 10 }),
+      },
+      {
         label: this._t("editor.cond_value", "Value"),
         icon: this._condIcon("value"),
         desc: this._t(
@@ -1628,6 +1678,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "A state or attribute compared against a number or word."
         ),
         make: () => ({ entity: "", op: ">", value: "" }),
+      },
+      {
+        label: this._t("editor.cond_attr", "Attribute value"),
+        icon: "mdi:format-list-text",
+        desc: this._t(
+          "editor.cond_attr_help",
+          "An attribute of an entity compared against a number or word."
+        ),
+        make: () => ({ entity: "", attribute: "", op: ">", value: "" }),
       },
       {
         label: this._t("editor.cond_time", "Time"),
@@ -1748,18 +1807,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
               desc: it.id ? `${it.id} · ${g.label}` : it.desc,
             });
         const cats = [
-          [this._t("editor.cond_tab_state", "By state"), stateEntries().filter(inEntry)],
-          [this._t("editor.cond_tab_target", "By target"), targets.filter(inEntry)],
-          [this._t("editor.cond_tab_type", "By type"), typeEntries().filter(inEntry)],
-          [this._t("editor.cond_tab_block", "By block"), blockEntries().filter(inEntry)],
+          [
+            "mdi:eye-check-outline",
+            this._t("editor.cond_tab_state", "By state"),
+            stateEntries().filter(inEntry),
+          ],
+          [
+            "mdi:map-marker-outline",
+            this._t("editor.cond_tab_target", "By target"),
+            targets.filter(inEntry),
+          ],
+          [
+            "mdi:tools",
+            this._t("editor.cond_tab_type", "By type"),
+            typeEntries().filter(inEntry),
+          ],
+          [
+            "mdi:call-split",
+            this._t("editor.cond_tab_block", "By block"),
+            blockEntries().filter(inEntry),
+          ],
         ];
         let anyHit = false;
-        for (const [label, items] of cats) {
+        for (const [ic, label, items] of cats) {
           if (!items.length) continue;
           anyHit = true;
-          list.appendChild(
-            el("div", { class: "de-condPickSection", text: label })
-          );
+          pickSection(ic, label);
           for (const it of items.slice(0, 40)) list.appendChild(entryRow(it));
           if (items.length > 40)
             list.appendChild(
@@ -1777,11 +1850,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
       if (tab === "target") {
         pane.style.display = "";
+        let shownFloor = null;
         for (const g of targetGroups()) {
           const items = g.items.filter(
             (it) => hit(it.label) || hit(it.id) || hit(g.label)
           );
           if (!items.length) continue;
+          // floors divide the rooms the way the floors tab does
+          const fl = floorNames.get(g.floor) || "";
+          if (fl !== shownFloor) {
+            if (fl) pickSection("mdi:domains", fl);
+            shownFloor = fl;
+          }
           const open = q ? true : openGroups.has(g.id);
           const head = el("button", { class: "de-condPickGroup" });
           head.appendChild(icon(open ? "mdi:chevron-down" : "mdi:chevron-right"));
@@ -3614,9 +3694,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
     scrim.addEventListener("pointerdown", (ev) => {
       if (ev.target === scrim) close();
     });
-    // swipe down closes the bottom sheet once its content cannot
-    // scroll up any further — the phone muscle memory the desktop
+    // swipe down closes the bottom sheet once nothing the finger
+    // touched can scroll up any further — inner lists (the palette's!)
+    // keep their own scrolls, the phone muscle memory the desktop
     // drawer does not need
+    const canScrollUp = (node) => {
+      while (node && node !== sheet) {
+        if (node.scrollTop > 0) return true;
+        node = node.parentElement;
+      }
+      return false;
+    };
     let dragFrom = null;
     let dragDy = 0;
     sheet.addEventListener(
@@ -3625,7 +3713,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         if (
           window.matchMedia("(min-width:1024px)").matches ||
           ev.touches.length !== 1 ||
-          scroll.scrollTop > 0
+          canScrollUp(ev.target)
         )
           return;
         dragFrom = ev.touches[0].clientY;

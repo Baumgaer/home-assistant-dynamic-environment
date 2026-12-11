@@ -769,6 +769,7 @@ for (const needle of [
   "By type",
   "By block",
   "Pick a target",
+  "Rooms follow the house's floors",
   "Not home",
   "Playing",
 ]) {

@@ -3406,7 +3406,13 @@ hits, and the targets know their areas because the panel fetches the
 entity registries when the frontend does not hand them over (a custom
 panel never receives them). A leaf card never opens: everything on
 the entity level is edited in the popup — head or pencil lead there —
-and only blocks stack children.
+and only blocks stack children. Floors divide the rooms, *Other*
+holds a free entity and the clock, the search marks its categories
+with banded, iconed headings, and the by-type list offers the five
+shapes the language can speak: state, state for a while, value,
+attribute value, time window. The sheet's close gesture asks every
+scroll the finger touched before it drags — scrolling a long list
+never swallows the dialog.
 
 **Room settings, carded.** The night rest gate is a room-level rule,
 not a shading detail — it rules every controller of the room. So the

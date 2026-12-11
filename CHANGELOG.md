@@ -51,6 +51,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   controller could not consume the source (D-2026-109).
 
 ### Fixed
+- **The condition palette breathes and shows its shelves.** A long
+  entity id no longer collides with its description in the picker's
+  suggestion list; search results now stand on labelled, iconed bands
+  per category; *by type* offers the five shapes the language speaks —
+  state, state for a while, value, attribute value, time window — and
+  *by target* divides the rooms by the house's floors, with a free
+  entity and the clock resting under *Other*. Scrolling a palette list
+  no longer closes the popup on phones: the close gesture now feels
+  through the touched content whether anything can still scroll back
+  up (D-2026-111).
 - **The condition dialog keeps its height.** The bottom drawer grew
   and shrank with every tab and every opened group — the search field
   and tabs slid out from under the thumb — and the tabs wrapped over

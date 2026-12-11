@@ -645,6 +645,12 @@
     "cond_no_area": "Ohne Bereich",
     "cond_other": "Sonstiges",
     "cond_none_found": "nichts passt",
+    "cond_state_for": "Zustand über Zeit",
+    "cond_state_for_help": "Ein Zustand, der eine Zeit lang anliegen muss, bevor er gilt.",
+    "cond_attr": "Merkmal-Wert",
+    "cond_attr_help": "Ein Merkmal einer Entität, verglichen mit einer Zahl oder einem Wort.",
+    "cond_own_entity": "Eigene Entität — wählen oder tippen",
+    "cond_pick_target_help": "Räume folgen den Etagen des Hauses. Unter Sonstiges stehen eine freie Entität und die Uhr.",
     "room_config": "Raumspezifische Konfiguration",
     "room_config_help": "Was dieser Raum allein für sich entscheidet — seine Art, eigene Modus-Skripte und seine Nacht. Was ein einzelnes Gerät angeht, wohnt eine Ebene tiefer bei den Reglern.",
     "state_words": {

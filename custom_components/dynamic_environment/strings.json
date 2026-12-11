@@ -645,6 +645,12 @@
     "cond_no_area": "No area",
     "cond_other": "Other",
     "cond_none_found": "nothing matches",
+    "cond_state_for": "State for a while",
+    "cond_state_for_help": "A state that must hold for a while before it counts.",
+    "cond_attr": "Attribute value",
+    "cond_attr_help": "An attribute of an entity compared against a number or word.",
+    "cond_own_entity": "Own entity — pick or type",
+    "cond_pick_target_help": "Rooms follow the house's floors. Under Other stand a free entity and the clock.",
     "room_config": "Room-specific configuration",
     "room_config_help": "What this room decides all by itself — its type, its own mode scripts, its night. Whatever a single device looks after lives one level below, with the controllers.",
     "state_words": {
