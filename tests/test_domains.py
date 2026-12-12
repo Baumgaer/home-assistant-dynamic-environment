@@ -478,6 +478,23 @@ async def test_vent_guard_window_then_door_then_release() -> None:
 
 
 @pytest.mark.parametrize(
+    ("mode", "house_mode", "manual"),
+    [
+        ("Auto", "Auto", False),
+        ("Manual", "Auto", True),  # the room's own Manual (manual.md)
+        ("Sleep", "Manual", True),  # the house's Manual outranks a pick
+        ("Manual", "Manual", True),
+    ],
+)
+def test_area_manual_view_outranks_own_pick(
+    mode: str, house_mode: str, manual: bool
+) -> None:
+    """manual.md: room ``Manual`` silences the room; house ``Manual``
+    silences every room, even one holding a mode of its own."""
+    assert view(mode=mode, house_mode=house_mode).manual is manual
+
+
+@pytest.mark.parametrize(
     ("elevation", "roles", "house_mode", "override"),
     [
         (-10.0, {}, "Auto", False),  # no blinds role → nothing to close

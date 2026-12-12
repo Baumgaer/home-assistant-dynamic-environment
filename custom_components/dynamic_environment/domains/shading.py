@@ -27,8 +27,9 @@ window contact is open every shade cover pins to ``vent_position``
 (per-opening override included, D-2026-88)
 instead of fighting the ventilation, and an open
 door contact pins them fully open — the automation never traps anyone
-(D-2026-37). Other guards: never in a manual override or Manual house
-mode, never re-send an unchanged position, and never chase the readings:
+(D-2026-37). Other guards: never in a manual override or under
+``Manual`` — the room's own or the house's, never re-send an unchanged
+position, and never chase the readings:
 the sun path moves with dead band, boot respect and a weather-settle so
 blinds stop jerking up and down between two commands (D-2026-58).
 """
@@ -41,7 +42,6 @@ from typing import TYPE_CHECKING, Any
 
 from ..const import (
     DOMAIN_SHADING,
-    MODE_MANUAL,
     ROLE_BLINDS,
     ROLE_DOOR_CONTACT,
     ROLE_WINDOW_CONTACT,
@@ -238,6 +238,11 @@ class ShadingController(DomainController):
             )
         if await self._vent_guard(view):
             return  # venting owns the covers until the contacts close
+        if view.manual:
+            # the room's own Manual, or the house's — the blackout and
+            # the sun path keep their hands off (docs/modes/manual.md)
+            self.note(view.area_id, "Manual mode — shading idle")
+            return
         if intent is not None:
             # manual holds win even over rules (D-2026-32) — a device the
             # human touched stays theirs until release or an empty room
@@ -307,8 +312,8 @@ class ShadingController(DomainController):
         house = self._house
         if not area.windows or house is None or house.azimuth is None:
             return
-        if view.override or view.house_mode == MODE_MANUAL:
-            return
+        if view.override or view.manual:
+            return  # the tick gate already stands down; this guards direct calls
         factor = self._brightness_factor(view, house)
         # cover → (most-closed wanted position, sun hits, could hit weather-
         # permitting, was sunlit via any window)
@@ -515,7 +520,7 @@ class ShadingController(DomainController):
         if position <= 0:
             self.note(view.area_id, "blackout disabled — night position 0")
             return
-        if view.override or view.house_mode == MODE_MANUAL:
+        if view.override or view.manual:
             self.note(view.area_id, "blackout idle — override / Manual mode")
             return
         await self._blackout_baseline(view, house, position)

@@ -3171,6 +3171,50 @@ async def test_night_rest_blinds_baseline(hass: HomeAssistant) -> None:
     assert blind_moves() == []
 
 
+async def test_room_manual_freezes_just_the_rooms_rhythm(
+    hass: HomeAssistant,
+) -> None:
+    """manual.md: ``Manual`` on the *room* select silences that room's
+    controllers — the morning line finds the blinds standing still even
+    while the house stays on Auto; handing the room back resumes."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def blind_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+
+    def sun(elevation: float) -> None:
+        hass.states.async_set(
+            "sun.sun",
+            "above_horizon" if elevation > 0 else "below_horizon",
+            {"azimuth": 180.0, "elevation": elevation},
+        )
+
+    sun(-10.0)
+    await coord.force_recompute()
+    assert blind_moves() == [0]  # the evening close still ran
+
+    # the hand on the room's select lands just before the morning line
+    coord.async_set_select("kitchen", "Manual")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Manual"
+    moves.clear()
+    sun(-5.0)  # rising past the dawn line — the opening demand is due
+    await coord.force_recompute()
+    assert blind_moves() == []  # but the room keeps its hands off itself
+
+    # handing the room back returns the rhythm at once
+    coord.async_set_select("kitchen", "Follow house")
+    await coord.force_recompute()
+    assert blind_moves() == [100]
+
+
 async def test_action_log_one_line_per_executed_action(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:

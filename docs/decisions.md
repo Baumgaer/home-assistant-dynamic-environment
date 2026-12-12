@@ -3458,3 +3458,38 @@ and the two *Night & quiet* heads each settled on one shared icon
 deleted with the trash the rest of the editor uses rather than an
 unlabelled *X* — on the line of its fields — and the zone heads keep
 their rhythm when they wrap.
+
+## D-2026-112 · Manual is one question, asked once per room
+
+**Context.** Morning report: the bedroom's select was put on *Manual*
+just before the wake band ended and the blinds rose anyway. Reading
+`docs/modes/manual.md` against the code, the promise — *"all
+controllers skip the area entirely"* — was kept in only one place:
+lighting tested its own resolved mode, shading only the **house** mode
+(so a room's own *Manual* was invisible to the blackout and the sun
+path), heating never gated its ladder at all (only the preheat
+detour), and the robot's scheduler never looked at the area's mode.
+A house on *Manual* also kept running in any room that held an
+explicit mode of its own, since none of those paths read `house_mode`.
+
+**Decision.** One honest question on the area view —
+`AreaView.manual`, true when the room's effective mode is *Manual* or
+the house's is — and every acted-upon controller asks it at the head
+of its area pass: lighting (replacing the bare mode test, which also
+closes the explicit-mode hole), shading before its rule-intent branch
+and the blackout/sun paths, heating before any preset leaves, and the
+cleaner's scheduler when picking its next room. Three edges keep their
+documented precedence: the ventilation guard still runs **before** the
+Manual gate (safety outranks convenience, D-2026-37), monitors and
+observation keep running so the room is current the moment *Manual*
+ends, and notifications answer to their own channel grants, not to
+this gate. An explicit robot dispatch is the human's own command and
+still enters a *Manual* room — "keep your hands off" is the house
+speaking, not the owner.
+
+**Verification.** `test_area_manual_view_outranks_own_pick` pins the
+property's four combinations; the new integration test closes the
+blinds at dusk, takes the room to *Manual* just before the dawn line
+(house still Auto), proves the morning cannot lift them, and hands the
+room back to find the rhythm resumes at once; the existing
+blackout-guard and heating-manual tests keep their house-level teeth.

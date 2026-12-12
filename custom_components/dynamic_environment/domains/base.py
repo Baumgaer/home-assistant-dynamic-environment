@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from ..const import MODE_MANUAL
+
 if TYPE_CHECKING:
     from ..coordinator import DynamicEnvironmentCoordinator
     from ..rules_runtime import Intent
@@ -81,6 +83,18 @@ class AreaView:
 
     def bound(self, name: str) -> float:
         return self.bounds[name]
+
+    @property
+    def manual(self) -> bool:
+        """Does ``Manual`` rule this room — its own pick or the house's?
+
+        The room select's ``Manual`` silences the room's controllers,
+        the house select's silences every room — even one holding a
+        mode of its own (docs/modes/manual.md: the house keeps its
+        hands off). A room on ``Follow house`` already carries the
+        house's ``Manual`` in ``mode``; this catches the rest.
+        """
+        return self.mode == MODE_MANUAL or self.house_mode == MODE_MANUAL
 
 
 class DomainController(ABC):

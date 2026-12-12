@@ -2,7 +2,8 @@
 
 One house-wide scheduler, single lane (only one run at a time):
 
-- A cleaning run starts in an area when: the house mode is not ``Manual``,
+- A cleaning run starts in an area when: the house mode is not ``Manual``
+  and the area is not on ``Manual`` of its own,
   the area has a ``cleaning_calendar`` of its own and *that* calendar
   currently shows an event (D-2026-70) — a room nobody booked is never
   auto-cleaned, there is no hour-window fallback any more; the room was
@@ -286,6 +287,11 @@ class TasksController(DomainController):
             if not self.coord.config.areas[area_id].domain_enabled(self.domain):
                 continue
             if not self.role(area_id, ROLE_CLEANER):
+                continue
+            if rt.mode == MODE_MANUAL and area_id not in self._forced:
+                # the room said "hands off" — only the human's own
+                # dispatch may still send the robot in (manual.md)
+                self.note(area_id, "room on Manual — the robot waits")
                 continue
             if rt.occupied:
                 self.note(area_id, "room occupied — waiting")

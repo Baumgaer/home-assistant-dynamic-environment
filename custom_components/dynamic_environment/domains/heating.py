@@ -22,7 +22,6 @@ from ..const import (
     DOMAIN_HEATING,
     MODE_AWAY,
     MODE_ECO,
-    MODE_MANUAL,
     MODE_SLEEP,
     ROLE_DOOR_CONTACT,
     ROLE_THERMOSTATS,
@@ -101,6 +100,13 @@ class HeatingController(DomainController):
             t for t in self.role(view.area_id, ROLE_THERMOSTATS) if t not in view.held
         ]
         if not thermostats or view.temperature is None:
+            return
+        if view.manual:
+            # the room's own Manual, or the house's — no preset ever
+            # leaves (docs/modes/manual.md: no eco setback under Manual);
+            # observation above keeps running so the room is current
+            # the moment Manual ends
+            self.note(view.area_id, "Manual mode — thermostats idle")
             return
         if intent and "preset" in intent.action:
             if view.override:
@@ -272,8 +278,9 @@ class HeatingController(DomainController):
                 return PRESET_COMFORT
         # Reheat baseline (D-2026-21, used to ship as the ``reheat`` rule):
         # presence expected within the lead time → preheat. The lead time is
-        # the learned ramp (§6, §13) floored by ``reheat_lead_min``.
-        if view.house_mode != MODE_MANUAL and self._return_expected(view, preset):
+        # the learned ramp (§6, §13) floored by ``reheat_lead_min``. Manual
+        # rules every preheat out too — the tick gate already stands down.
+        if not view.manual and self._return_expected(view, preset):
             reason[view.area_id] = f"reheat — presence expected (from {preset})"
             return PRESET_COMFORT
         return preset

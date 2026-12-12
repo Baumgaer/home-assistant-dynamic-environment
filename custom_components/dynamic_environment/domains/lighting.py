@@ -31,7 +31,6 @@ from ..const import (
     MODE_AWAY,
     MODE_ECO,
     MODE_FOCUS,
-    MODE_MANUAL,
     MODE_PARTY,
     MODE_SLEEP,
     ROLE_AMBIENT_LIGHT,
@@ -70,7 +69,7 @@ class LightingController(DomainController):
             intent.action if intent else None,
             self._all_lights(view.area_id),
         )
-        if view.mode == MODE_MANUAL:
+        if view.manual:
             self.note(view.area_id, "Manual mode — lighting idle")
             return
         override_was = self.remember(view.area_id, "override")

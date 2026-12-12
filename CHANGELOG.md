@@ -31,6 +31,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the line of its fields; the zone heads keep their rhythm when they
   wrap.
 
+### Fixed
+- **`Manual` on a room now silences the whole room.** Picking *Manual*
+  on a room's own select only reached the lighting controller — the
+  blinds still rose at the dawn line and the robot still swept through,
+  because shading and cleaning watched the *house* mode and heating
+  only dodged preheat, never its own ladder. Now all four acted-upon
+  domains — lighting, shading, heating, cleaning — stand down together
+  when either the room or the house says *Manual*, exactly as
+  `docs/modes/manual.md` has always promised: no blackout close, no
+  sun shading, no eco setback, no robot. Monitors, the ventilation
+  guard and notifications keep running, and an explicit robot dispatch
+  by hand still goes through — it is the human's own command, not the
+  house's (D-2026-112).
+
 ### Added
 - **The house's corners answer for themselves.** Every category in a
   room, floor, device or label now offers its group row — *Rollladen,
