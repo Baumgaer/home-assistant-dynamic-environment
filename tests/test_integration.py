@@ -935,6 +935,182 @@ async def test_manual_hold_auto_release_window(hass: HomeAssistant) -> None:
     assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
 
 
+async def test_a_hand_that_agrees_with_the_house_is_over(hass: HomeAssistant) -> None:
+    """D-2026-115: a device standing where the house wants it is back.
+
+    Two blinds get a hand at night: one is closed to the exact night
+    position — the very thing the room's rhythm is about to command —
+    the other parks half way, against the room's wish. The agreeing
+    blind hands itself back silently (no push, no timer); the
+    disagreeing one stays held as long as it does disagree.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    with frozen_clock("2026-12-21 22:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        assert coord.config.global_.manual_release_h == 8, (
+            "the backstop window shrank to 8 h — agreement and the mode"
+            " turn are the usual exits now (D-2026-115)"
+        )
+        hass.states.async_set("weather.test_sky", "clear")
+        hass.states.async_set("sun.sun", "below_horizon", {"elevation": -12.0})
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set("cover.kitchen_south", "open", {"current_position": 90})
+        hass.states.async_set("cover.kitchen_west", "open", {"current_position": 60})
+        await coord.force_recompute()
+
+        # two hands: south closes to the night position (device counts
+        # from the closed end — fully shut is 0), west parks at 55
+        hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+        await hass.async_block_till_done()
+        hass.states.async_set("cover.kitchen_west", "open", {"current_position": 55})
+        await hass.async_block_till_done()
+        assert coord.areas["kitchen"].held.keys() == {
+            "cover.kitchen_south",
+            "cover.kitchen_west",
+        }
+
+        moves.clear()
+        await coord.force_recompute()
+        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}, (
+            "the blind that agrees is over — the one that disagrees is not"
+        )
+        assert "cover.kitchen_south" not in {
+            e for c in moves for e in _cover_targets(c)
+        }, "the hand-back moved nothing (D-2026-115)"
+        bs = hass.states.get(
+            "binary_sensor.dynamic_environment_kitchen_manual_override"
+        )
+        assert bs.attributes["held_entities"] == ["cover.kitchen_west"]
+
+        # and it stays back: the rhythm re-asserts its own wish at the
+        # very spot the hand left the blind — still no push
+        moves.clear()
+        await coord.force_recompute()
+        assert "cover.kitchen_south" not in {
+            e for c in moves for e in _cover_targets(c)
+        }
+        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+
+async def test_a_lamp_switched_off_in_a_bright_room_gives_itself_back(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-115: an off lamp in a bright room is the house's own wish —
+    the hand that made it happens to be over already."""
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.kitchen_motion", "on")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    coord.areas["kitchen"].smoother.value = 30000.0  # skip the slow EMA
+    hass.states.async_set("light.kitchen_ceiling", "on", {"brightness": 255})
+    await coord.force_recompute()  # bright enough — the house wants it off
+    assert coord.areas["kitchen"].held.keys() == set()
+
+    # the human reaches for the very same switch
+    hass.states.async_set("light.kitchen_ceiling", "off")
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"light.kitchen_ceiling"}
+
+    on.clear()
+    off.clear()
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].held.keys() == set(), (
+        "hand and house agree — the hold is over unseen"
+    )
+    assert not on and not off, "and the hand-back moved nothing"
+
+
+async def test_a_dialled_to_the_house_temperature_agrees(hass: HomeAssistant) -> None:
+    """D-2026-115: a valve the hand left on the ladder's own temperature
+    comes back without a single write."""
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    presets = async_mock_service(hass, "climate", "set_preset_mode")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await coord.force_recompute()
+    heating = coord._controller_for("heating")
+    view = coord.area_view("living_room", dt_util.now())
+    want = heating._target(view, heating._ladder(view))
+
+    # a hand turns the dial — and lands exactly on the house's number
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": want, "current_temperature": 20.4},
+    )
+    await hass.async_block_till_done()
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+
+    temps.clear()
+    presets.clear()
+    await coord.force_recompute()
+    assert coord.areas["living_room"].held.keys() == set(), (
+        "the ladder wants exactly this degree — the hold is over unseen"
+    )
+    assert not temps and not presets, "and the hand-back wrote nothing"
+
+
+async def test_a_mode_page_turn_hands_the_room_back(hass: HomeAssistant) -> None:
+    """D-2026-115: an automatic mode transition hands the following room
+    back to the house — the hand belonged to the old mode. A room with a
+    word of its own was carried nowhere, so it keeps its holds."""
+    async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 90.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    # a hand on the west blind; the kitchen's motion is never reported,
+    # so presence is not what will ever take this hold back
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    assert coord.areas["kitchen"].mode == "Auto"
+
+    # the household leaves the house — the following room is carried into
+    # *Away*, and the page turn hands its held blind back
+    hass.states.async_set("person.rene", "not_home")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Away"
+    assert coord.areas["kitchen"].held.keys() == set()
+
+    # a room that spoke its own word keeps holding across the same turn:
+    # it chose *Eco*, the house leaving for *Away* never moves it (D-2026-113)
+    coord.async_set_select("kitchen", "Eco")
+    await coord.force_recompute()
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    hass.states.async_set("person.rene", "home")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Eco"
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}, (
+        "an own-will room hands itself back — its own select is the one"
+    )
+
+
 async def test_hold_survives_a_presence_blind_corner(hass: HomeAssistant) -> None:
     """D-2026-81: an operator the sensors never saw keeps the device.
 

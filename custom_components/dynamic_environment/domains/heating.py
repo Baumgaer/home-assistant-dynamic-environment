@@ -195,6 +195,42 @@ class HeatingController(DomainController):
         self._intent_sig.pop(area_id, None)
 
     # ----------------------------------------------------------- stufenleiter
+    # ------------------------------------------------------------ agreement
+    def held_agreements(self, view: AreaView) -> list[str]:
+        """A held thermostat the ladder now wants exactly as it stands
+        comes back to the house unseen (D-2026-115).
+
+        The preset word counts as much as the number: a valve the human
+        dialled to the temperature the ladder is asking for needs no
+        second push. While a rule intent or a venting episode owns the
+        room there is no ladder word to agree with, and the probe stays
+        quiet rather than read the world through someone else's intent.
+        """
+        held = [t for t in self.role(view.area_id, ROLE_THERMOSTATS) if t in view.held]
+        if not held or view.manual or view.override or view.temperature is None:
+            return []
+        if self._intent_sig.get(view.area_id) or self._vent_states.get(view.area_id):
+            return []
+        preset = self._ladder(view)
+        target = self._target(view, preset)
+        out = []
+        for ent in held:
+            state = self.coord.hass.states.get(ent)
+            if state is None or state.state in ("unknown", "unavailable"):
+                continue
+            attrs = state.attributes or {}
+            agree = attrs.get("preset_mode") == preset
+            if not agree:
+                cur = attrs.get("temperature")
+                agree = (
+                    isinstance(cur, (int, float))
+                    and not isinstance(cur, bool)
+                    and abs(float(cur) - target) <= 0.2
+                )
+            if agree:
+                out.append(ent)
+        return out
+
     def _ladder(self, view: AreaView) -> str:
         """The plan §6 ladder, gate chain house → class → presence.
 

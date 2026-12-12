@@ -21,7 +21,7 @@ Behavior per area (unless a rule intent overrides):
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..const import (
     CLASS_TRANSIT,
@@ -179,7 +179,8 @@ class LightingController(DomainController):
             if light.type == light_type
         }
 
-    def _all_lights(self, area_id: str) -> list[str]:
+    def _seen_lights(self, area_id: str) -> list[str]:
+        """Every light this controller speaks for — holds included."""
         seen: list[str] = []
         for role in (
             ROLE_MAIN_LIGHT,
@@ -193,6 +194,10 @@ class LightingController(DomainController):
         for light in self._zone_lights(area_id):
             if light.entity not in seen:
                 seen.append(light.entity)
+        return seen
+
+    def _all_lights(self, area_id: str) -> list[str]:
+        seen = self._seen_lights(area_id)
         # a lamp the human touched is theirs until released (D-2026-32)
         return [e for e in seen if e not in self._held]
 
@@ -290,7 +295,16 @@ class LightingController(DomainController):
         ):
             self.mark(view.area_id, "on", True)
 
-    async def _auto_look(self, view: AreaView, *, full: bool, dim: float = 1.0) -> None:
+    def _auto_plan(
+        self, view: AreaView, *, full: bool, dim: float = 1.0
+    ) -> dict[str, dict] | None:
+        """What the automatic look wants each lamp to be — a pure plan.
+
+        ``None`` means the look has no word this tick (the lux band
+        between min and max, and the room has not been lit yet). The
+        delivery half lives in :meth:`_auto_look`; the agreement probe
+        (D-2026-115) asks this one directly.
+        """
         circ = circadian_for(view.now)  # type: ignore[arg-type]
         # light types: role assignment plus zone light types (D-2026-26)
         main_lights = set(self.role(view.area_id, ROLE_MAIN_LIGHT)) | self._zone_typed(
@@ -345,7 +359,7 @@ class LightingController(DomainController):
         else:  # MODE_AUTO
             if not full and self.remember(view.area_id, "on") is not True:
                 # between lux_min and lux_max and not on yet: hold state
-                return
+                return None
             for lamp in active_lamps:
                 entry = {
                     "brightness_pct": self._cap(
@@ -371,7 +385,12 @@ class LightingController(DomainController):
                             circ.ambient_saturation,
                         ],
                     }
+        return on_lights
 
+    async def _auto_look(self, view: AreaView, *, full: bool, dim: float = 1.0) -> None:
+        on_lights = self._auto_plan(view, full=full, dim=dim)
+        if on_lights is None:
+            return
         delivered = True
         for lamp, data in sorted(on_lights.items()):
             if not await self.issue(
@@ -415,6 +434,113 @@ class LightingController(DomainController):
             data["hs_color"] = [float(action["color_hue"]), 70.0]
         if await self.issue("light", "turn_on", entity_id=target, **data):
             self.mark(view.area_id, "on", True)
+
+    # ------------------------------------------------------------ agreement
+    def held_agreements(self, view: AreaView) -> list[str]:
+        """Held lamps the lighting currently wants exactly as they stand
+        go back to the house unseen (D-2026-115).
+
+        The agreement is about what the household sees — on/off,
+        brightness, and the warmth or colour the look asks for — not
+        about the exact wire. While a rule intent owns the room the
+        probe stays quiet: an imperative is not something to look
+        through.
+        """
+        if view.manual or self.remember(view.area_id, "rule"):
+            return []
+        held = [e for e in self._seen_lights(view.area_id) if e in view.held]
+        if not held:
+            return []
+        if view.override and view.occupied:
+            return []  # the override window still speaks for the hand
+        want = self._want_plan(view)
+        out = []
+        for lamp in held:
+            if lamp not in want:
+                continue
+            state = self.coord.hass.states.get(lamp)
+            if state is not None and self._lamp_agrees(state, want[lamp]):
+                out.append(lamp)
+        return out
+
+    def _want_plan(self, view: AreaView) -> dict[str, dict | None]:
+        """The lighting's current wish for every lamp — a ``None`` value
+        means *off*, an absent lamp has no word (yet).
+
+        The same decision chain :meth:`tick` walks, with the hands
+        lifted (D-2026-115): it issues nothing and marks nothing.
+        """
+        seen = self._seen_lights(view.area_id)
+        saved, self._held = self._held, frozenset()
+        try:
+            if not seen or not view.occupied or view.mode == MODE_AWAY:
+                # empty room and Away both want everything off
+                return dict.fromkeys(seen)
+            if view.mode == MODE_SLEEP:
+                if view.lux is not None and view.lux >= view.bound("lux_min"):
+                    return dict.fromkeys(seen)  # not dark — the night off
+                cap = view.bound("night_dim_cap")
+                return {
+                    e: {"brightness_pct": cap}
+                    for e in self._night_lamps(view)
+                    if e in seen
+                }
+            if view.consideration:
+                night = set(self._night_lamps(view))
+                if not night:
+                    return self._auto_plan(view, full=True) or {}
+                pct = view.bound("consideration_dim_pct")
+                return {
+                    e: {"brightness_pct": pct} if e in night else None for e in seen
+                }
+            if view.area_class == CLASS_TRANSIT:
+                return (
+                    self._auto_plan(view, full=True, dim=view.bound("transit_dim_frac"))
+                    or {}
+                )
+            if view.mode == MODE_AUTO and view.lux is not None:
+                if view.lux >= view.bound("lux_max"):
+                    return dict.fromkeys(seen)  # bright enough — off
+                below_min = view.lux < view.bound("lux_min")
+            else:
+                below_min = True
+            return self._auto_plan(view, full=below_min) or {}
+        finally:
+            self._held = saved
+
+    @staticmethod
+    def _lamp_agrees(state: Any, want: dict | None) -> bool:
+        """Does the lamp as it stands answer the wish (D-2026-115)?
+
+        Tolerances are what a human would call the same light: three
+        brightness points, a hundred kelvin, a few degrees of hue.
+        """
+        if want is None:
+            return state.state == "off"
+        if state.state != "on":
+            return False
+        attrs = state.attributes or {}
+        if "brightness_pct" in want:
+            raw = attrs.get("brightness")
+            pct = 100.0 if raw is None else float(raw) * 100.0 / 255.0
+            if abs(pct - float(want["brightness_pct"])) > 3.0:
+                return False
+        if "color_temp_kelvin" in want:
+            cur = attrs.get("color_temp_kelvin")
+            if (
+                cur is None
+                or abs(float(cur) - float(want["color_temp_kelvin"])) > 100.0
+            ):
+                return False
+        if "hs_color" in want:
+            cur = attrs.get("hs_color")
+            target = want["hs_color"]
+            if not cur:
+                return False
+            delta = abs(((float(cur[0]) - float(target[0]) + 540.0) % 360.0) - 180.0)
+            if delta > 6.0 or abs(float(cur[1]) - float(target[1])) > 15.0:
+                return False
+        return True
 
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         return None

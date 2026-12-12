@@ -15,6 +15,23 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   Scenes are called bare, as they take no service data (D-2026-111).
 
 ### Changed
+- **A hand gives back when the house catches up — the 12 h wait is
+  over as the everyday exit.** A device you operated by hand used to
+  wait out a flat twelve hours before the house dared touch it again,
+  whatever the house wanted in the meantime. Now the situations do the
+  handing back: a held device returns **unseen** the moment the house
+  currently wants exactly what it already is — the blind closed to the
+  night position, the lamp off in a bright room, the valve dialled to
+  the ladder's own degree; and when a following room is carried into a
+  new mode by the house's own rhythm (Night → Wake, Auto → Away), the
+  hand that arranged the old situation gives its devices back — the new
+  page belongs to the house. Picking *Manual* is no such page, and a
+  room with a mode of its own is never carried anywhere — both keep
+  their holds; the timed *override window* stands through a page turn
+  too, it is your stated "hands off for N minutes". The clock stays as
+  a backstop for holds none of this ever reaches, at a slimmer default
+  of **8 h** (existing configs keep whatever number you set).
+  (D-2026-115)
 - **The editor opens quiet.** Every section starts folded now — floors,
   rooms, controllers, facts, the lot; only what one has opened comes
   back open, and the first visit is a readable outline rather than a

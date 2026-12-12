@@ -3570,3 +3570,66 @@ served meanwhile. `test_cleaning_lock_lives_on_the_robot` keeps the
 lock for passes that really cleaned — it now plays a genuine D-2026-98
 cleaning span so its "done for the day" verdict rests on a cleaned run,
 not on a drive-by.
+
+## D-2026-115 · A hand gives back when the house catches up
+
+**Context.** D-2026-62's flat window — twelve hours by the clock, for
+every device in the house — was the last resort doing the everyday
+work: the user's unease ("das mit den 12 Stunden halten … stört mich")
+named exactly that. A hold actually means *"not while things stand as
+they do"*; the clock knows nothing about how things stand. Meanwhile
+the real exits were all situation-shaped — an empty room, a mode pick —
+and one situation-shaped exit was missing entirely: when the house's
+own rhythm *came around to what the hand had done anyway* (the blind
+closed by hand at 21:00 is exactly where the morning wants it), and
+when a room's mode turned a page on its own (Night → Wake, Auto →
+Away) — a transition the user never touched still opens a new
+situation, and the hand belonged to the old one.
+
+**Decision.** The clock becomes a backstop; the situations do the
+handing back. Three layers, whichever comes first:
+
+1. **Agreement, unseen.** A controller that holds a standing target
+   answers one question per held entity — *do I currently want exactly
+   what this device reports?* (`held_agreements`). Shading reads the
+   ordinary wish: the room's night verdict (extracted as
+   `_night_decision` so the blackout pass and the probe speak one
+   sentence), each opening's own trigger, the sun demand beneath
+   (computed over held covers too now — the wish does not stop
+   existing because a hand answers it), the latch where a rhythm has no
+   word, and no probe at all while venting (the house speaks through
+   pins that deliberately ignore held devices). Lighting replays its
+   decision chain through the new pure `_auto_plan` (the looks are now
+   *built* before they are delivered) and compares on what a human
+   perceives — state, brightness, the warmth/colour asked for, not the
+   exact wire. Heating agrees on the ladder's preset or its degree
+   (±0.2 °C). The coordinator runs the probes right after the regular
+   ticks, on the same fresh views, and releases whatever agrees through
+   the ordinary release path — since intent and world are equal, the
+   re-assert moves nothing. A rule intent or a Manual room silences its
+   domain's probe: an imperative is not something to look through.
+2. **The mode page turn.** Where a following room's *resolved* mode
+   changes on its own account (the same hook that fires the room's mode
+   scripts), the room's holds go back — entering *Manual* excluded,
+   because picking Manual means "keep it this way" (D-2026-113), and an
+   own-will room's resolved mode never changes without its own pick, so
+   this arm can only ever reach rooms that follow. The `set_override`
+   window is *not* cleared by a page turn: it is the human's stated
+   time fence, not part of the old situation.
+3. **The window, shrunk to a backstop.** `manual_release_h` defaults to
+   **8 h** now (was 12) and rarely decides anything: agreement, page
+   turn, presence and `release_override` normally end a hold first; the
+   clock only catches holds none of them ever reaches.
+
+**Verification.** `test_a_hand_that_agrees_with_the_house_is_over`
+plays the classic case at night: the blind closed to the exact night
+position is back unseen — no push, and the rhythm that wanted it there
+still pushes nothing after the hand-back — while its sibling parked
+half way stays held. `test_a_lamp_switched_off_in_a_bright_room_gives_itself_back`
+and `test_a_dialled_to_the_house_temperature_agrees` pin the lighting
+and heating arms, each with the "no write at all" guarantee.
+`test_a_mode_page_turn_hands_the_room_back` drives the household out
+and back: the following room is handed over on the Auto → Away turn,
+the room on its own *Eco* keeps its hold — and the earlier
+`test_room_mode_pick_hands_the_room_back` keeps its teeth: a pick
+*into* Manual still keeps holds, page-turn arm notwithstanding.

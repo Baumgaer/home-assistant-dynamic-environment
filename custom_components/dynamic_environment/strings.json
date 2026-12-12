@@ -703,7 +703,7 @@
     "manual_title": "Hand control",
     "manual_help": "As soon as you touch a lamp, a thermostat or a roller shutter yourself, the house keeps its hands off it — for as long as you set directly below. Everything else it continues to look after as usual.",
     "manual_release": "Hand-held devices return after (h)",
-    "manual_release_help": "How many hours a device you operated by hand stays yours. Rooms with a presence sensor give back sooner: as soon as the room turns empty again after being occupied. 0 = never on its own — you have to hand the device back (button or service).",
+    "manual_release_help": "How long a device you operated by hand stays yours at most. Usually it comes back sooner: silently, the moment the house wants exactly what the device already shows; when the room's mode turns a page; or, where presence is measured, as soon as the room empties again. 0 = the timer never hands back on its own.",
     "done": "Done",
     "close": "Close",
     "sheet_discard": "Discard the changes made here",

@@ -1189,6 +1189,18 @@ class DynamicEnvironmentCoordinator:
             # baseline, like the house's
             before = self._area_mode_before.get(st.area_id)
             if before is not None and rt.mode != before:
+                # the situation turned a page (D-2026-115): what the hand
+                # arranged belonged to the old mode — its devices go back
+                # to the house into the new one. Entering *Manual* is no
+                # such page: the hand that picked Manual meant "keep it
+                # this way" (D-2026-113) — the holds stand. A room that
+                # spoke its own word never gets carried anywhere: its
+                # resolved mode only changes by its own pick, which
+                # already released — this arm just never fires there.
+                if rt.held and rt.mode != modes_engine.MODE_MANUAL:
+                    self._hand_back(
+                        rt, sorted(rt.held), f"mode {before} → {rt.mode} (D-2026-115)"
+                    )
                 self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
             self._area_mode_before[st.area_id] = rt.mode
 
@@ -1577,6 +1589,7 @@ class DynamicEnvironmentCoordinator:
                     rule.domain,
                     scope_key,
                 )
+        self._agreement_releases(now)  # the quiet hand-back (D-2026-115)
 
     async def _guarded(self, fn, *args: Any) -> None:
         """Run one controller call isolated: one bad area must not kill tick.
@@ -1794,6 +1807,54 @@ class DynamicEnvironmentCoordinator:
             self._persist_manual()
             self._schedule_tick()
         return sum(len(v) for v in released_by_area.values())
+
+    def _hand_back(self, rt: AreaRuntime, entity_ids: list[str], why: str) -> None:
+        """Give manual holds back to the house (D-2026-115).
+
+        The devices re-assert from scratch (``_release_memory``); an
+        explicit ``set_override`` window stands though — that window is
+        the human's stated time fence, and only a human (or a mode
+        *pick*, which is one) takes it down.
+        """
+        for ent in entity_ids:
+            rt.held.pop(ent, None)
+            rt.held_seen.discard(ent)
+        self._release_memory(rt.area_id, entity_ids)
+        self._persist_manual()
+        _LOGGER.debug("handed back in %s — %s: %s", rt.area_id, why, entity_ids)
+
+    def _agreement_releases(self, now: datetime) -> None:
+        """The quiet hand-back of agreement (D-2026-115).
+
+        Where the house currently wants *exactly* what a held device
+        reports, the hand is over — nobody is surprised by a release
+        that moves nothing. Each controller answers for its own held
+        entities (:meth:`DomainController.held_agreements`); the probes
+        run right after the regular ticks, on the same fresh view.
+        """
+        for area_id, rt in self.areas.items():
+            if not rt.held:
+                continue
+            view = self.area_view(area_id, now)
+            agreed: set[str] = set()
+            for controller in self.controllers:
+                if not self._domain_enabled(controller.domain, area_id):
+                    continue
+                try:
+                    agreed.update(controller.held_agreements(view))
+                except Exception:
+                    _LOGGER.exception(
+                        "agreement probe failed for %s in %s",
+                        controller.domain,
+                        area_id,
+                    )
+            agreed &= set(rt.held)
+            if agreed:
+                self._hand_back(
+                    rt,
+                    sorted(agreed),
+                    "the house wants what the device reports (D-2026-115)",
+                )
 
     def _release_memory(self, area_id: str, entity_ids: list[str]) -> None:
         """Controllers must forget dedup/anti-thrash for given devices."""

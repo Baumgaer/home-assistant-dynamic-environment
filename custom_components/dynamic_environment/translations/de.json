@@ -703,7 +703,7 @@
     "manual_title": "Handbedienung",
     "manual_help": "Sobald du selbst eine Lampe, ein Thermostat oder einen Rollladen anfasst, lässt das Haus die Finger davon — wie lange, stellst du direkt darunter ein. Um den Rest kümmert es sich weiter wie bisher.",
     "manual_release": "Handbediente Geräte zurück nach (h)",
-    "manual_release_help": "Wie viele Stunden ein Gerät, das du von Hand bedient hast, deins bleibt. Räume mit Präsenzmelder geben eher zurück: Sobald der Raum nach dem Belegtsein wieder leer wird. 0 = niemals von selbst — du musst das Gerät zurückgeben (Knopf oder Dienst).",
+    "manual_release_help": "Höchstens so viele Stunden bleibt ein Gerät, das du von Hand bedient hast, deins. Meistens kommt es früher zurück: lautlos, sobald das Haus genau das will, was das Gerät ohnehin zeigt; wenn der Raummodus eine Seite umblättert; oder, wo Präsenz gemessen wird, sobald der Raum wieder leer wird. 0 = der Timer gibt nie von selbst zurück.",
     "done": "Fertig",
     "close": "Schließen",
     "sheet_discard": "Hier vorgenommene Änderungen verwerfen",

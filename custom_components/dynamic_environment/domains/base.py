@@ -256,6 +256,16 @@ class DomainController(ABC):
         """
         self.purge_entity_cache(entity_ids)
 
+    def held_agreements(self, view: AreaView) -> list[str]:
+        """Held entities the house currently wants exactly as they stand.
+
+        A hand and a house that agree need no clock (D-2026-115): the
+        coordinator releases whatever this returns, silently — giving a
+        device back without moving it surprises nobody. A domain without
+        a standing target has no word to say and returns nothing.
+        """
+        return []
+
     # -- lifecycle ------------------------------------------------------------
     @abstractmethod
     async def tick(self, view: AreaView, intent: Intent | None) -> None:

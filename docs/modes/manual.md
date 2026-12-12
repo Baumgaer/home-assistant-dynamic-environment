@@ -36,9 +36,34 @@ Manual and still operate everything by hand.
   told to keep its hands off, and releasing devices behind your back
   would be exactly the wrong kind of helpful.
 
-When holds do end — by service (`release_override`), by the 12 h
-horizon, or by a confirmed empty room — the house re-asserts its
-current target, opening included (D-2026-82).
+When holds do end, the house re-asserts its current target, opening
+included (D-2026-82). There are several ways a hold ends, and the clock
+is deliberately the least of them (D-2026-115):
+
+- **You hand it back** — `release_override` still gives a device (or a
+  whole room) back right away, exactly as before (D-2026-53).
+- **Agreement, unseen.** The moment the house currently wants *exactly*
+  what the held device already reports — the blind closed to the night
+  position, the lamp off in a bright room, the valve dialled to the
+  ladder's own degree — the hold is over. A hand and a house that agree
+  need no timer; giving a device back without moving it surprises
+  nobody.
+- **A mode page turn.** When a following room is *carried* into a new
+  mode by the house's own rhythm (Auto → Away as the household leaves,
+  Night → Wake in the morning), the hand that arranged the old
+  situation gives its devices back — the new situation belongs to the
+  house. A room that spoke its own word is never carried anywhere, so
+  its own select remains the only one that hands it back; picking
+  *Manual* is no page turn either (see above).
+- **A confirmed empty room** — presence has seen the holder leave
+  (D-2026-32/81).
+- **The window, as backstop.** `manual_release_h` (default 8 h,
+  0 = off) still catches every hold none of the above released, so even
+  a sensor-less room's device comes back someday.
+
+And there is one thing none of these touch: the timed override window
+(`set_override`) is your stated "hands off for N minutes" — only you,
+or a mode pick, ends it early.
 
 ## Transit rooms
 

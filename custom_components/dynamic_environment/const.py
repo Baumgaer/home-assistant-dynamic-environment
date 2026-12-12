@@ -490,9 +490,12 @@ DEFAULT_CONSIDERATION_MAX_MIN: Final = 120
 CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 
 #: Hours a hand on a device keeps it: after this many hours without a new
-#: manual move the device is given back to the house (D-2026-62). 0 keeps
-#: holds until ``release_override`` (the pre-D-2026-62 behaviour).
-DEFAULT_MANUAL_RELEASE_H: Final = 12
+#: manual move the device is given back to the house (D-2026-62). It is
+#: the last exit though, not the usual one — a hold usually ends earlier,
+#: silently the moment the house wants what the device already reports,
+#: or when the room's mode turns a page (D-2026-115). 0 disables the
+#: window (holds until agreement, a mode turn or ``release_override``).
+DEFAULT_MANUAL_RELEASE_H: Final = 8
 CONF_MANUAL_RELEASE_H: Final = "manual_release_h"
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,

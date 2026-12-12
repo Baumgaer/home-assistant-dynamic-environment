@@ -306,25 +306,99 @@ class ShadingController(DomainController):
                 mem = self._shade[cover] = _ShadeMove()
             mem.assert_next = True
 
-    # ------------------------------------------------------------ auto path
-    async def _auto_shade(self, view: AreaView) -> None:
+    # ------------------------------------------------------------ agreement
+    def held_agreements(self, view: AreaView) -> list[str]:
+        """Held covers the house currently wants exactly as they stand go
+        back unseen (D-2026-115).
+
+        The wish is the ordinary one, night outranking the sun
+        (D-2026-81): the room's rhythm over its blinds, each opening's
+        own trigger over its cover, the sun demand for everything else —
+        and where a rhythm has no word, a latch still owns what it
+        claimed. While the room vents there is no fair comparison — the
+        house speaks through vent pins that deliberately *ignore* held
+        covers — so the probe keeps quiet until the contacts close.
+        """
+        if view.manual or view.override or self._vent.get(view.area_id):
+            return []
         area = self.coord.config.areas[view.area_id]
+        candidates = set(self.role(view.area_id, ROLE_BLINDS)) | {
+            w.cover
+            for w in area.all_windows()
+            if w.cover is not None and area.participates(w.cover)
+        }
+        held = [c for c in sorted(candidates) if c in view.held]
+        if not held:
+            return []
         house = self._house
-        if not area.windows or house is None or house.azimuth is None:
-            return
-        if view.override or view.manual:
-            return  # the tick gate already stands down; this guards direct calls
+        if house is None:
+            return []
+        want: dict[str, int] = {}
+        if house.azimuth is not None and area.windows:
+            for cover, (value, _hit, _geo) in self._sun_targets(view, house).items():
+                want[cover] = value
+        position = int(view.bound("night_blind_position"))
+        if position > 0 and house.elevation is not None and house.now is not None:
+            blinds = set(self.role(view.area_id, ROLE_BLINDS))
+            verdict, _why = self._night_decision(view, house)
+            if verdict is None and self.remember(view.area_id, "nacht") is True:
+                verdict = True  # the dark still owns these covers
+            if verdict is not None:
+                for cover in blinds:
+                    want[cover] = position if verdict else 0
+            # every other opening's own rhythm (D-2026-60/89): its word
+            # steers its cover the same way the room's steers the blinds
+            now_min = minutes_of(house.now)
+            rising = self._sun_rising(house)
+            for window in area.all_windows():
+                cover = window.cover
+                if (
+                    cover is None
+                    or not window.night
+                    or not area.participates(cover)
+                    or cover in blinds
+                ):
+                    continue
+                down = self._down_now(view, window, house, now_min)
+                up = self._up_now(view, window, house, now_min)
+                if down and not (up and rising):
+                    opener: bool | None = True
+                elif up and not view.wake_held:
+                    opener = False
+                elif self.remember(view.area_id, f"nacht:{cover}") is True:
+                    opener = True  # this opening's own latch holds it down
+                else:
+                    continue
+                want[cover] = position if opener else 0
+        out = []
+        for cover in held:
+            if cover not in want:
+                continue
+            limited = self._hard_limit(cover, want[cover])
+            device = limited if self._counts_from_open(cover) else 100 - limited
+            if self._at_target(cover, device):
+                out.append(cover)
+        return out
+
+    # ------------------------------------------------------------ auto path
+    def _sun_targets(
+        self, view: AreaView, house: HouseView
+    ) -> dict[str, tuple[int, bool, bool]]:
+        """The sun path's pure closing demand — computed over every
+        window, held covers included (D-2026-115: the house's wish does
+        not stop existing because a hand is answering it).
+
+        cover → (most-closed wanted position, sun hits, could hit
+        weather-permitting, was sunlit via any window).
+        """
+        area = self.coord.config.areas[view.area_id]
         factor = self._brightness_factor(view, house)
-        # cover → (most-closed wanted position, sun hits, could hit weather-
-        # permitting, was sunlit via any window)
         targets: dict[str, tuple[int, bool, bool]] = {}
         for window in area.all_windows():
             if window.cover is None:
                 continue  # contact-only opening, nothing to move (D-2026-45)
             if not area.participates(window.cover):
                 continue  # global exception (D-2026-26)
-            if window.cover in view.held:
-                continue  # a human moved this cover — until release (D-2026-32)
             if not window.shading:
                 continue  # this opening opted out of sun shading (D-2026-51)
             geo = self._sun_in_band(window, house)
@@ -348,6 +422,17 @@ class ShadingController(DomainController):
                 had_hit or hit,
                 had_geo or geo,
             )
+        return targets
+
+    async def _auto_shade(self, view: AreaView) -> None:
+        area = self.coord.config.areas[view.area_id]
+        house = self._house
+        if not area.windows or house is None or house.azimuth is None:
+            return
+        if view.override or view.manual:
+            return  # the tick gate already stands down; this guards direct calls
+        factor = self._brightness_factor(view, house)
+        targets = self._sun_targets(view, house)
         self.note(
             view.area_id,
             f"sun: closing demand {factor:.2f} (sky {house.weather_state})",
@@ -357,6 +442,8 @@ class ShadingController(DomainController):
             },
         )
         for cover, (value, hit, geo) in sorted(targets.items()):
+            if cover in view.held:
+                continue  # a human moved this cover — until release (D-2026-32)
             await self._shade_move(cover, value, hit, geo, view, house)
 
     async def _shade_move(
@@ -526,6 +613,43 @@ class ShadingController(DomainController):
         await self._blackout_baseline(view, house, position)
         await self._opening_schedule(view, house, position)
 
+    def _night_decision(
+        self, view: AreaView, house: HouseView
+    ) -> tuple[bool | None, str]:
+        """The room's night rhythm speaks: close (True), open (False) or
+        no word of its own (None — the last decision stays).
+
+        The verdict is shared by the blackout pass and the agreement
+        probe (D-2026-115); the wording belongs to the note, the *why*
+        rides along so both speak the same sentence. While the sun
+        sinks or rests the down condition rules — otherwise every
+        evening close would open again an hour later at the dawn line
+        (D-2026-91) — and while it climbs the up trigger rules on its
+        own line, dawn meaning dawn (D-2026-47/73 keeping the sleeper
+        and the wake-up window covered).
+        """
+        area = self.coord.config.areas[view.area_id]
+        time_holds = _area_time_window(area, minutes_of(house.now))
+        down = self._down_word(area.night_down_at, house, time_holds, view.night_rest)
+        up = self._up_word(area.night_up_at, house, time_holds, not view.night_rest)
+        if down and not (up and self._sun_rising(house)):
+            return True, f"night: {area.night_down_at} holds — closing"
+        if up:
+            if view.sleeping:
+                return None, (
+                    f"night: {area.night_up_at} due but someone sleeps — staying closed"
+                )
+            if view.wake_held:
+                return None, (
+                    f"night: {area.night_up_at} due but the wake-up"
+                    " window holds — staying closed"
+                )
+            return False, f"night: {area.night_up_at} — opening"
+        return None, (
+            f"night: neither {area.night_down_at} nor {area.night_up_at}"
+            " — holding the last decision"
+        )
+
     async def _blackout_baseline(
         self, view: AreaView, house: HouseView, position: int
     ) -> None:
@@ -565,41 +689,14 @@ class ShadingController(DomainController):
                 "covers": covers,
             }
         }
-        if down and not (up and rising):
-            # while the sun sinks or rests, the privacy decision rules —
-            # otherwise every evening close would open again an hour
-            # later at the dawn line (D-2026-91)
-            want = True
-            why = f"night: {area.night_down_at} holds — closing"
-        elif up:
-            # the sun climbs (or the down condition simply lapsed):
-            # the up trigger's own line has spoken — dawn means dawn
-            if view.sleeping:
-                self.note(
-                    view.area_id,
-                    f"night: {area.night_up_at} due but someone sleeps"
-                    " — staying closed",
-                    **facts,
-                )
-                return  # still asleep — the blinds stay down (D-2026-47)
-            if view.wake_held:
-                self.note(
-                    view.area_id,
-                    f"night: {area.night_up_at} due but the wake-up"
-                    " window holds — staying closed",
-                    **facts,
-                )
-                return  # bedroom morning: the night could still go on (D-2026-73)
-            want = False
-            why = f"night: {area.night_up_at} — opening"
-        else:
-            self.note(
-                view.area_id,
-                f"night: neither {area.night_down_at} nor {area.night_up_at}"
-                " — holding the last decision",
-                **facts,
-            )
-            return  # no rhythm trigger speaks: hold whatever the last decision was
+        want, why = self._night_decision(view, house)
+        if want is None:
+            # the rhythm has no word of its own — someone sleeps, the
+            # wake-up window holds, or no trigger speaks at all: the
+            # last decision stays (D-2026-47/73/91), and ``why`` says
+            # which of them it was
+            self.note(view.area_id, why, **facts)
+            return
         if closed is want and not self._reassert_once:
             self.note(view.area_id, f"{why} — unchanged, idle", **facts)
             return
