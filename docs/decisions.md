@@ -3527,3 +3527,46 @@ own *Manual* keeps its thermostat until its own select says otherwise,
 and a room on an explicit *Sleep* is the same own-will case; the
 original `test_mode_switch_hands_holds_back` keeps its house-wide
 teeth for the ordinary following room.
+
+## D-2026-114 · A room that cannot be served must not stall the others
+
+**Context.** User report: two rooms booked, the robot's way into the
+first one shut — and instead of driving to the second booked room it
+just stood there. Reading back, the scheduler had two places where a
+room that could not be served right now took the single lane hostage.
+A preparation whose room turned unready during its lead (`held = True`)
+returned from the whole house tick — the lane was "taken" by a room the
+robot could not even enter. And a whole-house pass that failed without
+ever cleaning (the D-2026-98 drive-by) kept the day marks it had
+stamped on *every* room at dispatch (D-2026-85): the rooms it never
+drove into stood marked "cleaned today", their bookings silently
+swallowed. The tried room recovers through the retry ladder, which
+ignores the day mark (D-2026-94) — nobody else ever did.
+
+**Decision.** The lane belongs to the robot, not to the room waiting
+for it. A preparation that turns unready keeps its window, its ask and
+its unburned attempt (D-2026-94/95 unchanged) but releases the lane:
+if the robot is free and another room is booked and ready, it goes. And
+a run remembers the collateral day marks its dispatch stamped
+(`collateral` in the run record, prior values included): a pass that
+*cleaned* keeps marking every room it serves — D-2026-59's lock stands,
+parallel calendars still cannot multiply passes — but a pass that
+*failed* hands those rooms their marks back, and with them their turn.
+The tried room alone keeps its mark; it owes itself a retry anyway.
+Both writes go through one `_mark_day` helper that updates the
+in-memory mark and the learned mirror together: the learned flush is
+batched, and a same-tick decision (the next candidate is picked in the
+very tick the failed run ends) must not rehydrate a mark that was just
+given back.
+
+**Verification.** `test_failed_whole_house_pass_gives_the_other_rooms_their_turn`
+pins the mark roll-back — two booked rooms, the pass returns without
+cleaning, the second room drives out at once instead of at the first
+room's retry time;
+`test_blocked_preparation_frees_the_lane_for_the_next_room` pins the
+lane — the way shuts during the lead, the household is asked exactly
+once (D-2026-95), the preparation stands and the second booked room is
+served meanwhile. `test_cleaning_lock_lives_on_the_robot` keeps the
+lock for passes that really cleaned — it now plays a genuine D-2026-98
+cleaning span so its "done for the day" verdict rests on a cleaned run,
+not on a drive-by.

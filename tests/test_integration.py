@@ -2103,19 +2103,24 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     assert start, "the room whose calendar is on is cleanable"
     assert set(tasks._runs) == {"kitchen"}, "only the calendar-on room runs"
 
-    # the run finishes → the whole-house pass marks every room the
-    # robot serves for today, so the living room's calendar turning on
-    # now cannot trigger a second pass
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    hass.states.async_set("vacuum.cleaner", "idle")
-    await coord.force_recompute()
-    assert tasks._runs == {}
-    hass.states.async_set("calendar.lr_reinigung", "on")
-    start.clear()
-    await coord.force_recompute()
-    await coord.force_recompute()
-    assert not start, "a whole-house pass is done for the day (D-2026-70)"
+    # the run finishes — a real span of cleaning (D-2026-98) — so the
+    # whole-house pass marks every room the robot serves for today, and
+    # the living room's calendar turning on now cannot trigger a second
+    # pass (a pass that never cleaned would hand the room its turn
+    # back — that is D-2026-114, tested separately)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.cleaner", "idle")
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        start.clear()
+        await coord.force_recompute()
+        await coord.force_recompute()
+        assert not start, "a whole-house pass is done for the day (D-2026-70)"
 
 
 async def test_cleaning_respects_room_transitions(hass: HomeAssistant) -> None:
@@ -4157,6 +4162,15 @@ async def test_floor_robot_serves_its_floor(
 # ------------------------------------------------ cleaning attempts (D-2026-94)
 
 
+#: a second booked room for the multi-room attempt tests (D-2026-114) —
+#: booked by its own calendar, no announcements, same floor as the cellar
+_STUDY = {
+    "class": "inhabited",
+    "domains": {DOMAIN_TASKS: True},
+    "roles": {"cleaning_calendar": ["calendar.study_cleaning"]},
+}
+
+
 def _raw_cellar_floor(
     floor_id: str,
     cellar: dict | None = None,
@@ -4394,6 +4408,106 @@ async def test_run_that_never_reached_its_target_owes_a_retry(
             ).state
             == "off"
         ), "the dispatch cleared the mark; the clean keeps it clear (D-2026-96)"
+
+
+async def test_failed_whole_house_pass_gives_the_other_rooms_their_turn(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-114: a whole-house pass marks every room it sweeps along
+    the way — when the pass fails, the rooms it never cleaned get that
+    mark, and their turn, back: the next booked room drives out at once
+    instead of standing by while the first room's retry sleeps."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id, retry_min=30, attempts=3, rooms={"study": _STUDY}
+            ),
+        )
+        coord = coord_of(hass)
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        hass.states.async_set("calendar.study_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the first booked room gets the pass"
+        tasks = coord._controller_for("tasks")
+        start.clear()
+
+        # the pass drives off, reaches nothing and comes straight back —
+        # its day mark, stamped at dispatch, had covered both rooms
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(seconds=60))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks.next_attempt_for("cellar") is not None, (
+            "the tried room owes itself a retry"
+        )
+        assert start and set(tasks._runs) == {"study"}, (
+            "the room that was never cleaned takes the free lane now — "
+            "not at 10:31, when the other room's retry wakes"
+        )
+
+
+async def test_blocked_preparation_frees_the_lane_for_the_next_room(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-114: a booked room whose way shuts during its preparation
+    delays its own dispatch — the household is asked, the attempt
+    stands — but a free robot must not stand idle: the next booked room
+    is served while the shut one waits."""
+    start = async_mock_service(hass, "vacuum", "start")
+    push = async_mock_service(hass, "notify", "cellar_phone")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    door = "binary_sensor.door_cellar_hall"
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                cellar={
+                    "prep_message": "Robot into {room}, please clear the way",
+                    "prep_lead_min": 5,
+                    "blocked_message": "Robot stands before {room} — open the door",
+                },
+                edges=[{"sensor": door, "between": ["cellar", "hall"]}],
+                rooms={"study": _STUDY},
+            ),
+        )
+        coord = coord_of(hass)
+        hass.states.async_set(door, "open")
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        hass.states.async_set("calendar.study_cleaning", "on")
+        await coord.force_recompute()
+        tasks = coord._controller_for("tasks")
+        assert "cellar" in tasks._preparations, "the ask opened the lead"
+        assert not start, "the robot waits the lead out for its room"
+
+        # the way shuts during the lead — the cellar's own dispatch is
+        # delayed and the household asked...
+        hass.states.async_set(door, "closed")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        asks = [c for c in push if "open the door" in str(c.data)]
+        assert len(asks) == 1, "the shut room still asks its household (D-2026-95)"
+        # ...but the lane goes free: the study's booking is served now
+        assert start and set(tasks._runs) == {"study"}, (
+            "a room that waits must not hold the robot for every other"
+        )
+        assert "cellar" in tasks._preparations, "the preparation stands"
+        clock.tick(timedelta(minutes=4))
+        await coord.force_recompute()
+        asks = [c for c in push if "open the door" in str(c.data)]
+        assert len(asks) == 1, "and it asks once per episode while the study runs"
 
 
 async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:

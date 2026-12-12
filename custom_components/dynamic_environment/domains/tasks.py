@@ -52,6 +52,13 @@ One house-wide scheduler, single lane (only one run at a time):
   booking window ends, the room is given up on until the next event;
   a run that cleaned clears the attempt cycle. All of it survives
   restarts (learned store ``clean_try``/``clean_retry_at``).
+- A room the robot cannot serve *right now* never holds up the others
+  (D-2026-114): a blocked preparation keeps its ask and its attempt but
+  frees the lane, and a whole-house pass that cleaned nothing hands the
+  day mark back to every room it never drove into — a booked room would
+  otherwise watch its turn get swallowed by a sibling that could not
+  leave, instead of the robot "trying to reach another room that is
+  also supposed to be cleaned".
 - Rule intent ``an: false`` stops a running area and cancels its
   preparation; ``an: true`` re-queues it immediately, lifting day mark,
   calendar gate and attempt cycle — the explicit "send it out again"
@@ -182,7 +189,7 @@ class TasksController(DomainController):
             self._note_all("another run on the robot — waiting (D-2026-49)")
             return  # someone else is cleaning — do not fight it (D-2026-49)
         if await self._check_preparations(view):
-            return  # a preparation holds the lane (D-2026-94)
+            return  # a ready room waits its lead out (D-2026-94)
         candidate = await self._next_area(view)
         if candidate is None:
             return
@@ -422,7 +429,10 @@ class TasksController(DomainController):
         A room that turns unready *during* its lead delays the dispatch
         without re-notification and without burning the attempt — the
         lead measured the household's preparation, not the robot's
-        patience. A closed booking window drops the preparation; the
+        patience. It releases the lane though (D-2026-114): a room that
+        cannot be served right now must not hold every other booked room
+        hostage — the robot is free and the next room's booking waits.
+        A closed booking window drops the preparation; the
         attempt bookkeeping decides about the retry itself.
         """
         held = False
@@ -444,8 +454,7 @@ class TasksController(DomainController):
                     # the way shut *after* the ask — new news, and the
                     # household is the one who can undo it (D-2026-95)
                     await self._notify_blocked(area_id)
-                held = True
-                continue
+                continue  # the preparation stands — but the lane is free
             if view.now < prep["due"]:
                 self.note(
                     area_id,
@@ -501,12 +510,24 @@ class TasksController(DomainController):
             started = await self.issue("vacuum", "start", entity_id=[cleaner])
             per_room = False
         if started:
+            target_areas = (
+                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
+            )
             self._runs[area_id] = {
                 "start": now,
                 "cleaned": False,
                 "cleaner": cleaner,
                 "per_room": per_room,
                 "attempt": attempt,
+                # a whole-house pass marks the rooms it sweeps along the
+                # way — a pass that never cleaned has to give them back
+                # their own turn (D-2026-114), so the run remembers what
+                # it is overwriting
+                "collateral": {
+                    target: self._last_sent.get(target)
+                    for target in target_areas
+                    if target != area_id
+                },
             }
             # the attempt is spent, its pending retry consumed
             # (D-2026-94) — the day mark below covers the waiting time
@@ -520,12 +541,8 @@ class TasksController(DomainController):
             # robot out a second time — the double-cleaned kitchen. A run
             # that ends early or badly consumed its day before as well,
             # so this only moves the mark across restarts, not its meaning.
-            target_areas = (
-                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
-            )
             for target in target_areas:
-                self._last_sent[target] = now
-                self.coord.note_learned(target, "vacuum_end", now.timestamp())
+                self._mark_day(target, now)
 
     def _room_capable(self, cleaner: str, area_id: str) -> bool:
         """Does this robot take per-room orders (``vacuum.clean_area``)?
@@ -627,9 +644,17 @@ class TasksController(DomainController):
             mark = [area_id]
         else:
             mark = self._shared_rooms(cleaner, area_id)
+        if run and failed:
+            # the pass that failed cleaned nothing — the rooms it had
+            # marked along the way never got their robot through, so
+            # they get their marks (and their turn) back (D-2026-114);
+            # the tried room alone keeps its mark, its retry is owed
+            # one anyway and ignores the mark (D-2026-94)
+            for target, prior in (run.get("collateral") or {}).items():
+                self._mark_day(target, prior)
+            mark = [area_id]
         for target in mark:
-            self._last_sent[target] = now
-            self.coord.note_learned(target, "vacuum_end", now.timestamp())
+            self._mark_day(target, now)
         if run and failed:
             self._attempt_failed(area_id, run.get("attempt", 1), now, why)
         elif run:
@@ -777,6 +802,21 @@ class TasksController(DomainController):
             mem = dt_util.as_local(dt_util.utc_from_timestamp(epoch))
             self._last_sent[area_id] = mem
         return mem
+
+    def _mark_day(self, area_id: str, when: datetime | None) -> None:
+        """Set or clear a room's day mark (D-2026-70) — both copies.
+
+        The learned-value flush is batched (D-2026-114): what the
+        scheduler must decide on *this* tick cannot wait for storage,
+        and rehydrating from a stale learned value would resurrect the
+        very mark the scheduler has just given back."""
+        epoch = when.timestamp() if when is not None else 0.0
+        self.coord.note_learned(area_id, "vacuum_end", epoch)
+        self.coord.config.areas[area_id].learned["vacuum_end"] = epoch
+        if when is None:
+            self._last_sent.pop(area_id, None)
+        else:
+            self._last_sent[area_id] = when
 
     def _attempts_for(self, area_id: str) -> int:
         """Attempts used in this booking (D-2026-94), hydrated once."""
@@ -944,10 +984,10 @@ class TasksController(DomainController):
         # the day mark must not resurrect from storage after a
         # restart; the room's own mark is what the robot owes
         # this dispatch (D-2026-70)
-        had = self._last_sent.pop(area_id, None)
+        had = self._last_sent.get(area_id)
         persisted = self.coord.config.areas[area_id].learned.get("vacuum_end")
         if had is not None or persisted:
-            self.coord.note_learned(area_id, "vacuum_end", 0.0)
+            self._mark_day(area_id, None)  # both copies (D-2026-114)
         # no pending retry, no spent attempts — a hand-pushed
         # robot starts a clean cycle (D-2026-94)
         self._preparations.pop(area_id, None)

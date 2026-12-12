@@ -32,6 +32,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   wrap.
 
 ### Fixed
+- **A room the robot cannot serve no longer stalls the others.** When a
+  booked room's way shut during its preparation, the whole scheduler
+  waited for it — the free robot stood idle while the next booked room
+  watched its turn pass; and when a whole-house pass failed without
+  ever cleaning, the day marks it had stamped on every room it swept
+  marked those rooms as cleaned, so they never went out that day
+  either. Now a blocked preparation keeps its ask and its attempt but
+  frees the lane, and a failed pass hands the rooms it never drove
+  into their marks — and their turn — back; the room actually tried
+  still owes itself its retry (D-2026-114).
 - **Leaving `Manual` hands the room back — within its own scope.** A
   room's *Manual* → other mode already released that room's manual
   holds, but a *house* mode pick released the holds of **every** room,
