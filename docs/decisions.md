@@ -3493,3 +3493,37 @@ blinds at dusk, takes the room to *Manual* just before the dawn line
 (house still Auto), proves the morning cannot lift them, and hands the
 room back to find the rhythm resumes at once; the existing
 blackout-guard and heating-manual tests keep their house-level teeth.
+
+## D-2026-113 · A hand-back reaches the rooms that follow
+
+**Context.** Follow-up to D-2026-82 from the D-2026-112 round: the
+expectation was stated plainly — leaving *Manual* hands the scope back,
+so the manual holds it was holding are released; on a room select for
+that room, on the house select "for the whole house". The code did
+release — but the house select released *every* room, even one that
+holds a mode of its own and above all one on its own *Manual*. That
+contradicts Manual's own promise (releasing devices behind a room's
+back "would be exactly the wrong kind of helpful") and the user's
+wording: the hand-back reaches the rooms **that follow the house**.
+
+**Decision.** The release follows the scope a select actually rules.
+A room pick other than *Manual* releases that room's holds (unchanged,
+and it also releases them when the pick is *Follow house* — following
+is handing back). A house pick other than *Manual* releases the holds
+of every room whose own select is *Follow house* (or, for transit,
+*Auto (derive)* — derivation holds no will of its own); a room that
+spoke its own word — an explicit mode or its own *Manual* — keeps its
+holds, they are that room's scope to give back, and its own select is
+the only one that does it. The `release_override` service is untouched:
+it is the human explicitly asking for devices back, there the whole
+house stays one scope.
+
+**Verification.** `test_room_mode_pick_hands_the_room_back` pins the
+room level — entering *Manual* keeps the hold, leaving it lands the
+pick as the room's mode, releases the hand and re-asserts the blind;
+`test_house_mode_pick_hands_back_only_following_rooms` pins the house
+level — a following room gives its blind back while the room on its
+own *Manual* keeps its thermostat until its own select says otherwise,
+and a room on an explicit *Sleep* is the same own-will case; the
+original `test_mode_switch_hands_holds_back` keeps its house-wide
+teeth for the ordinary following room.

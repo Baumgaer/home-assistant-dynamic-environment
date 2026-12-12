@@ -27,8 +27,11 @@ Manual and still operate everything by hand.
 **Leaving Manual is a hand-back** — with one exception, by design:
 
 - Picking any *other* mode on the same select releases the manual
-  **holds** of that scope (the room, or the whole house) — a mode pick
-  is a deliberate "back to the rhythm".
+  **holds** of that scope — the room itself on a room select, every
+  room that **follows the house** on the house select; a room that
+  holds its own mode (or its own Manual) keeps its holds, they are not
+  the house's to give back. A mode pick is a deliberate "back to the
+  rhythm".
 - Picking **Manual itself does not** release holds: there, the house is
   told to keep its hands off, and releasing devices behind your back
   would be exactly the wrong kind of helpful.

@@ -32,6 +32,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   wrap.
 
 ### Fixed
+- **Leaving `Manual` hands the room back — within its own scope.** A
+  room's *Manual* → other mode already released that room's manual
+  holds, but a *house* mode pick released the holds of **every** room,
+  even one on its own *Manual* or holding an explicit mode — taking
+  back devices a room had deliberately kept by hand. Now the house pick
+  hands back exactly the rooms that follow it (*Follow house*, or the
+  derive default for transit rooms); a room that spoke its own word
+  keeps its holds until its own select hands it back. The
+  `release_override` service is unchanged — the whole house stays one
+  scope there, because that is the human asking for devices back by
+  name. Both paths are covered by dedicated tests now (D-2026-113).
 - **`Manual` on a room now silences the whole room.** Picking *Manual*
   on a room's own select only reached the lighting controller — the
   blinds still rose at the dawn line and the robot still swept through,

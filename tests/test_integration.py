@@ -1026,6 +1026,137 @@ async def test_mode_switch_hands_holds_back(hass: HomeAssistant) -> None:
     assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
 
 
+async def test_room_mode_pick_hands_the_room_back(hass: HomeAssistant) -> None:
+    """D-2026-82 at room level: the room's own Manual keeps its holds —
+    and the same select moved to any other mode is the room's hand-back.
+    Every pick lands: the chosen value becomes the room's resolved mode."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "30000", {"unit_of_measurement": "lx"})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 90.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    # the hand on the blind
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # the room picks its own Manual — the pick lands, the hold stands
+    coord.async_set_select("kitchen", "Manual")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].select_value == "Manual"
+    assert coord.areas["kitchen"].mode == "Manual"
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+
+    # moved to another mode — the pick lands again and the hand is given
+    # back; the sun in the east re-asserts the open blind on the next tick
+    coord.async_set_select("kitchen", "Auto")
+    moves.clear()
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].select_value == "Auto"
+    assert coord.areas["kitchen"].mode == "Auto"
+    assert coord.areas["kitchen"].held.keys() == set()
+    assert "cover.kitchen_west" in {e for c in moves for e in _cover_targets(c)}
+
+
+async def test_house_mode_pick_hands_back_only_following_rooms(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-113: the house select rules the rooms that follow it.
+
+    A house pick off ``Manual`` hands back every following room — but a
+    room that spoke its own word (its own ``Manual``) keeps its holds;
+    releasing them behind its back is not the house's to decide. Its
+    own select is the only thing that gives it back, and every pick
+    lands as the room's resolved mode.
+    """
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    async_mock_service(hass, "cover", "set_cover_position")
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await coord.force_recompute()
+
+    # two hands: the kitchen's blind, the living room's thermostat
+    hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+    await hass.async_block_till_done()
+    hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+    await hass.async_block_till_done()
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 24.0, "current_temperature": 23.5},
+    )
+    await hass.async_block_till_done()
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+
+    # the living room speaks its own word — its own Manual
+    coord.async_set_select("living_room", "Manual")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].mode == "Manual"
+
+    # the house goes to Manual too: both rooms keep their hands
+    coord.async_set_select(None, "Manual")
+    await coord.force_recompute()
+    assert coord.house.mode == "Manual"
+    assert coord.areas["kitchen"].mode == "Manual"  # follows the house
+    assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+
+    # the hand-back on the house select: the following room gives its
+    # device back — the room on its own Manual keeps its thermostat
+    temps.clear()
+    coord.async_set_select(None, "Auto")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Auto"
+    assert coord.areas["kitchen"].held.keys() == set()
+    assert coord.areas["living_room"].mode == "Manual"
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+
+    # only the living room's own select hands it back
+    coord.async_set_select("living_room", "Follow house")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].mode == "Auto"
+    assert coord.areas["living_room"].held.keys() == set()
+
+    # an explicit mode is its own word too — and the room's own pick is
+    # itself a hand-back (D-2026-82). Picking Sleep first and *then*
+    # touching the thermostat shows the difference: the next house pick
+    # may not release what the living room's own scope is holding.
+    coord.async_set_select("living_room", "Sleep")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].mode == "Sleep"
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 22.0, "current_temperature": 21.4},
+    )
+    await hass.async_block_till_done()
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+    coord.async_set_select(None, "Eco")
+    await coord.force_recompute()
+    assert coord.areas["kitchen"].mode == "Eco"
+    assert coord.areas["living_room"].mode == "Sleep"
+    assert coord.areas["living_room"].held.keys() == {"climate.lr_thermostat"}
+
+
 async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
