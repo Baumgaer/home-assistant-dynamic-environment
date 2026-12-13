@@ -262,6 +262,8 @@ Entry "Dynamic Environment"
 │  │              (the person's wake bands — from–to per weekday group,
 │  │              D-2026-90; replaces wake_time/wake_time_weekend),
 │  │              alarm (alarm-clock entity, ends the night — D-2026-24),
+│  │              alarm_snooze_min (minutes a ringing alarm holds the
+│  │              night from its first ring — D-2026-117; 0 = ends with it),
 │  │              bedroom (area id — night-end applies there),
 │  │              bed_sides: [{ name, side: left|right, entity }] }]
 │  ├─ zones: { name: { presence: [], rooms: [area_id…], sleep: bool } }

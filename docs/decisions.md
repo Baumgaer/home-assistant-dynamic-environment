@@ -3676,3 +3676,34 @@ next day's booking gets its robot. `test_cleaning_lock_lives_on_the_robot`
 keeps the anti-multiplication teeth for a booking opened mid-pass, and
 `test_failed_whole_house_pass_gives_the_other_rooms_their_turn`
 (D-2026-114) keeps its for a genuinely failed one.
+
+## D-2026-117 · A snoozing alarm is still being respected
+
+**Context.** "Der Wecker klingelt exakt um 8 — und in derselben Sekunde
+gehen die Rollläden hoch." The wake band ended where the user's alarm
+began, and D-2026-24's law — alarm on, night over — made the alarm and
+the morning the same event. The wish: a configurable snooze, and an
+alarm that rings at (or after) the wake time is *still respected* for
+its minutes before the house wakes.
+
+**Decision.** `alarm_snooze_min` per person (0 — the default — keeps
+D-2026-24 exactly). The coordinator records each person's alarm onset
+and runs the window from it; the window **outlives the ringing** — a
+silenced alarm does not end the snooze. While the window runs, the
+alarm counts as *grace*, not as up: `_awake` holds — past the band's
+end too, which is the user's 08:00 case — and the alarm feeds neither
+the bed's awake state nor its motion count. The window settling
+verdicts the ring as heard: the bed's awake state begins (one verdict
+per ring, in every area alike — the settled state is stored, not
+deleted), a **still-ringing** alarm past its window means up, and the
+morning decision itself still speaks band, empty bed and alarm, so a
+ring silenced inside a band that has not ended falls back to holding
+exactly as a short blip did before.
+
+**Verification.** `test_a_snoozing_alarm_holds_the_morning` replays
+the live case: band to 08:00, alarm at 08:00, silenced at 08:01,
+snooze 10 — held through 08:06, released at 08:11 with the bed awake.
+`test_an_alarm_outrunning_its_snooze_ends_the_night` pins the grace
+is a grace, not a mute: a ring past its minutes ends the night inside
+the band. `test_sleeping_zone_and_alarm_end_the_night` (D-2026-24,
+snooze 0) passes untouched, so the old law still rules by default.

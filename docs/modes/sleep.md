@@ -31,7 +31,11 @@ one promise: **nothing wakes anybody**.
   sleeper's **wake times** — bands of weekdays with a from–to span
   (D-2026-90). Until the *from* the night still rules; an alarm that
   **rang** or a bed sensor saying **empty** releases earlier; by the
-  *to* the night is over for good, whatever still lies there. No band
+  *to* the night is over for good, whatever still lies there. A
+  snoozed alarm (D-2026-117) is the exception that keeps the night:
+  from its first ring the gate holds for `alarm_snooze_min` minutes,
+  past the *to* too — the morning begins when the snooze has run out
+  (or the alarm is still ringing then). No band
   for the day and no bed sensor: nothing holds.
 - Triggers to choose per opening: `follow` (the room's rhythm — the
   default), or its own: `dawn` (sun at −6°, opens at the first grey

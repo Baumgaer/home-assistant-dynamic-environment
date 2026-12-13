@@ -76,6 +76,7 @@ from .const import (
     NIGHT_DOWN_TRIGGERS,
     NIGHT_UP_TRIGGERS,
     PERSON_CONF_ALARM,
+    PERSON_CONF_ALARM_SNOOZE,
     PERSON_CONF_BED_SIDES,
     PERSON_CONF_BEDROOM,
     PERSON_CONF_PERSON,
@@ -158,6 +159,10 @@ class PersonConfig:
     #: alarm-clock entity (binary_sensor/alarm_control_panel/…); ``on``
     #: means the alarm went off — the person's night is over (D-2026-24)
     alarm: str = ""
+    #: minutes a ringing alarm is respected before the morning begins
+    #: (D-2026-117); 0 — the default — ends the night with the alarm
+    #: itself, exactly as before
+    alarm_snooze_min: int = 0
     #: area id of the person's bedroom; drives the night-end derivation
     #: of that area even without configured bed sides (D-2026-24)
     bedroom: str = ""
@@ -714,6 +719,9 @@ _PERSON_SCHEMA = vol.Schema(
         ],
         vol.Optional(PERSON_CONF_BED_SIDES, default=list): [_BED_SCHEMA],
         vol.Optional(PERSON_CONF_ALARM, default=""): vol.Any("", _ENTITY_ID),
+        vol.Optional(PERSON_CONF_ALARM_SNOOZE, default=0): vol.All(
+            int, vol.Range(min=0, max=240)
+        ),
         vol.Optional(PERSON_CONF_BEDROOM, default=""): str,
     }
 )
@@ -1149,6 +1157,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     for b in p[PERSON_CONF_BED_SIDES]
                 ],
                 alarm=p[PERSON_CONF_ALARM],
+                alarm_snooze_min=p[PERSON_CONF_ALARM_SNOOZE],
                 bedroom=p[PERSON_CONF_BEDROOM],
             )
             for p in g[CONF_PERSONS]
@@ -1291,6 +1300,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         for b in p.bed_sides
                     ],
                     PERSON_CONF_ALARM: p.alarm,
+                    PERSON_CONF_ALARM_SNOOZE: p.alarm_snooze_min,
                     PERSON_CONF_BEDROOM: p.bedroom,
                 }
                 for p in config.global_.persons

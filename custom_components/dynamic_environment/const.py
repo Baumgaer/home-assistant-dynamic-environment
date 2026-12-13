@@ -540,6 +540,9 @@ PERSON_CONF_WAKE_TIME: Final = "wake_time"
 PERSON_CONF_WAKE_TIME_WEEKEND: Final = "wake_time_weekend"
 PERSON_CONF_BED_SIDES: Final = "bed_sides"  # [{name, side, entity}]
 PERSON_CONF_ALARM: Final = "alarm"  # alarm-clock entity, on = person is up
+#: minutes the house keeps the night after the alarm first rings — the
+#: snooze during which a ringing alarm is still respected (D-2026-117)
+PERSON_CONF_ALARM_SNOOZE: Final = "alarm_snooze_min"
 PERSON_CONF_BEDROOM: Final = "bedroom"  # area id where this person sleeps
 
 # ---------------------------------------------------------------------------

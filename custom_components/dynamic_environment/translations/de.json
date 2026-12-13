@@ -719,6 +719,8 @@
     "alarm": "Wecker",
     "alarm_help": "Wenn dein Wecker ein Entität in Home Assistant ist (zum Beispiel ein Wecker in der App), trage ihn hier ein: Sobald er klingelt, endet die Nacht — Rollläden hoch, Heizung hoch.",
     "pick_alarm_ph": "Wecker-Melder…",
+    "alarm_snooze": "Wecker-Snooze (Min)",
+    "alarm_snooze_help": "Wie lange ein klingelnder Wecker beachtet wird, bevor der Morgen beginnt: Die Nacht hält diese Minuten ab dem ersten Klingeln — auch über die Aufstehzeit hinaus —, damit die Rollläden nicht in derselben Sekunde hochgehen, in der der Wecker anfängt. 0 beendet die Nacht mit dem Wecker selbst.",
     "bed_sides": "Bettseiten",
     "bed_sides_help": "Für jede Bettseite ein eigener Sensor (zum Beispiel unter der Decke). Das Haus liest daraus, wer noch schläft: Ist eine Person schon unterwegs, passiert für die noch Liegende alles leise und gedimmt.",
     "add_bed_side": "Bettseite hinzufügen",

@@ -719,6 +719,8 @@
     "alarm": "Alarm clock",
     "alarm_help": "If your alarm clock is an entity in Home Assistant (an alarm in the app, for example), enter it here: As soon as it rings, the night ends — roller shutters go up, heating goes up.",
     "pick_alarm_ph": "alarm sensor…",
+    "alarm_snooze": "Alarm snooze (min)",
+    "alarm_snooze_help": "How long a ringing alarm is respected before the morning begins: the night holds for these minutes from the first ring — even past the wake time — so the blinds do not go up in the same second the alarm starts. 0 ends the night with the alarm itself.",
     "bed_sides": "Bed sides",
     "bed_sides_help": "One sensor each for each bed half (under the cover, for example). The house reads from it who is still sleeping: When one person is already up and about, everything happens quietly and dimmed for the one still lying there.",
     "add_bed_side": "Add bed side",

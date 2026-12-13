@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **A snooze for the alarm clock.** A person's alarm can now carry a
+  snooze in minutes: when it rings, the night **holds** for that many
+  minutes from the first ring — past your wake time too — so the blinds
+  no longer throw themselves open in the very second the alarm starts.
+  The grace keeps running even after you silence the alarm; when it runs
+  out, the morning begins. An alarm still ringing once its snooze is
+  over ends the night regardless — a snooze is a grace, not a mute.
+  Set to `0` (the default) the alarm ends the night at once, as before
+  (D-2026-117).
 - **A mode script learns where its mode was entered.** When the
   coordinator runs a script it now hands it the moment and its origin
   as call data — `mode`, plus `area_id` and `area_name` (empty and

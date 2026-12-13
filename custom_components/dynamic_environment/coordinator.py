@@ -249,6 +249,10 @@ class DynamicEnvironmentCoordinator:
         self._auto_stale = False
         self._watched: frozenset[str] = frozenset()
         self._bed_areas: dict[str, str | None] = {}
+        #: person entity → (when its alarm first rang, was it heard);
+        #: the snooze runs from the onset and outlives the ringing
+        #: itself (D-2026-117)
+        self._alarm_at: dict[str, tuple[datetime, bool]] = {}
         self._flip_times: dict[str, datetime] = {}  # area → last presence flip
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
@@ -1049,6 +1053,31 @@ class DynamicEnvironmentCoordinator:
             alarm_on = False
             if alarm_armed and (alarm_state := st.get(person.alarm)):
                 alarm_on = bool(_state_on(alarm_state.state))
+            # alarm snooze (D-2026-117): the first ring starts a grace
+            # window that outlives the ringing itself — while it runs
+            # the alarm is *respected* and the night holds, past the
+            # wake band's end too. A window that runs out in silence was
+            # heard: the bed's awake state begins, one verdict per ring
+            # and in every area alike. The morning decision itself keeps
+            # speaking band and still-ringing alarm, exactly as before.
+            snooze = timedelta(minutes=person.alarm_snooze_min)
+            ring = self._alarm_at.get(person.person)  # (onset, heard)
+            alarm_grace = alarm_heard = alarm_up = False
+            if alarm_on:
+                if ring is None or (ring[1] and now >= ring[0] + snooze):
+                    # the first ring of this episode — the snooze starts
+                    ring = self._alarm_at[person.person] = (now, False)
+                if now < ring[0] + snooze:
+                    alarm_grace = True
+                else:
+                    alarm_up = True  # still ringing past its snooze — up
+            elif ring is not None:
+                if now >= ring[0] + snooze:
+                    if not ring[1]:
+                        self._alarm_at[person.person] = (ring[0], True)
+                        alarm_heard = True
+                else:
+                    alarm_grace = True  # the window outlives the ringing
             belongs_here = person.bedroom == rt.area_id
             bed_occupied = False
             for bed in person.bed_sides:
@@ -1063,11 +1092,11 @@ class DynamicEnvironmentCoordinator:
                     ws = rt.awake[key] = PersonAwakeState()
                 ws.update(
                     bed_occupied=side_occupied,
-                    motion=rt.occupied or alarm_on,
+                    motion=rt.occupied or alarm_up,
                     now_min=now_min,
                 )
-                if alarm_on:
-                    ws.awake = True  # the alarm went off — they are up
+                if alarm_up or alarm_heard:
+                    ws.awake = True  # the alarm's day verdict — they are up
                 bed_sides.append(BedInfo(occupied=side_occupied, awake=ws.awake))
                 if side_occupied and not ws.awake:
                     sleeping = True
@@ -1077,7 +1106,8 @@ class DynamicEnvironmentCoordinator:
                 "person": person,
                 "belongs": belongs_here,
                 "home": person_state is not None and person_state.state == "home",
-                "alarm_an": alarm_on,
+                "alarm_an": alarm_up,
+                "alarm_grace": alarm_grace,
                 "bed_sensor": bed_occupied
                 or zone_bed
                 or (belongs_here and bool(person.bed_sides)),
@@ -1208,18 +1238,24 @@ class DynamicEnvironmentCoordinator:
     def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
         """Is this sleeper's night provably over? (D-2026-60/90)
 
-        - the alarm rang → up.
         - there is a bed sensor and the bed is empty → up, whenever
           that happens — rising early is never punished.
+        - an alarm that has just been ringing is being *snoozed*
+          (D-2026-117) → held. The ringing alarm is respected for its
+          grace minutes, past the wake band's end too, so the blinds
+          do not go up in the same second the alarm starts.
+        - the alarm has rung and its snooze is over → up.
         - past the wake band's end → released, whatever still sleeps
           there: the snooze grace has run out and a long Sunday or a
           skipped alarm must not hold the blinds shut all day.
         - no band for this weekday and no bed sensor → nothing can
           prove a running night, so nothing holds.
         """
-        if info["alarm_an"]:
-            return True
         if info["bed_sensor"] and not info["in_bed"]:
+            return True
+        if info["alarm_grace"]:
+            return False
+        if info["alarm_an"]:
             return True
         if band is None:
             return not info["bed_sensor"]

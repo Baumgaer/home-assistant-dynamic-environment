@@ -5536,6 +5536,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
 
+    body.appendChild(
+      numberField(
+        this._t("editor.alarm_snooze", "Alarm snooze (min)"),
+        this._t("editor.alarm_snooze_help"),
+        p.alarm_snooze_min ?? 0,
+        (v) => {
+          p.alarm_snooze_min = v;
+          this._cfgDirty();
+        },
+        { min: 0, max: 240, step: 5 }
+      )
+    );
+
     body.appendChild(el("div", { class: "de-subLabel", text: this._t("editor.bed_sides", "Bed sides") }));
     body.appendChild(
       el("div", { class: "de-sectionHelp", text: this._t("editor.bed_sides_help") })

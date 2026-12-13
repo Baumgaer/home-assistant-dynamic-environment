@@ -401,6 +401,121 @@ async def test_wake_bands_drive_the_morning_gate(hass: HomeAssistant) -> None:
     assert lr.wake_held is False
 
 
+def _snooze_house(raw: dict, snooze_min: int) -> dict:
+    """The test house as a bedroom: rene sleeps in the living room, the
+    band ends at eight, the alarm is a sensor and gets a snooze (D-2026-117)."""
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["alarm"] = "binary_sensor.alex_alarm"
+    person["alarm_snooze_min"] = snooze_min
+    person["wake_times"] = [{"days": list(range(7)), "start": "06:00", "end": "08:00"}]
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    return raw
+
+
+async def test_a_snoozing_alarm_holds_the_morning(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-117: the alarm rings at the wake band's very end — with a
+    snooze configured the morning does not begin in that second. The
+    ringing is respected for its minutes, the window outlives the
+    silencing, and only when it runs out does the house wake."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 10)
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    hass.states.async_set("person.rene", "home")
+    with frozen_clock("2026-06-22 07:55:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        assert lr.wake_held is True, "inside the band the bed holds"
+
+        # 08:00 — the alarm rings as the band ends. Without a snooze
+        # this second would open the blinds (D-2026-24)
+        clock.tick(timedelta(minutes=5))
+        hass.states.async_set("binary_sensor.alex_alarm", "on")
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the ringing alarm is respected"
+
+        # silenced a minute later — the grace window outlives the ringing
+        clock.tick(timedelta(minutes=1))
+        hass.states.async_set("binary_sensor.alex_alarm", "off")
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the snooze runs on in silence"
+
+        # 08:06 — still inside the window …
+        clock.tick(timedelta(minutes=6))
+        await coord.force_recompute()
+        assert lr.wake_held is True
+
+        # … and at 08:11 the ten minutes since the ring have run out:
+        # the alarm was heard — the bed wakes, the day begins
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        assert lr.wake_held is False, "after the snooze the morning comes"
+        assert lr.awake["person.rene:left"].awake is True, "the ring woke them"
+        assert lr.sleeping is False
+        assert lr.away_in_min == 0.0
+
+
+async def test_an_alarm_outrunning_its_snooze_ends_the_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-117: a snooze is a grace, not a mute — an alarm that keeps
+    ringing past its minutes has been respected enough and ends the
+    night, inside the wake band and all."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 5)
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    hass.states.async_set("person.rene", "home")
+    with frozen_clock("2026-06-22 06:55:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        assert lr.wake_held is True
+
+        # 07:00 — the alarm rings well inside the band; for five minutes
+        # the snooze holds the night …
+        clock.tick(timedelta(minutes=5))
+        hass.states.async_set("binary_sensor.alex_alarm", "on")
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the snooze is granted"
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        assert lr.wake_held is True
+
+        # … but at 07:05 it is still going — respected enough, they are up
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        assert lr.wake_held is False, "a ring past its snooze ends the night"
+        assert lr.awake["person.rene:left"].awake is True
+        assert lr.away_in_min == 0.0
+
+
 async def test_house_mode_sources_and_transit_derivation(hass: HomeAssistant) -> None:
     await setup_de(hass)
     coord = coord_of(hass)

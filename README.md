@@ -135,8 +135,10 @@ trigger fires while the sun climbs; everywhere except rooms whose
 openings wait for `morning` (+6°) or a fixed time. And even then the
 **wake gate** decides: in bedrooms, the blind stays down until the
 person's alarm entity rang, the bed reads empty, or the *to* of their
-wake time passes. The bedroom heats up toward that moment — waking
-counts as arriving.
+wake time passes — a configured **alarm snooze** (D-2026-117) makes a
+ringing alarm hold the night for its minutes instead, so the morning
+follows the alarm rather than racing it. The bedroom heats up toward
+that moment — waking counts as arriving.
 
 **Morning.** The first motion in the bathroom lights it fully for a
 short visit; the kitchen — a *mixed* room — promotes to a full living
