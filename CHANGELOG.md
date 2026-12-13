@@ -49,6 +49,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   wrap.
 
 ### Fixed
+- **The robot no longer cleans the calendar.** Two faces of one live
+  mishap: a hand stop around ten in the morning, and the kitchen's
+  19:00 booking silently skipped. A whole-house pass used to mark
+  *every* room sharing the robot as cleaned for the day — including
+  rooms booked only for later; now it speaks for the rooms booked
+  while it is out and a room booked for later keeps its turn. And a
+  run you paused on the robot and then stopped read as a stuck robot —
+  the scheduler kept sending it back out behind your hand; now a
+  stopped run is taken for what it is: given up for the moment, shown
+  on the room's *clean failed* sensor, and nobody restarts the robot
+  until the next booking (D-2026-116).
 - **A room the robot cannot serve no longer stalls the others.** When a
   booked room's way shut during its preparation, the whole scheduler
   waited for it — the free robot stood idle while the next booked room

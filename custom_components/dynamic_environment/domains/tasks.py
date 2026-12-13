@@ -76,6 +76,11 @@ One house-wide scheduler, single lane (only one run at a time):
   ``…_cleaning`` sensor shows ``cleaning``, ``paused`` or ``idle``,
   and the house-level ``…_cleaning_queue`` sensor lays the whole plan
   bare: the running room first, then what waits behind it, in order.
+- A run the household paused and then ended without a clean was stopped
+  by hand, not failed (D-2026-116): the booking gives up on the spot —
+  the ``…_clean_failed`` sensor carries that — with no automatic second
+  dispatch, and the rooms the pass carried keep their marks: nobody
+  sends the robot back out behind a stop.
 - A booking that ended unresolved — attempts exhausted, or the window
   passed while the room was unreachable — marks the room
   ``clean_failed``; a problem binary sensor of the same name shows it,
@@ -96,11 +101,13 @@ robot's preparation lead, message urgency, retry delay, attempt limit
 and per-attempt modes.
 
 Run bookkeeping: the last *started* run persists through the areas'
-learned stores (``vacuum_end``), mirrored to every area sharing the
-robot, so the day mark and the cooldown survive restarts (the legacy
-kept it in an ``input_datetime``). Since D-2026-85 the mark goes in
-when the robot is sent out, not when it docks — rebooting mid-run can
-no longer make a booked room clean twice in one day.
+learned stores (``vacuum_end``), mirrored to the rooms the pass speaks
+for — the robot's other rooms whose booking is on at that moment
+(D-2026-116) — so the day mark and the cooldown survive restarts (the
+legacy kept it in an ``input_datetime``) while a room booked for later
+keeps its turn. Since D-2026-85 the mark goes in when the robot is sent
+out, not when it docks — rebooting mid-run can no longer make a booked
+room clean twice in one day.
 """
 
 from __future__ import annotations
@@ -274,16 +281,24 @@ class TasksController(DomainController):
             failed = (
                 not started_cleaning or gave_up or status in ("error", "unavailable")
             )
+            # ended on the tick after a seen pause — the household paused
+            # this run and then stopped it (D-2026-116)
+            stopped = failed and paused_since is not None
             self._end_run(
                 area_id,
                 now,
                 failed=failed,
                 why=(
-                    f"robot came back after {cleaned_span.total_seconds():.0f} s"
-                    " — target unreachable?"
-                    if gave_up
-                    else ""
+                    "a hand paused this run and stopped it before it finished a clean"
+                    if stopped
+                    else (
+                        f"robot came back after {cleaned_span.total_seconds():.0f} s"
+                        " — target unreachable?"
+                        if gave_up
+                        else ""
+                    )
                 ),
+                stopped=stopped,
             )
 
     async def _next_area(self, view: HouseView) -> tuple[str, int] | None:
@@ -511,7 +526,7 @@ class TasksController(DomainController):
             per_room = False
         if started:
             target_areas = (
-                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
+                [area_id] if per_room else self._pass_targets(cleaner, area_id)
             )
             self._runs[area_id] = {
                 "start": now,
@@ -630,8 +645,19 @@ class TasksController(DomainController):
         return {"area_id": area_id, "room": self._room_name(area_id), "state": status}
 
     def _end_run(
-        self, area_id: str, now: datetime, failed: bool = False, why: str = ""
+        self,
+        area_id: str,
+        now: datetime,
+        failed: bool = False,
+        why: str = "",
+        stopped: bool = False,
     ) -> None:
+        """One room's run is over — settle marks, attempts and give-ups.
+
+        ``stopped`` says the household paused the run and never let it
+        finish cleaning: that is a decision, not a failure, and the
+        scheduler bows to it (D-2026-116).
+        """
         run = self._runs.pop(area_id, None)
         cleaner = (run or {}).get("cleaner") or next(
             iter(self.role(area_id, ROLE_CLEANER)), None
@@ -643,20 +669,32 @@ class TasksController(DomainController):
         if run and run.get("per_room"):
             mark = [area_id]
         else:
-            mark = self._shared_rooms(cleaner, area_id)
+            mark = self._pass_targets(cleaner, area_id)
         if run and failed:
-            # the pass that failed cleaned nothing — the rooms it had
-            # marked along the way never got their robot through, so
-            # they get their marks (and their turn) back (D-2026-114);
-            # the tried room alone keeps its mark, its retry is owed
-            # one anyway and ignores the mark (D-2026-94)
-            for target, prior in (run.get("collateral") or {}).items():
-                self._mark_day(target, prior)
-            mark = [area_id]
+            if stopped:
+                # a hand stopped this run: the rooms the pass carried keep
+                # their marks — sending the robot back out this moment
+                # would fight the decision (D-2026-116)
+                mark = [area_id]
+            else:
+                # the pass that failed cleaned nothing — the rooms it had
+                # marked along the way never got their robot through, so
+                # they get their marks (and their turn) back (D-2026-114);
+                # the tried room alone keeps its mark, its retry is owed
+                # one anyway and ignores the mark (D-2026-94)
+                for target, prior in (run.get("collateral") or {}).items():
+                    self._mark_day(target, prior)
+                mark = [area_id]
         for target in mark:
             self._mark_day(target, now)
         if run and failed:
-            self._attempt_failed(area_id, run.get("attempt", 1), now, why)
+            if stopped:
+                # seen paused by the household and then ended without a
+                # clean — that is a decision, not a robot failure: no
+                # automatic second chance on this booking (D-2026-116)
+                self._give_up(area_id, why or "stopped by hand")
+            else:
+                self._attempt_failed(area_id, run.get("attempt", 1), now, why)
         elif run:
             self._clear_cycle(area_id)
         # the real world moved on (dock, manual stop): the next run must
@@ -789,6 +827,28 @@ class TasksController(DomainController):
             for target in self.coord.areas
             if cleaner in self.role(target, ROLE_CLEANER)
         ] or [area_id]
+
+    def _pass_targets(self, cleaner: str | None, area_id: str) -> list[str]:
+        """The rooms this whole-house pass speaks for (D-2026-59/116).
+
+        A house-wide robot physically cleans whatever it drives through,
+        so the pass marks every *booked* room sharing it — several
+        calendars that are on at the same time must not multiply passes.
+        A room whose window is not on right now is not this pass's
+        business though, and stamping its day mark would silently
+        swallow the booking that comes later: the kitchen booked for
+        seven in the evening must still get its robot after a pass that
+        left in the morning (D-2026-116).
+        """
+        rooms = []
+        for target in self._shared_rooms(cleaner, area_id):
+            if target == area_id:
+                rooms.append(target)
+                continue
+            calendars = self.role(target, ROLE_CLEANING_CALENDAR)
+            if calendars and self._calendar_open(calendars):
+                rooms.append(target)
+        return rooms
 
     def _last_sent_for(self, area_id: str) -> datetime | None:
         """Last finish, hydrated from the persisted learned value once."""

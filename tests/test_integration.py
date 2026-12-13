@@ -2248,10 +2248,11 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
 async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     """D-2026-59/70: parallel calendars must not multiply whole-house passes.
 
-    Both rooms share one vacuum and both calendars are on: the robot runs
-    exactly once — its day mark mirrors to every room it serves (this
-    demo robot takes no per-room orders, so one pass is whole-house).
-    A room whose own calendar is off is never a candidate.
+    Both rooms share one vacuum and a booking that is on while the robot
+    is out rides along on the pass: the robot runs exactly once — its
+    day mark mirrors to every room the pass speaks for (this demo robot
+    takes no per-room orders, so one pass is whole-house). A room whose
+    own calendar is off is never a candidate.
     """
     start = async_mock_service(hass, "vacuum", "start")
     raw = raw_for_test_house()
@@ -2279,24 +2280,137 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     assert start, "the room whose calendar is on is cleanable"
     assert set(tasks._runs) == {"kitchen"}, "only the calendar-on room runs"
 
-    # the run finishes — a real span of cleaning (D-2026-98) — so the
-    # whole-house pass marks every room the robot serves for today, and
-    # the living room's calendar turning on now cannot trigger a second
-    # pass (a pass that never cleaned would hand the room its turn
-    # back — that is D-2026-114, tested separately)
+    # the run is out — and the living room's booking opens mid-pass.
+    # The robot is physically through the whole house right now, so the
+    # pass speaks for the new booking too (D-2026-116). Finishing with a
+    # real span of cleaning (D-2026-98), both rooms are marked for the
+    # day — the living room cannot trigger a second pass (a pass that
+    # never cleaned would hand the room its turn back — that is
+    # D-2026-114, tested separately)
     with frozen_clock("2026-06-22 10:00:00") as clock:
         hass.states.async_set("vacuum.cleaner", "cleaning")
         await coord.force_recompute()
         clock.tick(timedelta(minutes=3))
+        hass.states.async_set("calendar.lr_reinigung", "on")
         await coord.force_recompute()
         hass.states.async_set("vacuum.cleaner", "idle")
         await coord.force_recompute()
         assert tasks._runs == {}
-        hass.states.async_set("calendar.lr_reinigung", "on")
         start.clear()
         await coord.force_recompute()
         await coord.force_recompute()
         assert not start, "a whole-house pass is done for the day (D-2026-70)"
+
+
+async def test_a_room_booked_after_the_pass_keeps_its_turn(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-116: a whole-house pass marks the rooms it speaks for —
+    and only those. A room whose booking opens after the pass returns
+    was not what that pass was sent out for, and it keeps its turn:
+    the kitchen booked for seven in the evening still gets its robot
+    after a pass that left in the morning."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id, retry_min=30, attempts=3, rooms={"study": _STUDY}
+            ),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        hass.states.async_set("calendar.study_cleaning", "off")
+        await coord.force_recompute()
+        assert start, "the booked cellar gets the pass"
+        start.clear()
+
+        # the pass leaves, cleans thoroughly and comes back — the
+        # study was not booked while it was out, so the pass does not
+        # speak for it
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "idle")
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        assert tasks._last_sent.get("study") is None, (
+            "the unbooked room's day mark was never stamped"
+        )
+
+        # the study's own booking opens now — it still gets its robot
+        hass.states.async_set("calendar.study_cleaning", "on")
+        await coord.force_recompute()
+        assert start and set(tasks._runs) == {"study"}, (
+            "a booking that comes after the pass is not swallowed by it"
+        )
+
+
+async def test_a_hand_stopped_run_is_given_up_not_retried(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-116: pause on the robot, then stop — the household ended
+    this run, so the scheduler bows: no automatic second dispatch on
+    the booking, the ``clean_failed`` sensor carries it, and the rooms
+    the pass carried keep their marks. Nobody sends the robot back out
+    behind a stop; the next calendar event opens a fresh cycle."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    failed = "binary_sensor.dynamic_environment_cellar_clean_failed"
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id, retry_min=2, attempts=3, rooms={"study": _STUDY}
+            ),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        hass.states.async_set("calendar.study_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the booked cellar gets the pass"
+        start.clear()
+
+        # a minute of cleaning — below thorough — then the household
+        # presses pause and takes the robot out of service
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        clock.tick(timedelta(seconds=60))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "paused")
+        await coord.force_recompute()
+        assert tasks._runs.get("cellar"), "the pause holds the run"
+        hass.states.async_set("vacuum.roomba", "idle")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks._runs == {}, "the stopped run is over"
+        assert tasks.next_attempt_for("cellar") is None, (
+            "a stop is a decision, not a failure — no retry (D-2026-116)"
+        )
+        assert hass.states.get(failed).state == "on", (
+            "the booking ended unresolved — the sensor carries that"
+        )
+        assert tasks._last_sent.get("study"), (
+            "the room the pass carried keeps its mark — the stop stands"
+        )
+
+        # the calendars stay on and the retry wait passes — nothing moves
+        clock.tick(timedelta(minutes=30))
+        await coord.force_recompute()
+        assert not start, "nobody restarts a robot behind a stop"
+
+        # tomorrow's bookings open a fresh cycle
+        clock.tick(timedelta(days=1))
+        await coord.force_recompute()
+        assert start, "the next booking gets its robot again"
 
 
 async def test_cleaning_respects_room_transitions(hass: HomeAssistant) -> None:

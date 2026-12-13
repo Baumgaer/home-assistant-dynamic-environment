@@ -3633,3 +3633,46 @@ and back: the following room is handed over on the Auto → Away turn,
 the room on its own *Eco* keeps its hold — and the earlier
 `test_room_mode_pick_hands_the_room_back` keeps its teeth: a pick
 *into* Manual still keeps holds, page-turn arm notwithstanding.
+
+## D-2026-116 · A pass speaks for its bookings, and a stop is not a failure
+
+**Context.** Two faces of one live incident. The user stopped the
+shared robot by hand around ten in the morning — and the kitchen,
+booked for 19:00, was never cleaned that day. Reading #1: a
+whole-house pass had mirrored its day mark onto *every* room sharing
+the robot (D-2026-59's anti-multiplication rule) at dispatch, the
+unbooked kitchen included — the morning pass had silently spent the
+evening's booking. Reading #2: the hand stop ended the run below
+thoroughness, and D-2026-94's attempt machinery read it as a robot
+failure — retry after retry against a robot the household had just
+taken out of service.
+
+**Decision.** Two scalings, one on each end of the run.
+
+1. **The pass speaks for its bookings.** The day-mark mirror narrows
+   from *every room sharing the robot* to *the rooms booked at that
+   moment*: `_pass_targets` marks the tried room plus the sharing
+   rooms whose cleaning calendar is on right now (used at dispatch and
+   in the success mark). Parallel calendars still cannot multiply
+   passes — a booking that opens *while the robot is out* rides along
+   on the pass physically in progress, because the success mark
+   re-reads the calendars — and a room booked for later keeps its
+   turn.
+2. **A stopped run is given up, not retried.** A run seen paused by
+   the household (D-2026-97) that then ends below thoroughness was
+   stopped, not broken: `_end_run(stopped=True)` bows to the decision
+   — the booking gives up on the spot (`…_clean_failed` sensor, no
+   automatic second dispatch), the retry cycle is *not* advanced, and
+   the collateral marks the pass carried stay stamped: nobody sends
+   the robot back out behind a stop. Tomorrow's booking starts fresh.
+
+**Verification.** `test_a_room_booked_after_the_pass_keeps_its_turn`
+plays the kitchen case: a thorough morning pass leaves the unbooked
+second room unmarked, and its evening calendar still sends the robot.
+`test_a_hand_stopped_run_is_given_up_not_retried` pauses and stops a
+running pass: no retry, the sensor carries it, the carried room's
+mark stands, half an hour of open calendars moves nothing — and the
+next day's booking gets its robot. `test_cleaning_lock_lives_on_the_robot`
+keeps the anti-multiplication teeth for a booking opened mid-pass, and
+`test_failed_whole_house_pass_gives_the_other_rooms_their_turn`
+(D-2026-114) keeps its for a genuinely failed one.

@@ -160,7 +160,11 @@ own texts the robot says nothing — a cleaning that failed needs no
 audience; it shows on the sensors. The dashboard plans rooms, takes
 them back off and may pause and resume a run in flight: the
 cleaning-queue sensor shows what runs in which order, and a paused
-robot reads `paused` in its room until it goes on.
+robot reads `paused` in its room until it goes on. One robot serving
+several rooms is one whole-house pass — it counts for the rooms booked
+while it is out, and a room booked for later still gets its own run
+(D-2026-116); a run you pause and then stop is a decision, not a
+failure, so the robot is not sent back out behind it.
 
 **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.
