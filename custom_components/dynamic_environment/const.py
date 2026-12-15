@@ -558,6 +558,12 @@ CONF_NIGHT_REST: Final = "night_rest"
 #: assigns them to a configured room (D-2026-26, global exceptions)
 CONF_EXCLUDED_ENTITIES: Final = "excluded_entities"
 
+#: whether the house keeps its own dashboard groups alive: helper
+#: entries for each room's lamps and blinds plus the house-wide
+#: aggregates (D-2026-125)
+CONF_AUTO_GROUPS: Final = "auto_groups"
+DEFAULT_AUTO_GROUPS: Final = True
+
 # ---------------------------------------------------------------------------
 # Persons
 # ---------------------------------------------------------------------------

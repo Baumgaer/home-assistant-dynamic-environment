@@ -424,6 +424,13 @@ class DynamicEnvironmentCoordinator:
             entity_id = state.entity_id
             if entity_id.split(".", 1)[0] not in _AUTO_DOMAINS:
                 continue
+            reg_entry = registry.async_get(entity_id)
+            if reg_entry is not None and reg_entry.platform == "group":
+                # helper groups aggregate devices (D-2026-125) — even
+                # one that sits in the room is no lamp to drive; the
+                # house works on devices, an explicit assignment can
+                # still promote an aggregate on purpose
+                continue
             area_id = area_of(entity_id)
             if area_id is None or area_id not in cfg.areas:
                 continue
@@ -431,10 +438,8 @@ class DynamicEnvironmentCoordinator:
             # then the registry override/original (test fakes, renamed
             # classes) — the earlier of these that says something wins
             devclass = state.attributes.get("device_class")
-            if not devclass:
-                reg_entry = registry.async_get(entity_id)
-                if reg_entry is not None:
-                    devclass = reg_entry.device_class or reg_entry.original_device_class
+            if not devclass and reg_entry is not None:
+                devclass = reg_entry.device_class or reg_entry.original_device_class
             members.setdefault(area_id, {})[entity_id] = devclass
 
         # one robot per floor (D-2026-76): the declared one wins, else the

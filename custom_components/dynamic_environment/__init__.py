@@ -41,6 +41,7 @@ from .const import (
 )
 from .coordinator import DynamicEnvironmentCoordinator
 from .editor import APPLY_AFTER_SAVE_S, async_setup_editor, consume_editor_save
+from .groups import async_sync_groups
 from .models import ConfigError
 from .store import ConfigStore
 
@@ -154,6 +155,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     _prune_stale_entries(hass, entry, coord)
     _place_area_devices(hass, entry, coord)
+    await async_sync_groups(hass, coord)
     _async_register_services(hass)
     entry.async_on_unload(partial(_drop_services, hass))
     await async_setup_editor(hass)

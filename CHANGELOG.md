@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The house keeps its own dashboard groups.** Rooms with two or more
+  lamps or blinds now get a light group and a cover group — real
+  helper entries with brightness and position sliders — plus the
+  house-wide `All Lights` and `All Blinds`, and room groups arrive
+  already inside their room's dashboard. They are ordinary helpers,
+  created and edited through Home Assistant's own group flows:
+  membership follows the configuration, retired groups retire with it,
+  and a group you made by hand is never touched. The house never
+  adopts its own aggregates back as devices; `auto_groups: false` in
+  the global configuration sweeps them away (D-2026-125).
 - **Ferien and Kino — two more ways to live in the house.** `Holiday`
   on the house select is declared long absence: the deep heating
   setback at once without the Away ladder's trip graces, nothing about

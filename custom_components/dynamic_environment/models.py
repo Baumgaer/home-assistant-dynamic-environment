@@ -24,6 +24,7 @@ from .const import (
     CHANNEL_GRANTS_DEFAULT,
     CLASS_INHABITED,
     CONF_AREAS,
+    CONF_AUTO_GROUPS,
     CONF_BLOCKED_MESSAGE,
     CONF_BOUNDS,
     CONF_CHANNEL_GRANTS,
@@ -65,6 +66,7 @@ from .const import (
     CONF_WINDOWS,
     CONF_ZONES,
     CONFIG_VERSION,
+    DEFAULT_AUTO_GROUPS,
     DEFAULT_CONSIDERATION_MAX_MIN,
     DEFAULT_DEMOTE_AFTER_MIN,
     DEFAULT_MANUAL_RELEASE_H,
@@ -656,6 +658,10 @@ class GlobalConfig:
     #: entities the user opted out of the framework (D-2026-26) — the
     #: runtime skips them even though their HA area is configured
     excluded_entities: list[str] = field(default_factory=list)
+    #: the house keeps its own dashboard groups alive (D-2026-125):
+    #: helper entries for the rooms' lamps and blinds, plus the
+    #: house-wide aggregates — recreated, updated and retired on setup
+    auto_groups: bool = DEFAULT_AUTO_GROUPS
     #: house-wide zone definitions (D-2026-74); the lights live in the
     #: rooms' entity settings, so this only carries presence + sleep
     zones: dict[str, ZoneConfig] = field(default_factory=dict)
@@ -946,6 +952,7 @@ _GLOBAL_SCHEMA = vol.Schema(
             str: vol.Any(str, int, float, bool)
         },
         vol.Optional(CONF_EXCLUDED_ENTITIES, default=list): [_ENTITY_ID],
+        vol.Optional(CONF_AUTO_GROUPS, default=DEFAULT_AUTO_GROUPS): bool,
         vol.Optional(CONF_ZONES, default=dict): {_zone_key: _GLOBAL_ZONE_SCHEMA},
         vol.Optional(CONF_FLOORS, default=dict): {str: _FLOOR_SCHEMA},
     }
@@ -1227,6 +1234,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         speaker_service=g[CONF_SPEAKER_SERVICE],
         speaker_data=dict(g[CONF_SPEAKER_DATA]),
         excluded_entities=list(g[CONF_EXCLUDED_ENTITIES]),
+        auto_groups=g[CONF_AUTO_GROUPS],
         zones={
             name: ZoneConfig(
                 presence=list(z["presence"]),
@@ -1374,6 +1382,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_SPEAKER_SERVICE: config.global_.speaker_service,
             CONF_SPEAKER_DATA: dict(config.global_.speaker_data),
             CONF_EXCLUDED_ENTITIES: list(config.global_.excluded_entities),
+            CONF_AUTO_GROUPS: config.global_.auto_groups,
             CONF_ZONES: {
                 name: {
                     "presence": list(z.presence),

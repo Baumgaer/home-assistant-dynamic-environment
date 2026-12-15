@@ -246,6 +246,10 @@ exactly this way, which is also how a baseline is switched off._
 Entry "Dynamic Environment"
 ├─ global
 │  ├─ weather_entity, security_entity (optional entities)
+│  ├─ auto_groups: bool (default true — the house maintains its own
+│  │   dashboard group helpers: rooms' lamps and blinds, plus the
+│  │   house-wide aggregates; helper entries walked through the core
+│  │   group config flow, marked with our unique id, D-2026-125)
 │  ├─ night_rest: [start, end] · consideration_max_min
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ time_profiles: [{ start, end, mode, when?, unless? }]

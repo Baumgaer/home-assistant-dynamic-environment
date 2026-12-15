@@ -3946,3 +3946,56 @@ room that provably knows better gets to say so.
 **Verification.** `test_a_sleeping_room_quotes_its_own_night` freezes
 Monday seven — house `Morning`, bedroom `Sleep` — and lets the room
 join the morning the second the bed empties.
+
+## D-2026-125 · The house keeps its own dashboard groups
+
+**Context.** The integration knows which lamps belong to a room, which
+blinds, who opted out and who retired — and the dashboard wants
+exactly that knowledge as control entities: a room light group with a
+brightness slider, a cover group with a position slider, a house-wide
+"all lamps". Hand-building helpers per room duplicates the world model
+and rots on the first config change. Spook was the first idea (its
+`group.set_members` family can change members at runtime) — but those
+services only *edit existing* helpers, never create them; Spook's own
+helper-creation feature is an AI-assistant tool, not a callable
+service. What Spook's source does prove, though: driving a helper's
+config flow from code is a workable mechanism.
+
+**Decision.** `groups.py` maintains the groups as ordinary Home
+Assistant helper entries, walked through the core `group` integration's
+own config flow — creation through the user flow, membership updates
+through the options flow (which reloads the helper by design). That
+keeps every group a normal citizen: editable in the UI, visible to
+automations, real sliders, and if the mechanism ever breaks the groups
+merely stop following — they keep working. Ownership is a unique id of
+ours on each entry (`dynamic_environment:<entry>:group:<key>`); a sync
+creates what the configuration asks for, updates membership when it
+drifts (surviving members keep the order the user gave them), retires
+groups whose room dropped below two members or left the config, and
+never touches an unmarked entry. Rooms with fewer than two members of a
+kind get no group; aggregates ("All Lights", "All Blinds" / "Alle
+Lampen", "Alle Rollos" — titles follow the server language, since a
+helper's title is what the dashboard shows) collect the rest. Room
+groups find their room's dashboard through an entity-registry listener;
+attribution at that moment runs on the plan title (single-use), because
+the entity can be born a beat before its entry gets marked. The flag is
+global `auto_groups: true` by default; off sweeps the marked entries.
+
+Two doctrines came out of it. **The house never adopts its own
+aggregates**: helper groups are made of devices the house already
+drives, so auto-discovery passes over every `platform == "group"`
+entity — a group is a second way to touch the lamps, never a lamp
+itself (an explicit per-entity assignment can still promote one on
+purpose). And **no climate groups**: the core group integration has no
+climate helper, so thermostats stay individual; the honest limit beats
+a fake.
+
+**Verification.** `test_dashboard_groups_bloom_around_the_house` pins
+the four groups of the test house, the slider behaviour, the room
+placement and the no-adoption rule; `test_groups_follow_a_config_change`,
+`test_groups_can_be_switched_off` and
+`test_groups_never_touch_someones_own_group` pin the sync's three other
+promises. The integration test harness sets up `light` and `cover`
+before every test: the helper platforms would otherwise set up the real
+domains mid-test and replace the mocked services — the collision only
+existed because the groups are real now, which is the point.

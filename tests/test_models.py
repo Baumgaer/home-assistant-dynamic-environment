@@ -432,3 +432,17 @@ def test_wake_band_validation() -> None:
     raw["global"]["persons"][0]["wake_times"] = [{"days": [], "start": "07:00"}]
     with pytest.raises(ConfigError):
         parse(raw)
+
+
+def test_auto_groups_round_trip() -> None:
+    """D-2026-125: the dashboard-group flag defaults on and survives
+    the parse-dump round trip."""
+    from sample_config import raw_for_test_house
+
+    assert parse(raw_for_test_house()).global_.auto_groups is True
+
+    raw = raw_for_test_house()
+    raw["global"]["auto_groups"] = False
+    dumped = dump(parse(raw))
+    assert dumped["global"]["auto_groups"] is False
+    assert parse(dumped).global_.auto_groups is False

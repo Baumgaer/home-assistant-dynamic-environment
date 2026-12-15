@@ -38,6 +38,7 @@ from custom_components.dynamic_environment.const import (
 from custom_components.dynamic_environment.coordinator import (
     DynamicEnvironmentCoordinator,
 )
+from custom_components.dynamic_environment.groups import async_sync_groups
 
 
 @pytest.fixture(autouse=True)
@@ -47,7 +48,12 @@ def _enable_custom_integrations(enable_custom_integrations) -> Generator[None]:
 
 @pytest.fixture(autouse=True)
 async def _base_platforms(hass: HomeAssistant) -> None:
+    # light and cover are set up before any test so the mocked services
+    # always sit on top: the dashboard groups (D-2026-125) create real
+    # helper entities, whose setup would otherwise replace the mocks
     assert await async_setup_component(hass, "persistent_notification", {})
+    assert await async_setup_component(hass, "light", {})
+    assert await async_setup_component(hass, "cover", {})
 
 
 def seed_entity_states(hass: HomeAssistant, raw: dict) -> None:
@@ -5970,3 +5976,122 @@ def test_condition_stack_config_round_trip() -> None:
         "mode": "Sleep",
         "entity": "scene.kitchen_night",
     }
+
+
+# ----------------------------------------------- dashboard groups (D-2026-125)
+
+
+async def test_dashboard_groups_bloom_around_the_house(hass: HomeAssistant) -> None:
+    """D-2026-125: rooms with two or more lamps or blinds get a helper
+    group, the whole house gets its aggregates - and a group lights up
+    with its members."""
+    ar.async_get(hass).async_get_or_create("Living Room")
+    await setup_de(hass)
+    entries = hass.config_entries.async_entries("group")
+    titles = sorted(e.options["name"] for e in entries)
+    assert titles == sorted(
+        ["Living Room Lights", "Kitchen Blinds", "All Lights", "All Blinds"]
+    )
+    # the one-lamp room and the lampless hallway get no group
+    assert "Kitchen Lights" not in titles
+    assert "Hallway Lights" not in titles
+    # everything carries our mark, so a later sync recognizes its own
+    assert all((e.unique_id or "").startswith(f"{DOMAIN}:") for e in entries)
+
+    group = hass.states.get("light.living_room_lights")
+    assert group is not None
+    assert sorted(group.attributes["entity_id"]) == [
+        "light.lr_ceiling",
+        "light.lr_floor_lamp",
+    ]
+    # members at rest - the group reads off (its seed state was unknown)
+    hass.states.async_set("light.lr_ceiling", "off")
+    hass.states.async_set("light.lr_floor_lamp", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.living_room_lights").state == "off"
+    hass.states.async_set("light.lr_ceiling", "on")
+    await hass.async_block_till_done()
+    assert hass.states.get("light.living_room_lights").state == "on"
+
+    # the room's group found the room's dashboard on its own
+    from homeassistant.helpers import entity_registry as er
+
+    reg = er.async_get(hass)
+    assert reg.async_get("light.living_room_lights").area_id == "living_room"
+    assert reg.async_get("light.all_lights").area_id is None
+
+    # ...yet the house never adopts its own aggregates: the group sits
+    # in the room, but no role claims it (D-2026-125)
+    coord = coord_of(hass)
+    coord._apply_auto()
+    assert coord.config.areas["living_room"].role("main_light") == [
+        "light.lr_ceiling",
+        "light.lr_floor_lamp",
+    ]
+
+
+async def test_groups_follow_a_config_change(hass: HomeAssistant) -> None:
+    """D-2026-125: membership moves when the configuration moves, and a
+    group that dropped below two members retires."""
+    await setup_de(hass)
+    coord = coord_of(hass)
+    coord.config.areas["living_room"].roles["main_light"] = ["light.lr_ceiling"]
+    await async_sync_groups(hass, coord)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.living_room_lights") is None
+    keys = {
+        (e.unique_id or "").rsplit(":", 1)[-1]
+        for e in hass.config_entries.async_entries("group")
+    }
+    assert "living_room|light" not in keys
+    # All Lights shrank to the two lamps the house still has
+    aggregate = next(
+        e
+        for e in hass.config_entries.async_entries("group")
+        if (e.unique_id or "").endswith("group:house|light")
+    )
+    assert aggregate.options["entities"] == [
+        "light.kitchen_ceiling",
+        "light.lr_ceiling",
+    ]
+
+
+async def test_groups_can_be_switched_off(hass: HomeAssistant) -> None:
+    """D-2026-125: ``auto_groups: false`` creates nothing; switching it
+    back on blooms the groups, switching it off sweeps them away."""
+    raw = raw_for_test_house()
+    raw["global"]["auto_groups"] = False
+    await setup_de(hass, raw)
+    assert hass.config_entries.async_entries("group") == []
+
+    coord = coord_of(hass)
+    coord.config.global_.auto_groups = True
+    await async_sync_groups(hass, coord)
+    await hass.async_block_till_done()
+    assert hass.states.get("light.all_lights") is not None
+
+    coord.config.global_.auto_groups = False
+    await async_sync_groups(hass, coord)
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_entries("group") == []
+
+
+async def test_groups_never_touch_someones_own_group(hass: HomeAssistant) -> None:
+    """D-2026-125: a helper the user made by hand carries no mark of
+    ours - the sync leaves it alone."""
+    await setup_de(hass)
+    flow = await hass.config_entries.flow.async_init(
+        "group", context={"source": "user"}
+    )
+    flow = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"next_step_id": "light"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {"name": "Reading Nook", "entities": ["light.lr_floor_lamp"]}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+    foreign = result["result"].entry_id
+    await async_sync_groups(hass, coord_of(hass))
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_get_entry(foreign) is not None
