@@ -1174,17 +1174,48 @@ class DynamicEnvironmentCoordinator:
         self.house.mode, self.house.source = modes_engine.resolve_house_mode(
             source, now
         )
+        # hypothetical mode (D-2026-120): what Auto would decide right
+        # now — the house select's word and every room's own pick are
+        # not asked; alarm, time and presence rule alone. One theory,
+        # quoted by the house and by every room's sensor, so an actual
+        # Manual or Focus in a room always stands beside what the
+        # system would have made of the moment.
+        self.house.hypothetical_mode, self.house.hypothetical_source = (
+            modes_engine.resolve_house_mode(
+                modes_engine.HouseSourceState(
+                    select_value=modes_engine.MODE_AUTO,
+                    alarm_mode=source.alarm_mode,
+                    time_profiles=source.time_profiles,
+                    at_home=source.at_home,
+                ),
+                now,
+            )
+        )
         # sleep gate (D-2026-42): a still-running bedroom speaker, say,
         # defers the time/alarm-driven switch into Sleep; entering Sleep by
         # hand is never blocked. Once the gate clears the switch happens —
-        # the gates speak the full condition stack (D-2026-111).
-        if (
-            self.house.mode == "Sleep"
-            and self.house.source in ("time", "alarm")
-            and self._gates_hold("house", cfg.global_.sleep_gate, now)
-        ):
-            self.house.mode = "Auto" if self.house.at_home else "Away"
-            self.house.source = "gate"
+        # the gates speak the full condition stack (D-2026-111). The gate
+        # belongs to Auto's decision, so it defers the hypothetical theory
+        # too — from the very same reading, one per pass (D-2026-120).
+        real_sleep = self.house.mode == "Sleep" and self.house.source in (
+            "time",
+            "alarm",
+        )
+        hypo_sleep = (
+            self.house.hypothetical_mode == "Sleep"
+            and self.house.hypothetical_source in ("time", "alarm")
+        )
+        if real_sleep or hypo_sleep:
+            held = self._gates_hold("house", cfg.global_.sleep_gate, now)
+            if held:
+                if real_sleep:
+                    self.house.mode = "Auto" if self.house.at_home else "Away"
+                    self.house.source = "gate"
+                if hypo_sleep:
+                    self.house.hypothetical_mode = (
+                        "Auto" if self.house.at_home else "Away"
+                    )
+                    self.house.hypothetical_source = "gate"
         # mode scripts (D-2026-41): fire on *entering* a mode — whatever
         # walked us in, including Auto's own progression through the day.
         # The first dispatch after setup/reload only records the baseline.

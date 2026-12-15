@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CLASS_TRANSIT, DOMAIN, DOMAIN_TASKS
+from .const import DOMAIN, DOMAIN_TASKS
 from .coordinator import DynamicEnvironmentCoordinator
 from .engine.timeutil import in_window, minutes_of
 from .entities import DEEntityBase, async_precreate
@@ -32,10 +32,11 @@ async def async_setup_entry(
     coord: DynamicEnvironmentCoordinator = hass.data[DOMAIN]["entries"][entry.entry_id]
     entities: list[SensorEntity] = [
         HouseSourceSensor(coord),
+        HouseHypotheticalModeSensor(coord),
         HouseDiagnosticsSensor(coord),
         CleaningQueueSensor(coord),
     ]
-    for area_id, area in coord.config.live_areas().items():
+    for area_id in coord.config.live_areas():
         entities.extend(
             [
                 AreaLuxSensor(coord, area_id),
@@ -45,11 +46,10 @@ async def async_setup_entry(
                 LastCleanSensor(coord, area_id),
                 NextAttemptSensor(coord, area_id),
                 CleaningStateSensor(coord, area_id),
+                HypotheticalModeSensor(coord, area_id),
                 AreaDiagnosticsSensor(coord, area_id),
             ]
         )
-        if area.area_class == CLASS_TRANSIT:
-            entities.append(DerivedModeSensor(coord, area_id))
     async_precreate(hass, entry, "sensor", entities)
     async_add_entities(entities)
 
@@ -69,26 +69,59 @@ class HouseSourceSensor(DEEntityBase, SensorEntity):
         return self.coord.house.source
 
 
-class DerivedModeSensor(DEEntityBase, SensorEntity):
-    """The derived mode of a transit area (read-only twin of the select)."""
+class HypotheticalModeSensor(DEEntityBase, SensorEntity):
+    """The mode Auto would decide right now for this room (D-2026-120).
 
-    _attr_icon = "mdi:call-split"
+    One theory rules the house, so every room quotes the same state —
+    its value lies in standing beside the room's own select: actual
+    *Manual* or *Focus* versus what time, presence and alarm would
+    have made of the moment. ``source`` names the decider.
+    """
+
+    _attr_icon = "mdi:auto-mode"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
         super().__init__(
             coord,
-            f"{area_id}:derived",
-            "derived_mode",
+            f"{area_id}:hypothetical",
+            "hypothetical_mode",
             area_id,
-            "derived",
-            "mode",
+            "hypothetical",
             area_id=area_id,
         )
         self._area_id = area_id
 
     @property
     def native_value(self) -> str:
-        return self.coord.areas[self._area_id].mode
+        return self.coord.house.hypothetical_mode
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"source": self.coord.house.hypothetical_source}
+
+
+class HouseHypotheticalModeSensor(DEEntityBase, SensorEntity):
+    """The same Auto theory at house level (D-2026-120) — the house
+    select shows *Auto*; this shows what Auto currently means."""
+
+    _attr_icon = "mdi:auto-mode"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
+        super().__init__(
+            coord,
+            "house:hypothetical",
+            "house_hypothetical_mode",
+            "house_mode",
+            "hypothetical",
+        )
+
+    @property
+    def native_value(self) -> str:
+        return self.coord.house.hypothetical_mode
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"source": self.coord.house.hypothetical_source}
 
 
 class AreaLuxSensor(DEEntityBase, SensorEntity):

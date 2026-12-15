@@ -23,6 +23,14 @@ waits — the source reads `gate` and the mode stays what it was. Pick
 `Sleep` yourself on the select and the gate is skipped: a hand-picked
 mode never waits.
 
+**Hypothetical mode.** The selects tell you a room's *will*;
+`sensor.dynamic_environment_house_mode_hypothetical` and the matching
+sensor on every room tell you what **Auto** would decide right now —
+alarm, time and presence, the sleep gate included, every select unheard
+(D-2026-120). Where a room went its own way (*Manual*, an explicit
+mode), its sensor still quotes the theory; actual and hypothetical
+disagreeing is exactly the room's own will showing.
+
 **Mode scripts.** Entering any mode fires its script or scene (the mode
 scripts list) — including when the house slips into the mode by itself.
 One script per mode: entering the mode is the whole trigger, and what

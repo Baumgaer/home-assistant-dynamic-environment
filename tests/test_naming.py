@@ -27,13 +27,14 @@ EXPECTED_KEYS = {
     "switch": {f"domain_{domain}" for domain in V1_DOMAINS},
     "sensor": {
         "house_mode_source",
-        "derived_mode",
+        "hypothetical_mode",
+        "house_hypothetical_mode",
         "lux",
         "occupied_for",
         "away_in",
         "reheat_rate",
     },
-    "binary_sensor": {"occupied", "consideration", "sleeping", "override"},
+    "binary_sensor": {"occupied", "consideration", "override"},
 }
 
 

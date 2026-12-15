@@ -116,6 +116,8 @@ async def test_setup_creates_named_entities(hass: HomeAssistant) -> None:
         ("switch.dynamic_environment_kitchen_heating", "off"),
         ("binary_sensor.dynamic_environment_living_room_occupied", "off"),
         ("sensor.dynamic_environment_house_mode_source", "presence"),
+        ("sensor.dynamic_environment_house_mode_hypothetical", None),
+        ("sensor.dynamic_environment_living_room_hypothetical", None),
     ]:
         state = hass.states.get(entity_id)
         assert state is not None, f"missing {entity_id}"
@@ -149,6 +151,12 @@ async def test_translated_display_names(
             "Living Room Expected Away In"
         ),
         "sensor.dynamic_environment_house_mode_source": "House Mode Source",
+        "sensor.dynamic_environment_living_room_hypothetical": (
+            "Living Room Hypothetical Mode"
+        ),
+        "sensor.dynamic_environment_house_mode_hypothetical": (
+            "House Hypothetical Mode"
+        ),
     }
     for entity_id, name in expected.items():
         state = hass.states.get(entity_id)
@@ -288,17 +296,20 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
     await setup_de(hass, raw)
     coord = coord_of(hass)
 
-    # alarm entity is watched, sleeping starts out off
+    # alarm entity is watched, sleeping starts out off (D-2026-24; the
+    # sleeping *binary sensor* was retired in D-2026-120 — the fact
+    # lives on for the wake logic, it just speaks no entity any more)
     assert "binary_sensor.alex_alarm" in coord._watched
     assert not coord.areas["living_room"].sleeping
-    sleeping_entity = "binary_sensor.dynamic_environment_living_room_sleeping"
-    assert hass.states.get(sleeping_entity).state == "off"
+    assert (
+        hass.states.get("binary_sensor.dynamic_environment_living_room_sleeping")
+        is None
+    )
 
     # occupied bed side → someone sleeps here (exercises the wake-state loop)
     hass.states.async_set("binary_sensor.bed_left", "on")
     await coord.force_recompute()
     assert coord.areas["living_room"].sleeping
-    assert hass.states.get(sleeping_entity).state == "on"
 
     # occupied sleep zone keeps the area asleep without a person bed
     hass.states.async_set("binary_sensor.bed_left", "off")
@@ -307,7 +318,6 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
     hass.states.async_set("binary_sensor.sofa_zone", "on")
     await coord.force_recompute()
     assert coord.areas["living_room"].sleeping
-    assert hass.states.get(sleeping_entity).state == "on"
 
     # alarm goes off in the bedroom → night is over: away expected now
     hass.states.async_set("binary_sensor.alex_alarm", "on")
@@ -2827,6 +2837,69 @@ async def test_sleep_gate_delays_sleep_until_media_stops(
     assert coord.house.source == "time"
     await hass.async_block_till_done()  # the entering-script task was spawned
     assert len(goodnight) == 2  # once by hand, once through the opened gate
+
+
+async def test_hypothetical_mode_quotes_what_auto_would_decide(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-120: house and every room carry a sensor that speaks the
+    theory of Auto — alarm, time and presence alone, every select unheard.
+    Reality (manual picks, room overrides) may deviate; the theory does
+    not care. The sleep gate belongs to Auto's decision, so it defers
+    the theory too."""
+    now_min = dt_util.now().hour * 60 + dt_util.now().minute
+    lo, hi = (now_min - 60) % 1440, (now_min + 60) % 1440
+    raw = raw_for_test_house()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": f"{lo // 60:02d}:{lo % 60:02d}",
+            "end": f"{hi // 60:02d}:{hi % 60:02d}",
+            "mode": "Sleep",
+        }
+    ]
+    raw["global"]["sleep_gate"] = [
+        {"entity": "media_player.living_room", "state": "playing"}
+    ]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("media_player.living_room", "playing")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    hall_sensor = "sensor.dynamic_environment_hallway_hypothetical"
+
+    # select Auto, gate holding: reality and theory both stand at Auto,
+    # and both say *why* — the gate
+    assert hass.states.get(house_sensor).state == "Auto"
+    assert hass.states.get(house_sensor).attributes["source"] == "gate"
+    assert hass.states.get(room_sensor).state == "Auto"
+
+    # manual Sleep outranks the gate in reality — the theory lets the
+    # gate have its way, because the gate is Auto's own decision
+    coord.async_set_select(None, "Sleep")
+    await coord.force_recompute()
+    assert coord.house.mode == "Sleep"
+    assert hass.states.get(house_sensor).state == "Auto"
+    assert hass.states.get(house_sensor).attributes["source"] == "gate"
+
+    # a room that speaks its own word still hears the same theory
+    coord.async_set_select("living_room", "Focus")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].mode == "Focus"
+    assert hass.states.get(room_sensor).state == "Auto"
+
+    # the gate clears — Auto's theory becomes Sleep, transit rooms
+    # carry the sensor too, and the retired twins are gone
+    hass.states.async_set("media_player.living_room", "idle")
+    await coord.force_recompute()
+    assert hass.states.get(house_sensor).state == "Sleep"
+    assert hass.states.get(house_sensor).attributes["source"] == "time"
+    assert hass.states.get(hall_sensor).state == "Sleep"
+    assert hass.states.get("sensor.dynamic_environment_hallway_derived_mode") is None
+    assert (
+        hass.states.get("binary_sensor.dynamic_environment_living_room_sleeping")
+        is None
+    )
 
 
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:

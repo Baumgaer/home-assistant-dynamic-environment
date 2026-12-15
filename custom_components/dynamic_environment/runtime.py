@@ -83,6 +83,10 @@ class HouseRuntime:
     select_value: str = "Auto"
     mode: str = "Auto"
     source: str = "presence"
+    #: what Auto would decide right now, the selects' words unheard
+    #: (D-2026-120) — the one theory every room's sensor can quote
+    hypothetical_mode: str = "Auto"
+    hypothetical_source: str = "presence"
     at_home: bool = False
     security_mode: str | None = None
     elevation: float | None = None

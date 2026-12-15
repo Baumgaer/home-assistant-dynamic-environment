@@ -163,8 +163,11 @@
       "house_mode_source": {
         "name": "Hausmodus-Quelle"
       },
-      "derived_mode": {
-        "name": "Abgeleiteter Modus"
+      "hypothetical_mode": {
+        "name": "Hypothetischer Modus"
+      },
+      "house_hypothetical_mode": {
+        "name": "Hypothetischer Hausmodus"
       },
       "lux": {
         "name": "Helligkeit"
@@ -211,9 +214,6 @@
       },
       "override": {
         "name": "Manuelle Übersteuerung"
-      },
-      "sleeping": {
-        "name": "Schlafend"
       },
       "clean_failed": {
         "name": "Reinigung fehlgeschlagen"

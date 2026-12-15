@@ -163,8 +163,11 @@
       "house_mode_source": {
         "name": "House Mode Source"
       },
-      "derived_mode": {
-        "name": "Derived Mode"
+      "hypothetical_mode": {
+        "name": "Hypothetical Mode"
+      },
+      "house_hypothetical_mode": {
+        "name": "House Hypothetical Mode"
       },
       "lux": {
         "name": "Brightness"
@@ -211,9 +214,6 @@
       },
       "override": {
         "name": "Manual Override"
-      },
-      "sleeping": {
-        "name": "Sleeping"
       },
       "clean_failed": {
         "name": "Cleaning Failed"

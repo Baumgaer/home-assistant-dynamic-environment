@@ -33,7 +33,6 @@ async def async_setup_entry(
             [
                 AreaOccupiedSensor(coord, area_id),
                 Consideration(coord, area_id),
-                Sleeping(coord, area_id),
                 Override(coord, area_id),
                 CleanFailed(coord, area_id),
             ]
@@ -78,27 +77,6 @@ class Consideration(DEEntityBase, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coord.areas[self._area_id].consideration.active
-
-
-class Sleeping(DEEntityBase, BinarySensorEntity):
-    """Someone sleeps in this area (D-2026-24)."""
-
-    _attr_icon = "mdi:bed"
-
-    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
-        super().__init__(
-            coord,
-            f"{area_id}:sleeping",
-            "sleeping",
-            area_id,
-            "sleeping",
-            area_id=area_id,
-        )
-        self._area_id = area_id
-
-    @property
-    def is_on(self) -> bool:
-        return self.coord.areas[self._area_id].sleeping
 
 
 class Override(DEEntityBase, BinarySensorEntity):

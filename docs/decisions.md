@@ -3755,3 +3755,35 @@ decide how announcements are played. Only the redundant picker left.
 role-or-auto-discovery lookup, which still answers exactly as before;
 the panel render check keeps the notifications card rendering without
 the row.
+
+## D-2026-120 · A theory every room can quote
+
+**Context.** The selects speak a room's *will*, never the decision:
+the house select reads `Auto` while Auto is busy deciding, an
+inhabited room reads *Follow house* no matter where the house walks
+it. The resolved mode lived only in the diagnostics attributes, and
+the one exposed twin — the transit rooms' *derived* sensor — covered
+just those rooms. The `sleeping` binary sensor had grown just as
+hollow: it asks for a bed side or an occupied sleep zone, so in a
+house without bed sensors it never left `off`, and asleep-or-not is
+answered more honestly by the mode itself (one mode at a time — the
+select has always said so).
+
+**Decision.** A **hypothetical mode** sensor on the house and on
+every room: the mode Auto would decide *right now* — alarm, time and
+presence alone, every select unheard, the sleep gate included (it is
+Auto's own decision, deferred from the very same reading). One theory
+rules the house, so every room quotes the same state; its worth is
+the contrast beside each room's own select, where actual *Manual* or
+*Focus* meets what the moment would have made of itself. The sensor
+replaces the transit-only derived sensor and retires the `sleeping`
+binary sensor. The facts stay — `area.sleeping` keeps deferring the
+morning blinds, `area.derived_mode` keeps serving rules; only their
+entity voices changed.
+
+**Verification.** `test_hypothetical_mode_quotes_what_auto_would_decide`
+holds the gate and pins theory and source, lets manual Sleep outrank
+the gate in reality while the theory defers, carries a room's own
+*Focus* beside the shared theory and buries both retired entities;
+`test_sleeping_zone_and_alarm_end_the_night` now pins the fact
+without its sensor.

@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **A hypothetical mode — what Auto would decide right now.** The
+  house and every room gained a sensor that quotes the theory: the
+  mode alarm, time and presence would make of this very moment, the
+  sleep gate included — unheard of any select. The house select may
+  read `Auto`, a room may stand on *Manual* or its own *Focus*; the
+  sensor still says what the moment would have been, and its `source`
+  says who decided (D-2026-120).
 - **A snooze for the alarm clock.** A person's alarm can now carry a
   snooze in minutes: when it rings, the night **holds** for that many
   minutes from the first ring — past your wake time too — so the blinds
@@ -71,6 +78,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   in its device list and serve as its speakers by themselves; an
   explicitly stored speaker role keeps working exactly as before
   (D-2026-119).
+
+### Removed
+- **The *Sleeping* sensor has retired.** It only ever lit where a bed
+  side or an occupied sleep zone reported — without bed sensors it
+  never left `off` — and asleep-or-not is answered more honestly by
+  the mode itself. The new hypothetical mode sensor takes its place
+  (D-2026-120); the underlying fact still rules the morning blinds
+  and speaks in rules.
+- **The transit rooms' *Derived mode* sensor merged** into the
+  hypothetical mode sensor — one mode-sensor kind, every room
+  (D-2026-120).
 
 ### Fixed
 - **The robot no longer cleans the calendar.** Two faces of one live
