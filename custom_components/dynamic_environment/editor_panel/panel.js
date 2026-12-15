@@ -456,6 +456,13 @@ details[open] > summary .de-caret { transform:none; }
 
 /* footer */
 .de-addRow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0 20px; }
+/* mode script rows (D-2026-118): fixed-width mode select, the picker
+   filling the line, delete at its end — every row starts its picker at
+   the same pixel, so the list reads as one column */
+.de-scriptRow { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+.de-scriptRow .de-pick { flex:1 1 240px; }
+.de-scriptMode { flex:none; width:170px; min-width:170px; }
+@media (max-width:560px) { .de-scriptMode { width:100%; } }
 /* the gate rows live inside popups now — the sheet is their container,
    they need no frame of their own */
 .de-gateRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0;
@@ -470,8 +477,6 @@ details[open] > summary .de-caret { transform:none; }
 .de-condCard { margin:6px 0; }
 .de-condLeaf .de-expCaret { visibility:hidden; }
 .de-condKids { display:flex; flex-direction:column; }
-.de-condWhen { margin:0 0 8px 14px; }
-.de-condWhenAdd { margin:0 0 8px 14px; opacity:.8; }
 .de-combo { display:inline-flex; }
 .de-combo input { min-width:120px; }
 /* the condition palette — the automation editor's target dialog: search,
@@ -2717,23 +2722,34 @@ class DynamicEnvironmentEditor extends HTMLElement {
   /// mode-script rows — one list builder for the house and every room
   /// (D-2026-41, per-room D-2026-111); each row may grow a condition
   /// that refines when the script runs, edited in the same popups
-  _modeScriptRows(list) {
+  _modeScriptRows(list, afterDraw) {
+    // one script per mode (D-2026-118): entering a mode is the whole
+    // trigger and the mode's *when* is the integration's own call, so a
+    // row carries no condition — and a mode already bound to another
+    // row leaves the choice, so the same mode can never be picked twice.
     const meta = this._state.cfg.meta;
     const box = document.createElement("div");
+    box.classList.add("de-scriptList");
+    const modeLabel = (m) => this._t(`entity.select.house_mode.state.${m}`, m);
+    const freeMode = () => meta.modes.find((m) => !list.some((r) => r.mode === m));
     const draw = () => {
       box.replaceChildren();
       list.forEach((row, i) => {
-        const line = el("div", { class: "de-addRow" });
-        line.appendChild(
-          selectBox(
-            meta.modes.map((m) => ({ id: m, label: m })),
-            row.mode || "Sleep",
-            (v) => {
-              row.mode = v;
-              this._cfgDirty();
-            }
-          )
+        const line = el("div", { class: "de-scriptRow" });
+        const taken = new Set(list.filter((_, j) => j !== i).map((r) => r.mode));
+        const sel = selectBox(
+          meta.modes
+            .filter((m) => !taken.has(m))
+            .map((m) => ({ id: m, label: modeLabel(m) })),
+          row.mode || "Sleep",
+          (v) => {
+            row.mode = v;
+            this._cfgDirty();
+            draw();
+          }
         );
+        sel.classList.add("de-scriptMode");
+        line.appendChild(sel);
         line.appendChild(
           this._entityPicker({
             value: row.entity || "",
@@ -2746,69 +2762,43 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
         line.appendChild(
-          (() => {
-            const del = iconButton(
-              "mdi:delete-outline",
-              () => {
-                list.splice(i, 1);
-                this._cfgDirty();
-                draw();
-              },
-              this._t("editor.delete", "Delete")
-            );
-            del.style.marginLeft = "auto";
-            return del;
-          })()
+          iconButton(
+            "mdi:delete-outline",
+            () => {
+              list.splice(i, 1);
+              this._cfgDirty();
+              draw();
+            },
+            this._t("editor.delete", "Delete")
+          )
         );
         box.appendChild(line);
-        if (row.when) {
-          const when = el("div", { class: "de-condWhen" });
-          when.appendChild(
-            el("span", {
-              class: "de-gateWord",
-              text: this._t("editor.mode_script_when", "only when"),
-            })
-          );
-          when.appendChild(
-            this._condCard(
-              row.when,
-              () => {
-                delete row.when;
-                this._cfgDirty();
-                draw();
-              },
-              () => this._condEditSheet(row.when, draw)
-            )
-          );
-          box.appendChild(when);
-        } else {
-          box.appendChild(
-            button(
-              "mdi:plus " + this._t("editor.mode_script_when_add", "Add condition"),
-              {
-                class: "de-text de-condWhenAdd",
-                onclick: () =>
-                  this._condPickSheet((made) => {
-                    row.when = made;
-                    this._cfgDirty();
-                    draw();
-                    this._condEditSheet(row.when, draw);
-                  }),
-              }
-            )
-          );
-        }
       });
+      if (afterDraw) afterDraw();
     };
     draw();
-    return { box, draw };
+    return {
+      box,
+      draw,
+      // the add button hands out a free mode and bows out once every
+      // mode has its one script (D-2026-118)
+      add: () => {
+        const mode = freeMode();
+        if (mode === undefined) return;
+        list.push({ mode, entity: "" });
+        this._cfgDirty();
+        draw();
+      },
+      isFull: () => freeMode() === undefined,
+    };
   }
 
   _globalScriptsCard() {
     const z = this._state;
     const g = z.cfg.config.global;
-    // mode scripts (D-2026-41): run a script the moment the house enters
-    // a mode — including the modes Auto walks into on its own
+    // mode scripts (D-2026-41/118): one script per mode, fired the
+    // moment the house enters it — including the modes Auto walks
+    // into on its own; what happens then is the script's decision
     const card = this._card(
       "global.scripts",
       "mdi:script-text-outline",
@@ -2829,23 +2819,22 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-sectionHelp",
         text: this._t(
           "editor.mode_scripts_help",
-          "Scripts or scenes that run whenever the house enters a mode — also when Auto walks into it on its own."
+          "One script or scene per mode, run the moment the house enters it — also when Auto walks into it on its own. What the mode means in the moment is the script's own decision."
         ),
       })
     );
     g.mode_scripts = g.mode_scripts || [];
-    const scripts = this._modeScriptRows(g.mode_scripts);
+    let addBtn = null;
+    const scripts = this._modeScriptRows(g.mode_scripts, () => {
+      if (addBtn) addBtn.style.display = scripts.isFull() ? "none" : "";
+    });
     body.appendChild(scripts.box);
-    body.appendChild(
-      button("mdi:plus " + this._t("editor.mode_scripts_add", "Add script"), {
-        class: "de-text",
-        onclick: () => {
-          g.mode_scripts.push({ mode: "Sleep", entity: "" });
-          this._cfgDirty();
-          scripts.draw();
-        },
-      })
-    );
+    addBtn = button("mdi:plus " + this._t("editor.mode_scripts_add", "Add script"), {
+      class: "de-text",
+      onclick: () => scripts.add(),
+    });
+    body.appendChild(addBtn);
+    addBtn.style.display = scripts.isFull() ? "none" : "";
     return card;
   }
 
@@ -3278,9 +3267,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   _roomScenesCard(areaId, area) {
-    // the room's own mode scripts (D-2026-111): the children's night
-    // light fires when *this room* becomes Sleep, whatever the house
-    // is doing — same rows as the house card, bound to the room
+    // the room's own mode scripts (D-2026-111/118): the children's
+    // night light fires when *this room* becomes Sleep, whatever the
+    // house is doing — one script per mode, same rows as the house card
     area.mode_scripts = area.mode_scripts || [];
     const card = this._card(
       `room:${areaId}:scenes`,
@@ -3304,22 +3293,24 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-sectionHelp",
         text: this._t(
           "editor.room_scripts_help",
-          "A room can override the house's mode — these scripts fire when this room enters a mode, even while the rest of the house stays in another. Each one may carry a condition of its own."
+          "A room can override the house's mode — these scripts fire when this room enters a mode, even while the rest of the house stays in another. One script per mode; what it does is the script's own decision."
         ),
       })
     );
-    const scripts = this._modeScriptRows(area.mode_scripts);
+    let addBtn = null;
+    const scripts = this._modeScriptRows(area.mode_scripts, () => {
+      if (addBtn) addBtn.style.display = scripts.isFull() ? "none" : "";
+    });
     card.body.appendChild(scripts.box);
-    card.body.appendChild(
-      button("mdi:plus " + this._t("editor.room_scripts_add", "Add room script"), {
+    addBtn = button(
+      "mdi:plus " + this._t("editor.room_scripts_add", "Add room script"),
+      {
         class: "de-text",
-        onclick: () => {
-          area.mode_scripts.push({ mode: "Sleep", entity: "" });
-          this._cfgDirty();
-          scripts.draw();
-        },
-      })
+        onclick: () => scripts.add(),
+      }
     );
+    card.body.appendChild(addBtn);
+    addBtn.style.display = scripts.isFull() ? "none" : "";
     return card;
   }
 
@@ -5611,12 +5602,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // ------------------------------------------------------- roles per domain
   // A role belongs to the first *enabled* domain of its spec, so every
   // device picker sits inside the controller that uses it (D-2026-40) —
-  // the cleaner and the cleaning calendar live under Cleaning, the
-  // speaker under Notifications.
+  // the cleaner and the cleaning calendar live under Cleaning. The
+  // speaker is no such row (D-2026-119): any media_player the room
+  // carries is its own speaker by auto-discovery, and the room's
+  // speakers are already chosen in the device list above — a separate
+  // picker under Notifications only asked for the same entity twice.
   _domainRoles(domain, area, meta) {
     const enabled = meta.domains.filter((d) => area.domains?.[d]);
     const out = [];
     for (const [role, spec] of Object.entries(meta.roles)) {
+      if (role === "speaker") continue;
       if (spec.domains.find((d) => enabled.includes(d)) !== domain) continue;
       out.push([role, spec]);
     }
@@ -6199,16 +6194,16 @@ function pruneConds(list) {
 /// mode-script rows (house and rooms alike): only whole rows ship, the
 /// optional when condition pruned along with them (D-2026-111)
 function pruneScriptRows(rows) {
-  return (rows || [])
-    .filter((s) => s.entity)
-    .map((s) => {
-      if (s.when) {
-        const kept = pruneConds([structuredClone(s.when)]);
-        if (kept.length) s.when = kept[0];
-        else delete s.when;
-      } else delete s.when;
-      return s;
-    });
+  // one script per mode (D-2026-118): half-typed rows never leave the
+  // browser, the retired when-condition is stripped, and a mode listed
+  // twice collapses to its newest row — exactly the loader's rule
+  const byMode = {};
+  for (const s of rows || []) {
+    if (!s.entity) continue;
+    const { when, ...row } = s;
+    byMode[s.mode] = row;
+  }
+  return Object.values(byMode);
 }
 
 function selectBox(opts, value, onChange, dis) {

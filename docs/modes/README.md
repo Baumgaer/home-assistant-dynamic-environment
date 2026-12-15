@@ -25,6 +25,8 @@ mode never waits.
 
 **Mode scripts.** Entering any mode fires its script or scene (the mode
 scripts list) — including when the house slips into the mode by itself.
+One script per mode: entering the mode is the whole trigger, and what
+happens in the moment is the script's own decision (D-2026-118).
 
 ## Room modes
 

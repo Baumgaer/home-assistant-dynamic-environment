@@ -56,6 +56,21 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   rest of the editor uses — not an unlabelled *X* — and it stands on
   the line of its fields; the zone heads keep their rhythm when they
   wrap.
+- **Mode scripts decide for themselves.** A mode script no longer
+  carries a *when* condition: entering the mode is the whole trigger —
+  and *when* a mode applies is the integration's own call, while a
+  script can always look at the world itself before acting. Exactly one
+  script per mode: a mode listed twice keeps its newest row, and a
+  stored condition loads without complaint and is quietly retired on
+  the next save. In the editor the mode select now speaks the same
+  words as the mode cards (*Schlafen*, not `Sleep`), offers only the
+  modes no other row holds, and rows stand neatly aligned in one column
+  (D-2026-118).
+- **A speaker is picked once.** The redundant speaker picker under
+  *Notifications* is gone — a room's media players are already chosen
+  in its device list and serve as its speakers by themselves; an
+  explicitly stored speaker role keeps working exactly as before
+  (D-2026-119).
 
 ### Fixed
 - **The robot no longer cleans the calendar.** Two faces of one live

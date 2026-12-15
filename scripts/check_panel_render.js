@@ -793,10 +793,20 @@ if (!leafForm.children.length) {
   console.error("FAIL: the value leaf renders no fields");
   process.exit(1);
 }
-// mode-script rows grow the optional when-condition (D-2026-111)
-const scriptRows = view._modeScriptRows([{ mode: "Sleep", entity: "script.goodnight" }]);
-if (!scriptRows.box.textContent.includes("Add condition")) {
-  console.error("FAIL: a script row without a condition shows no way to add one");
+// mode script rows: one script per mode, no conditions (D-2026-118)
+const scriptList = [{ mode: "Sleep", entity: "script.goodnight" }];
+const scriptRows = view._modeScriptRows(scriptList);
+if (scriptRows.box.textContent.includes("Add condition")) {
+  console.error("FAIL: a script row still offers a condition");
+  process.exit(1);
+}
+if (scriptRows.isFull()) {
+  console.error("FAIL: one bound mode reports the mode list full");
+  process.exit(1);
+}
+scriptRows.add();
+if (scriptList.length !== 2 || scriptList[1].mode === "Sleep") {
+  console.error("FAIL: the add button did not hand out a free mode");
   process.exit(1);
 }
 // what never validates never leaves the browser (the save prune)
@@ -827,13 +837,14 @@ if (kept[3].value !== 21) {
 }
 const keptScripts = hook.pruneScriptRows([
   { mode: "Sleep", entity: "", when: { entity: "a.b", is: "on" } }, // rowless
-  { mode: "Home", entity: "script.x", when: { entity: "", is: "" } }, // conditionless
-  { mode: "Away", entity: "scene.gone", when: { entity: "a.b", is: "on" } },
+  { mode: "Away", entity: "script.x", when: { entity: "", is: "" } }, // retired when
+  { mode: "Away", entity: "script.newer" }, // the mode's newest row wins
+  { mode: "Home", entity: "scene.gone" },
 ]);
 if (
   keptScripts.length !== 2 ||
-  keptScripts[0].when !== undefined ||
-  !keptScripts[1].when
+  keptScripts.some((s) => s.when !== undefined) ||
+  keptScripts[0].entity !== "script.newer"
 ) {
   console.error(`FAIL: script prune says ${JSON.stringify(keptScripts)}`);
   process.exit(1);

@@ -3707,3 +3707,51 @@ snooze 10 — held through 08:06, released at 08:11 with the bed awake.
 is a grace, not a mute: a ring past its minutes ends the night inside
 the band. `test_sleeping_zone_and_alarm_end_the_night` (D-2026-24,
 snooze 0) passes untouched, so the old law still rules by default.
+
+## D-2026-118 · The mode itself is the trigger
+
+**Context.** "Modus-Skripte brauchen keine Bedingungen — es soll pro
+Modus genau ein Skript geben, die Integration entscheidet wann der
+Modus gilt." A mode script's `when` (D-2026-111) asked the user for a
+second opinion about the moment — yet *when* a mode applies is exactly
+what the integration itself decides, and a script can always look at
+the world itself before acting. In the editor the condition card
+stacked a second row under every script, the mode select listed raw
+`Sleep`/`Eco` where the rest of the UI speaks *Schlafen*/*Energiespar*,
+and the rows did not line up.
+
+**Decision.** Mode scripts — the house's and a room's alike — carry
+`mode` and `entity`, nothing else; entering the mode is the whole
+trigger. The schema still tolerates a stored `when` so an old config
+loads, but the loader ignores it and every save drops it. A mode
+listed twice collapses to its newest row (the schema validator and the
+editor's save prune follow the same rule), and the editor's mode select
+offers translated mode names, hides the modes other rows already hold,
+and retires the *Add script* button once every mode has its one script.
+
+**Verification.** `test_mode_scripts_fire_plain_and_one_per_mode`
+loads two Sleep rows with conditions, keeps the newest condition-free
+and fires it on entering Sleep while the speaker still plays;
+`test_condition_stack_config_round_trip` pins that a stored `when`
+loads and leaves, while gate stacks still round-trip; the panel
+render check refuses a condition UI and hands out a free mode on add.
+
+## D-2026-119 · A speaker is picked once
+
+**Context.** "Der Lautsprecher wird oben ausgewählt — was soll die
+zweite Auswahl bei den Benachrichtigungen?" Every room's media players
+are already chosen in its device list, and since D-2026-39 any
+media_player a room carries *is* its speaker by auto-discovery — the
+`speaker` role row under Notifications asked for the same entity a
+second time and suggested a choice that did not exist.
+
+**Decision.** The editor no longer shows the `speaker` role row.
+Delivery stays as D-2026-39 established it: a room's explicit role
+entries still win when a config carries them, otherwise its
+media_players serve; the global `speaker_service`/`speaker_data`
+decide how announcements are played. Only the redundant picker left.
+
+**Verification.** The notification tests are untouched — they pin the
+role-or-auto-discovery lookup, which still answers exactly as before;
+the panel render check keeps the notifications card rendering without
+the row.

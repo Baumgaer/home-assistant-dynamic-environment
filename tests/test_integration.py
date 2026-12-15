@@ -5528,39 +5528,53 @@ async def test_room_night_gate_defers_the_rooms_night(hass: HomeAssistant) -> No
     assert coord.area_view("kitchen", dt_util.now()).night_rest
 
 
-async def test_mode_script_condition_holds_the_scene(hass: HomeAssistant) -> None:
-    """D-2026-111: a mode script may carry a condition — the good-night
-    scene runs on entering Sleep only while the house is actually quiet."""
+async def test_mode_scripts_fire_plain_and_one_per_mode(hass: HomeAssistant) -> None:
+    """D-2026-118: conditions left the mode scripts — entering the mode
+    is the whole trigger and the script decides the rest. A stored
+    config that still carries a ``when`` loads (and forgets it), and a
+    mode listed twice keeps its newest row."""
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     goodnight = async_mock_service(hass, "script", "goodnight")
+    earlier = async_mock_service(hass, "script", "superseded")
+    from custom_components.dynamic_environment.models import dump
+
     raw = raw_for_test_house()
     raw["global"]["mode_scripts"] = [
         {
             "mode": "Sleep",
+            "entity": "script.superseded",
+            "when": {"entity": "media_player.living_room", "is": "idle"},
+        },
+        {
+            "mode": "Sleep",
             "entity": "script.goodnight",
             "when": {"entity": "media_player.living_room", "is": "idle"},
-        }
+        },
     ]
     hass.states.async_set("person.rene", "home")
     hass.states.async_set("media_player.living_room", "playing")
     await setup_de(hass, raw)
     coord = coord_of(hass)
+
+    # the folded model knows one Sleep script, condition-free
+    scripts = coord.config.global_.mode_scripts
+    assert [s.entity for s in scripts] == ["script.goodnight"]
+    assert not any(getattr(s, "when", None) for s in scripts)
+
+    # entering Sleep fires it now, whatever the speaker is doing —
+    # the retired condition held nothing back any more
     coord.async_set_select(None, "Sleep")
     await coord.force_recompute()
     await hass.async_block_till_done()
     assert coord.house.mode == "Sleep"
-    assert goodnight == []  # the speaker is still going — not now
+    assert len(goodnight) == 1, "the mode's script rides the entry itself"
+    assert earlier == [], "the superseded row is gone, not queued"
 
-    # manual Sleep is entered once; the scene waits for its moment, so a
-    # later entry (leaving and returning) fires it with the player idle
-    coord.async_set_select(None, "Auto")
-    await coord.force_recompute()
-    hass.states.async_set("media_player.living_room", "idle")
-    coord.async_set_select(None, "Sleep")
-    await coord.force_recompute()
-    await hass.async_block_till_done()
-    assert len(goodnight) == 1
+    # and a save round-trips without the condition
+    assert dump(coord.config)["global"]["mode_scripts"] == [
+        {"mode": "Sleep", "entity": "script.goodnight"}
+    ]
 
 
 async def test_nested_sleep_gate_holds_the_house(hass: HomeAssistant) -> None:
@@ -5604,8 +5618,9 @@ async def test_nested_sleep_gate_holds_the_house(hass: HomeAssistant) -> None:
 
 
 def test_condition_stack_config_round_trip() -> None:
-    """D-2026-111: legacy rows load as sugar, stacks store as written —
-    house and room alike, through parse and dump unharmed."""
+    """D-2026-111/118: legacy rows load as sugar, gate stacks store as
+    written — house and room alike. A mode script's retired ``when`` is
+    the one thing that does not survive the trip: it loads and leaves."""
     from custom_components.dynamic_environment.models import dump, parse
 
     raw = raw_for_test_house()
@@ -5642,12 +5657,16 @@ def test_condition_stack_config_round_trip() -> None:
     assert gate[0]["for_min"] == 5
     assert len(gate[1]["or"]) == 2
     script = config.global_.mode_scripts[0]
-    assert script.when["and"][1]["time"] == {"from": "21:00", "to": "23:00"}
+    # the retired when-condition loads without complaint and is gone
+    assert not getattr(script, "when", None)
     assert config.areas["kitchen"].mode_scripts[0].entity == "scene.kitchen_night"
     assert config.areas["kitchen"].sleep_gate[0]["is"] == ["playing"]
     assert parse(dump(config)) == config  # every node survives the trip
-    # scripts keep their condition — and rows without one store without it
-    assert "when" in dump(config)["global"]["mode_scripts"][0]
+    # a stored condition never comes back — script rows store bare
+    assert dump(config)["global"]["mode_scripts"][0] == {
+        "mode": "Sleep",
+        "entity": "script.goodnight",
+    }
     assert dump(config)["areas"]["kitchen"]["mode_scripts"][0] == {
         "mode": "Sleep",
         "entity": "scene.kitchen_night",

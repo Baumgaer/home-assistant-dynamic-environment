@@ -1371,32 +1371,18 @@ class DynamicEnvironmentCoordinator:
     def _fire_mode_scripts(
         self, mode: str, scripts: list | None = None, key: str = "house"
     ) -> None:
-        """Run the scripts bound to a just-entered mode (D-2026-41/111).
+        """Run the script bound to a just-entered mode (D-2026-41/118).
 
-        House scripts and a room's own scripts share the mechanism —
-        ``key`` separates their condition clocks. A script with a
-        ``when`` condition runs only while it holds at the moment of
-        entering; its ``for_min`` reads the entity's own report of how
-        long the state has stood. Scripts are told the mode and where
-        it was entered (``mode``, ``area_id``, ``area_name``) as call
-        data; scenes take no data and stay untouched with it.
+        House scripts and a room's own scripts share the mechanism.
+        Entering the mode is the whole trigger — the script itself
+        decides what it does and when (D-2026-118 retired the ``when``
+        condition). Scripts are told the mode and where it was entered
+        (``mode``, ``area_id``, ``area_name``) as call data; scenes
+        take no data and stay untouched with it.
         """
         services = self.hass.services
-        now = dt_util.utcnow()
-        for idx, ms in enumerate(
-            self.config.global_.mode_scripts if scripts is None else scripts
-        ):
+        for ms in self.config.global_.mode_scripts if scripts is None else scripts:
             if ms.mode != mode:
-                continue
-            if ms.when and not evaluate(
-                ms.when,
-                self.hass.states,
-                now,
-                None,
-                set(),
-                f"${key}[{idx}]",
-                self._scope_entities,
-            ):
                 continue
             svc_domain, _, service = ms.entity.partition(".")
             if not svc_domain or not service:

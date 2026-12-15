@@ -600,16 +600,15 @@ class TimeProfile:
 class ModeScript:
     """Script or scene fired when the house enters ``mode`` (D-2026-41).
 
-    The optional ``when`` condition stack (D-2026-111) refines the
-    firing: the script runs on entering the mode only while the
-    condition holds — "good-night scene, but only once the house is
-    actually quiet".
+    One script per mode (D-2026-118): the mode's *when* is the
+    integration's own decision — entering is the trigger — and what
+    holds or forgoes is the script's business, not the config's. The
+    ``when`` condition a row may still carry in a stored config (the
+    retired D-2026-111 feature) is tolerated on load and dropped.
     """
 
     mode: str
     entity: str  # script.x / scene.y — called as the matching service
-    #: condition node (conditions.py) or None = always fire
-    when: dict | None = None
 
 
 @dataclass(slots=True)
@@ -820,10 +819,28 @@ _MODE_SCRIPT_SCHEMA = vol.Schema(
     {
         vol.Required("mode"): vol.In(MODE_REGISTRY),
         vol.Required("entity"): _ENTITY_ID,
-        # fire only while this condition holds (D-2026-111)
+        # retired with D-2026-118: still accepted so a stored config
+        # loads, but the loader ignores it and a save drops it
         vol.Optional("when"): validate_condition,
     }
 )
+
+
+def _one_script_per_mode(rows: list[dict]) -> list[dict]:
+    """Collapse the list to one row per mode, last wins (D-2026-118).
+
+    A stored config may still list several scripts for a mode from
+    before the rule; the newest row wins and the retired ``when``
+    leaves with it, so the model and every save speak the single-script
+    shape.
+    """
+    by_mode: dict[str, dict] = {}
+    for row in rows:
+        by_mode[row["mode"]] = {k: v for k, v in row.items() if k != "when"}
+    return list(by_mode.values())
+
+
+_MODE_SCRIPTS_LIST = vol.All([_MODE_SCRIPT_SCHEMA], _one_script_per_mode)
 
 _AREA_SCHEMA = vol.Schema(
     {
@@ -859,7 +876,7 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_BLOCKED_MESSAGE, default=""): str,
         # the room's own scripts for entering a mode (D-2026-111) —
         # a room that overrides the house mode scenes its own way
-        vol.Optional(CONF_MODE_SCRIPTS, default=list): [_MODE_SCRIPT_SCHEMA],
+        vol.Optional(CONF_MODE_SCRIPTS, default=list): _MODE_SCRIPTS_LIST,
         # conditions that defer this room's night rest (D-2026-111):
         # while any holds, the room's night has not begun
         vol.Optional(CONF_SLEEP_GATE, default=list): [validate_condition],
@@ -888,7 +905,7 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_SECURITY_ARMED_STATE, default="armed_away"): str,
         vol.Optional(CONF_PERSONS, default=list): [_PERSON_SCHEMA],
         vol.Optional(CONF_TIME_PROFILES, default=list): [_PROFILE_SCHEMA],
-        vol.Optional(CONF_MODE_SCRIPTS, default=list): [_MODE_SCRIPT_SCHEMA],
+        vol.Optional(CONF_MODE_SCRIPTS, default=list): _MODE_SCRIPTS_LIST,
         vol.Optional(CONF_SLEEP_GATE, default=list): [validate_condition],
         vol.Optional(CONF_NIGHT_REST, default=list(DEFAULT_NIGHT_REST)): vol.All(
             [str], vol.Length(2, 2)
@@ -1167,8 +1184,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             for p in g[CONF_TIME_PROFILES]
         ],
         mode_scripts=[
-            ModeScript(mode=s["mode"], entity=s["entity"], when=s.get("when") or None)
-            for s in g[CONF_MODE_SCRIPTS]
+            ModeScript(mode=s["mode"], entity=s["entity"]) for s in g[CONF_MODE_SCRIPTS]
         ],
         # the gate list speaks the full condition stack (D-2026-111);
         # the schema has normalised legacy rows into nodes already
@@ -1261,9 +1277,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
             blocked_message=str(a[CONF_BLOCKED_MESSAGE]).strip(),
             mode_scripts=[
-                ModeScript(
-                    mode=s["mode"], entity=s["entity"], when=s.get("when") or None
-                )
+                ModeScript(mode=s["mode"], entity=s["entity"])
                 for s in a[CONF_MODE_SCRIPTS]
             ],
             sleep_gate=[dict(s) for s in a[CONF_SLEEP_GATE]],
@@ -1310,11 +1324,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 for p in config.global_.time_profiles
             ],
             CONF_MODE_SCRIPTS: [
-                {
-                    "mode": s.mode,
-                    "entity": s.entity,
-                    **({"when": s.when} if s.when else {}),
-                }
+                {"mode": s.mode, "entity": s.entity}
                 for s in config.global_.mode_scripts
             ],
             # the gate list is the condition stack itself (D-2026-111)
@@ -1403,12 +1413,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,
                 CONF_BLOCKED_MESSAGE: a.blocked_message,
                 CONF_MODE_SCRIPTS: [
-                    {
-                        "mode": s.mode,
-                        "entity": s.entity,
-                        **({"when": s.when} if s.when else {}),
-                    }
-                    for s in a.mode_scripts
+                    {"mode": s.mode, "entity": s.entity} for s in a.mode_scripts
                 ],
                 CONF_SLEEP_GATE: [dict(gate) for gate in a.sleep_gate],
             }
