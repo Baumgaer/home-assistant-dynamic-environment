@@ -17,10 +17,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   duration** (the mirror of the occupied one). No "people in room":
   the integration estimates from `home` and presence and will not
   dress an estimate up as a sensor (D-2026-126).
-- **The house keeps its own dashboard groups.** Rooms with two or more
-  lamps or blinds now get a light group and a cover group — real
-  helper entries with brightness and position sliders — plus the
-  house-wide `All Lights` and `All Blinds`, and room groups arrive
+- **The house keeps its own dashboard groups.** Every room with at
+  least one lamp or blind gets its light group and cover group — real
+  helper entries with brightness and position sliders — from the first
+  member on, so the dashboard can anchor on the group today and the
+  second lamp finds it waiting; plus the house-wide `All Lights` and `All Blinds`, and room groups arrive
   already inside their room's dashboard. They are ordinary helpers,
   created and edited through Home Assistant's own group flows:
   membership follows the configuration, retired groups retire with it,

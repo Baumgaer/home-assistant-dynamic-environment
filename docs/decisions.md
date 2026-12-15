@@ -4037,3 +4037,15 @@ Auto → Focus → Manual reality, the away mirror starting as the
 occupied one rests, comfort demanded and — under Manual — honestly
 empty. The naming test gained `sensor.mode` to keep every mode
 translated where reality can name it.
+
+**Revision (same evening).** The first edition planted groups only from
+**two** members up — one lamp, so the thought, needs no second way to
+switch it. The dashboard argues otherwise: cards reference the group
+entity, so the one-member group is exactly the anchor that survives
+the room growing a second lamp — the card keeps working with no
+redesign. Groups now bloom from the **first** member; only a room with
+none goes without (an empty aggregate has nothing to aggregate), and
+retirement follows the same line.
+`test_dashboard_groups_bloom_around_the_house` and
+`test_groups_follow_a_config_change` pin the new edge: a one-lamp room
+keeps its group, and it retires only when its last member walks out.

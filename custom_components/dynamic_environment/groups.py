@@ -3,8 +3,10 @@
 The integration already knows which lamps belong to a room, which
 blinds, and who opted out — so the dashboard does not have to be told
 twice. On every setup the house maintains its helper groups: one
-light group and one cover group per room (where at least two members
-live), plus the house-wide aggregates.
+light group and one cover group per room (from the first member on —
+the dashboard anchors on the group, and a group that already exists
+is how a room grows a second lamp without a card redesign), plus the
+house-wide aggregates.
 
 The groups are ordinary Home Assistant helpers, walked into existence
 through the very config flow the UI dialog uses — which keeps them
@@ -123,8 +125,11 @@ def desired_groups(
 ) -> list[GroupPlan]:
     """Every group the current configuration asks for.
 
-    A room with fewer than two members of a kind gets no group — one
-    lamp needs no second way to switch it.
+    A group is born with its first member — a one-lamp room gets its
+    group too, because the dashboard references groups by entity id:
+    the group is the handle a card survives the second lamp with.
+    Only a room without a single member of a kind goes without; an
+    empty aggregate has nothing to aggregate.
     """
     language = (hass.config.language or "en").split("-")[0]
     titles = _TITLES.get(language, _TITLES["en"])
@@ -143,7 +148,7 @@ def desired_groups(
         for kind in ("light", "cover"):
             found = members[kind]
             house[kind].update(found)
-            if len(found) < 2:
+            if not found:
                 continue
             plans.append(
                 GroupPlan(
@@ -154,7 +159,7 @@ def desired_groups(
                 )
             )
     for kind in ("light", "cover"):
-        if len(house[kind]) < 2:
+        if not house[kind]:
             continue
         plans.append(
             GroupPlan(

@@ -53,10 +53,11 @@ don't know each other.
 room with zero YAML. The room's own devices participate automatically —
 lights, motion sensors, covers, thermostats, vacuums, speakers — and you
 opt out what shouldn't belong. No entity ids to wire, no helpers to
-create — and the dashboard gets its helpers for free: rooms with two or
-more lamps or blinds get light and cover groups, plus house-wide
-aggregates, real sliders included, kept in step with the configuration
-and never re-adopted as devices themselves (D-2026-125;
+create — and the dashboard gets its helpers for free: every room gets
+a light and a cover group from its first lamp or blind on (the group
+is the card anchor the next lamp joins), plus house-wide aggregates,
+real sliders included, kept in step with the configuration and never
+re-adopted as devices themselves (D-2026-125;
 `auto_groups: false` opts out).
 
 **Lighting that follows the day.** A circadian curve (≈1800 K / 60 % in

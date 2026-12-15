@@ -5990,11 +5990,19 @@ async def test_dashboard_groups_bloom_around_the_house(hass: HomeAssistant) -> N
     entries = hass.config_entries.async_entries("group")
     titles = sorted(e.options["name"] for e in entries)
     assert titles == sorted(
-        ["Living Room Lights", "Kitchen Blinds", "All Lights", "All Blinds"]
+        [
+            "Living Room Lights",
+            "Kitchen Lights",  # one lamp is enough (D-2026-125 revision)
+            "Kitchen Blinds",
+            "All Lights",
+            "All Blinds",
+        ]
     )
-    # the one-lamp room and the lampless hallway get no group
-    assert "Kitchen Lights" not in titles
+    # a lampless room gets nothing — an empty aggregate has nothing to aggregate
     assert "Hallway Lights" not in titles
+    assert hass.states.get("light.kitchen_lights").attributes["entity_id"] == [
+        "light.kitchen_ceiling"
+    ]
     # everything carries our mark, so a later sync recognizes its own
     assert all((e.unique_id or "").startswith(f"{DOMAIN}:") for e in entries)
 
@@ -6031,11 +6039,25 @@ async def test_dashboard_groups_bloom_around_the_house(hass: HomeAssistant) -> N
 
 
 async def test_groups_follow_a_config_change(hass: HomeAssistant) -> None:
-    """D-2026-125: membership moves when the configuration moves, and a
-    group that dropped below two members retires."""
+    """D-2026-125: membership moves when the configuration moves — a
+    group that thins to one member stays (the dashboard anchor), one
+    that empties retires."""
     await setup_de(hass)
     coord = coord_of(hass)
     coord.config.areas["living_room"].roles["main_light"] = ["light.lr_ceiling"]
+    await async_sync_groups(hass, coord)
+    await hass.async_block_till_done()
+    # one lamp left — the group stands and holds its single member
+    assert hass.states.get("light.living_room_lights") is not None
+    living = next(
+        e
+        for e in hass.config_entries.async_entries("group")
+        if (e.unique_id or "").endswith("group:living_room|light")
+    )
+    assert living.options["entities"] == ["light.lr_ceiling"]
+
+    # emptied entirely — only now does the group retire
+    coord.config.areas["living_room"].roles["main_light"] = []
     await async_sync_groups(hass, coord)
     await hass.async_block_till_done()
     assert hass.states.get("light.living_room_lights") is None
@@ -6044,16 +6066,13 @@ async def test_groups_follow_a_config_change(hass: HomeAssistant) -> None:
         for e in hass.config_entries.async_entries("group")
     }
     assert "living_room|light" not in keys
-    # All Lights shrank to the two lamps the house still has
+    # All Lights shrank to the one lamp the house still has — and stays
     aggregate = next(
         e
         for e in hass.config_entries.async_entries("group")
         if (e.unique_id or "").endswith("group:house|light")
     )
-    assert aggregate.options["entities"] == [
-        "light.kitchen_ceiling",
-        "light.lr_ceiling",
-    ]
+    assert aggregate.options["entities"] == ["light.kitchen_ceiling"]
 
 
 async def test_groups_can_be_switched_off(hass: HomeAssistant) -> None:
