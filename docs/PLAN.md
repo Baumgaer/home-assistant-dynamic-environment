@@ -38,7 +38,7 @@ Validation replaces convention (the `minimum_brightnes` class of bugs becomes im
 
 | Level | Entity | Options | Resolution when Auto |
 |---|---|---|---|
-| **House** | `select.dynamic_environment_house_mode` | `Auto` \| `Eco` \| `Away` \| `Sleep` \| `Manual` | Source priority: `Manual` (freezes) > Alarmo > time > presence |
+| **House** | `select.dynamic_environment_house_mode` | `Auto` \| `Active` \| `Evening` \| `Eco` \| `Away` \| `Sleep` \| `Manual` | Source priority: `Manual` (freezes) > Alarmo > time > presence; the hypothetical mode sensor names the day's face — `Morning`/`Active`/`Evening`/`Ambience` (D-2026-121) |
 | **Room** (inhabited) | `select.dynamic_environment_<raum>_mode` | `Follow house` (default) \| all modes \| `Manual` | `Follow house` = inherit; anything else = own will |
 | **Transit** | `select.dynamic_environment_<area>_mode` | `Auto (derive)` (default) \| all modes \| `Manual` | `Sleep` when all inhabited rooms sleep, otherwise the most active mode |
 

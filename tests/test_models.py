@@ -271,6 +271,9 @@ def test_window_sun_elevation_band():
 def test_mode_registry_covers_plan():
     assert set(MODE_REGISTRY) == {
         "Auto",
+        "Morning",
+        "Active",
+        "Evening",
         "Eco",
         "Away",
         "Sleep",

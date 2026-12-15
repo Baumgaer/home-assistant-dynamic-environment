@@ -41,10 +41,17 @@ class Circadian:
     ambient_saturation: float
 
 
-def circadian_for(moment: datetime) -> Circadian:
-    """All circadian values for one instant."""
+def circadian_for(moment: datetime, factor_cap: float | None = None) -> Circadian:
+    """All circadian values for one instant.
+
+    ``factor_cap`` (D-2026-121) clamps the day factor — the curve keeps
+    running, only its ceiling is lower: the warm ramp of Morning and
+    the descent of Evening ride the same curve with a lid on it.
+    """
     hour = moment.hour + moment.minute / 60.0
     factor = day_factor(hour)
+    if factor_cap is not None:
+        factor = min(factor, factor_cap)
     if hour < RISE:
         sat = SAT_MAX
     elif hour < NOON:

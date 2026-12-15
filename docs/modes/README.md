@@ -25,11 +25,17 @@ mode never waits.
 
 **Hypothetical mode.** The selects tell you a room's *will*;
 `sensor.dynamic_environment_house_mode_hypothetical` and the matching
-sensor on every room tell you what **Auto** would decide right now —
-alarm, time and presence, the sleep gate included, every select unheard
-(D-2026-120). Where a room went its own way (*Manual*, an explicit
-mode), its sensor still quotes the theory; actual and hypothetical
-disagreeing is exactly the room's own will showing.
+sensor on every room tell you what **Auto** would make of this very
+moment — alarm, time and presence, the sleep gate included, every
+select unheard (D-2026-120). And it names the *day's face*, not the
+bare machine word (D-2026-121): where the theory says `Auto`, the
+sensor reads `Morning` through the configured wake bands, `Active` on
+the bright plateau, `Evening` on the descent and `Ambience` at the
+curve's floor; a room long empty and actually running its setback
+honestly shows `Eco`. The `base` attribute keeps the unrefined
+resolution behind the face. Where a room went its own way (*Manual*,
+an explicit mode), its sensor still quotes the theory; actual and
+hypothetical disagreeing is exactly the room's own will showing.
 
 **Mode scripts.** Entering any mode fires its script or scene (the mode
 scripts list) — including when the house slips into the mode by itself.
@@ -41,19 +47,20 @@ happens in the moment is the script's own decision (D-2026-118).
 Every room has its own select on top of the house mode:
 
 - **Follow house** — do what the house mode says (the default).
-- one of the **seven real modes** — this room’s own will.
+- one of the **ten real modes** — this room’s own will.
 - **Manual** — this room alone stops being controlled.
 
 Transit rooms (hallways, stairs) default to **Auto (derive)**: they take
 the *strongest* mode demanded by the inhabited rooms they connect —
-`Away`/`Sleep` outrank `Eco`, which outranks `Auto`, and `Focus`,
-`Ambience`, `Party` sit on top. A Manual room is invisible to the
-derivation. `mixed` rooms (kitchen, bathroom) promote to full living
-space after ~10 min of use and fall back after ~15 min of quiet.
+`Away`/`Sleep` outrank `Eco` and `Morning`, which outrank `Auto` and
+`Evening`, then `Active`, and `Focus`, `Ambience`, `Party` sit on top.
+A Manual room is invisible to the derivation. `mixed` rooms (kitchen,
+bathroom) promote to full living space after ~10 min of use and fall
+back after ~15 min of quiet.
 
-Note: `Focus`, `Ambience` and `Party` are **not offered on the house
-select** — they are reachable through time profiles and per-room
-selects.
+Note: `Morning`, `Focus`, `Ambience` and `Party` are **not offered on
+the house select** — they are reachable through time profiles and
+per-room selects.
 
 ## Holds: when you touch something yourself
 
@@ -87,6 +94,9 @@ the sleep gate can defer.
 | Mode | In one line | Detail |
 |---|---|---|
 | Auto | the full programme, following sun and presence | [auto.md](auto.md) |
+| Morning | the warm ramp: gentle light, heat already coming | [morgen.md](morgen.md) |
+| Active | the bright day — circadian light, no ambient lamps | [aktiv.md](aktiv.md) |
+| Evening | the warm descent, capped and cosy | [abend.md](abend.md) |
 | Eco | comfort while you're there, saving while you're not | [eco.md](eco.md) |
 | Away | the house on watch — nothing burns, the night still happens | [away.md](away.md) |
 | Sleep | dark, quiet, cool — nothing wakes anybody | [sleep.md](sleep.md) |
@@ -94,3 +104,8 @@ the sleep gate can defer.
 | Ambience | only soft indirect light, warm and low | [ambience.md](ambience.md) |
 | Party | warm ambient glow with a touch of colour | [party.md](party.md) |
 | Manual | the house keeps its hands off everything | [manual.md](manual.md) |
+
+Morning, Aktiv and Abend are the *ramps and plateau of the day* —
+the same circadian curve seen from one side (D-2026-121). That is why
+the hypothetical sensor names them so readily: they are what Auto's
+curve already looks like at that hour.

@@ -21,6 +21,9 @@ class AreaRuntime:
     area_id: str
     select_value: str = "Auto"
     mode: str = "Auto"
+    #: the invariant of the moment this room lives in (D-2026-121) —
+    #: what Auto would make of the room right now, as a real mode
+    hypothetical_mode: str = "Auto"
     occupied: bool = False
     presence_min: float | None = None  # continuous presence (minutes)
     away_min: float | None = None  # continuous absence (minutes)
@@ -84,8 +87,12 @@ class HouseRuntime:
     mode: str = "Auto"
     source: str = "presence"
     #: what Auto would decide right now, the selects' words unheard
-    #: (D-2026-120) — the one theory every room's sensor can quote
+    #: (D-2026-120) — the one theory every room's sensor can quote;
+    #: the mode the moment is wearing (D-2026-121): Auto refined to
+    #: Morning, Aktiv, Abend or Ambiente
     hypothetical_mode: str = "Auto"
+    #: the unrefined resolution behind that face (for diagnostics)
+    hypothetical_base: str = "Auto"
     hypothetical_source: str = "presence"
     at_home: bool = False
     security_mode: str | None = None

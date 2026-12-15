@@ -6,6 +6,24 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Three new modes — the day's ramps and plateau have names.**
+  `Aktiv` (house and room select) is the bright plateau: the full
+  circadian curve without ambient lamps, and the sun no longer closes
+  the blinds while it holds. `Morgen` (room select, like Focus) is the
+  warm ramp: the curve capped gentle, ambient lamps in, heating
+  already comfortable while the wake-up gate still holds elsewhere.
+  `Abend` (house and room select) is the descent: the same curve under
+  a warm lid. All three are dynamic programmes on their own axes, not
+  scenes — entering or leaving one never steps the brightness, because
+  they ride the very curve Auto rides (D-2026-121).
+- **The hypothetical sensor names the day's face.** Where Auto's
+  theory says `Auto`, the sensor now reads the moment: `Morgen`
+  through the wake bands (plus an hour of coffee), `Aktiv` on the
+  bright plateau, `Abend` on the descent, `Ambiente` at the curve's
+  floor — and a room long empty and actually running its setback
+  honestly shows `Energiespar`. Everything it reads is configured
+  already; there is no ordering to manage. The bare resolution stays
+  visible as the sensor's `base` attribute (D-2026-121).
 - **A hypothetical mode — what Auto would decide right now.** The
   house and every room gained a sensor that quotes the theory: the
   mode alarm, time and presence would make of this very moment, the

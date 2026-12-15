@@ -64,6 +64,9 @@ MODE_AUTO: Final = "Auto"
 MODE_ECO: Final = "Eco"
 MODE_AWAY: Final = "Away"
 MODE_SLEEP: Final = "Sleep"
+MODE_MORNING: Final = "Morning"
+MODE_EVENING: Final = "Evening"
+MODE_ACTIVE: Final = "Active"
 MODE_FOCUS: Final = "Focus"
 MODE_AMBIENCE: Final = "Ambience"
 MODE_PARTY: Final = "Party"
@@ -73,6 +76,13 @@ MODE_MANUAL: Final = "Manual"
 MODE_FOLLOW: Final = "Follow house"
 # Sentinel of the transit-area select: derive purely from other areas.
 MODE_DERIVE: Final = "Auto (derive)"
+
+#: How long the Morgen invariant holds past the wake band's end
+#: (D-2026-121) — the coffee is not drunk at the last alarm beep.
+MORNING_TAIL_MIN: Final = 60
+#: Circadian factor at or above which the day counts as bright
+#: enough for the Aktiv invariant (D-2026-121).
+ACTIVE_FACTOR: Final = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,22 +100,31 @@ class ModeSpec:
 #: Activity rank drives transit derivation ("most active mode wins").
 #: Away shares the lowest rank with Sleep: both mean "house is at
 #: rest"; the tie-break rule is documented in docs/decisions.md (D-2026-02).
+#: The day's ramps — Morning and Evening (D-2026-121) — rank with the
+#: quiet faces they are; Aktiv sits between Auto and Focus, its bright
+#: plateau. The rank table is transit derivation's private business:
+#: the hypothetical mode sensor never consults it.
 MODE_REGISTRY: Final[dict[str, ModeSpec]] = {
     spec.name: spec
     for spec in (
         ModeSpec(MODE_AWAY, rank=0),
         ModeSpec(MODE_SLEEP, rank=0),
         ModeSpec(MODE_ECO, rank=1),
+        ModeSpec(MODE_MORNING, rank=1, house_selectable=False),
         ModeSpec(MODE_AUTO, rank=2),
-        ModeSpec(MODE_FOCUS, rank=3),
-        ModeSpec(MODE_AMBIENCE, rank=4),
-        ModeSpec(MODE_PARTY, rank=5),
+        ModeSpec(MODE_EVENING, rank=2),
+        ModeSpec(MODE_ACTIVE, rank=3),
+        ModeSpec(MODE_FOCUS, rank=4, house_selectable=False),
+        ModeSpec(MODE_AMBIENCE, rank=5, house_selectable=False),
+        ModeSpec(MODE_PARTY, rank=6, house_selectable=False),
         ModeSpec(MODE_MANUAL, rank=None, house_selectable=True, room_selectable=True),
     )
 }
 
 HOUSE_MODE_OPTIONS: Final[tuple[str, ...]] = (
     MODE_AUTO,
+    MODE_ACTIVE,
+    MODE_EVENING,
     MODE_ECO,
     MODE_AWAY,
     MODE_SLEEP,

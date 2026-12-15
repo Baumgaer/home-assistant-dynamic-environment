@@ -32,6 +32,7 @@ from homeassistant.util import dt as dt_util
 
 from .conditions import evaluate
 from .const import (
+    ACTIVE_FACTOR,
     BOUNDS,
     CLASS_TRANSIT,
     DOMAIN,
@@ -58,10 +59,17 @@ from .const import (
     FACT_HOUSE_MODE,
     FACT_SECURITY,
     INTERACTION_WINDOW_S,
+    MODE_ACTIVE,
+    MODE_AMBIENCE,
+    MODE_AUTO,
     MODE_AWAY,
     MODE_DERIVE,
+    MODE_ECO,
+    MODE_EVENING,
     MODE_FOLLOW,
+    MODE_MORNING,
     MODE_SLEEP,
+    MORNING_TAIL_MIN,
     PERIODIC_TICK_MIN,
     ROLE_AMBIENT_LIGHT,
     ROLE_BLINDS,
@@ -83,6 +91,7 @@ from .const import (
 from .domains import build_controllers
 from .domains.base import AreaView, DomainController, HouseView
 from .engine import modes as modes_engine
+from .engine.circadian import NOON, day_factor
 from .engine.graph import Graph, GraphEdge
 from .engine.persons import BedInfo, PersonAwakeState
 from .engine.rules import DictFacts
@@ -1216,6 +1225,15 @@ class DynamicEnvironmentCoordinator:
                         "Auto" if self.house.at_home else "Away"
                     )
                     self.house.hypothetical_source = "gate"
+        # the invariant of the moment (D-2026-121): where the theory
+        # says Auto, the day still wears a face — the wake ramp, the
+        # bright plateau, the warm descent, the ambient hours — and the
+        # sensor names that face, never the bare machine word. No rank
+        # table is consulted; the wake bands and the circadian curve
+        # already configured decide everything.
+        self.house.hypothetical_base = self.house.hypothetical_mode
+        if self.house.hypothetical_base == MODE_AUTO:
+            self.house.hypothetical_mode = self._day_invariant(now)
         # mode scripts (D-2026-41): fire on *entering* a mode — whatever
         # walked us in, including Auto's own progression through the day.
         # The first dispatch after setup/reload only records the baseline.
@@ -1244,6 +1262,16 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas[st.area_id]
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
+            # the room's face of the moment (D-2026-121): the house
+            # theory — except a room long empty and actually running
+            # its eco setback simply *is* Energiespar right now
+            rt.hypothetical_mode = self.house.hypothetical_mode
+            if (
+                self.house.hypothetical_base == MODE_AUTO
+                and not rt.occupied
+                and (rt.away_min or 0.0) >= area.bound("eco_delay_min")
+            ):
+                rt.hypothetical_mode = MODE_ECO
             # the room's own mode scripts (D-2026-111): a room enters a
             # mode when the house carries it there or when its own
             # override walks it in; the first pass only records the
@@ -1264,6 +1292,29 @@ class DynamicEnvironmentCoordinator:
                     )
                 self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
             self._area_mode_before[st.area_id] = rt.mode
+
+    def _day_invariant(self, now: datetime) -> str:
+        """The face Auto is wearing right now (D-2026-121).
+
+        Everything it reads is configured already: the persons' wake
+        bands say *Morgen* — from band start to their end plus an
+        hour of coffee — and the circadian curve says the bright
+        plateau (*Aktiv*), the warm descent (*Abend*) and the ambient
+        hours at its floor. The descent only exists after noon; the
+        rising hours before the wake bands keep the ambient face.
+        One honest label per moment, no rank table.
+        """
+        now_min = minutes_of(now)
+        for person in self.config.global_.persons:
+            band = wake_band(person.wake_times, now.date())
+            if band and band[0] <= now_min <= band[1] + MORNING_TAIL_MIN:
+                return MODE_MORNING
+        factor = day_factor(now.hour + now.minute / 60.0)
+        if factor >= ACTIVE_FACTOR:
+            return MODE_ACTIVE
+        if factor > 0 and now.hour >= NOON:
+            return MODE_EVENING
+        return MODE_AMBIENCE
 
     @staticmethod
     def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:

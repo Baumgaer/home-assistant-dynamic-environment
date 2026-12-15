@@ -74,10 +74,10 @@ period when you're not, deep setback under Away, a sleep dip at night —
 and a *learned pre-heat* that has the room warm exactly when you come
 home, not two hours early.
 
-**One mode at a time.** `Auto`, `Eco`, `Away`, `Sleep`, plus the room
-moods `Focus`, `Ambience`, `Party` and the full-stop `Manual` — resolved
-house → room → hallway, from presence, your alarm panel, time profiles
-or a single tap in the UI.
+**One mode at a time.** `Auto`, `Morning`, `Active`, `Evening`, `Eco`,
+`Away`, `Sleep`, plus the room moods `Focus`, `Ambience`, `Party` and
+the full-stop `Manual` — resolved house → room → hallway, from
+presence, your alarm panel, time profiles or a single tap in the UI.
 
 **A real editor panel.** The whole house configured in the browser —
 floors, rooms, devices, windows with a sun compass, zones, persons,
@@ -205,6 +205,9 @@ The full semantics — lighting, heating, shading, notifications per mode
 | Mode | In one line | Reachable via |
 |---|---|---|
 | [Auto](docs/modes/auto.md) | the full programme: sun, presence, circadian | house select, presence |
+| [Morning](docs/modes/morgen.md) | the warm ramp: gentle light, heat coming | time profile, room |
+| [Active](docs/modes/aktiv.md) | bright day — circadian light, no ambient lamps | house select, time profile, room |
+| [Evening](docs/modes/abend.md) | the warm descent, capped and cosy | house select, time profile, room |
 | [Eco](docs/modes/eco.md) | comfort while present, instant saving when not | house select, time profile, room |
 | [Away](docs/modes/away.md) | nothing burns, the night still happens | house select, presence, alarm |
 | [Sleep](docs/modes/sleep.md) | dark, quiet, cool — nothing wakes anybody | house select, time profile, alarm, room |

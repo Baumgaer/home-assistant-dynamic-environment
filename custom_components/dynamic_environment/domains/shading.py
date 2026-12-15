@@ -42,6 +42,8 @@ from typing import TYPE_CHECKING, Any
 
 from ..const import (
     DOMAIN_SHADING,
+    MODE_ACTIVE,
+    MODE_MORNING,
     ROLE_BLINDS,
     ROLE_DOOR_CONTACT,
     ROLE_WINDOW_CONTACT,
@@ -260,6 +262,13 @@ class ShadingController(DomainController):
                 self.note(view.area_id, "rule active (no position)")
             return
         await self._night_rest(view)
+        if view.mode in (MODE_ACTIVE, MODE_MORNING):
+            # Aktiv and Morgen keep the blinds where they are (D-2026-121):
+            # the bright plateau and the morning ramp do not want the
+            # sun's closing hand — the night rhythm keeps its say, and so
+            # does the vent guard above
+            self.note(view.area_id, "sun shading silenced by mode")
+            return
         await self._auto_shade(view)  # after the blackout so a dusk tick
         # never closes and re-opens the same cover in one pass (D-2026-58)
 
@@ -334,7 +343,11 @@ class ShadingController(DomainController):
         if house is None:
             return []
         want: dict[str, int] = {}
-        if house.azimuth is not None and area.windows:
+        if (
+            house.azimuth is not None
+            and area.windows
+            and view.mode not in (MODE_ACTIVE, MODE_MORNING)
+        ):
             for cover, (value, _hit, _geo) in self._sun_targets(view, house).items():
                 want[cover] = value
         position = int(view.bound("night_blind_position"))

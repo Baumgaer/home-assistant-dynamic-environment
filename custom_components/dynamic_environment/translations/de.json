@@ -16,6 +16,9 @@
         "name": "Hausmodus",
         "state": {
           "Auto": "Auto",
+          "Morning": "Morgen",
+          "Active": "Aktiv",
+          "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
           "Sleep": "Schlafen",
@@ -29,6 +32,9 @@
         "name": "Modus",
         "state": {
           "Auto": "Auto",
+          "Morning": "Morgen",
+          "Active": "Aktiv",
+          "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
           "Sleep": "Schlafen",
@@ -164,10 +170,34 @@
         "name": "Hausmodus-Quelle"
       },
       "hypothetical_mode": {
-        "name": "Hypothetischer Modus"
+        "name": "Hypothetischer Modus",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morgen",
+          "Active": "Aktiv",
+          "Evening": "Abend",
+          "Eco": "Energiespar",
+          "Away": "Abwesenheit",
+          "Sleep": "Schlafen",
+          "Focus": "Konzentriert",
+          "Ambience": "Ambiente",
+          "Party": "Party"
+        }
       },
       "house_hypothetical_mode": {
-        "name": "Hypothetischer Hausmodus"
+        "name": "Hypothetischer Hausmodus",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morgen",
+          "Active": "Aktiv",
+          "Evening": "Abend",
+          "Eco": "Energiespar",
+          "Away": "Abwesenheit",
+          "Sleep": "Schlafen",
+          "Focus": "Konzentriert",
+          "Ambience": "Ambiente",
+          "Party": "Party"
+        }
       },
       "lux": {
         "name": "Helligkeit"

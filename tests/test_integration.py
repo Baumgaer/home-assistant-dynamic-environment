@@ -2868,25 +2868,31 @@ async def test_hypothetical_mode_quotes_what_auto_would_decide(
     room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
     hall_sensor = "sensor.dynamic_environment_hallway_hypothetical"
 
-    # select Auto, gate holding: reality and theory both stand at Auto,
-    # and both say *why* — the gate
-    assert hass.states.get(house_sensor).state == "Auto"
-    assert hass.states.get(house_sensor).attributes["source"] == "gate"
-    assert hass.states.get(room_sensor).state == "Auto"
+    # select Auto, gate holding: reality and theory both stand at Auto
+    # — which the sensor renders as the day's face (D-2026-121), and
+    # both say *why*: base Auto, source gate
+    faces = {"Morning", "Active", "Evening", "Ambience"}
+    held = hass.states.get(house_sensor)
+    assert held.state in faces
+    assert held.attributes["base"] == "Auto"
+    assert held.attributes["source"] == "gate"
+    assert hass.states.get(room_sensor).state == held.state
 
     # manual Sleep outranks the gate in reality — the theory lets the
     # gate have its way, because the gate is Auto's own decision
     coord.async_set_select(None, "Sleep")
     await coord.force_recompute()
     assert coord.house.mode == "Sleep"
-    assert hass.states.get(house_sensor).state == "Auto"
-    assert hass.states.get(house_sensor).attributes["source"] == "gate"
+    held = hass.states.get(house_sensor)
+    assert held.state in faces
+    assert held.attributes["base"] == "Auto"
+    assert held.attributes["source"] == "gate"
 
     # a room that speaks its own word still hears the same theory
     coord.async_set_select("living_room", "Focus")
     await coord.force_recompute()
     assert coord.areas["living_room"].mode == "Focus"
-    assert hass.states.get(room_sensor).state == "Auto"
+    assert hass.states.get(room_sensor).state == held.state
 
     # the gate clears — Auto's theory becomes Sleep, transit rooms
     # carry the sensor too, and the retired twins are gone
@@ -2900,6 +2906,68 @@ async def test_hypothetical_mode_quotes_what_auto_would_decide(
         hass.states.get("binary_sensor.dynamic_environment_living_room_sleeping")
         is None
     )
+
+
+async def test_hypothetical_mode_shows_the_day_face(hass: HomeAssistant) -> None:
+    """D-2026-121: where Auto's theory says Auto, the sensor names the
+    day's face — the wake band's Morgen, the bright plateau's Aktiv, the
+    warm descent's Abend, the curve's floor as Ambiente. A room long
+    empty and actually running its setback honestly shows Energiespar,
+    and the bare machine word only stands behind the face as ``base``.
+    """
+    raw = raw_for_test_house()  # rene's band: Mon-Fri 06:30-07:30
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    hall_sensor = "sensor.dynamic_environment_hallway_hypothetical"
+    # 2026-06-15 is a Monday
+    with frozen_clock("2026-06-15 06:15:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        await coord.force_recompute()
+        # before the band, at the curve's floor — the rising hours wear
+        # the ambient face, never the descent's
+        assert hass.states.get(house_sensor).state == "Ambience"
+
+        clock.tick(timedelta(minutes=45))  # 07:00 — inside the wake band
+        await coord.force_recompute()
+        # the day begins with its ramp
+        assert hass.states.get(house_sensor).state == "Morning"
+        assert hass.states.get(house_sensor).attributes["base"] == "Auto"
+        assert hass.states.get(room_sensor).state == "Morning"
+
+        # the bright plateau; an hour past the band's end is still
+        # Morgen's coffee time, five hours past it is not
+        clock.tick(timedelta(hours=1, minutes=30))  # 08:30 — band end + 60
+        await coord.force_recompute()
+        assert hass.states.get(house_sensor).state == "Morning"
+        clock.tick(timedelta(hours=3, minutes=30))  # 12:00 — full daylight
+        await coord.force_recompute()
+        assert hass.states.get(house_sensor).state == "Active"
+        assert hass.states.get(room_sensor).state == "Active"
+
+        # the hallway has run its setback for four hours — it is Eco
+        coord._flip_times["hallway"] = dt_util.now() - timedelta(minutes=240)
+        await coord.force_recompute()
+        assert hass.states.get(hall_sensor).state == "Eco"
+
+        # the warm descent (factor ≈ 0.16 — below Aktiv, above dark)
+        clock.tick(timedelta(hours=8))  # 20:00
+        await coord.force_recompute()
+        assert hass.states.get(house_sensor).state == "Evening"
+
+        # past the curve's floor — the ambient hours
+        clock.tick(timedelta(hours=2, minutes=30))  # 22:30
+        await coord.force_recompute()
+        assert hass.states.get(house_sensor).state == "Ambience"
+
+        # the theory only hears the sources Auto itself would hear:
+        # the person leaving turns it to Away — a select's word, which
+        # reality obeys, would not move it at all
+        hass.states.async_set("person.rene", "not_home")
+        await coord.force_recompute()
+        assert hass.states.get(house_sensor).state == "Away"
 
 
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:

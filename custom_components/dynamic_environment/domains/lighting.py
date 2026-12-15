@@ -26,11 +26,14 @@ from typing import TYPE_CHECKING, Any
 from ..const import (
     CLASS_TRANSIT,
     DOMAIN_LIGHTING,
+    MODE_ACTIVE,
     MODE_AMBIENCE,
     MODE_AUTO,
     MODE_AWAY,
     MODE_ECO,
+    MODE_EVENING,
     MODE_FOCUS,
+    MODE_MORNING,
     MODE_PARTY,
     MODE_SLEEP,
     ROLE_AMBIENT_LIGHT,
@@ -46,6 +49,14 @@ if TYPE_CHECKING:
 
 AMBIENT_HUES = (0.0, 120.0, 240.0, 300.0)
 TRANSITION = 2
+
+#: Modes that run the circadian programme (D-2026-121): Auto rides the
+#: full curve, Aktiv leaves the ambient light out, Morning and Evening
+#: ride the same curve under a warm lid — the caps below are their
+#: ceilings on the curve's 0…1 day factor.
+CURVE_MODES = (MODE_AUTO, MODE_ACTIVE, MODE_MORNING, MODE_EVENING)
+MORNING_CAP = 0.5
+EVENING_CAP = 0.4
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -140,7 +151,7 @@ class LightingController(DomainController):
             await self._auto_look(view, full=True, dim=view.bound("transit_dim_frac"))
             return
 
-        if view.mode == MODE_AUTO and view.lux is not None:
+        if view.mode in CURVE_MODES and view.lux is not None:
             if view.lux >= view.bound("lux_max"):
                 self.note(
                     view.area_id,
@@ -305,7 +316,17 @@ class LightingController(DomainController):
         delivery half lives in :meth:`_auto_look`; the agreement probe
         (D-2026-115) asks this one directly.
         """
-        circ = circadian_for(view.now)  # type: ignore[arg-type]
+        mode = view.mode
+        # Morning and Abend ride the same circadian curve under a lid
+        # (D-2026-121): the ramp stays warm, the descent stays low
+        cap = (
+            MORNING_CAP
+            if mode == MODE_MORNING
+            else EVENING_CAP
+            if mode == MODE_EVENING
+            else None
+        )
+        circ = circadian_for(view.now, factor_cap=cap)  # type: ignore[arg-type]
         # light types: role assignment plus zone light types (D-2026-26)
         main_lights = set(self.role(view.area_id, ROLE_MAIN_LIGHT)) | self._zone_typed(
             view.area_id, "main"
@@ -321,7 +342,6 @@ class LightingController(DomainController):
         ) | self._zone_typed(view.area_id, "night")
         active_lamps, inactive = self._zones_lights(view)
 
-        mode = view.mode
         on_lights: dict[str, dict] = {}
         if mode in (MODE_AMBIENCE, MODE_PARTY):
             for i, lamp in enumerate(sorted(ambient) or sorted(inactive)):
@@ -356,11 +376,18 @@ class LightingController(DomainController):
                 }
             for lamp in night_lights:
                 on_lights[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
-        else:  # MODE_AUTO
+        else:  # Auto, Active, Morning, Evening — the curve programme
             if not full and self.remember(view.area_id, "on") is not True:
                 # between lux_min and lux_max and not on yet: hold state
                 return None
             for lamp in active_lamps:
+                if (
+                    mode == MODE_ACTIVE
+                    and lamp in ambient
+                    and lamp not in main_lights
+                    and lamp not in task
+                ):
+                    continue  # Aktiv knows no ambient light (D-2026-121)
                 entry = {
                     "brightness_pct": self._cap(
                         view, self._band(view, circ.brightness_pct * dim)
@@ -374,6 +401,8 @@ class LightingController(DomainController):
                 if lamp in night_lights:
                     on_lights[lamp] = {"brightness_pct": view.bound("night_dim_cap")}
                     continue
+                if mode == MODE_ACTIVE:
+                    continue  # Aktiv knows no ambient light (D-2026-121)
                 if lamp in ambient or lamp not in main_lights:
                     i = sorted(inactive).index(lamp)
                     on_lights[lamp] = {
@@ -498,7 +527,7 @@ class LightingController(DomainController):
                     self._auto_plan(view, full=True, dim=view.bound("transit_dim_frac"))
                     or {}
                 )
-            if view.mode == MODE_AUTO and view.lux is not None:
+            if view.mode in CURVE_MODES and view.lux is not None:
                 if view.lux >= view.bound("lux_max"):
                     return dict.fromkeys(seen)  # bright enough — off
                 below_min = view.lux < view.bound("lux_min")

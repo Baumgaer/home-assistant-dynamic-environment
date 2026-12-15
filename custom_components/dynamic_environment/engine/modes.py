@@ -13,21 +13,29 @@ from ..const import (
     CLASS_INHABITED,
     CLASS_MIXED,
     HOUSE_MODE_SOURCES,
+    MODE_ACTIVE,
     MODE_AUTO,
     MODE_AWAY,
     MODE_DERIVE,
+    MODE_ECO,
+    MODE_EVENING,
     MODE_FOLLOW,
     MODE_MANUAL,
+    MODE_MORNING,
     MODE_REGISTRY,
+    MODE_SLEEP,
 )
 from .timeutil import in_window, minutes_of
 
 #: Registry order — first entry wins when two modes tie on rank.
 _RANK_TIE_ORDER: tuple[str, ...] = (
     MODE_AUTO,
-    "Eco",
+    MODE_ECO,
+    MODE_MORNING,
+    MODE_EVENING,
     MODE_AWAY,
     "Sleep",
+    MODE_ACTIVE,
     "Focus",
     "Ambience",
     "Party",
@@ -174,8 +182,21 @@ def derive_transit_mode(states: list[AreaModeState], house_mode: str) -> str:
 # Select options per level (shared by config flow and select entities)
 # ---------------------------------------------------------------------------
 def house_options() -> list[str]:
-    """Options of the house select (plan §2)."""
-    return [MODE_AUTO, "Eco", MODE_AWAY, "Sleep", MODE_MANUAL]
+    """Options of the house select (plan §2, D-2026-121).
+
+    The machine value ``Auto`` plus the modes a whole building can
+    mean: Aktiv and Abend joined the plateau and the ramp; Morning,
+    Focus, Ambience and Party stay a room's decision.
+    """
+    return [
+        MODE_AUTO,
+        MODE_ACTIVE,
+        MODE_EVENING,
+        MODE_ECO,
+        MODE_AWAY,
+        MODE_SLEEP,
+        MODE_MANUAL,
+    ]
 
 
 def room_options() -> list[str]:

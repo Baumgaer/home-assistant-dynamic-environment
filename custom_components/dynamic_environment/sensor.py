@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, DOMAIN_TASKS
+from .const import DOMAIN, DOMAIN_TASKS, MODE_MANUAL, MODE_REGISTRY
 from .coordinator import DynamicEnvironmentCoordinator
 from .engine.timeutil import in_window, minutes_of
 from .entities import DEEntityBase, async_precreate
@@ -70,14 +70,20 @@ class HouseSourceSensor(DEEntityBase, SensorEntity):
 
 
 class HypotheticalModeSensor(DEEntityBase, SensorEntity):
-    """The mode Auto would decide right now for this room (D-2026-120).
+    """The mode Auto would make of this room right now (D-2026-120/121).
 
-    One theory rules the house, so every room quotes the same state —
-    its value lies in standing beside the room's own select: actual
-    *Manual* or *Focus* versus what time, presence and alarm would
-    have made of the moment. ``source`` names the decider.
+    Not the bare machine word but the day's face: *Morgen* through the
+    wake bands, *Aktiv* on the bright plateau, *Abend* on the descent,
+    *Ambiente* at the curve's floor — and *Energiespar* for a room long
+    empty and actually running its setback. Every room quotes the same
+    theory, so the state stands honestly beside the room's own select:
+    actual *Manual* or *Focus* versus what the moment would have made
+    of itself. ``source`` names the decider, ``base`` the unrefined
+    resolution behind the face.
     """
 
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = [m for m in MODE_REGISTRY if m != MODE_MANUAL]
     _attr_icon = "mdi:auto-mode"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
@@ -93,17 +99,23 @@ class HypotheticalModeSensor(DEEntityBase, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        return self.coord.house.hypothetical_mode
+        return self.coord.areas[self._area_id].hypothetical_mode
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"source": self.coord.house.hypothetical_source}
+        return {
+            "source": self.coord.house.hypothetical_source,
+            "base": self.coord.house.hypothetical_base,
+        }
 
 
 class HouseHypotheticalModeSensor(DEEntityBase, SensorEntity):
-    """The same Auto theory at house level (D-2026-120) — the house
-    select shows *Auto*; this shows what Auto currently means."""
+    """The same face-of-the-moment theory at house level (D-2026-120) —
+    the house select shows *Auto*; this shows what Auto currently
+    means."""
 
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = [m for m in MODE_REGISTRY if m != MODE_MANUAL]
     _attr_icon = "mdi:auto-mode"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator) -> None:
@@ -121,7 +133,10 @@ class HouseHypotheticalModeSensor(DEEntityBase, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"source": self.coord.house.hypothetical_source}
+        return {
+            "source": self.coord.house.hypothetical_source,
+            "base": self.coord.house.hypothetical_base,
+        }
 
 
 class AreaLuxSensor(DEEntityBase, SensorEntity):

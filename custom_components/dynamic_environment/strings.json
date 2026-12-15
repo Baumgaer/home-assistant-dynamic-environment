@@ -16,6 +16,9 @@
         "name": "House mode",
         "state": {
           "Auto": "Auto",
+          "Morning": "Morning",
+          "Active": "Active",
+          "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
           "Sleep": "Sleep",
@@ -29,6 +32,9 @@
         "name": "Mode",
         "state": {
           "Auto": "Auto",
+          "Morning": "Morning",
+          "Active": "Active",
+          "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
           "Sleep": "Sleep",
@@ -164,10 +170,34 @@
         "name": "House Mode Source"
       },
       "hypothetical_mode": {
-        "name": "Hypothetical Mode"
+        "name": "Hypothetical Mode",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morning",
+          "Active": "Active",
+          "Evening": "Evening",
+          "Eco": "Eco",
+          "Away": "Away",
+          "Sleep": "Sleep",
+          "Focus": "Focus",
+          "Ambience": "Ambience",
+          "Party": "Party"
+        }
       },
       "house_hypothetical_mode": {
-        "name": "House Hypothetical Mode"
+        "name": "House Hypothetical Mode",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morning",
+          "Active": "Active",
+          "Evening": "Evening",
+          "Eco": "Eco",
+          "Away": "Away",
+          "Sleep": "Sleep",
+          "Focus": "Focus",
+          "Ambience": "Ambience",
+          "Party": "Party"
+        }
       },
       "lux": {
         "name": "Brightness"

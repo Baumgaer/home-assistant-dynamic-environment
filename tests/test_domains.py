@@ -26,7 +26,11 @@ from custom_components.dynamic_environment.domains.heating import (
 )
 from custom_components.dynamic_environment.domains.lighting import LightingController
 from custom_components.dynamic_environment.domains.shading import ShadingController
-from custom_components.dynamic_environment.models import WindowConfig
+from custom_components.dynamic_environment.models import (
+    WindowConfig,
+    ZoneConfig,
+    ZoneLight,
+)
 
 DEFAULTS = {name: spec.default for name, spec in BOUNDS.items()}
 NOW = datetime(2026, 6, 21, 22, 0)
@@ -90,7 +94,14 @@ class FakeCoord:
     """Everything the controllers touch — and record."""
 
     def __init__(self, roles: dict[str, list[str]] | None = None) -> None:
-        self.config = type("C", (), {"areas": {"bedroom": FakeArea(roles or {})}})()
+        self.config = type(
+            "C",
+            (),
+            {
+                "areas": {"bedroom": FakeArea(roles or {})},
+                "is_excluded": lambda self, entity: False,
+            },
+        )()
         self.empty_min: float | None = None
         self.commands: list[tuple[str, str, dict]] = []
         self.debug: dict[str, dict] = {}
@@ -207,6 +218,13 @@ def test_plain_ladder_still_holds_setback() -> None:
     assert controller._ladder(view(house_mode="Away")) == PRESET_DEEP_ECO
 
 
+def test_morning_wants_the_room_warm() -> None:
+    """D-2026-121: the ramp does its name justice — Morgen heats to
+    comfort even while the bedroom's wake-up gate still holds."""
+    controller = HeatingController(FakeCoord())
+    assert controller._ladder(view(mode="Morning", wake_held=True)) == PRESET_COMFORT
+
+
 # -------------------------------------------------------------------- lighting
 class RecordingLighting(Recorder, LightingController):
     pass
@@ -247,6 +265,80 @@ async def test_ambient_sits_relative_to_the_room_level() -> None:
         full=True,
     )
     assert close.commands_out("turn_on")[0]["brightness_pct"] == 40.0
+
+
+async def test_active_mode_leaves_ambient_lamps_dark() -> None:
+    """D-2026-121: Aktiv is the circadian programme without ambient lamps."""
+    area_lights = {
+        "main_light": ["light.desk_main"],
+        "ambient_light": ["light.bed_corner"],
+    }
+
+    def lit_entities(controller: RecordingLighting) -> set[str]:
+        return {
+            eid for c in controller.commands_out("turn_on") for eid in c["entity_id"]
+        }
+
+    def zoned() -> RecordingLighting:
+        controller = RecordingLighting(FakeCoord(area_lights))
+        controller.coord.config.areas["bedroom"].zones = {
+            "desk": ZoneConfig(
+                lights=[ZoneLight(entity="light.desk_main", type="main")]
+            )
+        }
+        return controller
+
+    auto = zoned()
+    await auto._auto_look(view(occupied=True, zone_occupied={"desk": True}), full=True)
+    assert lit_entities(auto) == {"light.desk_main", "light.bed_corner"}
+
+    active = zoned()
+    await active._auto_look(
+        view(occupied=True, mode="Active", zone_occupied={"desk": True}), full=True
+    )
+    assert lit_entities(active) == {"light.desk_main"}  # the corner stays dark
+
+
+async def test_active_mode_also_skips_ambient_inside_an_occupied_zone() -> None:
+    """D-2026-121: an ambient-typed lamp in the lit zone knows Aktiv too."""
+    controller = RecordingLighting(FakeCoord())
+    controller.coord.config.areas["bedroom"].zones = {
+        "desk": ZoneConfig(
+            lights=[
+                ZoneLight(entity="light.desk_main", type="main"),
+                ZoneLight(entity="light.desk_corner", type="ambient"),
+            ]
+        )
+    }
+    await controller._auto_look(
+        view(occupied=True, mode="Active", zone_occupied={"desk": True}), full=True
+    )
+    lit = [c["entity_id"] for c in controller.commands_out("turn_on")]
+    assert lit == [["light.desk_main"]]
+
+
+async def test_morning_and_evening_ride_the_curve_under_a_lid() -> None:
+    """D-2026-121: the day's ramps keep the curve — warm and low.
+
+    Noon: Auto rides the full curve (100 %, 6000 K); Morning caps the
+    day factor at 0.5 (80 %, 3900 K), Evening at 0.4 (76 %, 3480 K).
+    """
+    noon = datetime(2026, 6, 21, 12, 0)
+
+    auto = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await auto._auto_look(view(occupied=True, now=noon), full=True)
+    on = auto.commands_out("turn_on")[0]
+    assert (on["brightness_pct"], on["color_temp_kelvin"]) == (100.0, 6000)
+
+    morning = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await morning._auto_look(view(occupied=True, mode="Morning", now=noon), full=True)
+    on = morning.commands_out("turn_on")[0]
+    assert (on["brightness_pct"], on["color_temp_kelvin"]) == (80.0, 3900)
+
+    evening = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await evening._auto_look(view(occupied=True, mode="Evening", now=noon), full=True)
+    on = evening.commands_out("turn_on")[0]
+    assert (on["brightness_pct"], on["color_temp_kelvin"]) == (76.0, 3480)
 
 
 async def test_consideration_night_light_only() -> None:
@@ -656,6 +748,27 @@ async def test_release_returns_the_cover_to_the_auto_flow() -> None:
     controller.coord.commands.clear()
     await controller._auto_shade(view())
     assert 100 in positions(controller)  # fully open — back in the flow
+
+
+async def test_active_and_morning_silence_the_sun() -> None:
+    """D-2026-121: Aktiv and Morgen keep the blinds where they are.
+
+    The sun path stays quiet in these modes — the room's night rhythm
+    and the vent guard above keep their say, only the closing hand of
+    the sun is muted.
+    """
+    controller = night_controller(30.0)
+    passes: list[str] = []
+
+    async def spy(passed_view) -> None:
+        passes.append(passed_view.mode)
+
+    controller._auto_shade = spy
+    await controller.tick(view(mode="Auto"), None)
+    await controller.tick(view(mode="Active"), None)
+    await controller.tick(view(mode="Morning"), None)
+    await controller.tick(view(mode="Ambience"), None)
+    assert passes == ["Auto", "Ambience"]
 
 
 async def test_schedule_night_rest_pair() -> None:

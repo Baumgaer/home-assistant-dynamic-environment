@@ -77,3 +77,30 @@ def test_english_names_match_strings_json() -> None:
                 platform,
                 key,
             )
+
+
+def test_every_mode_is_translated_where_it_can_show() -> None:
+    """Every registry mode carries a state label in all three files —
+    on both selects, and on the hypothetical sensors (Manual excepted:
+    the theory can never *be* Manual). New modes failing to register a
+    label here show as raw English ids in a German UI (D-2026-121)."""
+    from custom_components.dynamic_environment.const import (
+        MODE_DERIVE,
+        MODE_FOLLOW,
+        MODE_MANUAL,
+        MODE_REGISTRY,
+    )
+
+    wanted = {
+        "select.house_mode": set(MODE_REGISTRY),
+        "select.area_mode": set(MODE_REGISTRY) | {MODE_FOLLOW, MODE_DERIVE},
+        "sensor.hypothetical_mode": set(MODE_REGISTRY) - {MODE_MANUAL},
+        "sensor.house_hypothetical_mode": set(MODE_REGISTRY) - {MODE_MANUAL},
+    }
+    for rel in ("strings.json", "translations/en.json", "translations/de.json"):
+        entity = _load(rel)["entity"]
+        for path, modes in wanted.items():
+            platform, key = path.split(".")
+            states = set(entity[platform][key].get("state", {}))
+            missing = modes - states
+            assert not missing, f"{rel}: {path} missing state labels {sorted(missing)}"

@@ -22,6 +22,7 @@ from ..const import (
     DOMAIN_HEATING,
     MODE_AWAY,
     MODE_ECO,
+    MODE_MORNING,
     MODE_SLEEP,
     ROLE_DOOR_CONTACT,
     ROLE_THERMOSTATS,
@@ -286,6 +287,12 @@ class HeatingController(DomainController):
                 return PRESET_COMFORT
             preset = PRESET_ECO
             reason[view.area_id] = "Eco mode — eco"
+        elif view.mode == MODE_MORNING:
+            # Morgen wants the room pleasantly warm before the day
+            # starts walking (D-2026-121) — the ramp does its name
+            # justice even while the bed side still reads occupied
+            reason[view.area_id] = "morning — comfort"
+            return PRESET_COMFORT
         elif view.wake_held and not view.occupied:
             # D-2026-61: the night is not over while the bedroom wake-up
             # gate holds — the setback stays even though the house mode

@@ -3787,3 +3787,59 @@ the gate in reality while the theory defers, carries a room's own
 *Focus* beside the shared theory and buries both retired entities;
 `test_sleeping_zone_and_alarm_end_the_night` now pins the fact
 without its sensor.
+
+## D-2026-121 · Modes are faces of the day, and the day has more faces
+
+**Context.** The hypothetical mode sensor (D-2026-120) answered honest
+questions — but often with the bare machine word. A bedroom at noon,
+selects unheard, reads `Auto`; so does one at 21:50, and so does one
+during the wake band. `Auto` is the *full programme*, yet the moment
+inside that programme always wears one face, and users read the sensor
+as "what is this room right now" — an answer of `Auto` felt like a
+shrug. The axis analysis showed the existing modes are named settings
+on fixed behaviour axes (light curve, ambient lamps, blinds, heating,
+notifications), and three faces of the curve itself had no name: the
+morning ramp, the bright plateau, the warm descent.
+
+**Decision.** Three new real modes, English ids, German labels Aktiv /
+Morgen / Abend. They are *dynamic programmes, not scenes*: each moves
+only its own axes, so picking one never slams devices, and a
+transition between curve-faithful modes cannot step the brightness —
+they ride the same circadian curve, only under different lids.
+
+- **`Active` (Aktiv)** — the plateau: full curve on main and task
+  lamps, ambient-type lamps left out, the sun's closing hand silenced
+  (blinds keep their place; night rhythm and vent guard keep their
+  say). House- and room-selectable.
+- **`Morning` (Morgen)** — the ramp: the curve's day factor capped at
+  0.5 (warm, gentle), ambient lamps take part, heating goes to comfort
+  even while the wake-up gate still holds elsewhere, blinds honour the
+  morning opens but not the sun. Room-only, like Focus — waking up is
+  a room's affair.
+- **`Evening` (Abend)** — the descent: day factor capped at 0.4,
+  ambient lamps in; shading and heating unchanged from Auto. House-
+  and room-selectable.
+
+The **hypothetical sensor now names the face**: where the pure Auto
+resolution says `Auto`, the sensor classifies the moment from
+configuration that already exists — the persons' wake bands (band
+start to band end + 60 min ⇒ *Morning*), the circadian factor
+(≥ 0.5 ⇒ *Active*, the sub-plateau hours after noon ⇒ *Evening*,
+everything rising or dark ⇒ *Ambience*) — and a room long
+empty and actually at its setback shows *Eco*. **No rank table is
+consulted**; the day's internal activity ranks stay the transit
+derivation's private business, and nobody has to manage an ordering
+for the sensor. The unrefined resolution survives as the sensor's
+`base` attribute. The day tag sequence the sensor walks is
+*Morgen → Aktiv → (Konzentriert) → Aktiv → Ambiente → Schlafen* —
+`Auto` as a state becomes the rarity its users always wanted.
+
+**Verification.** `test_hypothetical_mode_shows_the_day_face` walks a
+frozen Monday from the wake band through plateau, descent and ambient
+hours, pinning every face, the coffee hour past the band's end, the
+hallway's honest *Eco* and the theory's deafness to selects;
+`test_morning_and_evening_ride_the_curve_under_a_lid`,
+`test_active_mode_leaves_ambient_lamps_dark`,
+`test_active_mode_also_skips_ambient_inside_an_occupied_zone`,
+`test_morning_wants_the_room_warm` and
+`test_active_and_morning_silence_the_sun` pin the programmes.
