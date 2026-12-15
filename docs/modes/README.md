@@ -36,7 +36,9 @@ bare machine word (D-2026-121): where the theory says `Auto`, the
 sensor reads `Morning` through the configured wake bands, `Active` on
 the bright plateau, `Evening` on the descent and `Ambience` at the
 curve's floor; a room long empty and actually running its setback
-honestly shows `Eco`. The `base` attribute keeps the unrefined
+honestly shows `Eco`. A room where somebody actually sleeps quotes its
+own night: `Schlafen`, even while the house already wears `Morgen`
+(D-2026-124). The `base` attribute keeps the unrefined
 resolution behind the face. Where a room went its own way (*Manual*,
 an explicit mode), its sensor still quotes the theory; actual and
 hypothetical disagreeing is exactly the room's own will showing.

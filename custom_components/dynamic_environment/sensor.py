@@ -75,7 +75,9 @@ class HypotheticalModeSensor(DEEntityBase, SensorEntity):
     Not the bare machine word but the day's face: *Morgen* through the
     wake bands, *Aktiv* on the bright plateau, *Abend* on the descent,
     *Ambiente* at the curve's floor — and *Energiespar* for a room long
-    empty and actually running its setback. Every room quotes the same
+    empty and actually running its setback. A room where somebody
+    actually sleeps quotes its own night: *Schlafen* (D-2026-124).
+    Every room quotes the same
     theory, so the state stands honestly beside the room's own select:
     actual *Manual* or *Focus* versus what the moment would have made
     of itself. ``source`` names the decider, ``base`` the unrefined

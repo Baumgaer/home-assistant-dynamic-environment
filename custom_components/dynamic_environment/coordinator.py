@@ -1261,10 +1261,13 @@ class DynamicEnvironmentCoordinator:
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
             # the room's face of the moment (D-2026-121): the house
-            # theory — except a room long empty and actually running
-            # its eco setback simply *is* Energiespar right now
+            # theory — except a room where somebody actually sleeps
+            # simply *is* Schlafen right now, and a room long empty and
+            # actually running its setback simply *is* Energiespar
             rt.hypothetical_mode = self.house.hypothetical_mode
-            if (
+            if rt.sleeping:
+                rt.hypothetical_mode = MODE_SLEEP
+            elif (
                 self.house.hypothetical_base == MODE_AUTO
                 and not rt.occupied
                 and (rt.away_min or 0.0) >= area.bound("eco_delay_min")

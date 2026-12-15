@@ -40,7 +40,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   through the wake bands (plus an hour of coffee), `Aktiv` on the
   bright plateau, `Abend` on the descent, `Ambiente` at the curve's
   floor — and a room long empty and actually running its setback
-  honestly shows `Energiespar`. Everything it reads is configured
+  honestly shows `Energiespar`, and a room where somebody actually
+  sleeps quotes its own night — `Schlafen`, even while the house
+  already wears `Morgen` (D-2026-121/124). Everything it reads is configured
   already; there is no ordering to manage. The bare resolution stays
   visible as the sensor's `base` attribute (D-2026-121).
 - **A hypothetical mode — what Auto would decide right now.** The

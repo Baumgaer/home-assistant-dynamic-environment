@@ -2970,6 +2970,46 @@ async def test_hypothetical_mode_shows_the_day_face(hass: HomeAssistant) -> None
         assert hass.states.get(house_sensor).state == "Away"
 
 
+async def test_a_sleeping_room_quotes_its_own_night(hass: HomeAssistant) -> None:
+    """D-2026-124: a room where somebody actually sleeps simply *is*
+    Schlafen — even while the day outside has already put on Morgen."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = raw_for_test_house()  # rene's band: Mon-Fri 06:30-07:30
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 07:00:00"):  # Monday, inside the band
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        hass.states.async_set("binary_sensor.bed_left", "on")
+        await coord.force_recompute()
+        # the day has begun…
+        assert hass.states.get(house_sensor).state == "Morning"
+        # …but this room is still night
+        assert hass.states.get(room_sensor).state == "Sleep"
+
+        # the bed empties — the room joins the morning
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Morning"
+
+
 async def test_conditional_time_profiles_bite_only_when_told(
     hass: HomeAssistant,
 ) -> None:

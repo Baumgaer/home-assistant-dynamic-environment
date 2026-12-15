@@ -3923,3 +3923,26 @@ hallway, the desk's brighter claim wins the tie.
 `test_holiday_plays_the_evening_only_where_configured`,
 `test_film_is_ambience_one_step_darker` and
 `test_film_lays_the_room_dark_and_gives_it_back` pin the programmes.
+
+## D-2026-124 · A sleeping room quotes its own night
+
+**Context.** The hypothetical sensor's faces (D-2026-121) are one
+theory per house — but a bedroom at seven, bed occupied, house face
+*Morgen*, answering `Morgen` was still a small lie: that room is not
+morning, that room is night. The room's own `sleeping` fact (bed side
+asleep or sleep zone occupied, D-2026-24) was already the most honest
+local reading available, and the retired `sleeping` binary sensor
+(D-2026-120) had left that truth without an entity voice.
+
+**Decision.** The room-level hypothetical mode gains one local
+override, ordered before the empty-room *Energiespar* face: **while
+`sleeping` holds in a room, its sensor reads `Sleep`** — whatever the
+house currently wears. No new configuration, no new fact: the same
+reading that defers the morning blinds and dims the consideration
+lamps now also names the room. The house-level sensor is untouched;
+the face machinery stays a pure reading of the moment, and the one
+room that provably knows better gets to say so.
+
+**Verification.** `test_a_sleeping_room_quotes_its_own_night` freezes
+Monday seven — house `Morning`, bedroom `Sleep` — and lets the room
+join the morning the second the bed empties.
