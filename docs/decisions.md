@@ -3999,3 +3999,41 @@ promises. The integration test harness sets up `light` and `cover`
 before every test: the helper platforms would otherwise set up the real
 domains mid-test and replace the mocked services — the collision only
 existed because the groups are real now, which is the point.
+
+## D-2026-126 · The facts the house knew, now spoken
+
+**Context.** The world model computes far more per room than it shows.
+The temperature heating reads appeared only inside the diagnostics
+text; the *effective* mode — the resolution house → room → transit
+actually running, profile and rule demands included — had no entity at
+all (the select shows the will, the hypothetical sensor the theory);
+"away for" had no mirror of "occupied for"; and "why is it cold?" was
+unanswerable from the dashboard, because the ladder's demand existed
+only as one tick's local variable. A wish for a "people in room"
+sensor came up too — and was refused: the integration estimates from
+"somebody home" and "room occupied", never from localisation, and an
+estimate that reads like a fact is worse than no sensor.
+
+**Decision.** Four sensors per room: `temperature` (device class
+temperature, unknown until a source reports — never zero), `mode`
+(device class enum, the whole registry including `Manual` — the naming
+parity test now pins its translations too), `heating_preset` (device
+class enum over the ladder presets `frost/eco_deep/eco/sleep/comfort`,
+the same five a rule intent may carry), and `away_for` (duration, the
+mirror of `occupied_for`). The heating demand needed one new runtime
+fact, `preset_wanted`: the heating tick records what it *demands* each
+pass — ladder preset, rule intent, the vent eco floor, the held buffer
+value — and writes `None` whenever the house demands nothing: no
+thermostats, Manual, an override window or an intent held off by a
+human. It is the demand, not the device's echo: anti-thrash may still
+be throttling, and `preset_current` (the reported preset) keeps its
+own diagnostic role. Translations follow the preset words users see in
+German (`Komfort`, `Energiespar`, `Frostschutz`, `Tief-Setback`,
+`Schlafen`).
+
+**Verification.** `test_the_facts_the_house_knows_get_their_own_sensors`
+walks one room through all four voices: unknown-until-read,
+Auto → Focus → Manual reality, the away mirror starting as the
+occupied one rests, comfort demanded and — under Manual — honestly
+empty. The naming test gained `sensor.mode` to keep every mode
+translated where reality can name it.

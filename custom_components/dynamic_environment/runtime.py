@@ -33,6 +33,9 @@ class AreaRuntime:
     smoother: LuxSmoother = field(default_factory=LuxSmoother)
     temperature: float | None = None
     preset_current: str | None = None
+    #: what the heating ladder demands of this room right now (D-2026-126)
+    #: — None while nobody is demanding (no devices, manual, override)
+    preset_wanted: str | None = None
     people_in_room: int = 0
     away_in_min: float | None = None
     reheat_rate: float | None = None  # learned K/h (heating)

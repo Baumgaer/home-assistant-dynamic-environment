@@ -13,13 +13,14 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import UnitOfTime
+from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, DOMAIN_TASKS, MODE_MANUAL, MODE_REGISTRY
 from .coordinator import DynamicEnvironmentCoordinator
+from .domains.heating import LADDER_ORDER
 from .engine.timeutil import in_window, minutes_of
 from .entities import DEEntityBase, async_precreate
 
@@ -40,7 +41,11 @@ async def async_setup_entry(
         entities.extend(
             [
                 AreaLuxSensor(coord, area_id),
+                AreaTemperatureSensor(coord, area_id),
+                AreaModeSensor(coord, area_id),
+                AreaHeatingPresetSensor(coord, area_id),
                 OccupiedForSensor(coord, area_id),
+                AwayForSensor(coord, area_id),
                 AwayInSensor(coord, area_id),
                 ReheatRateSensor(coord, area_id),
                 LastCleanSensor(coord, area_id),
@@ -158,6 +163,108 @@ class AreaLuxSensor(DEEntityBase, SensorEntity):
     def native_value(self) -> float | None:
         value = self.coord.areas[self._area_id].lux
         return round(value) if value is not None else None
+
+
+class AreaTemperatureSensor(DEEntityBase, SensorEntity):
+    """The room's observed temperature (D-2026-126) — the number the
+    heating reads, shown honestly instead of buried in the diagnostics
+    text. Only rooms with a temperature source ever report."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:temperature",
+            "temperature",
+            area_id,
+            "temperature",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.coord.areas[self._area_id].temperature
+        return round(value, 1) if value is not None else None
+
+
+class AreaModeSensor(DEEntityBase, SensorEntity):
+    """The mode the room actually lives in (D-2026-126). The select is
+    the will, the hypothetical sensor is the theory — this is reality:
+    whatever the resolution house → room → transit produced, profile
+    and rule demands included."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = list(MODE_REGISTRY)
+    _attr_icon = "mdi:shape"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord, f"{area_id}:mode", "mode", area_id, "mode", area_id=area_id
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> str:
+        return self.coord.areas[self._area_id].mode
+
+
+class AreaHeatingPresetSensor(DEEntityBase, SensorEntity):
+    """What the heating ladder demands of this room right now
+    (D-2026-126) — the honest answer to "why is it cold?". Distinct
+    from the device's reported preset: anti-thrash may still be
+    throttling, a human hold outranks the demand entirely (then the
+    demand reads empty)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options: ClassVar[list[str]] = list(LADDER_ORDER)
+    _attr_icon = "mdi:radiator"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:heating_preset",
+            "heating_preset",
+            area_id,
+            "heating",
+            "preset",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coord.areas[self._area_id].preset_wanted
+
+
+class AwayForSensor(DEEntityBase, SensorEntity):
+    """Continuous absence in minutes (D-2026-126) — the mirror of
+    ``occupied_for``: how long the room has been standing empty."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_icon = "mdi:timer-sand"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:away_for",
+            "away_for",
+            area_id,
+            "away",
+            "for",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> float | None:
+        value = self.coord.areas[self._area_id].away_min
+        return round(value, 1) if value is not None else None
 
 
 class OccupiedForSensor(DEEntityBase, SensorEntity):

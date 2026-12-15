@@ -241,7 +241,10 @@ A room up close — presence, lux, heating step, what's held:
 ![Living room](docs/images/dashboard-living_room.png)
 
 Everything the integration created is an entity or a switch you can
-automate against — and a room device with its fact sensors:
+automate against — and a room device with its fact sensors, voicing
+what the world model knows: presence and absence durations, temperature
+and lux, the effective mode beside the hypothetical one, and the
+heating setpoint — the demand the ladder runs right now (D-2026-126):
 
 ![Integration entities](docs/images/integration-entities.png)
 ![Room device](docs/images/integration-device.png)

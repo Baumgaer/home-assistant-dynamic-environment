@@ -388,6 +388,8 @@ home-assistant-dynamic-environment/
 │   │   ├── switch.py             # domain enables
 │   │   ├── sensor.py             # facts: lux, occupied_since, aufheiz_rate,
 │   │   │                         #   hypothetical mode (D-2026-120),
+│   │   │                         #   temperature, effective mode, heating
+│   │   │                         #   setpoint, away duration (D-2026-126),
 │   │   │                         #   diagnostics pair (D-2026-65): per-area verdicts + house world
 │   │   └── binary_sensor.py      # occupied, consideration, weather facts …
 │   ├── editor.py + editor_panel/  # Environment editor (panel + REST, D-2026-18/-23)

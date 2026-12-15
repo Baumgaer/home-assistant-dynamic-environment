@@ -6095,3 +6095,60 @@ async def test_groups_never_touch_someones_own_group(hass: HomeAssistant) -> Non
     await async_sync_groups(hass, coord_of(hass))
     await hass.async_block_till_done()
     assert hass.config_entries.async_get_entry(foreign) is not None
+
+
+# ------------------------------------------- the facts the house knows (D-2026-126)
+
+
+async def test_the_facts_the_house_knows_get_their_own_sensors(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-126: temperature, effective mode, heating demand and the
+    away mirror — facts the world model already held, now voiced."""
+    async_mock_service(hass, "climate", "set_temperature")
+    async_mock_service(hass, "climate", "set_preset_mode")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    temp = "sensor.dynamic_environment_living_room_temperature"
+    mode = "sensor.dynamic_environment_living_room_mode"
+    heat = "sensor.dynamic_environment_living_room_heating_preset"
+    away = "sensor.dynamic_environment_living_room_away_for"
+    occupied_for = "sensor.dynamic_environment_living_room_occupied_for"
+    # no temperature read yet — the sensor stays unknown, never zero
+    assert hass.states.get(temp).state == "unknown"
+
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"current_temperature": 21.5, "preset_mode": "eco"},
+    )
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    await coord.force_recompute()
+    assert float(hass.states.get(temp).state) == 21.5
+    assert hass.states.get(mode).state == "Auto"
+    # occupied — the away mirror rests, and comfort is demanded
+    assert hass.states.get(away).state == "unknown"
+    assert hass.states.get(heat).state == "comfort"
+
+    # the effective mode is reality: the room picks Focus, the sensor
+    # says Focus — while the hypothetical one keeps quoting the theory
+    coord.async_set_select("living_room", "Focus")
+    await coord.force_recompute()
+    assert hass.states.get(mode).state == "Focus"
+    hypothetical = "sensor.dynamic_environment_living_room_hypothetical"
+    assert hass.states.get(hypothetical).state != "Focus"
+
+    # empty room — the away clock starts, the occupied one rests
+    coord.async_set_select("living_room", "Follow house")
+    hass.states.async_set("person.rene", "not_home")
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    await coord.force_recompute()
+    assert float(hass.states.get(away).state) <= 1.0
+    assert hass.states.get(occupied_for).state == "unknown"
+
+    # Manual — the house demands nothing, and says so with an empty state
+    coord.async_set_select("living_room", "Manual")
+    await coord.force_recompute()
+    assert hass.states.get(mode).state == "Manual"
+    assert hass.states.get(heat).state == "unknown"

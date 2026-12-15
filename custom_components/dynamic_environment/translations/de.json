@@ -173,6 +173,40 @@
       "house_mode_source": {
         "name": "Hausmodus-Quelle"
       },
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "mode": {
+        "name": "Modus",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morgen",
+          "Active": "Aktiv",
+          "Evening": "Abend",
+          "Eco": "Energiespar",
+          "Away": "Abwesenheit",
+          "Holiday": "Ferien",
+          "Sleep": "Schlafen",
+          "Focus": "Konzentriert",
+          "Film": "Kino",
+          "Ambience": "Ambiente",
+          "Party": "Party",
+          "Manual": "Manuell"
+        }
+      },
+      "heating_preset": {
+        "name": "Heizsoll",
+        "state": {
+          "frost": "Frostschutz",
+          "eco_deep": "Tief-Setback",
+          "eco": "Energiespar",
+          "sleep": "Schlafen",
+          "comfort": "Komfort"
+        }
+      },
+      "away_for": {
+        "name": "Abwesenheitsdauer"
+      },
       "hypothetical_mode": {
         "name": "Hypothetischer Modus",
         "state": {

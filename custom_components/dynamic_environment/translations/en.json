@@ -173,6 +173,40 @@
       "house_mode_source": {
         "name": "House Mode Source"
       },
+      "temperature": {
+        "name": "Temperature"
+      },
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "Auto": "Auto",
+          "Morning": "Morning",
+          "Active": "Active",
+          "Evening": "Evening",
+          "Eco": "Eco",
+          "Away": "Away",
+          "Holiday": "Holiday",
+          "Sleep": "Sleep",
+          "Focus": "Focus",
+          "Film": "Film",
+          "Ambience": "Ambience",
+          "Party": "Party",
+          "Manual": "Manual"
+        }
+      },
+      "heating_preset": {
+        "name": "Heating Setpoint",
+        "state": {
+          "frost": "Frost",
+          "eco_deep": "Deep Eco",
+          "eco": "Eco",
+          "sleep": "Sleep",
+          "comfort": "Comfort"
+        }
+      },
+      "away_for": {
+        "name": "Away Duration"
+      },
       "hypothetical_mode": {
         "name": "Hypothetical Mode",
         "state": {

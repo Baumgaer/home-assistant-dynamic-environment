@@ -41,7 +41,10 @@ own night: `Schlafen`, even while the house already wears `Morgen`
 (D-2026-124). The `base` attribute keeps the unrefined
 resolution behind the face. Where a room went its own way (*Manual*,
 an explicit mode), its sensor still quotes the theory; actual and
-hypothetical disagreeing is exactly the room's own will showing.
+hypothetical disagreeing is exactly the room's own will showing —
+and the *actual* has a voice of its own now too: the room's
+effective-mode sensor shows the resolved mode right there
+(D-2026-126).
 
 **Mode scripts.** Entering any mode fires its script or scene (the mode
 scripts list) — including when the house slips into the mode by itself.

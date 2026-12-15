@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The facts the house knew, now spoken.** Four sensors per room that
+  the world model already computed but never showed: its **observed
+  temperature** (the number heating reads — no longer buried in the
+  diagnostics text), the **effective mode** (the select is the will,
+  the hypothetical sensor the theory — this is what the room actually
+  *is*, profile and rule demands included), the **heating setpoint**
+  (what the ladder demands right now — the honest answer to "why is it
+  cold?", empty whenever a human owns the room), and the **away
+  duration** (the mirror of the occupied one). No "people in room":
+  the integration estimates from `home` and presence and will not
+  dress an estimate up as a sensor (D-2026-126).
 - **The house keeps its own dashboard groups.** Rooms with two or more
   lamps or blinds now get a light group and a cover group — real
   helper entries with brightness and position sliders — plus the

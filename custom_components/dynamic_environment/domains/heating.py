@@ -101,6 +101,10 @@ class HeatingController(DomainController):
         thermostats = [
             t for t in self.role(view.area_id, ROLE_THERMOSTATS) if t not in view.held
         ]
+        if not self.role(view.area_id, ROLE_THERMOSTATS):
+            # no heating devices here — the house has nothing to demand
+            self.coord.areas[view.area_id].preset_wanted = None
+            return
         if not thermostats or view.temperature is None:
             return
         if view.manual:
@@ -108,14 +112,18 @@ class HeatingController(DomainController):
             # leaves (docs/modes/manual.md: no eco setback under Manual);
             # observation above keeps running so the room is current
             # the moment Manual ends
+            self.coord.areas[view.area_id].preset_wanted = None
             self.note(view.area_id, "Manual mode — thermostats idle")
             return
         if intent and "preset" in intent.action:
             if view.override:
-                return  # a human still owns this room — remember nothing
+                # a human still owns this room — remember nothing
+                self.coord.areas[view.area_id].preset_wanted = None
+                return
             # intents are imperative (D-2026-16): hold on the identical
             # intent, but a changed intent must punch through anti-thrash
             sig = (intent.action["preset"], tuple(thermostats))
+            self.coord.areas[view.area_id].preset_wanted = intent.action["preset"]
             if self._intent_sig.get(view.area_id) == sig:
                 return
             self._intent_sig[view.area_id] = sig
@@ -136,6 +144,7 @@ class HeatingController(DomainController):
             # a state the real world left behind → re-assert (D-2026-13)
             self._unlock(view.area_id, thermostats)
         if view.override:
+            self.coord.areas[view.area_id].preset_wanted = None
             self.note(view.area_id, "override window — thermostats idle")
             return  # manual operation wins during the override window
         phase = self._vent_phase(view, thermostats)
@@ -143,6 +152,7 @@ class HeatingController(DomainController):
             # vented for a while now — step back to eco regardless of the
             # ladder, but no deeper: the room must not freeze while nobody
             # is watching the window
+            self.coord.areas[view.area_id].preset_wanted = PRESET_ECO
             self.note(
                 view.area_id,
                 "vented — eco floor",
@@ -160,9 +170,14 @@ class HeatingController(DomainController):
                 )
             return
         if phase:
+            # the buffer holds whatever the room is at — that is the demand
+            rt = self.coord.areas[view.area_id]
+            if rt.preset_wanted is None:
+                rt.preset_wanted = self._last_applied.get(view.area_id, (None,))[0]
             self.note(view.area_id, f"vent buffer ({phase}) — holding")
             return  # buffer running: hold whatever the room is at
         preset = self._ladder(view)
+        self.coord.areas[view.area_id].preset_wanted = preset
         target = self._target(view, preset)
         reason = self._reason.get(view.area_id, "")
         if self._blocked(view, preset, target):
