@@ -22,6 +22,7 @@ from ..const import (
     DOMAIN_HEATING,
     MODE_AWAY,
     MODE_ECO,
+    MODE_HOLIDAY,
     MODE_MORNING,
     MODE_SLEEP,
     ROLE_DOOR_CONTACT,
@@ -242,7 +243,21 @@ class HeatingController(DomainController):
         if view.area_class == CLASS_TRANSIT:
             reason[view.area_id] = "transit room — frost floor"
             return PRESET_FROST  # non-configurable floor
-        if view.house_mode == MODE_AWAY:
+        if view.house_mode == MODE_HOLIDAY:
+            # Ferien (D-2026-123): declared absence, not a quick trip —
+            # the deep setback comes at once, without the Away ladder's
+            # graces, and nothing about the holiday teaches the house
+            # anything (no reheat learning, no return rhythm)
+            if view.occupied:
+                reason[view.area_id] = "Holiday but occupied — comfort"
+                return PRESET_COMFORT
+            preset = PRESET_ECO if view.consideration else PRESET_DEEP_ECO
+            reason[view.area_id] = (
+                "Holiday — eco (consideration)"
+                if view.consideration
+                else "Holiday — deep setback"
+            )
+        elif view.house_mode == MODE_AWAY:
             if view.occupied:
                 reason[view.area_id] = "Away flag but occupied — comfort"
                 return PRESET_COMFORT  # someone is there despite the flag

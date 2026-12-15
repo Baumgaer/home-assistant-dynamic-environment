@@ -52,6 +52,7 @@ from .const import (
     CONF_PREP_LEAD_MIN,
     CONF_PREP_MESSAGE,
     CONF_PREP_URGENCY,
+    CONF_PRESENCE_SIM,
     CONF_PROMOTE_AFTER_MIN,
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
@@ -434,6 +435,11 @@ class AreaConfig:
     #: up at ``night_up_time``; equal times never fire (D-2026-92)
     night_down_time: str = "22:00"
     night_up_time: str = "07:00"
+    #: Holiday presence simulation (D-2026-123): while the house lives
+    #: in ``Holiday``, this room lights its ambient lamps through the
+    #: evening — from 18:00 until the night rest begins — and goes dark
+    #: when an honest evening goes quiet
+    presence_sim: bool = False
     #: what the robot announces before a cleaning attempt in this room
     #: (D-2026-94); ``{room}`` stands for the room's name and an empty
     #: message means no announcement and no waiting
@@ -875,6 +881,8 @@ _AREA_SCHEMA = vol.Schema(
         # the night hours the "time" picks of the rhythm read (D-2026-92)
         vol.Optional(CONF_NIGHT_DOWN_TIME, default="22:00"): _HHMM,
         vol.Optional(CONF_NIGHT_UP_TIME, default="07:00"): _HHMM,
+        # the Holiday presence simulation (D-2026-123)
+        vol.Optional(CONF_PRESENCE_SIM, default=False): bool,
         # the cleaning announcement of this room (D-2026-94)
         vol.Optional(CONF_PREP_MESSAGE, default=""): str,
         vol.Optional(CONF_PREP_URGENCY, default="info"): vol.In(
@@ -1292,6 +1300,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             night_up_at=str(a[CONF_NIGHT_UP_AT]),
             night_down_time=str(a[CONF_NIGHT_DOWN_TIME]),
             night_up_time=str(a[CONF_NIGHT_UP_TIME]),
+            presence_sim=bool(a[CONF_PRESENCE_SIM]),
             prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
@@ -1435,6 +1444,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_NIGHT_UP_AT: a.night_up_at,
                 CONF_NIGHT_DOWN_TIME: a.night_down_time,
                 CONF_NIGHT_UP_TIME: a.night_up_time,
+                CONF_PRESENCE_SIM: a.presence_sim,
                 CONF_PREP_MESSAGE: a.prep_message,
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,

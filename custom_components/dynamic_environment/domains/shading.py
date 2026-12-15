@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Any
 from ..const import (
     DOMAIN_SHADING,
     MODE_ACTIVE,
+    MODE_FILM,
     MODE_MORNING,
     ROLE_BLINDS,
     ROLE_DOOR_CONTACT,
@@ -159,6 +160,21 @@ class ShadingController(DomainController):
         # one re-assert round after an editor save (D-2026-99): the
         # blackout re-positions even latched decisions this tick only
         self._reassert_once = False
+        #: rooms currently living their film (D-2026-123) — the covers
+        #: lie dark until the mode ends
+        self._film: dict[str, bool] = {}
+
+    def _film_covers(self, view: AreaView) -> list[str]:
+        """Every cover the room owns — blinds role and window covers."""
+        area = self.coord.config.areas[view.area_id]
+        return sorted(
+            set(self.role(view.area_id, ROLE_BLINDS))
+            | {
+                w.cover
+                for w in area.all_windows()
+                if w.cover is not None and area.participates(w.cover)
+            }
+        )
 
     def reassert(self) -> None:
         super().reassert()
@@ -261,6 +277,28 @@ class ShadingController(DomainController):
             else:
                 self.note(view.area_id, "rule active (no position)")
             return
+        if view.mode == MODE_FILM:
+            # Kino wills the room dark (D-2026-123): while the mode
+            # holds, the room's covers go down and neither the night
+            # rhythm nor the sun paths get a word — held covers keep
+            # their claim and the vent guard above outranks everything.
+            # _positions respects the world already lying there, so
+            # re-asking each tick is silence, not travel.
+            self._film[view.area_id] = True
+            covers = [
+                c
+                for c in self._film_covers(view)
+                if c not in view.held and not self._blackout_owns(view, c)
+            ]
+            if covers:
+                await self._positions(covers, 100)  # fully shut (D-2026-84 clamps)
+            self.note(view.area_id, "film — the room stays dark")
+            return
+        if self._film.pop(view.area_id, False):
+            # the film ended — the covers go back to the house's
+            # rhythm, opening included (the give-back of D-2026-82)
+            for cover in self._film_covers(view):
+                self._shade.setdefault(cover, _ShadeMove()).assert_next = True
         await self._night_rest(view)
         if view.mode in (MODE_ACTIVE, MODE_MORNING):
             # Aktiv and Morgen keep the blinds where they are (D-2026-121):

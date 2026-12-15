@@ -75,9 +75,10 @@ and a *learned pre-heat* that has the room warm exactly when you come
 home, not two hours early.
 
 **One mode at a time.** `Auto`, `Morning`, `Active`, `Evening`, `Eco`,
-`Away`, `Sleep`, plus the room moods `Focus`, `Ambience`, `Party` and
-the full-stop `Manual` — resolved house → room → hallway, from
-presence, your alarm panel, time profiles or a single tap in the UI.
+`Away`, `Holiday`, `Sleep`, plus the room moods `Focus`, `Film`,
+`Ambience`, `Party` and the full-stop `Manual` — resolved house →
+room → hallway, from presence, your alarm panel, time profiles or a
+single tap in the UI.
 
 **A real editor panel.** The whole house configured in the browser —
 floors, rooms, devices, windows with a sun compass, zones, persons,
@@ -210,8 +211,10 @@ The full semantics — lighting, heating, shading, notifications per mode
 | [Evening](docs/modes/abend.md) | the warm descent, capped and cosy | house select, time profile, room |
 | [Eco](docs/modes/eco.md) | comfort while present, instant saving when not | house select, time profile, room |
 | [Away](docs/modes/away.md) | nothing burns, the night still happens | house select, presence, alarm |
+| [Holiday](docs/modes/ferien.md) | long absence — deep setback, optional lit evening | house select, room |
 | [Sleep](docs/modes/sleep.md) | dark, quiet, cool — nothing wakes anybody | house select, time profile, alarm, room |
 | [Focus](docs/modes/focus.md) | 100 % / 4000 K working light | time profile, room |
+| [Film](docs/modes/kino.md) | darker than Ambience, covers down, speaker out | time profile, room |
 | [Ambience](docs/modes/ambience.md) | only soft indirect light, warm and low | time profile, room |
 | [Party](docs/modes/party.md) | ambient glow with a slow colour drift | time profile, room |
 | [Manual](docs/modes/manual.md) | the house keeps its hands off | house select, room |

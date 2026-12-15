@@ -21,8 +21,10 @@
           "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
+          "Holiday": "Ferien",
           "Sleep": "Schlafen",
           "Focus": "Konzentriert",
+          "Film": "Kino",
           "Ambience": "Ambiente",
           "Party": "Party",
           "Manual": "Manuell"
@@ -37,8 +39,10 @@
           "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
+          "Holiday": "Ferien",
           "Sleep": "Schlafen",
           "Focus": "Konzentriert",
+          "Film": "Kino",
           "Ambience": "Ambiente",
           "Party": "Party",
           "Manual": "Manuell",
@@ -178,8 +182,10 @@
           "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
+          "Holiday": "Ferien",
           "Sleep": "Schlafen",
           "Focus": "Konzentriert",
+          "Film": "Kino",
           "Ambience": "Ambiente",
           "Party": "Party"
         }
@@ -193,8 +199,10 @@
           "Evening": "Abend",
           "Eco": "Energiespar",
           "Away": "Abwesenheit",
+          "Holiday": "Ferien",
           "Sleep": "Schlafen",
           "Focus": "Konzentriert",
+          "Film": "Kino",
           "Ambience": "Ambiente",
           "Party": "Party"
         }

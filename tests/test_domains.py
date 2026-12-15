@@ -66,6 +66,7 @@ class FakeArea:
         self.zones = {}
         self.windows = []
         self.auto_windows = []
+        self.presence_sim = False
         # the room's night rhythm (D-2026-89) — the default mirrors the
         # old dusk-close pairing
         self.night_down_at = "dusk"
@@ -100,6 +101,7 @@ class FakeCoord:
             {
                 "areas": {"bedroom": FakeArea(roles or {})},
                 "is_excluded": lambda self, entity: False,
+                "global_": type("G", (), {"night_rest": ("22:30", "06:30")})(),
             },
         )()
         self.empty_min: float | None = None
@@ -225,6 +227,20 @@ def test_morning_wants_the_room_warm() -> None:
     assert controller._ladder(view(mode="Morning", wake_held=True)) == PRESET_COMFORT
 
 
+def test_holiday_settles_deep_without_graces() -> None:
+    """D-2026-123: Ferien is declared absence — no quick-trip grace,
+    the deep setback comes at once; a room that is somehow occupied
+    still gets comfort, a room where somebody sleeps stays at eco."""
+    controller = HeatingController(FakeCoord())
+    assert controller._ladder(view(house_mode="Holiday")) == PRESET_DEEP_ECO
+    assert (
+        controller._ladder(view(house_mode="Holiday", occupied=True)) == PRESET_COMFORT
+    )
+    assert (
+        controller._ladder(view(house_mode="Holiday", consideration=True)) == PRESET_ECO
+    )
+
+
 # -------------------------------------------------------------------- lighting
 class RecordingLighting(Recorder, LightingController):
     pass
@@ -339,6 +355,44 @@ async def test_morning_and_evening_ride_the_curve_under_a_lid() -> None:
     await evening._auto_look(view(occupied=True, mode="Evening", now=noon), full=True)
     on = evening.commands_out("turn_on")[0]
     assert (on["brightness_pct"], on["color_temp_kelvin"]) == (76.0, 3480)
+
+
+async def test_film_is_ambience_one_step_darker() -> None:
+    """D-2026-123: Kino still glows — just darker than Ambience."""
+    bounds = {**DEFAULTS, "ambient_drop_pct": 20.0}  # circadian 60 → 40
+    ambience = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    await ambience._auto_look(
+        view(occupied=True, mode="Ambience", bounds=bounds), full=True
+    )
+    film = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    await film._auto_look(view(occupied=True, mode="Film", bounds=bounds), full=True)
+    assert ambience.commands_out("turn_on")[0]["brightness_pct"] == 40.0
+    assert film.commands_out("turn_on")[0]["brightness_pct"] == 25.0
+
+
+async def test_holiday_plays_the_evening_only_where_configured() -> None:
+    """D-2026-123: Ferien is the away scene — except the rooms that
+    were asked to play their evening, and never past the night rest."""
+    evening = datetime(2026, 6, 21, 19, 0)
+
+    sim = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    sim.coord.config.areas["bedroom"].presence_sim = True
+    await sim.tick(view(mode="Holiday", occupied=False, now=evening), None)
+    on = sim.commands_out("turn_on")
+    assert on and on[0]["entity_id"] == ["light.bed_corner"]
+
+    dark = RecordingLighting(FakeCoord({"main_light": ["light.bed_main"]}))
+    await dark.tick(view(mode="Holiday", occupied=False, now=evening), None)
+    assert dark.commands_out("turn_on") == []
+    assert dark.commands_out("turn_off")  # the honest away scene
+
+    late = RecordingLighting(FakeCoord({"ambient_light": ["light.bed_corner"]}))
+    late.coord.config.areas["bedroom"].presence_sim = True
+    await late.tick(
+        view(mode="Holiday", occupied=False, now=datetime(2026, 6, 21, 23, 0)), None
+    )
+    assert late.commands_out("turn_on") == []  # the night rest goes quiet
+    assert late.commands_out("turn_off")
 
 
 async def test_consideration_night_light_only() -> None:
@@ -769,6 +823,17 @@ async def test_active_and_morning_silence_the_sun() -> None:
     await controller.tick(view(mode="Morning"), None)
     await controller.tick(view(mode="Ambience"), None)
     assert passes == ["Auto", "Ambience"]
+
+
+async def test_film_lays_the_room_dark_and_gives_it_back() -> None:
+    """D-2026-123: Kino closes the covers and keeps them closed; when
+    the film ends, they go back to the house's rhythm, open again."""
+    controller = night_controller(30.0)  # broad daylight
+    await controller.tick(view(mode="Film"), None)
+    assert positions(controller) == [0]  # the room wills it dark
+    controller.coord.commands.clear()
+    await controller.tick(view(), None)  # film over — rhythm resumes
+    assert 100 in positions(controller)  # back into the flow, open
 
 
 async def test_schedule_night_rest_pair() -> None:

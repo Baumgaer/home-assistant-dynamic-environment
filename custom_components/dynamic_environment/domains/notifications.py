@@ -29,6 +29,7 @@ from homeassistant.util import dt as dt_util
 from ..const import (
     CHANNEL_GRANTS_FALLBACK,
     DOMAIN_NOTIFICATIONS,
+    MODE_FILM,
     ROLE_PUSH_TARGET,
     ROLE_SPEAKER,
     URGENCY_LEVELS,
@@ -247,6 +248,11 @@ class NotificationsController(DomainController):
         speakers: dict[str, str] = {}
         for area_id, rt in self.coord.areas.items():
             if not rt.occupied:
+                continue
+            if rt.mode == MODE_FILM:
+                # Kino is considerate (D-2026-123): whoever picked the
+                # film asked for quiet — this room's speaker is out,
+                # the rest of the house still hears the announcement
                 continue
             for ent in self._speakers(area_id):
                 speakers.setdefault(ent, area_id)

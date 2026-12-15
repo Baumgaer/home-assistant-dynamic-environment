@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Ferien and Kino — two more ways to live in the house.** `Holiday`
+  on the house select is declared long absence: the deep heating
+  setback at once without the Away ladder's trip graces, nothing about
+  the holiday taught to the house, the night rhythm untouched — and,
+  in rooms configured with `presence_sim: true`, an ambient lamp
+  playing the evening from six until the night rest, dark when an
+  honest evening goes quiet. `Film` (room select) is the cinema: the
+  room glows a step darker than Ambience, its covers go fully down
+  and stay down while the mode holds and then hand back to the
+  rhythm, and its speaker stops answering announcements while push
+  still arrives (D-2026-123).
 - **Time profiles can ask the house first.** A profile may now carry
   `when` and `unless` condition stacks — the sleep gate's language,
   including `for_min` maturation: *09:00–17:00 Konzentriert* can wait

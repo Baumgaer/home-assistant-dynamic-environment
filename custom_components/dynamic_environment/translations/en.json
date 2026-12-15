@@ -21,8 +21,10 @@
           "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
+          "Holiday": "Holiday",
           "Sleep": "Sleep",
           "Focus": "Focus",
+          "Film": "Film",
           "Ambience": "Ambience",
           "Party": "Party",
           "Manual": "Manual"
@@ -37,8 +39,10 @@
           "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
+          "Holiday": "Holiday",
           "Sleep": "Sleep",
           "Focus": "Focus",
+          "Film": "Film",
           "Ambience": "Ambience",
           "Party": "Party",
           "Manual": "Manual",
@@ -178,8 +182,10 @@
           "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
+          "Holiday": "Holiday",
           "Sleep": "Sleep",
           "Focus": "Focus",
+          "Film": "Film",
           "Ambience": "Ambience",
           "Party": "Party"
         }
@@ -193,8 +199,10 @@
           "Evening": "Evening",
           "Eco": "Eco",
           "Away": "Away",
+          "Holiday": "Holiday",
           "Sleep": "Sleep",
           "Focus": "Focus",
+          "Film": "Film",
           "Ambience": "Ambience",
           "Party": "Party"
         }

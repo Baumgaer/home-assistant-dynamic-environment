@@ -32,7 +32,9 @@ from ..const import (
     MODE_AWAY,
     MODE_ECO,
     MODE_EVENING,
+    MODE_FILM,
     MODE_FOCUS,
+    MODE_HOLIDAY,
     MODE_MORNING,
     MODE_PARTY,
     MODE_SLEEP,
@@ -42,6 +44,7 @@ from ..const import (
     ROLE_TASK_LIGHT,
 )
 from ..engine.circadian import circadian_for
+from ..engine.timeutil import in_window, minutes_of
 from .base import AreaView, DomainController, HouseView
 
 if TYPE_CHECKING:
@@ -49,6 +52,13 @@ if TYPE_CHECKING:
 
 AMBIENT_HUES = (0.0, 120.0, 240.0, 300.0)
 TRANSITION = 2
+
+#: Kino sits a step under Ambience's ambient level (D-2026-123) — the
+#: room still glows, just darker.
+FILM_DROP_PCT = 15.0
+#: Holiday presence simulation (D-2026-123): configured rooms light
+#: their evening from 18:00 until the night rest window begins.
+HOLIDAY_SIM_FROM = 18 * 60
 
 #: Modes that run the circadian programme (D-2026-121): Auto rides the
 #: full curve, Aktiv leaves the ambient light out, Morning and Evening
@@ -117,6 +127,19 @@ class LightingController(DomainController):
             self.purge_entity_cache(lights)
             self.forget(view.area_id, "on")
             self.forget(view.area_id, "nacht")
+
+        if view.mode == MODE_HOLIDAY:
+            # Ferien (D-2026-123): the house is gone for a while. The
+            # configured rooms play their evening — ambient lamps from
+            # six until the night rest begins, dark when an honest
+            # evening goes quiet — everything else stays away scene.
+            if self._presence_sim_active(view):
+                await self._holiday_evening(view)
+                return
+            self.forget(view.area_id, "ferien")
+            self.note(view.area_id, "Holiday — away scene")
+            await self._lights_off(view)
+            return
 
         if not view.occupied:
             # empty: off + fresh start for the next presence (D-2026-10)
@@ -285,6 +308,42 @@ class LightingController(DomainController):
         ):
             self.mark(view.area_id, "nacht", (tuple(night_lights), cap))
 
+    def _presence_sim_active(self, view: AreaView) -> bool:
+        """Is the Holiday simulation playing in this room right now?
+        (D-2026-123)
+
+        The configured room plays its evening from six in the evening
+        until the global night rest begins — after that an honest
+        evening goes quiet too.
+        """
+        area = self.coord.config.areas[view.area_id]
+        if not area.presence_sim or view.now is None:
+            return False
+        minutes = minutes_of(view.now)
+        start, end = self.coord.config.global_.night_rest
+        return minutes >= HOLIDAY_SIM_FROM and not in_window(minutes, start, end)
+
+    async def _holiday_evening(self, view: AreaView) -> None:
+        """The simulation's look: ambient lamps at the evening's level."""
+        circ = circadian_for(view.now)
+        ambient = sorted(
+            set(self.role(view.area_id, ROLE_AMBIENT_LIGHT))
+            | self._zone_typed(view.area_id, "ambient")
+        ) or sorted(self._all_lights(view.area_id))
+        pct = self._ambient_pct(view, circ.brightness_pct)
+        self.note(view.area_id, f"Holiday — presence simulation ({pct:.0f} %)")
+        if self.remember(view.area_id, "ferien") == (tuple(ambient), pct):
+            return
+        if await self.issue(
+            "light",
+            "turn_on",
+            entity_id=ambient,
+            brightness_pct=pct,
+            transition=TRANSITION,
+        ):
+            self.mark(view.area_id, "ferien", (tuple(ambient), pct))
+            self.mark(view.area_id, "on", True)
+
     async def _consideration_look(self, view: AreaView) -> None:
         """Consideration: night lights only at the dim bound, everything else off."""
         night_lights = self._night_lamps(view)
@@ -343,14 +402,16 @@ class LightingController(DomainController):
         active_lamps, inactive = self._zones_lights(view)
 
         on_lights: dict[str, dict] = {}
-        if mode in (MODE_AMBIENCE, MODE_PARTY):
+        if mode in (MODE_AMBIENCE, MODE_PARTY, MODE_FILM):
             for i, lamp in enumerate(sorted(ambient) or sorted(inactive)):
+                pct = (
+                    75.0
+                    if mode == MODE_PARTY
+                    else self._ambient_pct(view, circ.brightness_pct)
+                    - (FILM_DROP_PCT if mode == MODE_FILM else 0.0)
+                )
                 on_lights[lamp] = {
-                    "brightness_pct": (
-                        75.0
-                        if mode == MODE_PARTY
-                        else self._ambient_pct(view, circ.brightness_pct)
-                    ),
+                    "brightness_pct": max(5.0, pct),
                     "hs_color": [
                         AMBIENT_HUES[i % len(AMBIENT_HUES)],
                         circ.ambient_saturation,
@@ -502,7 +563,9 @@ class LightingController(DomainController):
         seen = self._seen_lights(view.area_id)
         saved, self._held = self._held, frozenset()
         try:
-            if not seen or not view.occupied or view.mode == MODE_AWAY:
+            if view.mode == MODE_HOLIDAY and self._presence_sim_active(view):
+                return {}  # the simulation is the wish's evening face (D-2026-123)
+            if not seen or not view.occupied or view.mode in (MODE_AWAY, MODE_HOLIDAY):
                 # empty room and Away both want everything off
                 return dict.fromkeys(seen)
             if view.mode == MODE_SLEEP:

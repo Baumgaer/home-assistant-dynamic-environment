@@ -3033,6 +3033,61 @@ async def test_conditional_time_profiles_bite_only_when_told(
         assert coord.house.mode == "Auto"
 
 
+async def test_holiday_rules_the_house_on_long_absence(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-123: Ferien on the house select — reality wears it, the
+    theory never learns it (selects are unheard), and announcements
+    reach push but stay off the speakers, like Away."""
+    pushes = async_mock_service(hass, "notify", "mobile_app_rene")
+    speaker = async_mock_service(hass, "notify", "alexa_media")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    coord.async_set_select(None, "Holiday")
+    await coord.force_recompute()
+    assert coord.house.mode == "Holiday"
+    assert coord.house.source == "manual"
+    assert coord.areas["living_room"].mode == "Holiday"
+    assert coord.areas["hallway"].mode == "Holiday"  # transit follows along
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    assert hass.states.get(house_sensor).state != "Holiday"
+
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Wasser", "urgency": "critical"}, blocking=True
+    )
+    assert len(pushes) == 1
+    assert len(speaker) == 0  # Ferien grants the speaker off, like Away
+
+
+async def test_film_room_keeps_its_speaker_quiet(hass: HomeAssistant) -> None:
+    """D-2026-123: Kino is considerate — the room that picked the film
+    keeps its speaker silent while push still arrives and the rest of
+    the house would still hear."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    pushes = async_mock_service(hass, "notify", "mobile_app_rene")
+    speaker = async_mock_service(hass, "notify", "alexa_media")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.presence_lr", "on")
+    await coord.force_recompute()
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Pizza", "urgency": "critical"}, blocking=True
+    )
+    assert len(speaker) == 1  # the Auto living room is a fair target
+    assert "media_player.living_room" in speaker[0].data["target"]
+
+    coord.async_set_select("living_room", "Film")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].mode == "Film"
+    await hass.services.async_call(
+        DOMAIN, "notify", {"message": "Kino!", "urgency": "critical"}, blocking=True
+    )
+    assert len(speaker) == 1  # the film room's speaker stayed silent
+    assert len(pushes) == 2  # pushes are untouched
+
+
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     """A permanent re-queue intent must converge — not persist every tick.
 

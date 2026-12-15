@@ -51,20 +51,20 @@ happens in the moment is the script's own decision (D-2026-118).
 Every room has its own select on top of the house mode:
 
 - **Follow house** — do what the house mode says (the default).
-- one of the **ten real modes** — this room’s own will.
+- one of the **twelve real modes** — this room’s own will.
 - **Manual** — this room alone stops being controlled.
 
 Transit rooms (hallways, stairs) default to **Auto (derive)**: they take
 the *strongest* mode demanded by the inhabited rooms they connect —
-`Away`/`Sleep` outrank `Eco` and `Morning`, which outrank `Auto` and
-`Evening`, then `Active`, and `Focus`, `Ambience`, `Party` sit on top.
-A Manual room is invisible to the derivation. `mixed` rooms (kitchen,
-bathroom) promote to full living space after ~10 min of use and fall
-back after ~15 min of quiet.
+`Away`/`Holiday`/`Sleep` outrank `Eco` and `Morning`, which outrank
+`Auto` and `Evening`, then `Active`, then `Focus` and `Film`, and
+`Ambience`, `Party` sit on top. A Manual room is invisible to the
+derivation. `mixed` rooms (kitchen, bathroom) promote to full living
+space after ~10 min of use and fall back after ~15 min of quiet.
 
-Note: `Morning`, `Focus`, `Ambience` and `Party` are **not offered on
-the house select** — they are reachable through time profiles and
-per-room selects.
+Note: `Morning`, `Focus`, `Film`, `Ambience` and `Party` are **not
+offered on the house select** — they are reachable through time
+profiles and per-room selects.
 
 ## Holds: when you touch something yourself
 
@@ -103,8 +103,10 @@ the sleep gate can defer.
 | Evening | the warm descent, capped and cosy | [abend.md](abend.md) |
 | Eco | comfort while you're there, saving while you're not | [eco.md](eco.md) |
 | Away | the house on watch — nothing burns, the night still happens | [away.md](away.md) |
+| Holiday | long absence — deep setback at once, maybe a lit evening | [ferien.md](ferien.md) |
 | Sleep | dark, quiet, cool — nothing wakes anybody | [sleep.md](sleep.md) |
 | Focus | bright, white working light | [focus.md](focus.md) |
+| Film | a step darker than Ambience, covers down, speaker out | [kino.md](kino.md) |
 | Ambience | only soft indirect light, warm and low | [ambience.md](ambience.md) |
 | Party | warm ambient glow with a touch of colour | [party.md](party.md) |
 | Manual | the house keeps its hands off everything | [manual.md](manual.md) |

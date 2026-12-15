@@ -68,8 +68,10 @@ MODE_MORNING: Final = "Morning"
 MODE_EVENING: Final = "Evening"
 MODE_ACTIVE: Final = "Active"
 MODE_FOCUS: Final = "Focus"
+MODE_FILM: Final = "Film"
 MODE_AMBIENCE: Final = "Ambience"
 MODE_PARTY: Final = "Party"
+MODE_HOLIDAY: Final = "Holiday"
 MODE_MANUAL: Final = "Manual"
 
 # Sentinel of the room select: inherit from house resolution.
@@ -109,12 +111,14 @@ MODE_REGISTRY: Final[dict[str, ModeSpec]] = {
     for spec in (
         ModeSpec(MODE_AWAY, rank=0),
         ModeSpec(MODE_SLEEP, rank=0),
+        ModeSpec(MODE_HOLIDAY, rank=0),
         ModeSpec(MODE_ECO, rank=1),
         ModeSpec(MODE_MORNING, rank=1, house_selectable=False),
         ModeSpec(MODE_AUTO, rank=2),
         ModeSpec(MODE_EVENING, rank=2),
         ModeSpec(MODE_ACTIVE, rank=3),
         ModeSpec(MODE_FOCUS, rank=4, house_selectable=False),
+        ModeSpec(MODE_FILM, rank=4, house_selectable=False),
         ModeSpec(MODE_AMBIENCE, rank=5, house_selectable=False),
         ModeSpec(MODE_PARTY, rank=6, house_selectable=False),
         ModeSpec(MODE_MANUAL, rank=None, house_selectable=True, room_selectable=True),
@@ -127,6 +131,7 @@ HOUSE_MODE_OPTIONS: Final[tuple[str, ...]] = (
     MODE_EVENING,
     MODE_ECO,
     MODE_AWAY,
+    MODE_HOLIDAY,
     MODE_SLEEP,
     MODE_MANUAL,
 )
@@ -166,6 +171,9 @@ CONF_NIGHT_DOWN_AT: Final = "night_down_at"  # the room's night rhythm (D-2026-8
 CONF_NIGHT_UP_AT: Final = "night_up_at"
 CONF_NIGHT_DOWN_TIME: Final = "night_down_time"  # the rhythm's exact times (D-2026-92)
 CONF_NIGHT_UP_TIME: Final = "night_up_time"
+#: a room lights its ambient lamps through the evening while the house
+#: lives in Holiday — the optional presence simulation (D-2026-123)
+CONF_PRESENCE_SIM: Final = "presence_sim"
 # the room's cleaning announcement (D-2026-94) — the message the robot
 # sends before an attempt, its urgency and the lead it then waits
 CONF_PREP_MESSAGE: Final = "prep_message"
@@ -530,6 +538,8 @@ CHANNEL_GRANTS_DEFAULT: Final = {
     MODE_PARTY: {"push": "info", "speaker": "info"},
     MODE_SLEEP: {"push": "critical", "speaker": "off"},
     MODE_AWAY: {"push": "info", "speaker": "off"},
+    MODE_HOLIDAY: {"push": "info", "speaker": "off"},
+    MODE_FILM: {"push": "info", "speaker": "off"},
     MODE_MANUAL: {"push": "warning", "speaker": "off"},
 }
 CHANNEL_GRANTS_FALLBACK: Final = {"push": "info", "speaker": "off"}

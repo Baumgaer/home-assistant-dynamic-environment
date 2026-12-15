@@ -3875,3 +3875,51 @@ freezes a Monday noon and walks the whole doctrine: maturation, the
 stretch after the desk leaves — with the hypothetical sensor quoting
 every step. `test_time_profile_conditions_round_trip` pins parse,
 dump-when-set, bare rows dumping bare, and condition validation.
+
+## D-2026-123 · Ferien and Kino — absence with a light on, and a room at the cinema
+
+**Context.** Two wishes kept returning. Away is a trip model: quick
+hold, gradual cooling, return rhythm learned from the wake bands —
+all of it wrong for a declared fortnight away, where the graces only
+waste heat and the preheating guesses are noise. And "Kino" was the
+one Ambience variant users actually asked for: darker, covers down,
+and above all a speaker that stops interrupting.
+
+**Decision.** Two more real modes. **`Holiday` (Ferien)** is
+house-selectable: the heating ladder's Away branch, but without the
+absence graces — the deep setback comes at once (occupied rooms still
+get comfort, sleeping rooms the eco floor), and the holiday teaches
+nothing (the reheat branch never reads the Holiday ladder, so no
+return rhythm and no preheat). Everything else is Away: away scene,
+night rhythm, silent speakers, pushes through. Optionally a room sets
+`presence_sim: true`: during Holiday it lights its ambient lamps
+through the evening — 18:00 until the *global* night rest begins —
+and goes dark with it. The global night rest is the simulation's
+frame because that is exactly what the docs promise it to be: the
+evening's frame around every mode. The simulation is Holiday-only by
+construction: outside the mode no code path reads the flag.
+
+**`Film` (Kino)** is room-only, like Focus. Lighting is the Ambience
+branch with `15` points dropped off the ambient level, floored at the
+faint 5 % — "noch etwas dunkler", one honest step. Shading: the
+room's covers (blinds role plus window covers, clamped by their
+travel limits) go fully down on entering the mode and the sun path
+and night rhythm are passed over while it holds; held covers keep
+their claim, the vent guard outranks the film, and on leaving the
+mode the covers are handed back with `assert_next` — the give-back of
+D-2026-82, opening included. Notifications stay *considerate*: the
+film room's speaker is filtered out of every announcement (push
+untouched, other rooms unaffected), and a profile-driven house-level
+Film gets the usual grant, speaker off.
+
+Ranking stays the derivation's private business: `Holiday` shares the
+bottom rank with Away/Sleep (the house at rest), `Film` shares
+Focus's — and where a cinema and a work desk compete for the
+hallway, the desk's brighter claim wins the tie.
+
+**Verification.** `test_holiday_rules_the_house_on_long_absence` and
+`test_film_room_keeps_its_speaker_quiet` pin the modes end to end;
+`test_holiday_settles_deep_without_graces`,
+`test_holiday_plays_the_evening_only_where_configured`,
+`test_film_is_ambience_one_step_darker` and
+`test_film_lays_the_room_dark_and_gives_it_back` pin the programmes.
