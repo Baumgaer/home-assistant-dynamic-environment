@@ -269,6 +269,11 @@ class FloorConfig:
     #: dispatches per booking before the room is given up on (D-2026-94)
     attempts: int = 3
 
+    #: minutes the robot must not take a new order after coming home
+    #: (D-2026-127) — a freshly docked robot swallows dispatches and
+    #: cleans the wrong room; 0 hands the next order over at once
+    ready_min: int = 3
+
 
 @dataclass(slots=True)
 class WindowConfig:
@@ -794,6 +799,9 @@ _FLOOR_SCHEMA = vol.Schema(
         vol.Optional("attempts", default=3): vol.All(
             vol.Coerce(int), vol.Range(min=1, max=10)
         ),
+        vol.Optional("ready_min", default=3): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=60)
+        ),
     }
 )
 
@@ -1249,6 +1257,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                 cleaning_calendar=f["cleaning_calendar"],
                 retry_min=f["retry_min"],
                 attempts=f["attempts"],
+                ready_min=f["ready_min"],
             )
             for fid, f in g[CONF_FLOORS].items()
         },
@@ -1397,6 +1406,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     "cleaning_calendar": f.cleaning_calendar,
                     "retry_min": f.retry_min,
                     "attempts": f.attempts,
+                    "ready_min": f.ready_min,
                 }
                 for fid, f in config.global_.floors.items()
             },

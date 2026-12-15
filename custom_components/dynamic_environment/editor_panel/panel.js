@@ -625,6 +625,7 @@ const FLOOR_DEFAULTS = {
   cleaning_calendar: "",
   retry_min: 15,
   attempts: 3,
+  ready_min: 3,
 };
 const FLOOR_KEYS = Object.keys(FLOOR_DEFAULTS);
 
@@ -3631,6 +3632,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
               "How often the robot may be sent per calendar event before the room is given up on until the next event. 1 switches retrying off."
             ),
             numInput("attempts", 1, 10)
+          )
+        );
+        retries.appendChild(
+          this._fieldRow(
+            this._t("editor.floor_ready", "Rest after a run"),
+            this._t(
+              "editor.floor_ready_help",
+              "Minutes the robot may not take a new order after coming home — a freshly docked robot swallows orders and cleans another room than asked. 0 hands the next order over at once."
+            ),
+            numInput("ready_min", 0, 60)
           )
         );
         body.appendChild(retries);

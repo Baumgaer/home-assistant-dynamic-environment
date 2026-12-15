@@ -382,8 +382,15 @@ def test_retired_floor_cleaning_keys_migrate_away() -> None:
     kept = cfg.global_.floors["ground"]
     assert kept.cleaner == "vacuum.cleaner"
     assert (kept.retry_min, kept.attempts) == (15, 3)
+    assert kept.ready_min == 3, "the landing rest of D-2026-127 defaults on"
     dumped = dump(cfg)["global"]["floors"]["ground"]
-    assert set(dumped) == {"cleaner", "cleaning_calendar", "retry_min", "attempts"}
+    assert set(dumped) == {
+        "cleaner",
+        "cleaning_calendar",
+        "retry_min",
+        "attempts",
+        "ready_min",
+    }
     # the room's own announcement parses — and defaults to silence
     area = cfg.areas["living_room"]
     assert area.prep_message == ""

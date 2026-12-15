@@ -5,6 +5,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **The robot lands before it is sent.** A cleaning order handed to the
+  robot the second it reported *docked* was swallowed mid-landing —
+  the robot cleaned some other room than the one it was given, and the
+  booked room was marked clean without ever having seen the robot (a
+  live re-plan that silently did nothing was traced this way). Orders
+  now wait in the queue while the robot lands, empties and washes:
+  every floor got a **Ruhepause nach dem Lauf** (`ready_min`, default
+  3 minutes, 0 hands over at once), and a foreign run's robot gets the
+  same rest before it takes our next order (D-2026-127).
+
 ### Added
 - **The facts the house knew, now spoken.** Four sensors per room that
   the world model already computed but never showed: its **observed

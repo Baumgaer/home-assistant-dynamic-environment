@@ -2121,7 +2121,9 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
         await coord.force_recompute()
         assert not start, "occupied area must not be cleaned"
 
-        # empty again → the queue picks it up
+        # empty again → the queue picks it up — after the robot has
+        # landed and rested (D-2026-127, standard floor: three minutes)
+        clock.tick(timedelta(minutes=3))
         hass.states.async_set("binary_sensor.presence_lr", "off")
         await coord.force_recompute()
         assert start, "empty area must be cleaned again after the mark cleared"
@@ -2297,6 +2299,9 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
         hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
     )
     clean_area.clear()
+    # the robot that just docked gets its landing rest (D-2026-127) —
+    # this test is about which rooms a per-room pass marks
+    tasks._ready_at.clear()
     hass.states.async_set("calendar.lr_reinigung", "on")
     await coord.force_recompute()
     assert clean_area, "a per-room pass marks only its own room (D-2026-70)"
@@ -2336,6 +2341,9 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
     hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()  # finished — day mark set
     start.clear()
+    # the landing rest (D-2026-127) has its own test — here it would
+    # only delay the very dispatch this test is about
+    tasks._ready_at.clear()
 
     # calendar closes, day mark stands → the auto lane stays shut
     hass.states.async_set("calendar.lr_cleaning", "off")
@@ -2621,8 +2629,12 @@ async def test_external_cleaning_run_is_never_fought(hass: HomeAssistant) -> Non
     tasks = coord._controller_for("tasks")
     assert tasks is not None and not tasks._runs
 
-    # the robot returns on its own → the scheduler resumes
+    # the robot returns on its own → the scheduler waits for it to land
+    # and rest (D-2026-127), then resumes
     hass.states.async_set("vacuum.cleaner", "docked")
+    await coord.force_recompute()
+    assert not start, "a foreign run lands like our own before orders land"
+    tasks._ready_at.clear()
     await coord.force_recompute()
     assert start, "the scheduler resumes after the external run"
 
@@ -4909,11 +4921,10 @@ def _raw_cellar_floor(
         areas["hall"] = {"class": "transit"}
     if rooms:
         areas.update(rooms)
+    settings = {"ready_min": 0, **floor_settings}  # D-2026-127 has its own test
     return {
         "version": 1,
-        "global": {
-            "floors": {floor_id: {"cleaner": "vacuum.roomba", **floor_settings}}
-        },
+        "global": {"floors": {floor_id: {"cleaner": "vacuum.roomba", **settings}}},
         "areas": areas,
         "graph": {"edges": edges or []},
     }
@@ -6171,3 +6182,55 @@ async def test_the_facts_the_house_knows_get_their_own_sensors(
     await coord.force_recompute()
     assert hass.states.get(mode).state == "Manual"
     assert hass.states.get(heat).state == "unknown"
+
+
+# ------------------------------------- the robot lands before it is sent (D-2026-127)
+
+
+async def test_a_queued_room_waits_for_the_robot_to_land_and_rest(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-127: the live swallowed order. A room is re-queued while
+    the robot cleans another — and the queue entry was handed over the
+    second the robot reported docked, mid-landing, where the robot
+    swallowed it and cleaned some other room. The order now survives in
+    the queue through the floor's rest; only the handover waits."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=3, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        def queued() -> str:
+            return hass.states.get("sensor.dynamic_environment_cleaning_queue").state
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start, "the cellar leaves"
+        start.clear()
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert queued() == "Cellar → Study", "the hand's order waits in the queue"
+
+        # the robot docks — and is not shouted at while it lands
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert not start, "a freshly docked robot gets no order"
+        assert queued() == "Study", "the order itself survives the landing"
+
+        # rested — and the order arrives at the room it named
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        assert start, "after the rest the queued room gets its robot"
+        assert tasks._runs.get("study"), "the order survived intact"

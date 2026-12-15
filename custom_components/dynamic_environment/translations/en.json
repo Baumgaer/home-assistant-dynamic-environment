@@ -436,6 +436,8 @@
     "floor_retry_help": "Minutes until the next attempt when one did not get the room clean — e.g. the door was shut and the robot came back.",
     "floor_attempts": "Attempts per booking",
     "floor_attempts_help": "How often the robot may be sent per calendar event before the room is given up on until the next event. 1 switches retrying off.",
+    "floor_ready": "Rest after a run",
+    "floor_ready_help": "Minutes the robot may not take a new order after coming home — a freshly docked robot swallows orders and cleans another room than asked. 0 hands the next order over at once.",
     "cleaning_announce": "Before every attempt",
     "prep_message": "Announcement",
     "prep_message_help": "What the robot asks before each attempt; {room} stands for the room's name. Without a message nothing is announced — the robot then leaves without a word.",

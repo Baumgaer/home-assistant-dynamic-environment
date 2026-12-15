@@ -161,7 +161,10 @@ on days booked by the cleaning calendar, once per room, and only while
 the room — and the passages to it — read free of people. The robot asks
 first, in the room's own words if it has any, and an attempt that never
 got cleaning — robot stuck — retries after the floor's delay until the
-booking's attempts are used up. A room the robot cannot even reach is
+booking's attempts are used up. And when the robot comes home it gets
+its rest before the next order: a still-landing robot swallows commands
+and cleans the wrong room, so queued rooms wait politely (D-2026-127).
+A room the robot cannot even reach is
 never driven into: if the room has a text for it, it asks once to have
 the way opened, and goes as soon as the way frees itself. Beyond its
 own texts the robot says nothing — a cleaning that failed needs no

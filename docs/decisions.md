@@ -4049,3 +4049,44 @@ retirement follows the same line.
 `test_dashboard_groups_bloom_around_the_house` and
 `test_groups_follow_a_config_change` pin the new edge: a one-lamp room
 keeps its group, and it retires only when its last member walks out.
+
+## D-2026-127 · The robot lands before it is sent
+
+**Context.** A booked room went unreachable, the household re-queued it
+by service while the robot still cleaned another room, and nothing
+happened — the queue entry, inspected in the live history, had actually
+been dispatched the second the robot reported `docked`. Its `current
+room` telemetry told the rest: the robot was still landing (undocking,
+emptying, washing), swallowed the order, and spent nine minutes cleaning
+other rooms instead of the one it was given — a "successful" run that
+marked the booked room clean. The hand queue had been honored; only the
+handover to the physical robot had been naive. (A re-plan after six
+minutes of robot quiet worked first try — the control case.)
+
+**Decision.** A dispatched order is not a delivered order: every
+dispatch — queued by hand or booked by calendar, ours or after a
+foreign run — waits until the cleaner has rested `ready_min` minutes
+(the floor's setting, three by default, 0 hands over at once) past its
+last run. The gate lives at the handover itself (`_dispatch`), so the
+queue entry, the preparation window and the attempt bookkeeping all
+stay intact while the robot lands; only the command waits. Foreign
+runs (D-2026-49) land like our own: the moment their `cleaning` state
+falls, their cleaner gets the same rest window. The panel shows the
+setting on the floor, next to retry and attempts.
+
+An alternative considered and set aside: verifying room passes against
+the robot's current-room telemetry (the Roborock integration offers
+it) — the honest witness the flur case showed missing. It is the right
+follow-up for *success* honesty (nine minutes cleaned somewhere is not
+nine minutes in the booked room), but its room names are the robot's
+("Arbeitszimmer" beside the HA area *büro*), so crediting needs a
+mapping and a UI of its own — a decision of its own, not a side
+effect. The rest window fixes the swallowed order today.
+
+**Verification.** `test_a_queued_room_waits_for_the_robot_to_land_and_rest`
+replays the live case: re-queue mid-run, docking, silence, rest, and
+the order arriving at the room it named — the queue sensor showing the
+order through the whole wait. The hand-queue, attempt and foreign-run
+tests pin that nothing else moved: their floors rest zero minutes;
+the two that assert the handover itself (`a foreign run`, `a room after
+ a per-room pass`) now watch the rest gate first.

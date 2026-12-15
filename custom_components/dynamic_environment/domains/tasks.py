@@ -94,6 +94,13 @@ One house-wide scheduler, single lane (only one run at a time):
 - A run started elsewhere — the custom_map dashboard button, a hand on the
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
+- A robot that came home must land before it is sent out again
+  (D-2026-127): every dispatch — queued or booked — waits until the
+  cleaner has rested ``ready_min`` minutes (the floor's setting, 0
+  switches it off) past its last run, ours or a foreign one. A robot
+  still undocking, dust-emptying or mop-washing swallows the order and
+  cleans some other room than the one it was given; the queue keeps the
+  order in the meantime, only the handover waits.
 
 The robot belongs to the floor (D-2026-76/94): ``global.floors`` resolves
 which vacuum serves a room, and the same floor object carries that
@@ -183,6 +190,12 @@ class TasksController(DomainController):
         #: booked rooms whose "cannot get in" ask already went out
         #: (D-2026-95) — one per waiting episode, not one per tick
         self._blocked_asks: set[str] = set()
+        #: when each cleaner may take its next order again (D-2026-127):
+        #: a freshly docked robot swallows dispatches mid-landing
+        self._ready_at: dict[str, datetime] = {}
+        #: cleaners seen on foreign runs (D-2026-49) — when one of them
+        #: stops, its rest window opens like a finished run's (D-2026-127)
+        self._foreign_seen: set[str] = set()
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -192,7 +205,14 @@ class TasksController(DomainController):
         if view.mode == MODE_MANUAL:
             self._note_all("house Manual — cleaning idle")
             return
-        if self._foreign_run():
+        foreign = self._foreign_cleaners()
+        if self._foreign_seen - foreign:
+            # a foreign run just ended (D-2026-49): it lands like our own
+            # (D-2026-127) — the next of our orders waits for the rest
+            for cleaner in self._foreign_seen - foreign:
+                self._ready_at[cleaner] = view.now + self._rest_for(cleaner)
+        self._foreign_seen = foreign
+        if foreign:
             self._note_all("another run on the robot — waiting (D-2026-49)")
             return  # someone else is cleaning — do not fight it (D-2026-49)
         if await self._check_preparations(view):
@@ -478,10 +498,30 @@ class TasksController(DomainController):
                 )
                 held = True
                 continue
+            cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
+            rest = self._ready_at.get(cleaner) if cleaner else None
+            if rest is not None and view.now < rest:
+                # the robot is home but has not landed (D-2026-127): the
+                # preparation stands, the dispatch follows the rest
+                self.note(
+                    area_id,
+                    f"robot still lands — attempt {prep['attempt']} starts "
+                    f"at {rest:%H:%M} (D-2026-127)",
+                )
+                held = True
+                continue
             self._preparations.pop(area_id, None)
             await self._dispatch(area_id, view.now, prep["attempt"])
             held = True
         return held
+
+    def _rest_for(self, cleaner: str) -> timedelta:
+        """How long a cleaner rests after landing (D-2026-127) — the
+        setting of the floor whose robot it is, the standard otherwise."""
+        for floor in self.coord.config.global_.floors.values():
+            if floor.cleaner == cleaner:
+                return timedelta(minutes=floor.ready_min)
+        return timedelta(minutes=STANDARD_FLOOR.ready_min)
 
     def _unready_verdict(self, area_id: str, rt) -> str:
         """Why this room is not robot-ready right now, "" when it is."""
@@ -496,6 +536,16 @@ class TasksController(DomainController):
     async def _dispatch(self, area_id: str, now: datetime, attempt: int) -> None:
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         if cleaner is None:
+            return
+        rest = self._ready_at.get(cleaner)
+        if rest is not None and now < rest:
+            # the robot came home but has not landed (D-2026-127): the
+            # order waits in the queue — sending it now, the robot would
+            # swallow it mid-landing and clean another room than asked
+            self.note(
+                area_id,
+                f"robot still lands — dispatch waits until {rest:%H:%M} (D-2026-127)",
+            )
             return
         self._forced.pop(area_id, None)  # the dispatch is taken (D-2026-70)
         self._blocked_asks.discard(area_id)  # the episode of waiting is over
@@ -701,6 +751,9 @@ class TasksController(DomainController):
         # not be swallowed by the issue dedup cache (D-2026-13)
         if cleaner:
             self.purge_entity_cache([cleaner])
+            # and it must not be swallowed by the robot itself (D-2026-127):
+            # landing, dust-emptying and mop-washing get their time first
+            self._ready_at[cleaner] = now + self._rest_for(cleaner)
 
     def _attempt_failed(
         self, area_id: str, attempt: int, now: datetime, why: str = ""
@@ -919,8 +972,9 @@ class TasksController(DomainController):
         return area_id in self._unresolved
 
     # -------------------------------------------------------------- helpers
-    def _foreign_run(self) -> bool:
-        """True while a cleaner cleans without being started by us (D-2026-49).
+    def _foreign_cleaners(self) -> set[str]:
+        """The cleaners that are cleaning without being started by us
+        (D-2026-49).
 
         The robot can be sent out externally too — e.g. by the custom_map
         dashboard button or by hand. The scheduler never fights it: a run
@@ -932,6 +986,7 @@ class TasksController(DomainController):
             for area_id in self._runs
             if (cleaner := next(iter(self.role(area_id, ROLE_CLEANER)), None))
         }
+        foreign: set[str] = set()
         for area_id in self.coord.areas:
             if not self.coord.config.areas[area_id].domain_enabled(self.domain):
                 continue
@@ -940,8 +995,8 @@ class TasksController(DomainController):
                     continue
                 state = self.coord.hass.states.get(cleaner)
                 if state is not None and state.state == "cleaning":
-                    return True
-        return False
+                    foreign.add(cleaner)
+        return foreign
 
     def _reachable(self, area_id: str) -> bool:
         """Passage-aware reachability (D-2026-48).
