@@ -589,11 +589,21 @@ class Edge:
 
 @dataclass(slots=True)
 class TimeProfile:
-    """House mode time profile entry (``time`` source)."""
+    """House mode time profile entry (``time`` source).
+
+    A profile may carry condition stacks (D-2026-122): ``when`` lets it
+    speak only while one node holds, ``unless`` silences it while one
+    does — the language is the condition stack's, ``for_min`` leaves
+    maturing like the sleep gate's. A profile whose window contains
+    now but whose conditions do not bite is simply skipped, and the
+    next profile — or presence — decides.
+    """
 
     start: str  # HH:MM
     end: str  # HH:MM
     mode: str
+    when: list = field(default_factory=list)
+    unless: list = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -895,6 +905,10 @@ _PROFILE_SCHEMA = vol.Schema(
         vol.Required("start"): _HHMM,
         vol.Required("end"): _HHMM,
         vol.Required("mode"): vol.In(MODE_REGISTRY),
+        # conditions on the clock window (D-2026-122): the profile
+        # speaks inside its window only when/unless the stacks say so
+        vol.Optional("when", default=list): [validate_condition],
+        vol.Optional("unless", default=list): [validate_condition],
     }
 )
 
@@ -1180,7 +1194,13 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             for p in g[CONF_PERSONS]
         ],
         time_profiles=[
-            TimeProfile(start=p["start"], end=p["end"], mode=p["mode"])
+            TimeProfile(
+                start=p["start"],
+                end=p["end"],
+                mode=p["mode"],
+                when=p.get("when", []),
+                unless=p.get("unless", []),
+            )
             for p in g[CONF_TIME_PROFILES]
         ],
         mode_scripts=[
@@ -1320,7 +1340,14 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 for p in config.global_.persons
             ],
             CONF_TIME_PROFILES: [
-                {"start": p.start, "end": p.end, "mode": p.mode}
+                {
+                    "start": p.start,
+                    "end": p.end,
+                    "mode": p.mode,
+                    # a profile without conditions dumps without them
+                    **({"when": p.when} if p.when else {}),
+                    **({"unless": p.unless} if p.unless else {}),
+                }
                 for p in config.global_.time_profiles
             ],
             CONF_MODE_SCRIPTS: [

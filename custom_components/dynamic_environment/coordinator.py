@@ -1175,9 +1175,7 @@ class DynamicEnvironmentCoordinator:
         source = modes_engine.HouseSourceState(
             select_value=self.house.select_value,
             alarm_mode=self.house.security_mode,
-            time_profiles=tuple(
-                (p.start, p.end, p.mode) for p in cfg.global_.time_profiles
-            ),
+            time_profiles=self._live_profiles(now),
             at_home=self.house.at_home,
         )
         self.house.mode, self.house.source = modes_engine.resolve_house_mode(
@@ -1292,6 +1290,30 @@ class DynamicEnvironmentCoordinator:
                     )
                 self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
             self._area_mode_before[st.area_id] = rt.mode
+
+    def _live_profiles(self, now: datetime) -> tuple[tuple[str, str, str], ...]:
+        """The time profiles whose conditions bite right now (D-2026-122).
+
+        Every profile speaks in every pass — ``when`` and ``unless``
+        stacks are evaluated whatever the outcome, so their ``for_min``
+        leaves mature like the sleep gate's — and one reading serves
+        reality and the hypothetical theory alike. A bare profile is
+        always live inside its window; order and window matching stay
+        the engine's business.
+        """
+        live: list[tuple[str, str, str]] = []
+        for i, p in enumerate(self.config.global_.time_profiles):
+            wanted = (
+                self._gates_hold(f"profile[{i}].when", p.when, now) if p.when else True
+            )
+            blocked = (
+                self._gates_hold(f"profile[{i}].unless", p.unless, now)
+                if p.unless
+                else False
+            )
+            if wanted and not blocked:
+                live.append((p.start, p.end, p.mode))
+        return tuple(live)
 
     def _day_invariant(self, now: datetime) -> str:
         """The face Auto is wearing right now (D-2026-121).

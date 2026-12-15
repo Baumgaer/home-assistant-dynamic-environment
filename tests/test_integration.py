@@ -2970,6 +2970,69 @@ async def test_hypothetical_mode_shows_the_day_face(hass: HomeAssistant) -> None
         assert hass.states.get(house_sensor).state == "Away"
 
 
+async def test_conditional_time_profiles_bite_only_when_told(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-122: a profile may carry ``when`` and ``unless`` stacks.
+
+    The work-hours *Konzentriert* speaks only while the desk sensor has
+    been present for a while — and not at all during the holiday flag.
+    The condition doctrine is the sleep gate's: every stack is
+    evaluated every pass, so a ``when`` matures on while an ``unless``
+    still blocks and bites the instant the blocker clears. The
+    hypothetical theory hears the same gating — one reading rules.
+    """
+    raw = raw_for_test_house()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": "09:00",
+            "end": "17:00",
+            "mode": "Focus",
+            "when": [
+                {"entity": "binary_sensor.studio_desk", "is": "on", "for_min": 30}
+            ],
+            "unless": [{"entity": "binary_sensor.holiday", "is": "on"}],
+        }
+    ]
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    with frozen_clock("2026-06-15 12:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.studio_desk", "off")
+        hass.states.async_set("binary_sensor.holiday", "off")
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+        assert hass.states.get(house_sensor).state == "Active"
+
+        # the desk speaks — but the profile wants thirty minutes of it
+        hass.states.async_set("binary_sensor.studio_desk", "on")
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+        clock.tick(timedelta(minutes=31))
+        await coord.force_recompute()
+        assert coord.house.mode == "Focus"
+        assert coord.house.source == "time"
+        assert hass.states.get(house_sensor).state == "Focus"
+
+        # the unless stack silences the profile — presence decides again
+        hass.states.async_set("binary_sensor.holiday", "on")
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+        assert hass.states.get(house_sensor).state == "Active"
+
+        # the when matured on while the unless blocked (D-2026-44
+        # doctrine) — clearing the flag lets the profile bite at once
+        hass.states.async_set("binary_sensor.holiday", "off")
+        await coord.force_recompute()
+        assert coord.house.mode == "Focus"
+
+        # and a leaving desk ends the stretch — the clock goes with it
+        hass.states.async_set("binary_sensor.studio_desk", "off")
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+
+
 async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     """A permanent re-queue intent must converge — not persist every tick.
 

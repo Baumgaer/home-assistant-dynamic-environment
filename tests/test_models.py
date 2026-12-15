@@ -93,6 +93,40 @@ def test_round_trip_is_stable():
     assert (
         config.global_.persons[0].bed_sides[0].entity == "binary_sensor.bett_rene_links"
     )
+
+
+def test_time_profile_conditions_round_trip():
+    """Conditional profiles (D-2026-122): stacks parse, bare rows dump bare."""
+    raw = sample_raw()
+    raw["global"]["time_profiles"] = [
+        {
+            "start": "09:00",
+            "end": "17:00",
+            "mode": "Focus",
+            "when": [{"entity": "person.rene", "is": "home", "for_min": 5}],
+            "unless": [{"entity": "binary_sensor.guest_mode", "is": "on"}],
+        },
+        {"start": "22:30", "end": "06:30", "mode": "Sleep"},
+    ]
+    config = parse(raw)
+    profile = config.global_.time_profiles[0]
+    assert profile.when[0]["for_min"] == 5
+    assert profile.unless[0]["is"] == ["on"]  # the validator normalises states
+    assert not config.global_.time_profiles[1].when
+    again = dump(config)
+    assert again["global"]["time_profiles"][1] == {
+        "start": "22:30",
+        "end": "06:30",
+        "mode": "Sleep",
+    }  # a profile without conditions carries no condition keys
+    assert dump(parse(again)) == again
+
+    bad = sample_raw()
+    bad["global"]["time_profiles"] = [
+        {"start": "09:00", "end": "17:00", "mode": "Focus", "when": [{"nope": 1}]}
+    ]
+    with pytest.raises(ConfigError):
+        parse(bad)
     assert config.global_.persons[0].alarm == "binary_sensor.wecker_rene"
     assert config.global_.persons[0].bedroom == "living_room"
     # D-2026-74: the legacy area zone became a global zone definition

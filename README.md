@@ -218,9 +218,10 @@ The full semantics — lighting, heating, shading, notifications per mode
 
 Who sets the house mode, in priority order: **manual pick → alarm
 panel → time profile → presence** — and
-`sensor.dynamic_environment_house_mode_source` names the winner. The
-night rest (22:30–06:30) is not a mode; it's the evening frame around
-every mode.
+`sensor.dynamic_environment_house_mode_source` names the winner. A
+time profile can carry `when`/`unless` conditions, so it only speaks
+while the house agrees (D-2026-122). The night rest (22:30–06:30) is
+not a mode; it's the evening frame around every mode.
 
 ## See it
 

@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Time profiles can ask the house first.** A profile may now carry
+  `when` and `unless` condition stacks — the sleep gate's language,
+  including `for_min` maturation: *09:00–17:00 Konzentriert* can wait
+  for the desk to be occupied and stay silent on the holiday flag. A
+  profile whose conditions don't bite is skipped and the next profile
+  — or presence — decides; matured conditions bite the instant a
+  blocker clears, and the hypothetical sensor hears exactly the same
+  gating (D-2026-122).
 - **Three new modes — the day's ramps and plateau have names.**
   `Aktiv` (house and room select) is the bright plateau: the full
   circadian curve without ambient lamps, and the sun no longer closes

@@ -3843,3 +3843,35 @@ hallway's honest *Eco* and the theory's deafness to selects;
 `test_active_mode_also_skips_ambient_inside_an_occupied_zone`,
 `test_morning_wants_the_room_warm` and
 `test_active_and_morning_silence_the_sun` pin the programmes.
+
+## D-2026-122 · Time profiles learn to ask the house first
+
+**Context.** A time profile was absolute: 09:00–17:00 *Focus* meant
+Focus — also on the holiday, also while the desk sensor that could
+prove anybody works has been silent for a week. The condition
+language (D-2026-44/111) already decides sleep gates and rule
+triggers, and users were starting to express "work hours **while
+home**" with rule workarounds. Meanwhile the day's face sequence
+(D-2026-121) wanted exactly this: a *Konzentriert* profile that shows
+on the hypothetical sensor precisely when it would actually rule.
+
+**Decision.** A time profile gains optional `when` and `unless`
+condition stacks — the sleep gate's language, `for_min` leaves
+maturing from the coordinator's condition clocks. Inside its window
+the profile counts as a source only while one `when` node holds (or
+`when` is empty) and no `unless` node holds; a skipped profile hands
+the decision to the next profile, or to presence. Every pass evaluates
+*every* profile's stacks whatever the outcome, so clocks mature while
+another profile or an `unless` still blocks — the D-2026-44 doctrine,
+carried over verbatim: the moment the blocker clears, a matured
+profile bites at once. Reality and the hypothetical theory share the
+one reading, so the sensor never quotes a profile the house didn't
+hear. Configs without conditions parse and dump exactly as before;
+the editor is untouched (profiles remain a YAML feature).
+
+**Verification.** `test_conditional_time_profiles_bite_only_when_told`
+freezes a Monday noon and walks the whole doctrine: maturation, the
+`unless` silencing, the bite the instant the blocker clears, the fresh
+stretch after the desk leaves — with the hypothetical sensor quoting
+every step. `test_time_profile_conditions_round_trip` pins parse,
+dump-when-set, bare rows dumping bare, and condition validation.

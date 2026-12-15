@@ -14,7 +14,11 @@ one it was:
    pins that mode until you set it back.
 2. **`alarm`** — your alarm panel: the *armed-away* state maps to
    `Away`, `armed_home`/`armed_night` map to `Sleep`.
-3. **`time`** — the first time profile whose window contains now.
+3. **`time`** — the first time profile whose window contains now. A
+   profile may carry `when`/`unless` condition stacks: it speaks inside
+   its window only while one `when` node holds and no `unless` node
+   does — a profile whose conditions don't bite is simply skipped and
+   the next profile, or presence, decides (D-2026-122).
 4. **`presence`** — somebody home ⇒ `Auto`, everybody gone ⇒ `Away`.
 
 **Sleep gate.** When `time` or `alarm` wants `Sleep` but a sleep-gate

@@ -248,7 +248,7 @@ Entry "Dynamic Environment"
 │  ├─ weather_entity, security_entity (optional entities)
 │  ├─ night_rest: [start, end] · consideration_max_min
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
-│  ├─ time_profiles: [{ start, end, mode }]
+│  ├─ time_profiles: [{ start, end, mode, when?, unless? }]
 │  ├─ mode_scripts: [{ mode, entity }]         # D-2026-41/118
 │  │          (scripts/scenes fired when the house *enters* a mode;
 │  │          one script per mode — the entry itself is the trigger)
