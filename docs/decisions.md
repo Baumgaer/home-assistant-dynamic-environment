@@ -4335,3 +4335,28 @@ the witness), `test_a_sleep_aid_never_keeps_the_house_up`,
 `test_a_passing_watcher_does_not_wake_the_night` (passage survives,
 staying releases, giving up returns the night) and
 `test_the_collective_night_stays_off_when_switched_off`.
+
+## D-2026-135 · The editor never offers its own mirrors
+
+**Context.** The auto-maintained dashboard groups (D-2026-125) live
+in the rooms' areas like any device, and the environment editor
+listed them: the office showed a "Büro Rollos" blind that could be
+wired as an opening - a group the integration had built around its
+own blinds, i.e. a decision wired back in as an input. This is the
+D-2026-133 feedback doctrine seen from the editor side: own reports
+are never evidence, and they are never devices to wire either.
+
+**Decision.** Helper groups this house created (the group config
+entries carrying our unique id, D-2026-125) vanish from every editor
+view: the device lists (`area_entities`), the discovery proposals and
+the panel's live pickers (entity picker, shading cover list,
+condition browser). The panel cannot read unique ids, so the config
+payload carries `owned_entities` and the pickers hide them by id.
+The **user's own** groups stay selectable - unmarked is not ours, and
+an explicit assignment remains a legitimate wish.
+
+**Verification.** `test_owned_group_helpers_stay_out_of_the_editor`
+- an owned group cover (unique id of ours) and a user's own group side
+by side in the room: the owned one is absent from `area_entities` and
+the blind proposals, the user's is present in both; `owned_entities`
+names the house's own auto groups. Reverting the filter fails it.

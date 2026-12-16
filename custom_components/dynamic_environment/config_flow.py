@@ -43,6 +43,14 @@ def _discovery(
     """
     registry = er.async_get(hass)
     devices = dr.async_get(hass)
+    # the helper groups this house created (D-2026-125) mirror its own
+    # decisions - outputs are never candidates for roles (D-2026-133
+    # doctrine, D-2026-135); the user's own groups stay selectable
+    owned_helpers = {
+        helper.entry_id
+        for helper in hass.config_entries.async_entries("group")
+        if (helper.unique_id or "").startswith(f"{DOMAIN}:")
+    }
     area_ent = [
         e.entity_id
         for e in registry.entities.values()
@@ -51,6 +59,7 @@ def _discovery(
         # the integration's own fact entities (on the room devices since
         # D-2026-27) are outputs, never candidates for roles
         and ".dynamic_environment_" not in e.entity_id
+        and e.config_entry_id not in owned_helpers
         and _effective_area(e, devices) == area_id
     ]
     states = hass.states

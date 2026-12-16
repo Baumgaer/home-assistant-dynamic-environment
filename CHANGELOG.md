@@ -32,6 +32,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   device sheet, and playing sleep sound never vetoes the night.
 
 ### Fixed
+- **The editor never offers its own mirrors.** The auto-maintained
+  dashboard groups (D-2026-125) showed up in the room's device list
+  and could be wired as openings - the office listed its own "Büro
+  Rollos" group among the real blinds. Helper groups this house
+  created now vanish from every editor view - device lists, discovery
+  proposals, cover and condition pickers; the user's own groups stay
+  selectable (D-2026-135).
 - **The house no longer reads its own reports.** Every room's own
   `occupied` sensor lives on the room's controller device inside the
   room's area — and carries device class `occupancy`. Auto-discovery

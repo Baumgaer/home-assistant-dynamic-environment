@@ -510,3 +510,59 @@ def test_jsonable_boolean_keys() -> None:
         "off": False,
         "plain": 1,
     }
+
+
+async def test_owned_group_helpers_stay_out_of_the_editor(
+    hass: HomeAssistant, hass_client, de_entry
+) -> None:
+    """D-2026-135: the helper groups this house created (D-2026-125) are
+    its own reports - the editor must never offer them as devices. A
+    user's own group (no unique id of ours) stays selectable."""
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers import entity_registry as er
+
+    for name in ("Living Room",):
+        ar.async_get(hass).async_create(name)
+    # the house's own cover group: a group config entry marked with our
+    # unique id, its entity sitting in the room like any blind
+    owned = MockConfigEntry(
+        domain="group",
+        title="Living Room blinds",
+        unique_id=f"{DOMAIN}:{de_entry.entry_id}:group:living_room.cover",
+        data={},
+    )
+    owned.add_to_hass(hass)
+    # the user's own cover group, unmarked - stays a device like any other
+    theirs = MockConfigEntry(domain="group", title="My blinds", data={})
+    theirs.add_to_hass(hass)
+    ent_reg = er.async_get(hass)
+    mine = ent_reg.async_get_or_create(
+        "cover",
+        "group",
+        "de-owned-blinds",
+        config_entry=owned,
+        suggested_object_id="living_room_rollos",
+    )
+    theirs_id = ent_reg.async_get_or_create(
+        "cover",
+        "group",
+        "users-own-blinds",
+        config_entry=theirs,
+        suggested_object_id="my_blinds",
+    )
+    for one in (mine, theirs_id):
+        ent_reg.async_update_entity(one.entity_id, area_id="living_room")
+        hass.states.async_set(one.entity_id, "open")
+
+    client = await hass_client()
+    body = await (await client.get("/api/dynamic_environment_editor/config")).json()
+    listed = {e["id"] for e in body["area_entities"]["living_room"]}
+    assert mine.entity_id not in listed, "the house must not wire its own mirror"
+    assert theirs_id.entity_id in listed
+    # the test house's own auto groups (D-2026-125) are in the list too
+    assert mine.entity_id in body["owned_entities"]
+    assert theirs_id.entity_id not in body["owned_entities"]
+    assert "cover.all_blinds" in body["owned_entities"]
+    # the discovery proposals hide it too (blinds is a plain cover role)
+    assert mine.entity_id not in body["proposals"]["living_room"].get("blinds", [])
+    assert theirs_id.entity_id in body["proposals"]["living_room"]["blinds"]

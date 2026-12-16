@@ -825,6 +825,22 @@ class ConfigView(_EditorView):
 
         ent_reg = ent_reg_mod.async_get(hass)
         dev_reg = dev_reg_mod.async_get(hass)
+        # the helper groups this house created (D-2026-125) mirror its
+        # own decisions - outputs, and an output is never a device to
+        # wire (D-2026-133 doctrine): the editor lists no helper it owns,
+        # nowhere (D-2026-135). The panel cannot read unique ids, so the
+        # ids ride along for its own live pickers.
+        owned_helpers = {
+            helper.entry_id
+            for helper in hass.config_entries.async_entries("group")
+            if (helper.unique_id or "").startswith(f"{DOMAIN}:")
+        }
+        owned_entities = sorted(
+            entry.entity_id
+            for entry in ent_reg.entities.values()
+            if entry.config_entry_id in owned_helpers
+        )
+        owned = set(owned_entities)
         # every registry area counts (D-2026-77) — a room the user never
         # opened still lists what auto-discovery would pick up
         all_area_ids = {a["id"] for a in ha_areas}
@@ -833,6 +849,8 @@ class ConfigView(_EditorView):
             if entry.disabled_by or entry.hidden_by:
                 continue
             entity_id = entry.entity_id
+            if entity_id in owned:
+                continue  # a group this house made is no device to wire
             domain = entity_id.split(".", 1)[0]
             if domain not in _AUTO_DOMAINS or ".dynamic_environment_" in entity_id:
                 continue
@@ -943,6 +961,9 @@ class ConfigView(_EditorView):
                 "ha_floors": ha_floors,
                 "area_entities": area_entities,
                 "proposals": proposals,
+                # the panel's own live pickers cannot read unique ids, so
+                # they hide these by id (D-2026-135)
+                "owned_entities": owned_entities,
                 "meta": meta,
             }
         )

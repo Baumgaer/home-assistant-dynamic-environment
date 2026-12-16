@@ -751,6 +751,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return this._state.entityAreas?.[eid] ?? null;
   }
 
+  /// the helper groups this house created (D-2026-125): they mirror its
+  /// own decisions, so they are no device to wire and no entity to build
+  /// a condition on — the pickers hide them by this id set (D-2026-135)
+  _ownedSet() {
+    return new Set(this._state.cfg?.owned_entities || []);
+  }
+
   /// the registries the palette and the pickers live from: entity and
   /// device registry (areas, devices, labels per entity) and the label
   /// registry — a custom panel is handed none of them and fetches them
@@ -1684,7 +1691,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const areas = () => (z.cfg?.ha_areas || []).filter((a) => !a.ghost);
     const floors = () => z.cfg?.ha_floors || [];
     const areasOnFloor = (fid) => areas().filter((a) => a.floor_id === fid);
-    const states = () => Object.keys(hass.states || {});
+    const states = () =>
+      Object.keys(hass.states || {}).filter(
+        (e) => !(z.cfg?.owned_entities || []).includes(e)
+      ); // the house's own helper groups mirror decisions, they are
+      // nothing to build a condition on (D-2026-135)
     const areaOf = (eid) => this._entityArea(eid);
     const areaName = (id) =>
       id
@@ -4445,7 +4456,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     area.windows = area.windows || [];
     return dedupe([
       ...(z.cfg.proposals?.[areaId]?.blinds || []),
-      ...areaEntities(this._hass, areaId, ["cover"], []),
+      ...areaEntities(this._hass, areaId, ["cover"], [], this._ownedSet()),
       ...area.windows.map((w) => w.cover),
     ]);
   }
@@ -5929,10 +5940,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
     clear.addEventListener("click", () => opts.onChange(multi ? values : []));
 
     const candidates = () => {
+      const owned = this._ownedSet();
       const registry = Object.keys(hass.entities?.entities || {});
       const ids = dedupe([...Object.keys(hass.states || {}), ...registry])
         .filter((id) => id.includes("."))
-        .filter((id) => !isOwnEntity(id))
+        .filter((id) => !isOwnEntity(id) && !owned.has(id))
         .filter((id) => !opts.domains?.length || opts.domains.includes(id.split(".", 1)[0]))
         .filter((id) => (roomOnly ? areaMatch(id) : true))
         .filter((id) => !multi || !values.includes(id));
@@ -6103,7 +6115,7 @@ function isOwnEntity(entityId) {
   return entityId.includes(".dynamic_environment_");
 }
 
-function areaEntities(hass, areaId, prefixes, deviceClasses) {
+function areaEntities(hass, areaId, prefixes, deviceClasses, owned) {
   const registry = hass.entities?.entities;
   if (!registry) return [];
   const areaOf = (info) =>
@@ -6111,6 +6123,7 @@ function areaEntities(hass, areaId, prefixes, deviceClasses) {
   const out = [];
   for (const [entityId, info] of Object.entries(registry)) {
     if (areaOf(info) !== areaId || info.disabled_by || isOwnEntity(entityId)) continue;
+    if (owned?.has(entityId)) continue; // the house's own helper groups (D-2026-135)
     const prefixOk = !prefixes?.length || prefixes.includes(entityId.split(".", 1)[0]);
     if (!prefixOk) continue;
     if (deviceClasses?.length) {
