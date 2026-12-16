@@ -4165,3 +4165,39 @@ Morgen beside it — and lets it join the morning the moment a reading
 comes back empty. `test_a_wake_band_alone_carries_the_night` shows the
 schedule-only case: no bed sensor at all, the band carries the night,
 and its end releases whatever still sleeps there.
+
+## D-2026-130 · The alarm strikes the human waits — never the dark
+
+**Context.** A concept round with the user, driven by a real December
+scene: everyone's wake band over, nobody's alarm rung, the house dark
+until civil twilight — and the bedroom openings following the light
+floor, not the waking. Walking the cases through, one doctrine kept
+surfacing: the alarm is the highest human word of the morning ("die
+sollten immer gewinnen, solange man von Morgen sprechen kann"), while
+opening a blind into the dark — no light to gain, heat to lose and a
+lit room turned aquarium — answers to nobody. The waiting an opening
+asks for is either *the sun's* (`dawn`, `morning`) or *a human's*
+(a fixed hour) — and the human waits exist to serve sleep, which the
+wake gate already guards on its own.
+
+**Decision.** A bedroom's openings carry two floors: the wake gate
+(unchanged — the last sleeper rules) and, above it, the room's
+personal waiting: a fixed `up_at: time` hour or the `morning` (+6°)
+wish. When the room's night has *proven* over — the gate has fallen
+AND somebody's night ended measurably (a rung alarm past its snooze,
+a bed read empty, an awake verdict, the band's own end) — the personal
+waiting falls: the fixed hour is struck and the opening rises, and
+`morning` relaxes to dawn, the plain light minimum. The dark floor
+(`dawn`, −6°) is never struck: no alarm can rise the sun, and the
+fixed hour's own darkness stays the user's explicit choice — release
+never *delays* anything, it only lets the morning come earlier when
+light exists. Without proof there is no release: a Sunday with no
+band, no alarm and no bed knows no morning, and the typed hour stands
+untouched; rooms without sleepers keep their triggers as configured.
+
+**Verification.** `test_the_rung_alarm_strikes_the_fixed_hour` (the
+ring opens what 07:00 would have held, and before the ring the hour
+stands), `test_a_woken_bedroom_rises_at_dawn_not_at_morning_light`
+(between the dawn line and +6°, only the proven night opens it) and
+`test_nothing_proven_keeps_the_fixed_hour` (gate open without proof
+releases nothing — the hour itself still opens).

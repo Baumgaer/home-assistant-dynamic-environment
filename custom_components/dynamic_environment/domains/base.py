@@ -75,6 +75,11 @@ class AreaView:
     #: provably over — blackout UP triggers defer and the heating night
     #: setback keeps holding
     wake_held: bool = False
+    #: the morning's release (D-2026-130): the night ended measurably —
+    #: a rung alarm, an empty bed or the band's end — so the openings'
+    #: personal waiting (a fixed up time, the +6° wish) falls while the
+    #: dark floor (-6°) stays; the blackout reads this
+    wake_released: bool = False
     #: entities under manual hold — the controllers leave them alone (D-2026-32)
     held: frozenset[str] = frozenset()
     zone_occupied: Mapping[str, bool] = field(default_factory=dict)

@@ -39,6 +39,14 @@ one promise: **nothing wakes anybody**.
   (or the alarm is still ringing then). No band
   for the day: nothing holds — a dark bed without a band would have
   nothing to end the night, so it must not hold it either (D-2026-129).
+- Once the bedroom's night has **proven** over — an alarm rang and ran
+  out, a bed read empty, a wake band ended — the room's *personal*
+  waiting falls (D-2026-130): a fixed up time is struck (the opening
+  rises at once) and a `morning` (+6°) wish relaxes to dawn — both
+  were spoken for the sleeper, and the sleeper is up. What no morning
+  can ever waive is the dark: opening before the dawn line stays the
+  sun's decision alone. A day nothing could hold on (no band, no
+  sleeper) knows no morning — the fixed time then stands untouched.
 - Triggers to choose per opening: `follow` (the room's rhythm — the
   default), or its own: `dawn` (sun at −6°, opens at the first grey
   light while the sun climbs, D-2026-91), `morning` (+6°, later and

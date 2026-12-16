@@ -682,7 +682,13 @@ class ShadingController(DomainController):
         area = self.coord.config.areas[view.area_id]
         time_holds = _area_time_window(area, minutes_of(house.now))
         down = self._down_word(area.night_down_at, house, time_holds, view.night_rest)
-        up = self._up_word(area.night_up_at, house, time_holds, not view.night_rest)
+        up = self._up_word(
+            area.night_up_at,
+            house,
+            time_holds,
+            not view.night_rest,
+            view.wake_released,
+        )
         if down and not (up and self._sun_rising(house)):
             return True, f"night: {area.night_down_at} holds — closing"
         if up:
@@ -723,7 +729,13 @@ class ShadingController(DomainController):
         area = self.coord.config.areas[view.area_id]
         time_holds = _area_time_window(area, minutes_of(house.now))
         down = self._down_word(area.night_down_at, house, time_holds, view.night_rest)
-        up = self._up_word(area.night_up_at, house, time_holds, not view.night_rest)
+        up = self._up_word(
+            area.night_up_at,
+            house,
+            time_holds,
+            not view.night_rest,
+            view.wake_released,
+        )
         rising = self._sun_rising(house)
         closed = self.remember(view.area_id, "nacht")
         facts = {
@@ -736,6 +748,7 @@ class ShadingController(DomainController):
                 "up": area.night_up_at,
                 "down_now": down,
                 "up_now": up,
+                "released": view.wake_released,
                 "latch": closed,
                 "covers": covers,
             }
@@ -804,6 +817,8 @@ class ShadingController(DomainController):
             up = self._up_now(view, window, house, now_min)
             entry["down_now"] = down
             entry["up_now"] = up and not view.wake_held
+            if view.wake_released:
+                entry["released"] = True
             if down and not (up and rising):
                 # the sun's direction decides the winner (D-2026-91)
                 want: bool = True
@@ -866,7 +881,9 @@ class ShadingController(DomainController):
             time_holds = _area_time_window(area, now_min)
         else:
             time_holds = _schedule_window(window, now_min)
-        return self._up_word(trig, house, time_holds, not view.night_rest)
+        return self._up_word(
+            trig, house, time_holds, not view.night_rest, view.wake_released
+        )
 
     @staticmethod
     def _down_word(
@@ -891,20 +908,37 @@ class ShadingController(DomainController):
 
     @staticmethod
     def _up_word(
-        trig: str, house: HouseView, time_holds: bool | None, night_over: bool
+        trig: str,
+        house: HouseView,
+        time_holds: bool | None,
+        night_over: bool,
+        released: bool = False,
     ) -> bool:
-        """One up trigger evaluated; "time" reads its own night hours."""
+        """One up trigger evaluated; "time" reads its own night hours.
+
+        D-2026-130 rides along with ``released`` — the room's morning
+        proved out (an alarm rang, a bed read empty, a band ran out):
+        the +6° wish, spoken for the sleeper, relaxes to dawn, and a
+        fixed hour falls — but never into the dark, which no alarm can
+        switch on."""
         if trig == "dawn":
             return house.elevation is not None and (
                 house.elevation >= NIGHT_OPEN_ELEVATION
             )
         if trig == "morning":
-            return house.elevation is not None and (
-                house.elevation >= NIGHT_MORNING_ELEVATION
-            )
+            floor = NIGHT_OPEN_ELEVATION if released else NIGHT_MORNING_ELEVATION
+            return house.elevation is not None and house.elevation >= floor
         if trig == "night_rest":
             return night_over
-        return time_holds is False
+        if time_holds is False:
+            return True
+        # the morning itself may strike the fixed hour early (D-2026-130)
+        # - but the dark floor stays the sun's, not anyone's to waive
+        return (
+            bool(released)
+            and house.elevation is not None
+            and (house.elevation >= NIGHT_OPEN_ELEVATION)
+        )
 
     # ---------------------------------------------------------- vent guard
     def _shade_covers(self, view: AreaView) -> list[str]:

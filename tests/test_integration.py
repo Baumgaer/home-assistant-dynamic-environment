@@ -6357,3 +6357,137 @@ async def test_a_wake_band_alone_carries_the_night(hass: HomeAssistant) -> None:
         coord._flip_times["living_room"] = dt_util.now()  # ignore the Eco ladder
         await coord.force_recompute()
         assert hass.states.get(room_sensor).state == "Morning"
+
+
+# ------------------------------------- the alarm strikes the human waits (D-2026-130)
+
+
+def _alarm_bedroom(raw: dict, up_at: str, up_time: str = "07:00") -> None:
+    """Wire the test house's living room as an alarm bedroom with one
+    opening (D-2026-130 fixtures)."""
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["wake_times"] = [{"days": [0, 1, 2, 3, 4], "start": "07:00", "end": "08:00"}]
+    person["alarm"] = "binary_sensor.rene_alarm"
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["windows"] = [
+        {
+            "id": "west",
+            "cover": "cover.lr_west",
+            "azimuth": 270.0,
+            "down_at": "night_rest",
+            "up_at": up_at,
+            "up_time": up_time,
+        }
+    ]
+
+
+async def _close_the_night(hass: HomeAssistant, coord, moves, west_moves) -> None:
+    """Close the opening with the night rest and report its arrival."""
+    coord.async_set_select(None, "Sleep")
+    await coord.force_recompute()
+    assert west_moves() == [100]
+    from homeassistant.core import Context
+
+    hass.states.async_set(
+        "cover.lr_west",
+        "closed",
+        {"current_position": 100},
+        context=Context(parent_id="device-update"),
+    )
+    moves.clear()
+    coord.async_set_select(None, "Auto")
+    await coord.force_recompute()
+
+
+async def test_the_rung_alarm_strikes_the_fixed_hour(hass: HomeAssistant) -> None:
+    """D-2026-130: an alarm that rang is the higher human word than a
+    fixed up time - the opening rises at the ringing, not at the hour
+    someone once typed in."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _alarm_bedroom(raw, "time", "07:00")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    room = coord.areas["living_room"]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.rene_alarm", "off")
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 5.0}
+    )
+    west = lambda: [  # noqa: E731
+        c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+    ]
+    with frozen_clock("2026-06-22 06:30:00"):  # Monday, light out already
+        await _close_the_night(hass, coord, moves, west)
+        # 06:30 - before the fixed hour, nothing has proven a morning:
+        # the fixed hour stands, and it may not open even at the gate
+        assert west() == []
+        assert room.wake_held and not room.wake_released
+        hass.states.async_set("binary_sensor.rene_alarm", "on")
+        await coord.force_recompute()
+        # the ring is the morning's proof - the typed hour falls
+        assert room.wake_released
+        assert west() == [0], "the alarm outranks the fixed hour"
+
+
+async def test_a_woken_bedroom_rises_at_dawn_not_at_morning_light(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-130: the +6° wish is spoken for the sleeper - once the
+    room's night has proven over, dawn is light enough to rise at."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _alarm_bedroom(raw, "morning")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    room = coord.areas["living_room"]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.rene_alarm", "off")
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 0.0}
+    )  # between the dawn line and the +6° wish
+    west = lambda: [  # noqa: E731
+        c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+    ]
+    with frozen_clock("2026-06-22 06:30:00"):
+        await _close_the_night(hass, coord, moves, west)
+        assert west() == [], "the +6° wish stands while the night rules"
+        assert room.wake_held and not room.wake_released
+        hass.states.async_set("binary_sensor.rene_alarm", "on")
+        await coord.force_recompute()
+        assert room.wake_released, "the ring is the night's proof of end"
+        assert west() == [0], "nobody sleeps - dawn is morning enough"
+
+
+async def test_nothing_proven_keeps_the_fixed_hour(hass: HomeAssistant) -> None:
+    """D-2026-130: a Sunday morning nothing could hold has no morning
+    proof - no alarm rang, no bed was read, no band ran out. The fixed
+    hour stands untouched, and no release opens the opening early."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _alarm_bedroom(raw, "time", "07:00")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    room = coord.areas["living_room"]
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.rene_alarm", "off")
+    hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 5.0}
+    )
+    west = lambda: [  # noqa: E731
+        c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+    ]
+    with frozen_clock("2026-06-21 06:30:00") as clock:  # Sunday - no band
+        await _close_the_night(hass, coord, moves, west)
+        # the gate never held (no band, no bed) - and nothing proves a
+        # morning, so no release strikes the hour
+        assert not room.wake_held and not room.wake_released
+        assert west() == [], "without proof the typed hour is the whole truth"
+        clock.tick(timedelta(minutes=35))  # past 07:00
+        await coord.force_recompute()
+        assert west() == [0], "the hour itself still opens it"

@@ -51,6 +51,12 @@ class AreaRuntime:
     #: bed, or the wake-up window has not elapsed. Blackout schedules and
     #: the heating night setback hold while this is true.
     wake_held: bool = False
+    #: the morning's release (D-2026-130): this room's night ended
+    #: *measurably* — its gate fell and somebody's night has a proof
+    #: (an alarm that rang, a bed read empty, the band's own end). The
+    #: room's personal waiting (a fixed up time, the +6° wish) falls
+    #: then; the dark floor (-6°) stays
+    wake_released: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_until: datetime | None = None

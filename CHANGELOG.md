@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **The alarm outranks the typed hour.** A bedroom opening that
+  should rise in the morning waited for its configured `up_at` — a
+  fixed clock time or the +6° `morning` wish — even when everybody
+  was demonstrably up: the alarm had rung, the band had run out, the
+  bed was empty. Those waits exist to protect sleep, and the wake
+  gate protects it on its own; once the room's night has proven over,
+  the fixed hour is struck (the opening rises at once) and `morning`
+  relaxes to dawn. Waivable is only what humans set: opening before
+  the dawn line stays the sun's alone, and a morning nobody proved
+  (Sunday without band, alarm or bed) leaves the configured hour
+  untouched (D-2026-130).
 - **A dark bed is not an empty bed.** An unavailable bed sensor was
   read as *empty*, and the wake rule ("an empty bed proves the night
   is over") let the household wake up on nobody's word — a bedroom

@@ -686,6 +686,7 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
                 "people_in_room": rt.people_in_room,
                 "sleeping": rt.sleeping,
                 "wake_held": rt.wake_held,
+                "wake_released": rt.wake_released,
                 "consideration": rt.consideration.active,
                 "lux": round(rt.lux) if rt.lux is not None else None,
                 "temperature": rt.temperature,

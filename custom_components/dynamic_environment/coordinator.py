@@ -1174,6 +1174,29 @@ class DynamicEnvironmentCoordinator:
             # preheats towards the band's end and goes comfort the
             # moment the night is over
             band = wake_band(person.wake_times, now.date())
+            # the morning's proof (D-2026-130): this night ended
+            # *measurably* - an alarm that rang and ran out, a bed
+            # read empty, a side woken to movement, or the band's own
+            # end. A day nothing could hold on knows no morning and
+            # proves nothing
+            ring_now = self._alarm_at.get(person.person)
+            alarm_done = bool(
+                ring_now
+                and ring_now[0].date() == now.date()
+                and (ring_now[1] or now >= ring_now[0] + snooze)
+            )
+            side_awake = any(
+                (ws := rt.awake.get(f"{person.person}:{side.name}")) is not None
+                and ws.awake
+                for side in person.bed_sides
+                if self._bed_areas.get(side.entity) == rt.area_id
+            )
+            info["night_over"] = (
+                alarm_done
+                or side_awake
+                or (band is not None and now_min >= band[1])
+                or (info["bed_sensor"] and not info["in_bed"] and not info["bed_dark"])
+            )
             if not info["home"]:
                 if band is not None:
                     away_candidates.append(minutes_until(band[0], now))  # absent
@@ -1199,6 +1222,20 @@ class DynamicEnvironmentCoordinator:
                     wake_held = True
                     break
         rt.wake_held = wake_held
+        # the morning's release (D-2026-130): a bedroom asks its
+        # openings for a personal waiting - a fixed up time, the +6°
+        # wish - and that waiting falls the moment the gate has fallen
+        # AND somebody's night has a proof. A day nothing could hold
+        # on knows no morning; rooms without sleepers keep their
+        # triggers as configured. Only the shading reads this - the
+        # dark floor (-6°) is its own, unlosable condition
+        released = False
+        if has_bedroom and not wake_held:
+            releasers = [i for i in sleepers if i["belongs"] and i["home"]] or [
+                i for i in sleepers if i["home"]
+            ]
+            released = any(i["night_over"] for i in releasers)
+        rt.wake_released = released
         rt.sleeping = sleeping
         rt.consideration.update(
             now_min=minutes_of(now),
@@ -1715,6 +1752,7 @@ class DynamicEnvironmentCoordinator:
                 and not self._gates_hold(f"area:{area_id}", area.sleep_gate, now)
             ),
             wake_held=rt.wake_held,
+            wake_released=rt.wake_released,
             override=rt.override_active(now),
             held=frozenset(rt.held),
             away_in_min=rt.away_in_min,
