@@ -74,3 +74,29 @@ A `time`- or `alarm`-driven Sleep entry can be held back while its gate
 conditions hold (e.g. "bedroom speaker is playing" for 10 min) — the
 house waits and shows `gate` as mode source. Picking Sleep yourself
 skips the gate.
+
+## Auto night — the room goes to bed on its own
+
+Per room and switched off by default, the room can declare its own
+Sleep without the house being asked (D-2026-131). Two engines share
+one latch, and both only ever read measurements:
+
+- **The witness.** Inside the night window, a bed side that reads
+  occupied for `sleep_confirm_min` (5) minutes in one stretch tucks
+  the room in — a quick fetch never adds up, the clock starts fresh
+  with every getting-in.
+- **The plan.** No bed sensor, or none that reports: `sleep_fallback_min`
+  (30) minutes of the room's silence — no speaker playing, no night
+  gate holding — is plain readiness, and the window's opening tucks
+  the room in. A dark sensor is neither witness nor veto; the plan
+  carries it (D-2026-128/129 doctrine).
+
+The room's night gate (and its speakers) are a **veto, not a
+trigger**: they keep the night from beginning, they never have to.
+Once the room sleeps, the veto no longer bites — whoever switched on
+the radio at midnight has not opened a door back out.
+
+Release reads measurements too: a bed *measurably* empty for
+`sleep_release_min` (25) gives the room back to the house; otherwise
+the night window's own end does. The room's own select pick, `Manual`
+and an empty house (`Away`) always stand above the auto night.

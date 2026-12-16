@@ -4201,3 +4201,42 @@ stands), `test_a_woken_bedroom_rises_at_dawn_not_at_morning_light`
 (between the dawn line and +6°, only the proven night opens it) and
 `test_nothing_proven_keeps_the_fixed_hour` (gate open without proof
 releases nothing — the hour itself still opens).
+
+## D-2026-131 · The room goes to bed on its own
+
+**Context.** The night's beginning had no sensor story: `night_rest`
+was clock and profiles, and any evening reality ("whoever gets into
+bed after the window opens wants sleep — unless the radio runs") had
+to be hand-crafted as gate conditions. Meanwhile the user's old house
+did exactly this automatically, and the old integration's condition
+stacks had always *really* been delays — the UI only described them
+like triggers.
+
+**Decision.** Auto night: a per-room switch (off by default) that
+lets the room declare its own Sleep inside the night window. Two
+engines, one latch, all readings measured: the *witness* engine
+tucks the room in after `sleep_confirm_min` of continuously occupied
+bed (a short visit never accumulates - the streak restarts), the
+*plan* engine after `sleep_fallback_min` of silence - no speaker
+playing, no night-gate node holding - which also serves every room
+without a bed witness, dark sensors included (D-2026-128/129: dark
+is neither tuck-in nor wake-up). The user's condition stacks are
+codified as **veto, not trigger**: they can only delay the night's
+beginning, they never have to speak - and once the room sleeps the
+veto no longer bites, because it opened no door back out. Release is
+measured too: a bed empty for `sleep_release_min`, or the window's
+end; a hand's pick, `Manual` and `Away` outrank the whole mechanism
+at the mode override (the veto deliberately does not read the house
+mode - the fact pass sees it one tick stale, and it is no *room*
+veto). The room then does what Sleep always did - blackout, setback,
+dark quiet - alone; the rest of the house keeps its evening. The UI
+finally describes the gate stacks as what they have always been:
+a veto.
+
+**Verification.** `test_the_plan_engine_tucks_the_room_in` (window +
+silence, window's end wakes it), `test_a_brief_visit_does_not_tuck_in`
+(the fetch never accumulates; the settled stretch does),
+`test_the_playing_veto_delays_and_silence_tucks_in` (radio vetoes,
+silence counts from its end, a midnight veto no longer bites) and
+`test_getting_up_gives_the_room_back` (empty-bed release, Manual
+above the sleeping room, Follow-house back into the night).

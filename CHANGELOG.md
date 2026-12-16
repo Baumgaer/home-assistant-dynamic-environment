@@ -5,6 +5,19 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Auto night — the room goes to bed on its own.** Per room (off by
+  default): inside the night window, a bed measured occupied for a
+  few settled minutes — or, without any bed witness, half an hour of
+  silence (no speaker playing, no condition holding) — tucks the room
+  into Sleep all by itself: blackout, setback, dark and quiet for
+  that one room while the rest of the house keeps its evening. A
+  quick fetch never adds up; rising again gives the room back once
+  the empty bed has held its minutes, otherwise the window's own end
+  does. The room's own conditions are now honestly what they always
+  were — a **veto**, never a trigger — and the panel says so; all
+  three durations are configurable (D-2026-131).
+
 ### Fixed
 - **The alarm outranks the typed hour.** A bedroom opening that
   should rise in the morning waited for its configured `up_at` — a

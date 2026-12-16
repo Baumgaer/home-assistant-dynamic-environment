@@ -238,7 +238,10 @@ sensor that actually says empty (D-2026-128). The same honesty rules
 the bed: a dark bed sensor is not an empty bed, so a bedroom stays in
 its night — `Schlafen` — until an alarm rang or the wake band ran out
 (D-2026-129). The night rest (22:30–06:30) is not a mode; it's the
-evening frame around every mode.
+evening frame around every mode — and with a room's **auto night**
+switched on, the room itself decides when to sleep in that frame: a
+settled bed or half an hour of silence tucks it in, its conditions
+only ever veto, never trigger (D-2026-131).
 
 ## See it
 

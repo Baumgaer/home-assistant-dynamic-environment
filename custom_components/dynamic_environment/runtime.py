@@ -57,6 +57,10 @@ class AreaRuntime:
     #: room's personal waiting (a fixed up time, the +6° wish) falls
     #: then; the dark floor (-6°) stays
     wake_released: bool = False
+    #: the room tucked itself in (D-2026-131 auto night): night window
+    #: open and a measured bed or a sustained veto-free silence - the
+    #: coordinator turns this into the room's effective Sleep
+    auto_night: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
     consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_until: datetime | None = None

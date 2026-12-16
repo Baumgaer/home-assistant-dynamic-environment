@@ -6491,3 +6491,160 @@ async def test_nothing_proven_keeps_the_fixed_hour(hass: HomeAssistant) -> None:
         clock.tick(timedelta(minutes=35))  # past 07:00
         await coord.force_recompute()
         assert west() == [0], "the hour itself still opens it"
+
+
+# ------------------------------------------------ auto night (D-2026-131)
+
+
+def _auto_night_room(raw: dict, **minutes: int) -> None:
+    """Let the test house's living room go to bed on its own."""
+    lr = raw["areas"]["living_room"]
+    lr["auto_sleep"] = True
+    lr.update(minutes)
+
+
+def _wire_bed_side(hass: HomeAssistant) -> None:
+    """One bed side, mapped into the living room."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+
+
+async def test_the_plan_engine_tucks_the_room_in(hass: HomeAssistant) -> None:
+    """D-2026-131 without any bed witness: the night window opens, the
+    room stays silent - and it falls asleep on its own. The window's
+    own end is what wakes it again."""
+    raw = raw_for_test_house()  # night rest: 22:30 - 06:30
+    _auto_night_room(raw, sleep_fallback_min=30)
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert not room.auto_night and room.mode != "Sleep"
+        clock.tick(timedelta(minutes=26))  # 23:01 - silence, not yet enough
+        await coord.force_recompute()
+        assert not room.auto_night
+        clock.tick(timedelta(minutes=6))  # 23:07 - half an hour of silence
+        await coord.force_recompute()
+        assert room.auto_night and room.mode == "Sleep"
+        assert hass.states.get(room_sensor).state == "Sleep"
+        clock.tick(timedelta(hours=7, minutes=25))  # 06:32 - window ends
+        await coord.force_recompute()
+        assert not room.auto_night and room.mode != "Sleep"
+
+
+async def test_a_brief_visit_does_not_tuck_in(hass: HomeAssistant) -> None:
+    """D-2026-131: going to bed for a quick fetch is not going to bed -
+    the occupied minutes only count when they run in one stretch."""
+    raw = raw_for_test_house()
+    _auto_night_room(raw, sleep_fallback_min=600)  # witness engine alone
+    raw["global"]["persons"][0]["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    _wire_bed_side(hass)
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        # 22:40 - in for three minutes, out again
+        clock.tick(timedelta(minutes=5))
+        hass.states.async_set("binary_sensor.bed_left", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        assert not room.auto_night, "a fetch never sleeps"
+        # 22:50 - this time for real
+        clock.tick(timedelta(minutes=4))
+        hass.states.async_set("binary_sensor.bed_left", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=6))
+        await coord.force_recompute()
+        assert room.auto_night and room.mode == "Sleep"
+
+
+async def test_the_playing_veto_delays_until_silence_tucks_in(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-131: whoever listens in bed is not sleeping yet - the
+    room's speaker vetoes, and the fallback counts from the silence.
+    Once the room sleeps, the veto no longer bites: it opened no door."""
+    raw = raw_for_test_house()
+    _auto_night_room(raw, sleep_fallback_min=30)
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("media_player.living_room", "playing")
+        await coord.force_recompute()
+        clock.tick(timedelta(hours=1))  # an hour of radio - no night
+        await coord.force_recompute()
+        assert not room.auto_night
+        hass.states.async_set("media_player.living_room", "idle")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=25))  # silence still young
+        await coord.force_recompute()
+        assert not room.auto_night
+        clock.tick(timedelta(minutes=8))  # 00:08 - silence matured
+        await coord.force_recompute()
+        assert room.auto_night and room.mode == "Sleep"
+        # the radio starts again - the night is already being slept
+        hass.states.async_set("media_player.living_room", "playing")
+        await coord.force_recompute()
+        assert room.auto_night, "a veto is a doorkeeper, not a bouncer"
+
+
+async def test_getting_up_gives_the_room_back(hass: HomeAssistant) -> None:
+    """D-2026-131: rising in the night releases the room after the
+    empty bed has held its minutes - and while it sleeps, a hand's
+    Manual still stands above the auto night."""
+    raw = raw_for_test_house()
+    _auto_night_room(raw, sleep_fallback_min=600, sleep_release_min=25)
+    raw["global"]["persons"][0]["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    _wire_bed_side(hass)
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.bed_left", "on")
+        clock.tick(timedelta(minutes=10))  # 22:45 - in bed
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=6))  # six settled minutes
+        await coord.force_recompute()
+        assert room.auto_night and room.mode == "Sleep"
+        # 23:21 - up for water; a quarter of an empty bed is still night
+        clock.tick(timedelta(minutes=30))
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=15))
+        await coord.force_recompute()
+        assert room.auto_night, "fifteen minutes of empty are not rising"
+        # a hand's Manual outranks even a sleeping room
+        coord.async_set_select("living_room", "Manual")
+        await coord.force_recompute()
+        assert room.mode == "Manual"
+        coord.async_set_select("living_room", "Follow house")
+        await coord.force_recompute()
+        assert room.mode == "Sleep"
+        # 23:50 - the empty bed has held long: the night lets go
+        clock.tick(timedelta(minutes=20))
+        await coord.force_recompute()
+        assert not room.auto_night and room.mode != "Sleep"

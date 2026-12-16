@@ -263,6 +263,8 @@ class DynamicEnvironmentCoordinator:
         #: itself (D-2026-117)
         self._alarm_at: dict[str, tuple[datetime, bool]] = {}
         self._flip_times: dict[str, datetime] = {}  # area → last presence flip
+        # auto night streak clocks (D-2026-131): area → streak start times
+        self._sleep_clocks: dict[str, dict[str, datetime]] = {}
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
         #: a hand on a device stays a hand, a hand on a mode stays put
@@ -1068,6 +1070,7 @@ class DynamicEnvironmentCoordinator:
         sleepers: list[dict] = []  # per-person wake facts (D-2026-60)
         zone_bed = False  # an occupied sleep zone is a bed for everyone
         zone_dark = False  # a sleep zone nobody can currently read (D-2026-129)
+        bed_dark_any = False  # any bed witness of this room stays dark
         for name, zone in area.zones.items():
             if not zone.sleep:
                 continue
@@ -1149,6 +1152,7 @@ class DynamicEnvironmentCoordinator:
                 if side_occupied and not ws.awake:
                     sleeping = True
                     bed_occupied = True
+            bed_dark_any = bed_dark_any or side_dark
             person_state = st.get(person.person)
             info = {
                 "person": person,
@@ -1236,6 +1240,8 @@ class DynamicEnvironmentCoordinator:
             ]
             released = any(i["night_over"] for i in releasers)
         rt.wake_released = released
+        # the room's own way into the night (D-2026-131)
+        self._auto_night_update(rt, now, bed_sides, bed_dark_any)
         rt.sleeping = sleeping
         rt.consideration.update(
             now_min=minutes_of(now),
@@ -1341,6 +1347,16 @@ class DynamicEnvironmentCoordinator:
             area = cfg.areas[st.area_id]
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
+            # auto night (D-2026-131): a room that tucked itself in
+            # lives its Sleep - only while its select still follows the
+            # house; a hand's pick outranks it, Manual and Away stand
+            # above the house
+            if (
+                rt.auto_night
+                and rt.select_value in (MODE_FOLLOW, MODE_DERIVE)
+                and self.house.mode not in (modes_engine.MODE_MANUAL, MODE_AWAY)
+            ):
+                rt.mode = MODE_SLEEP
             # the room's face of the moment (D-2026-121): the house
             # theory — except a room that is still living its night
             # simply *is* Schlafen: somebody measured in bed, or a
@@ -1351,7 +1367,7 @@ class DynamicEnvironmentCoordinator:
             # actually reads empty (D-2026-128: away_min stays None in
             # ignorance)
             rt.hypothetical_mode = self.house.hypothetical_mode
-            if rt.sleeping or rt.wake_held:
+            if rt.sleeping or rt.wake_held or rt.auto_night:
                 rt.hypothetical_mode = MODE_SLEEP
             elif (
                 self.house.hypothetical_base == MODE_AUTO
@@ -1456,6 +1472,61 @@ class DynamicEnvironmentCoordinator:
         if band is None:
             return not info["bed_sensor"] or bool(info.get("bed_dark"))
         return now_min >= band[1]
+
+    def _auto_night_update(
+        self, rt: AreaRuntime, now: datetime, bed_sides: list, bed_dark: bool
+    ) -> None:
+        """The room's own way into the night (D-2026-131).
+
+        Two engines share one latch. The *witness* engine tucks the
+        room in while a bed reads measurably occupied for
+        ``sleep_confirm_min`` — a quick fetch never accumulates. The
+        *plan* engine needs no bed at all: inside the night window, a
+        silence stretched over ``sleep_fallback_min`` — the room's
+        speakers quiet, its night gate quiet — is plain readiness.
+        Release reads measurements too: a measured-empty bed for
+        ``sleep_release_min``, or the window's own end. Dark is never
+        a measurement (D-2026-128/129) — it neither tucks in nor wakes.
+        """
+        area = self.config.areas[rt.area_id]
+        if not area.auto_sleep:
+            rt.auto_night = False
+            self._sleep_clocks.pop(rt.area_id, None)
+            return
+        st = self.hass.states
+        # the veto is the room's own silence only - the house-level
+        # guards (a hand's Manual, an empty house) stand at the mode
+        # override, not here: the clock must keep the room's word
+        veto = any(
+            (s := st.get(entity)) is not None and s.state == "playing"
+            for entity in area.role(ROLE_SPEAKER)
+        ) or self._gates_hold(f"area:{rt.area_id}", area.sleep_gate, now)
+        clocks = self._sleep_clocks.setdefault(rt.area_id, {})
+
+        def _streak(key: str, active: bool) -> datetime | None:
+            if active:
+                return clocks.setdefault(key, now)
+            clocks.pop(key, None)
+            return None
+
+        def _aged(ts: datetime | None, minutes: float) -> bool:
+            return ts is not None and (now - ts).total_seconds() / 60 >= minutes
+
+        occupied = any(b.occupied for b in bed_sides)
+        occ = _streak("occ", occupied)
+        empty = _streak("empty", bool(bed_sides) and not occupied and not bed_dark)
+        quiet = _streak("quiet", not veto)
+        window = in_window(minutes_of(now), *self.config.global_.night_rest)
+        if rt.auto_night:
+            # the night lets go of measurements only: the bed visibly
+            # empty for its minutes, or the window running out
+            if not window or _aged(empty, area.sleep_release_min):
+                rt.auto_night = False
+        elif window and (
+            _aged(quiet, area.sleep_fallback_min)
+            or (quiet is not None and _aged(occ, area.sleep_confirm_min))
+        ):
+            rt.auto_night = True
 
     def _scope_entities(self, scope: dict) -> list[str]:
         """The entities one condition scope covers (D-2026-111).
@@ -1745,11 +1816,16 @@ class DynamicEnvironmentCoordinator:
             sleeping=rt.sleeping,
             # the room's own night rest (D-2026-111): Sleep in the
             # room's effective mode and no night gate of the room
-            # deferring it — whoever lies in bed with music running
-            # is not sleeping yet
+            # deferring it - whoever lies in bed with music running
+            # is not sleeping yet. An auto night (D-2026-131) asked
+            # its gate at the door: while latched, the gate no longer
+            # bites - the night is already being slept
             night_rest=(
                 rt.mode == MODE_SLEEP
-                and not self._gates_hold(f"area:{area_id}", area.sleep_gate, now)
+                and (
+                    rt.auto_night
+                    or not self._gates_hold(f"area:{area_id}", area.sleep_gate, now)
+                )
             ),
             wake_held=rt.wake_held,
             wake_released=rt.wake_released,

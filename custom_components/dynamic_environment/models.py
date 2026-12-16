@@ -25,6 +25,7 @@ from .const import (
     CLASS_INHABITED,
     CONF_AREAS,
     CONF_AUTO_GROUPS,
+    CONF_AUTO_SLEEP,
     CONF_BLOCKED_MESSAGE,
     CONF_BOUNDS,
     CONF_CHANNEL_GRANTS,
@@ -58,7 +59,10 @@ from .const import (
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
     CONF_SECURITY_ENTITY,
+    CONF_SLEEP_CONFIRM_MIN,
+    CONF_SLEEP_FALLBACK_MIN,
     CONF_SLEEP_GATE,
+    CONF_SLEEP_RELEASE_MIN,
     CONF_SPEAKER_DATA,
     CONF_SPEAKER_SERVICE,
     CONF_TIME_PROFILES,
@@ -72,6 +76,9 @@ from .const import (
     DEFAULT_MANUAL_RELEASE_H,
     DEFAULT_NIGHT_REST,
     DEFAULT_PROMOTE_AFTER_MIN,
+    DEFAULT_SLEEP_CONFIRM_MIN,
+    DEFAULT_SLEEP_FALLBACK_MIN,
+    DEFAULT_SLEEP_RELEASE_MIN,
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
     LIGHT_TYPES,
@@ -466,6 +473,16 @@ class AreaConfig:
     #: any node holds, the room's night has not begun — lying in bed
     #: with music running is not sleeping yet
     sleep_gate: list[dict] = field(default_factory=list)
+    #: the room goes to bed on its own (D-2026-131): inside the night
+    #: window, a measured bed or the room's plain silence tucks it in
+    #: unless a veto (its speaker, its night gate) says "not yet"
+    auto_sleep: bool = False
+    #: minutes a measured-occupied bed must hold before the room sleeps
+    sleep_confirm_min: int = DEFAULT_SLEEP_CONFIRM_MIN
+    #: minutes of silence (no veto) that tuck the room in without a bed
+    sleep_fallback_min: int = DEFAULT_SLEEP_FALLBACK_MIN
+    #: minutes a measured-empty bed must hold before the night lets go
+    sleep_release_min: int = DEFAULT_SLEEP_RELEASE_MIN
     #: learned values persisted back into entry.data (e.g. reheat_rate)
     learned: dict[str, float] = field(default_factory=dict)
     #: ``mixed`` hysteresis (minutes)
@@ -912,6 +929,17 @@ _AREA_SCHEMA = vol.Schema(
         # conditions that defer this room's night rest (D-2026-111):
         # while any holds, the room's night has not begun
         vol.Optional(CONF_SLEEP_GATE, default=list): [validate_condition],
+        # the room goes to bed on its own (D-2026-131)
+        vol.Optional(CONF_AUTO_SLEEP, default=False): bool,
+        vol.Optional(
+            CONF_SLEEP_CONFIRM_MIN, default=DEFAULT_SLEEP_CONFIRM_MIN
+        ): vol.Range(min=1, max=120),
+        vol.Optional(
+            CONF_SLEEP_FALLBACK_MIN, default=DEFAULT_SLEEP_FALLBACK_MIN
+        ): vol.Range(min=0, max=720),
+        vol.Optional(
+            CONF_SLEEP_RELEASE_MIN, default=DEFAULT_SLEEP_RELEASE_MIN
+        ): vol.Range(min=5, max=240),
     }
 )
 
@@ -1327,6 +1355,10 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                 for s in a[CONF_MODE_SCRIPTS]
             ],
             sleep_gate=[dict(s) for s in a[CONF_SLEEP_GATE]],
+            auto_sleep=bool(a[CONF_AUTO_SLEEP]),
+            sleep_confirm_min=a[CONF_SLEEP_CONFIRM_MIN],
+            sleep_fallback_min=a[CONF_SLEEP_FALLBACK_MIN],
+            sleep_release_min=a[CONF_SLEEP_RELEASE_MIN],
             excluded=excluded,
         )
 
@@ -1472,6 +1504,10 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                     {"mode": s.mode, "entity": s.entity} for s in a.mode_scripts
                 ],
                 CONF_SLEEP_GATE: [dict(gate) for gate in a.sleep_gate],
+                CONF_AUTO_SLEEP: a.auto_sleep,
+                CONF_SLEEP_CONFIRM_MIN: a.sleep_confirm_min,
+                CONF_SLEEP_FALLBACK_MIN: a.sleep_fallback_min,
+                CONF_SLEEP_RELEASE_MIN: a.sleep_release_min,
             }
             for area_id, a in config.areas.items()
         },

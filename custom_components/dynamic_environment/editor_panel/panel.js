@@ -629,6 +629,14 @@ const FLOOR_DEFAULTS = {
 };
 const FLOOR_KEYS = Object.keys(FLOOR_DEFAULTS);
 
+// what a room with no auto-night settings of its own says (D-2026-131) —
+// the editor's placeholders and the save hygiene both speak these values
+const AREA_NIGHT_DEFAULTS = {
+  sleep_confirm_min: 5,
+  sleep_fallback_min: 30,
+  sleep_release_min: 25,
+};
+
 // ---------------------------------------------------------------------------
 // The panel element
 // ---------------------------------------------------------------------------
@@ -3344,7 +3352,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-sectionHelp",
         text: this._t(
           "editor.room_gate_help",
-          "While one of these holds, this room's night rest has not begun — whoever lies in bed with music running is not sleeping yet. Every close and open that follows the night rest waits, and so does the blackout."
+          "Nothing more than a veto: as long as one of these applies, this room's night rest has not begun - whoever lies in bed with music running is not sleeping yet. Every close and open that follows the night rest waits, and so does the blackout. The night itself begins on its own: with this room's auto sleep or with a time profile of the house."
         ),
       })
     );
@@ -3352,6 +3360,82 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._condList(area.sleep_gate, {
         addLabel: this._t("editor.room_gate_add", "Add night condition"),
       })
+    );
+    // the room goes to bed on its own (D-2026-131): a measured bed or
+    // the room's plain silence tucks it in; the gate above is the veto
+    const autoRow = document.createElement("label");
+    autoRow.className = "de-neg";
+    autoRow.title = this._t(
+      "editor.auto_sleep_help",
+      "Inside the night window the room falls asleep on its own: a bed sensor that has read occupied for a few minutes, or half an hour with nothing playing and no veto holding. Getting up again gives the room back once the empty bed has held its minutes."
+    );
+    const autoBox = document.createElement("input");
+    autoBox.type = "checkbox";
+    autoBox.checked = !!area.auto_sleep;
+    autoBox.addEventListener("change", () => {
+      if (autoBox.checked) area.auto_sleep = true;
+      else delete area.auto_sleep;
+      this._cfgDirty();
+    });
+    autoRow.append(
+      autoBox,
+      document.createTextNode(
+        " " + this._t("editor.auto_sleep", "This room goes to bed on its own")
+      )
+    );
+    card.body.appendChild(autoRow);
+    const setNight = (key, value) => {
+      if (value === AREA_NIGHT_DEFAULTS[key]) delete area[key];
+      else area[key] = value;
+      this._cfgDirty();
+    };
+    const nightNum = (key, min, max) => {
+      const f = document.createElement("input");
+      f.type = "number";
+      f.min = min;
+      f.max = max;
+      f.step = 1;
+      f.value = area[key] ?? "";
+      f.placeholder = `${AREA_NIGHT_DEFAULTS[key]}`;
+      f.title = this._tf(
+        "editor.default_hint",
+        { value: `${AREA_NIGHT_DEFAULTS[key]}` },
+        `default: ${AREA_NIGHT_DEFAULTS[key]}`
+      );
+      f.addEventListener("change", () =>
+        setNight(key, f.value === "" ? AREA_NIGHT_DEFAULTS[key] : Number(f.value))
+      );
+      return f;
+    };
+    card.body.appendChild(
+      this._fieldRow(
+        this._t("editor.sleep_confirm", "Settled in bed for"),
+        this._t(
+          "editor.sleep_confirm_help",
+          "How long the bed must read occupied in one stretch before the room sleeps - a quick fetch never adds up."
+        ),
+        nightNum("sleep_confirm_min", 1, 120)
+      )
+    );
+    card.body.appendChild(
+      this._fieldRow(
+        this._t("editor.sleep_fallback", "Silence tucks in after"),
+        this._t(
+          "editor.sleep_fallback_help",
+          "How long the room's silence (no speaker playing, no veto holding) must hold before the room sleeps without a bed sensor. 0 tucks in the moment the night window opens."
+        ),
+        nightNum("sleep_fallback_min", 0, 720)
+      )
+    );
+    card.body.appendChild(
+      this._fieldRow(
+        this._t("editor.sleep_release", "Rising releases after"),
+        this._t(
+          "editor.sleep_release_help",
+          "How long the bed must read empty before the room gives itself back to the house - long enough to survive a night's trip to the bathroom."
+        ),
+        nightNum("sleep_release_min", 5, 240)
+      )
     );
     return card;
   }

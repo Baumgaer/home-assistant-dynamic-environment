@@ -151,6 +151,11 @@ CONF_MODE_SCRIPTS: Final = "mode_scripts"
 #: conditions that keep the house out of Sleep while they hold (D-2026-42):
 #: [{entity, state}] — e.g. a bedroom speaker that is still playing.
 CONF_SLEEP_GATE: Final = "sleep_gate"
+#: the room goes to bed on its own (D-2026-131)
+CONF_AUTO_SLEEP: Final = "auto_sleep"
+CONF_SLEEP_CONFIRM_MIN: Final = "sleep_confirm_min"
+CONF_SLEEP_FALLBACK_MIN: Final = "sleep_fallback_min"
+CONF_SLEEP_RELEASE_MIN: Final = "sleep_release_min"
 
 # ---------------------------------------------------------------------------
 # Area classes
@@ -552,6 +557,13 @@ DEFAULT_SPEAKER_DATA: Final = {"type": "announce"}
 
 #: Night window used by tasks night_rest and notification stillzeit.
 DEFAULT_NIGHT_REST: Final = ("22:30", "06:30")
+#: auto night (D-2026-131): minutes a measured bed must stay occupied
+#: before the room tucks itself in; how long the room's silence (no
+#: veto anywhere) must hold to tuck in without a bed witness; and how
+#: long a measured-empty bed must hold before the night lets go again
+DEFAULT_SLEEP_CONFIRM_MIN: Final = 5
+DEFAULT_SLEEP_FALLBACK_MIN: Final = 30
+DEFAULT_SLEEP_RELEASE_MIN: Final = 25
 CONF_NIGHT_REST: Final = "night_rest"
 
 #: entities the user opted out of the framework although their HA area
