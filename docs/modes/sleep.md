@@ -30,13 +30,15 @@ one promise: **nothing wakes anybody**.
   `up_at` trigger **and** the wake gate clear. The gate follows each
   sleeper's **wake times** — bands of weekdays with a from–to span
   (D-2026-90). Until the *from* the night still rules; an alarm that
-  **rang** or a bed sensor saying **empty** releases earlier; by the
+  **rang** or a bed sensor **measurably reading empty** releases earlier
+  (D-2026-129: a dark sensor is not an empty bed); by the
   *to* the night is over for good, whatever still lies there. A
   snoozed alarm (D-2026-117) is the exception that keeps the night:
   from its first ring the gate holds for `alarm_snooze_min` minutes,
   past the *to* too — the morning begins when the snooze has run out
   (or the alarm is still ringing then). No band
-  for the day and no bed sensor: nothing holds.
+  for the day: nothing holds — a dark bed without a band would have
+  nothing to end the night, so it must not hold it either (D-2026-129).
 - Triggers to choose per opening: `follow` (the room's rhythm — the
   default), or its own: `dawn` (sun at −6°, opens at the first grey
   light while the sun climbs, D-2026-91), `morning` (+6°, later and

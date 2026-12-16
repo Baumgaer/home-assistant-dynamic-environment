@@ -1067,12 +1067,24 @@ class DynamicEnvironmentCoordinator:
         sleeping = False
         sleepers: list[dict] = []  # per-person wake facts (D-2026-60)
         zone_bed = False  # an occupied sleep zone is a bed for everyone
+        zone_dark = False  # a sleep zone nobody can currently read (D-2026-129)
         for name, zone in area.zones.items():
-            if zone.sleep and rt.zone_occupied.get(name):
+            if not zone.sleep:
+                continue
+            if rt.zone_occupied.get(name):
                 # "someone sleeps here" without a person-bound bed side
                 bed_sides.append(BedInfo(occupied=True, awake=False))
                 sleeping = True
                 zone_bed = True
+            else:
+                readings = [
+                    _state_on(st.get(e).state if st.get(e) else None)
+                    for e in zone.presence
+                    if area.participates(e)
+                ]
+                if readings and all(v is None for v in readings):
+                    # dark is not empty — the night may still run here
+                    zone_dark = True
         away_candidates: list[float] = []
         now_min = minutes_of(now)
         for person in cfg.global_.persons:
@@ -1109,21 +1121,28 @@ class DynamicEnvironmentCoordinator:
                     alarm_grace = True  # the window outlives the ringing
             belongs_here = person.bedroom == rt.area_id
             bed_occupied = False
+            side_dark = False  # a dark side proves neither way (D-2026-129)
             for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
                     continue
                 belongs_here = True
                 key = f"{person.person}:{bed.name}"
                 state = st.get(bed.entity)
-                side_occupied = bool(_state_on(state.state if state else None))
+                side = _state_on(state.state if state else None)
+                side_occupied = bool(side)
                 ws = rt.awake.get(key)
                 if ws is None:
                     ws = rt.awake[key] = PersonAwakeState()
-                ws.update(
-                    bed_occupied=side_occupied,
-                    motion=rt.occupied or alarm_up,
-                    now_min=now_min,
-                )
+                if side is not None:
+                    # only a reading updates the side — going dark neither
+                    # empties the bed nor puts anyone back into it
+                    ws.update(
+                        bed_occupied=side_occupied,
+                        motion=rt.occupied or alarm_up,
+                        now_min=now_min,
+                    )
+                else:
+                    side_dark = True
                 if alarm_up or alarm_heard:
                     ws.awake = True  # the alarm's day verdict — they are up
                 bed_sides.append(BedInfo(occupied=side_occupied, awake=ws.awake))
@@ -1139,8 +1158,13 @@ class DynamicEnvironmentCoordinator:
                 "alarm_grace": alarm_grace,
                 "bed_sensor": bed_occupied
                 or zone_bed
+                or zone_dark
+                or side_dark
                 or (belongs_here and bool(person.bed_sides)),
                 "in_bed": bed_occupied or zone_bed,
+                # a bed that reports nothing (D-2026-129): the night is
+                # neither witnessed nor over — only the band may end it
+                "bed_dark": side_dark or zone_dark,
             }
             sleepers.append(info)
             if not belongs_here:
@@ -1281,13 +1305,16 @@ class DynamicEnvironmentCoordinator:
             if area.area_class == CLASS_TRANSIT and rt.select_value == MODE_DERIVE:
                 rt.mode = derived
             # the room's face of the moment (D-2026-121): the house
-            # theory — except a room where somebody actually sleeps
-            # simply *is* Schlafen right now, and a room long empty and
-            # actually running its setback simply *is* Energiespar —
-            # the setback only where presence actually reads empty
-            # (D-2026-128: away_min stays None in ignorance)
+            # theory — except a room that is still living its night
+            # simply *is* Schlafen: somebody measured in bed, or a
+            # morning the wake logic is still holding shut (D-2026-129:
+            # a dark bed during the band is night, not morning) — and a
+            # room long empty and actually running its setback simply
+            # *is* Energiespar — the setback only where presence
+            # actually reads empty (D-2026-128: away_min stays None in
+            # ignorance)
             rt.hypothetical_mode = self.house.hypothetical_mode
-            if rt.sleeping:
+            if rt.sleeping or rt.wake_held:
                 rt.hypothetical_mode = MODE_SLEEP
             elif (
                 self.house.hypothetical_base == MODE_AUTO
@@ -1367,8 +1394,10 @@ class DynamicEnvironmentCoordinator:
     def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
         """Is this sleeper's night provably over? (D-2026-60/90)
 
-        - there is a bed sensor and the bed is empty → up, whenever
-          that happens — rising early is never punished.
+        - there is a bed sensor and the bed reads *measurably* empty ->
+          up, whenever that happens — rising early is never punished. A
+          dark sensor is not an empty bed (D-2026-129): it says nothing,
+          so the alarm and the band keep carrying the night.
         - an alarm that has just been ringing is being *snoozed*
           (D-2026-117) → held. The ringing alarm is respected for its
           grace minutes, past the wake band's end too, so the blinds
@@ -1378,16 +1407,17 @@ class DynamicEnvironmentCoordinator:
           there: the snooze grace has run out and a long Sunday or a
           skipped alarm must not hold the blinds shut all day.
         - no band for this weekday and no bed sensor → nothing can
-          prove a running night, so nothing holds.
+          prove a running night, so nothing holds. A dark bed without
+          a band has nothing to end it either — the night lets go.
         """
-        if info["bed_sensor"] and not info["in_bed"]:
+        if info["bed_sensor"] and not info["in_bed"] and not info.get("bed_dark"):
             return True
         if info["alarm_grace"]:
             return False
         if info["alarm_an"]:
             return True
         if band is None:
-            return not info["bed_sensor"]
+            return not info["bed_sensor"] or bool(info.get("bed_dark"))
         return now_min >= band[1]
 
     def _scope_entities(self, scope: dict) -> list[str]:

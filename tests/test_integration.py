@@ -6288,3 +6288,72 @@ async def test_unknown_presence_is_not_absence(hass: HomeAssistant) -> None:
         assert hass.states.get(room_sensor).state == "Eco", [
             "a measured-empty room earns its setback"
         ]
+
+
+# -------------------------------------- a dark bed is still night (D-2026-129)
+
+
+async def test_a_dark_bed_is_still_night(hass: HomeAssistant) -> None:
+    """D-2026-129: an unavailable bed sensor is not an empty bed. While
+    the wake band runs and nobody's night is *measurably* over, the
+    bedroom keeps living its night — the hypothetical says Schlafen —
+    until a reading says empty or the band itself ends."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = raw_for_test_house()  # rene's band: Mon-Fri 06:30-07:30
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    house_sensor = "sensor.dynamic_environment_house_mode_hypothetical"
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 07:00:00"):  # Monday, inside the band
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.bed_left", "unavailable")
+        await coord.force_recompute()
+        # the day outside has its face — but nobody measured this night
+        # to be over, so the room is still sleeping
+        assert hass.states.get(house_sensor).state == "Morning"
+        assert hass.states.get(room_sensor).state == "Sleep", [
+            "a dark bed is not an empty bed"
+        ]
+        assert coord.areas["living_room"].wake_held
+
+        # a reading comes back and says empty — the night is over now
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Morning"
+
+
+async def test_a_wake_band_alone_carries_the_night(hass: HomeAssistant) -> None:
+    """D-2026-129: with no bed sensor at all, the wake band alone carries
+    the night — inside it the bedroom's face is Schlafen, and at its end
+    the morning releases whatever still sleeps there."""
+    raw = raw_for_test_house()  # rene's band: Mon-Fri 06:30-07:30
+    raw["global"]["persons"][0]["bedroom"] = "living_room"
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 07:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Sleep"
+
+        clock.tick(timedelta(minutes=45))  # past 07:30 — the band's end
+        coord._flip_times["living_room"] = dt_util.now()  # ignore the Eco ladder
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Morning"

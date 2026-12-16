@@ -119,4 +119,8 @@ the sleep gate can defer.
 Morning, Aktiv and Abend are the *ramps and plateau of the day* —
 the same circadian curve seen from one side (D-2026-121). That is why
 the hypothetical sensor names them so readily: they are what Auto's
-curve already looks like at that hour.
+curve already looks like at that hour. A room still living its night
+does not wear the day though: somebody measured in bed, or a morning
+the wake gate still holds shut, makes it *Schlafen* (D-2026-124) —
+and a dark bed during the wake band counts as night, not as morning
+(D-2026-129).

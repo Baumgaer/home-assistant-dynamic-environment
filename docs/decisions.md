@@ -4130,3 +4130,38 @@ unknown) → witness returns empty → clock restarts → Eco only after its
 full delay. The heating setback and hypothetical-face tests now *earn*
 their emptiness with a witness reading off before the clock is bent —
 a faked flip time alone buys nothing anymore.
+
+## D-2026-129 · A dark bed is not an empty bed
+
+**Context.** With ignorance no longer buying the Eco setback
+(D-2026-128), the next honest look at a live house: the bedroom's
+hypothetical sensor read *Morgen* while both sleepers were still
+asleep — nobody's alarm had rung, the wake band had not run out, and
+the only bed sensor was `unavailable`. The night logic had been
+reading that dark sensor as *bed empty*, and its wake rule — "an
+empty bed proves the night is over, rising early is never punished" —
+let the whole household up on nobody's word. The wake gate, the band
+logic and the room's face all agreed with the sensor's lie, so the
+room greeted the day at band start.
+
+**Decision.** The bed joins presence in being three-valued (D-2026-128
+doctrine, now for sleep): a side *reads* occupied, *reads* empty, or
+*reads nothing*. Consequences: a dark side neither empties the bed nor
+updates the side's awake state — going dark puts nobody back to bed
+and wakes nobody up; the wake rule treats unknown as no evidence, so
+during a band only an alarm or the band's own end ends the night, and
+without a band a dark bed lets go of the night too — nothing would
+ever end it. A sleep zone whose presence sensors all went dark counts
+the same way. And the room's face (D-2026-121) finally speaks what the
+wake gate does: while a bedroom's morning is held — somebody measured
+in bed, or nobody's night measurably over inside the band — its
+hypothetical mode is *Schlafen*, not the house's *Morgen*. That is the
+user's own sentence: the wake time hasn't run out and not everybody's
+alarm had been set, so of course it is still night there.
+
+**Verification.** `test_a_dark_bed_is_still_night` holds the bedroom in
+Schlafen through a dark sensor while the band runs — the house says
+Morgen beside it — and lets it join the morning the moment a reading
+comes back empty. `test_a_wake_band_alone_carries_the_night` shows the
+schedule-only case: no bed sensor at all, the band carries the night,
+and its end releases whatever still sleeps there.

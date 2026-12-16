@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **A dark bed is not an empty bed.** An unavailable bed sensor was
+  read as *empty*, and the wake rule ("an empty bed proves the night
+  is over") let the household wake up on nobody's word — a bedroom
+  with a dead sensor showed `Morgen` from wake-band start while
+  everybody was still asleep. Bed readings are now three-valued like
+  presence (D-2026-128): while the wake band runs, only a ringing
+  alarm or the band's own end ends the night; a dark side keeps the
+  last known state without proving either way. And a bedroom whose
+  morning is still held by the wake gate — nobody's night measurably
+  over — now honestly shows `Schlafen` on its hypothetical sensor
+  while the rest of the house greets the day (D-2026-129).
 - **Unknown is not absence.** Rooms whose presence sensors are all
   unavailable (or absent altogether) were read as *empty* — and after
   the Eco delay every room settled into `Energiespar` with nobody ever

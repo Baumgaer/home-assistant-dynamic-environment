@@ -234,8 +234,11 @@ time profile can carry `when`/`unless` conditions, so it only speaks
 while the house agrees (D-2026-122). Auto only trusts what is
 witnessed: a room without any usable presence sensor is unknown, not
 empty, and stays on its schedules — absence-based setbacks need a
-sensor that actually says empty (D-2026-128). The night rest
-(22:30–06:30) is not a mode; it's the evening frame around every mode.
+sensor that actually says empty (D-2026-128). The same honesty rules
+the bed: a dark bed sensor is not an empty bed, so a bedroom stays in
+its night — `Schlafen` — until an alarm rang or the wake band ran out
+(D-2026-129). The night rest (22:30–06:30) is not a mode; it's the
+evening frame around every mode.
 
 ## See it
 
