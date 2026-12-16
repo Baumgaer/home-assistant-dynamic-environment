@@ -6728,3 +6728,154 @@ async def test_the_house_never_reads_its_own_reports(
         assert hass.states.get(face).state != "Eco", [
             "a room must never earn its setback by listening to itself"
         ]
+
+
+# ------------------------------------------- collective night (D-2026-134)
+
+
+def _house_night(raw: dict, **minutes: int) -> None:
+    """Let the test house go to bed with its bedroom."""
+    raw["global"]["house_night"] = True
+    raw["global"].update(minutes)
+
+
+async def test_the_house_goes_to_bed_with_its_bedroom(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-134: the bedroom sleeps and nowhere else is anybody up -
+    the whole house turns in (source ``night``), and it gets up with
+    the last sleeper again."""
+    raw = raw_for_test_house()  # living_room inhabited, kitchen, hallway
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep"
+        # the bedroom goes to bed; the house follows one tick later
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        assert coord.house.source == "night"
+        assert (
+            hass.states.get("sensor.dynamic_environment_house_mode_source").state
+            == "night"
+        )
+        # the whole house sleeps: kitchen and hallway live the night too
+        assert coord.areas["kitchen"].mode == "Sleep"
+        # the last sleeper gets up - the night had nothing left to hold
+        coord.async_set_select("living_room", "Follow house")
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+
+
+async def test_a_watcher_keeps_the_house_awake(hass: HomeAssistant) -> None:
+    """D-2026-134: whoever still sits in a mixed room keeps the whole
+    house up - and the night comes the moment they give up."""
+    raw = raw_for_test_house()
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep", "the kitchen is still lived in"
+        # 23:20 - the watcher gives up and follows into the bedroom
+        clock.tick(timedelta(minutes=20))
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep" and coord.house.source == "night"
+
+
+async def test_a_playing_player_is_a_watcher_without_sensors(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-134: a room without any presence witness reads unknown -
+    but a player running in it is a person, and it keeps the house up."""
+    raw = raw_for_test_house()
+    _house_night(raw)
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["roles"].pop("presence", None)  # no witness at all
+    kitchen["roles"]["speaker"] = ["media_player.kitchen_radio"]
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("media_player.kitchen_radio", "playing")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep", "someone listens - someone stays"
+        hass.states.async_set("media_player.kitchen_radio", "idle")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+
+
+async def test_a_sleep_aid_never_keeps_the_house_up(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-134 x D-2026-131: white noise plays for sleep - even in
+    a mixed room it never counts as a watcher."""
+    raw = raw_for_test_house()
+    _house_night(raw)
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["roles"].pop("presence", None)
+    kitchen["roles"]["speaker"] = ["media_player.kitchen_radio"]
+    kitchen["entities"] = {"media_player.kitchen_radio": {"sleep_aid": True}}
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("media_player.kitchen_radio", "playing")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", "white noise sleeps, it does not watch"
+
+
+async def test_a_passing_watcher_does_not_wake_the_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-134: the house asleep, someone crosses the kitchen - the
+    night stands. Only a watcher who *stays* over
+    ``house_night_wake_min`` gives the house back, and the night
+    returns when they finally go to bed."""
+    raw = raw_for_test_house()
+    _house_night(raw, house_night_wake_min=10)
+    with frozen_clock("2026-06-15 23:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        clock.tick(timedelta(hours=1))  # 00:00 - the night's water glass
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=6))  # six minutes are a passage
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", "a walk does not wake the house"
+        clock.tick(timedelta(minutes=5))  # 00:11 - someone settled in
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto", "the couch has won the night"
+        # and back to bed: the invariant holds again, the night returns
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep" and coord.house.source == "night"
+
+
+async def test_the_collective_night_stays_off_when_switched_off(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-134: the collective night is opt-in - without the switch
+    the house keeps its Auto evening however soundly the bedroom
+    sleeps."""
+    raw = raw_for_test_house()
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep"

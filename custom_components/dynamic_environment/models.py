@@ -40,6 +40,8 @@ from .const import (
     CONF_FLOORS,
     CONF_GLOBAL,
     CONF_GRAPH,
+    CONF_HOUSE_NIGHT,
+    CONF_HOUSE_NIGHT_WAKE_MIN,
     CONF_LEARNED,
     CONF_MANUAL_RELEASE_H,
     CONF_MEMBERSHIP,
@@ -73,6 +75,7 @@ from .const import (
     DEFAULT_AUTO_GROUPS,
     DEFAULT_CONSIDERATION_MAX_MIN,
     DEFAULT_DEMOTE_AFTER_MIN,
+    DEFAULT_HOUSE_NIGHT_WAKE_MIN,
     DEFAULT_MANUAL_RELEASE_H,
     DEFAULT_NIGHT_REST,
     DEFAULT_PROMOTE_AFTER_MIN,
@@ -669,6 +672,13 @@ class GlobalConfig:
     sleep_gate: list[dict] = field(default_factory=list)
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
+    #: the house goes to bed when only sleeping bedrooms are still
+    #: occupied (D-2026-134) - off by default; a player in a room counts
+    #: as a person there, so a house without presence witnesses works too
+    house_night: bool = False
+    #: minutes a watcher outside the bedrooms must stay up before the
+    #: collective night gives the house back (D-2026-134)
+    house_night_wake_min: int = DEFAULT_HOUSE_NIGHT_WAKE_MIN
     #: hours a manual hold survives without a new hand on the device
     #: before the house takes it back — 0 keeps it until ``release_override``
     #: (D-2026-62)
@@ -978,6 +988,11 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(CONF_NIGHT_REST, default=list(DEFAULT_NIGHT_REST)): vol.All(
             [str], vol.Length(2, 2)
         ),
+        # the house goes to bed with its bedrooms (D-2026-134)
+        vol.Optional(CONF_HOUSE_NIGHT, default=False): bool,
+        vol.Optional(
+            CONF_HOUSE_NIGHT_WAKE_MIN, default=DEFAULT_HOUSE_NIGHT_WAKE_MIN
+        ): vol.Range(min=1, max=120),
         vol.Optional(
             CONF_CONSIDERATION_MAX_MIN, default=DEFAULT_CONSIDERATION_MAX_MIN
         ): vol.Range(min=5, max=720),
@@ -1265,6 +1280,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         # the schema has normalised legacy rows into nodes already
         sleep_gate=[dict(s) for s in g[CONF_SLEEP_GATE]],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
+        house_night=bool(g[CONF_HOUSE_NIGHT]),
+        house_night_wake_min=g[CONF_HOUSE_NIGHT_WAKE_MIN],
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
         manual_release_h=g[CONF_MANUAL_RELEASE_H],
         channel_grants=(
@@ -1420,6 +1437,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             # the gate list is the condition stack itself (D-2026-111)
             CONF_SLEEP_GATE: [dict(s) for s in config.global_.sleep_gate],
             CONF_NIGHT_REST: list(config.global_.night_rest),
+            CONF_HOUSE_NIGHT: config.global_.house_night,
+            CONF_HOUSE_NIGHT_WAKE_MIN: config.global_.house_night_wake_min,
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
             CONF_MANUAL_RELEASE_H: config.global_.manual_release_h,
             CONF_CHANNEL_GRANTS: {

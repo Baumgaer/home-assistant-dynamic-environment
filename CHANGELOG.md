@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The collective night — the house turns in with its bedrooms.** A
+  global switch (off by default): once only sleeping bedrooms are
+  still occupied, Auto says Sleep for the whole house — mode source
+  `night`. Mixed and transit rooms are never bedrooms: whoever still
+  sits in the kitchen keeps the evening. Where no presence witness
+  exists, a running player counts as a person in its room; a declared
+  sleep aid never does, and unknown is never occupied. The night
+  never feeds on rooms it put to sleep itself — the last sleeper
+  getting up wakes the house; a walk through the hall never does, only
+  a watcher who stays over the configurable `house_night_wake_min`
+  (10 min) gives it back (D-2026-134).
 - **Auto night — the room goes to bed on its own.** Per room (off by
   default): inside the night window, a bed measured occupied for a
   few settled minutes — or, without any bed witness, half an hour of

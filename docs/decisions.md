@@ -4296,3 +4296,42 @@ other presence source and sets `eco_delay_min = 0`: the room's own
 `occupied` sensor says `off`, yet `away_for` stays `unknown` and the
 hypothetical face never turns Eco. On the old discovery rule the test
 fails - the room earns the setback by listening to itself.
+
+## D-2026-134 · The house turns in with its bedrooms
+
+**Context.** Auto night (D-2026-131) lets a single room sleep while
+the house keeps its evening - right for one early sleeper, wrong for
+the moment the *whole household* has turned in: mode scripts,
+blackout and the quiet programme hung on the house ladder (manual >
+alarm > time > presence), and "everyone is asleep" was not a fact it
+knew. The user's doctrine: the house sleeps when only inhabited rooms
+are still occupied **and** those sleep - mixed and transit rooms are
+never bedrooms. And since many rooms own no presence witness, a
+player running in a room counts as a person there.
+
+**Decision.** A global switch (off by default) adds the source
+`night` to Auto's reading: sleepers are inhabited rooms with a reason
+of their *own* to sleep - their auto-night latch or their select's
+pick, never a room merely following the house (that would let the
+house night feed on the rooms it put to sleep and latch forever); a
+watcher is any other room measured occupied or with a player running,
+and a declared sleep aid never watches (D-2026-131). Entry is the
+bare invariant, release is it too: the last sleeper getting up ends
+the night at once, and while the house sleeps a *passing* watcher
+(the night's water glass) may not wake it - only one who stays over
+`house_night_wake_min` (10) hands the house back, and the night
+returns when they give up. Unknown is never occupied (D-2026-128);
+the global sleep gate defers `night` at the door like time and alarm
+(D-2026-42); a hand, the alarm, a profile or an empty house stand
+above it and unwind the latch. The hypothetical theory knows the
+invariant too, raw and unlatched - the theory is the moment.
+
+**Verification.** `test_the_house_goes_to_bed_with_its_bedroom`
+(entry, source `night`, kitchen follows, last sleeper wakes the
+house), `test_a_watcher_keeps_the_house_awake` (a lived-in mixed room
+blocks, its emptying admits the night),
+`test_a_playing_player_is_a_watcher_without_sensors` (the radio is
+the witness), `test_a_sleep_aid_never_keeps_the_house_up`,
+`test_a_passing_watcher_does_not_wake_the_night` (passage survives,
+staying releases, giving up returns the night) and
+`test_the_collective_night_stays_off_when_switched_off`.

@@ -1316,6 +1316,47 @@ class DynamicEnvironmentEditor extends HTMLElement {
       el("div", { class: "de-fieldHelp", text: this._t("editor.night_rest_help") })
     );
     body.appendChild(nightRow);
+    // the house goes to bed with its bedrooms (D-2026-134): once only
+    // sleeping bedrooms are occupied, the whole house turns in - a
+    // player in a room counts as a person, a sleep aid never does
+    const houseNightRow = document.createElement("label");
+    houseNightRow.className = "de-neg";
+    houseNightRow.title = this._t(
+      "editor.house_night_help",
+      "Once every bedroom sleeps and nobody is up anywhere else, the whole house turns in: blackout, setback and quiet for all - the mode source says night. A player running in a room counts as a person there; a sleep aid plays for sleep and never does. The last sleeper getting up gives the house back."
+    );
+    const houseNightBox = document.createElement("input");
+    houseNightBox.type = "checkbox";
+    houseNightBox.checked = !!g.house_night;
+    houseNightBox.addEventListener("change", () => {
+      if (houseNightBox.checked) g.house_night = true;
+      else delete g.house_night;
+      this._cfgEdited();
+    });
+    houseNightRow.append(
+      houseNightBox,
+      document.createTextNode(
+        " " +
+          this._t("editor.house_night", "The house sleeps when all bedrooms sleep")
+      )
+    );
+    body.appendChild(houseNightRow);
+    body.appendChild(
+      numberField(
+        this._t("editor.house_night_wake", "A watcher wakes the house after (min)"),
+        this._t(
+          "editor.house_night_wake_help",
+          "How long somebody must stay up outside the bedrooms before the collective night gives the house back - long enough that the night's walk through the hall never wakes it."
+        ),
+        g.house_night_wake_min ?? 10,
+        (v) => {
+          if (v === 10) delete g.house_night_wake_min;
+          else g.house_night_wake_min = v;
+          this._cfgEdited();
+        },
+        { min: 1, max: 120, step: 1 }
+      )
+    );
     body.appendChild(
       numberField(
         this._t("editor.consideration_max", "Consideration cap (min)"),

@@ -139,7 +139,13 @@ HOUSE_MODE_OPTIONS: Final[tuple[str, ...]] = (
 #: Priority of house-mode sources; first active source wins.
 #: ``Manual`` freezes resolution entirely. Alarmo is an optional bridge and
 #: ships disabled (the reference instance has no Alarmo — see decisions D-2026-04).
-HOUSE_MODE_SOURCES: Final[tuple[str, ...]] = ("manual", "alarm", "time", "presence")
+HOUSE_MODE_SOURCES: Final[tuple[str, ...]] = (
+    "manual",
+    "alarm",
+    "time",
+    "presence",
+    "night",
+)
 
 #: Time-profile entry: {from, to, mode} on the house level.
 CONF_TIME_PROFILES: Final = "time_profiles"
@@ -156,6 +162,14 @@ CONF_AUTO_SLEEP: Final = "auto_sleep"
 CONF_SLEEP_CONFIRM_MIN: Final = "sleep_confirm_min"
 CONF_SLEEP_FALLBACK_MIN: Final = "sleep_fallback_min"
 CONF_SLEEP_RELEASE_MIN: Final = "sleep_release_min"
+
+#: the house goes to bed with its bedrooms (D-2026-134): when only
+#: sleeping inhabited rooms stay occupied, Auto says Sleep. Opt-in.
+CONF_HOUSE_NIGHT: Final = "house_night"
+#: minutes a watcher outside the bedrooms must *stay* up (measured
+#: presence or a player) before the collective night gives the house
+#: back — a passage through the hall never wakes it.
+CONF_HOUSE_NIGHT_WAKE_MIN: Final = "house_night_wake_min"
 
 # ---------------------------------------------------------------------------
 # Area classes
@@ -564,6 +578,9 @@ DEFAULT_NIGHT_REST: Final = ("22:30", "06:30")
 DEFAULT_SLEEP_CONFIRM_MIN: Final = 5
 DEFAULT_SLEEP_FALLBACK_MIN: Final = 30
 DEFAULT_SLEEP_RELEASE_MIN: Final = 25
+#: collective night (D-2026-134): how long a watcher outside the
+#: bedrooms must stay up before the house wakes from its night
+DEFAULT_HOUSE_NIGHT_WAKE_MIN: Final = 10
 CONF_NIGHT_REST: Final = "night_rest"
 
 #: entities the user opted out of the framework although their HA area

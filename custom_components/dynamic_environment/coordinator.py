@@ -34,6 +34,7 @@ from .conditions import evaluate
 from .const import (
     ACTIVE_FACTOR,
     BOUNDS,
+    CLASS_INHABITED,
     CLASS_TRANSIT,
     DOMAIN,
     DOMAIN_HEATING,
@@ -265,6 +266,10 @@ class DynamicEnvironmentCoordinator:
         self._flip_times: dict[str, datetime] = {}  # area → last presence flip
         # auto night streak clocks (D-2026-131): area → streak start times
         self._sleep_clocks: dict[str, dict[str, datetime]] = {}
+        # collective night (D-2026-134): the latch and the streak clock
+        # of the watcher who stays outside the bedrooms
+        self._house_night: bool = False
+        self._night_clocks: dict[str, datetime] = {}
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
         #: a hand on a device stays a hand, a hand on a mode stays put
@@ -1262,6 +1267,71 @@ class DynamicEnvironmentCoordinator:
             demote_min=area.demote_after_min,
         )
 
+    @staticmethod
+    def _player_watches(area, st, entity: str) -> bool:
+        """Is this player a person in the room (D-2026-134)? Playing
+        counts; a declared sleep aid plays *for* sleep and never does
+        (D-2026-131)."""
+        conf = area.entities.get(entity)
+        if conf is not None and conf.sleep_aid:
+            return False
+        s = st.get(entity)
+        return s is not None and s.state == "playing"
+
+    def _collective_night_facts(self) -> tuple[int, bool]:
+        """Who sleeps and who stays up, for the collective night
+        (D-2026-134).
+
+        A *sleeper* is an inhabited room living its Sleep - mixed and
+        transit rooms are never bedrooms. Occupied means measured
+        presence **or** a player running in the room: where no presence
+        witness exists, the radio is the witness. Unknown is never
+        occupied (D-2026-128).
+        """
+        st = self.hass.states
+        sleepers = 0
+        watchers = False
+        for area_id, area in self.config.live_areas().items():
+            rt = self.areas.get(area_id)
+            if rt is None:
+                continue
+            # a sleeper is a bedroom with a reason of its *own* to sleep
+            # - its hand's pick or its auto night - never one merely
+            # following the house: the house's night may not feed on the
+            # rooms it put to sleep, or it would latch forever
+            own_sleep = rt.select_value == MODE_SLEEP or rt.auto_night
+            if area.area_class == CLASS_INHABITED and own_sleep:
+                sleepers += 1
+            elif rt.occupied or any(
+                self._player_watches(area, st, e) for e in area.role(ROLE_SPEAKER)
+            ):
+                watchers = True
+        return sleepers, watchers
+
+    def _night_latch_update(self, now: datetime, sleepers: int, watchers: bool) -> None:
+        """The collective night's latch (D-2026-134).
+
+        Entry is the bare invariant: bedrooms sleep and nobody is up
+        anywhere else. Once the house sleeps with them, a passage
+        through the hall may not wake the night - only a watcher who
+        *stays* (``house_night_wake_min``) or the last sleeper getting
+        up hands the house back to its day.
+        """
+        if watchers:
+            ts = self._night_clocks.setdefault("block", now)
+        else:
+            ts = self._night_clocks.pop("block", None)
+        if self._house_night:
+            aged = (
+                ts is not None
+                and (now - ts).total_seconds() / 60
+                >= self.config.global_.house_night_wake_min
+            )
+            if sleepers == 0 or aged:
+                self._house_night = False
+        elif sleepers and not watchers:
+            self._house_night = True
+
     def _resolve_modes(self, now: datetime) -> None:
         cfg = self.config
         source = modes_engine.HouseSourceState(
@@ -1273,6 +1343,24 @@ class DynamicEnvironmentCoordinator:
         self.house.mode, self.house.source = modes_engine.resolve_house_mode(
             source, now
         )
+        # collective night (D-2026-134): the house goes to bed with its
+        # bedrooms - once only sleeping bedrooms are still occupied, the
+        # evening is over and Auto says Sleep. A bedroom counts with a
+        # reason of its own (its pick, its auto night - both fresh this
+        # pass). A higher source (a hand, the alarm, a profile, an
+        # empty house) stands above the night and unwinds the latch.
+        sleepers, watchers = self._collective_night_facts()
+        if (
+            cfg.global_.house_night
+            and self.house.source == "presence"
+            and self.house.mode == MODE_AUTO
+        ):
+            self._night_latch_update(now, sleepers, watchers)
+        else:
+            self._house_night = False
+            self._night_clocks.pop("block", None)
+        if self._house_night:
+            self.house.mode, self.house.source = MODE_SLEEP, "night"
         # hypothetical mode (D-2026-120): what Auto would decide right
         # now — the house select's word and every room's own pick are
         # not asked; alarm, time and presence rule alone. One theory,
@@ -1290,19 +1378,33 @@ class DynamicEnvironmentCoordinator:
                 now,
             )
         )
+        # the hypothetical theory knows the collective night too (raw
+        # invariant, no latch - the theory is the moment, D-2026-120)
+        if (
+            cfg.global_.house_night
+            and self.house.hypothetical_source == "presence"
+            and self.house.hypothetical_mode == MODE_AUTO
+            and sleepers
+            and not watchers
+        ):
+            self.house.hypothetical_mode = MODE_SLEEP
+            self.house.hypothetical_source = "night"
         # sleep gate (D-2026-42): a still-running bedroom speaker, say,
         # defers the time/alarm-driven switch into Sleep; entering Sleep by
         # hand is never blocked. Once the gate clears the switch happens —
         # the gates speak the full condition stack (D-2026-111). The gate
         # belongs to Auto's decision, so it defers the hypothetical theory
         # too — from the very same reading, one per pass (D-2026-120).
+        # The collective night (D-2026-134) is Auto's decision as well:
+        # the house gate defers it at the door like time and alarm.
         real_sleep = self.house.mode == "Sleep" and self.house.source in (
             "time",
             "alarm",
+            "night",
         )
         hypo_sleep = (
             self.house.hypothetical_mode == "Sleep"
-            and self.house.hypothetical_source in ("time", "alarm")
+            and self.house.hypothetical_source in ("time", "alarm", "night")
         )
         if real_sleep or hypo_sleep:
             held = self._gates_hold("house", cfg.global_.sleep_gate, now)
@@ -1511,15 +1613,8 @@ class DynamicEnvironmentCoordinator:
         # override, not here: the clock must keep the room's word.
         # A declared sleep aid plays *for* sleep (D-2026-131): white
         # noise never vetoes the night
-        def _keeps_it_awake(entity: str) -> bool:
-            conf = area.entities.get(entity)
-            if conf is not None and conf.sleep_aid:
-                return False
-            s = st.get(entity)
-            return s is not None and s.state == "playing"
-
         veto = any(
-            _keeps_it_awake(entity) for entity in area.role(ROLE_SPEAKER)
+            self._player_watches(area, st, entity) for entity in area.role(ROLE_SPEAKER)
         ) or self._gates_hold(f"area:{rt.area_id}", area.sleep_gate, now)
         clocks = self._sleep_clocks.setdefault(rt.area_id, {})
 

@@ -102,3 +102,26 @@ Release reads measurements too: a bed *measurably* empty for
 `sleep_release_min` (25) gives the room back to the house; otherwise
 the night window's own end does. The room's own select pick, `Manual`
 and an empty house (`Away`) always stand above the auto night.
+
+## Collective night — the house turns in with its bedrooms
+
+Off by default, and it needs no sensor luxury (D-2026-134): once
+**only sleeping bedrooms are still occupied**, Auto says Sleep for the
+whole house — source `night`. Bedrooms are the rooms of class
+*inhabited*; mixed and transit rooms are never bedrooms, so whoever
+still sits in the kitchen keeps the evening alive. Occupied means
+*measured* presence **or a player running in the room** — where no
+presence witness exists, the radio is the witness; a declared sleep
+aid plays for sleep and never counts (D-2026-131), and unknown is
+never occupied (D-2026-128).
+
+A bedroom counts with a reason of its own to sleep: its auto night
+(D above) or a hand's pick on its select. The house night never feeds
+on rooms it put to sleep itself — when the last sleeper gets up, the
+night is over and the house wakes with them. While the house sleeps,
+a walk through the hall may not wake it: only a watcher who *stays*
+outside the bedrooms over `house_night_wake_min` (10) gives the house
+back — and when they finally go to bed, the night returns. The global
+sleep gate (D-2026-42) defers the collective night at the door like
+time and alarm, and any hand's pick, the alarm or an empty house
+stand above it throughout.

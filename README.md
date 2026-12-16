@@ -228,8 +228,12 @@ The full semantics — lighting, heating, shading, notifications per mode
 | [Manual](docs/modes/manual.md) | the house keeps its hands off | house select, room |
 
 Who sets the house mode, in priority order: **manual pick → alarm
-panel → time profile → presence** — and
-`sensor.dynamic_environment_house_mode_source` names the winner. A
+panel → time profile → night → presence** — and
+`sensor.dynamic_environment_house_mode_source` names the winner.
+*Night* means the household itself: with the collective night switched
+on, the house turns in as soon as only sleeping bedrooms are still
+occupied — a running player counts as a person in its room — and wakes
+with the last sleeper (D-2026-134). A
 time profile can carry `when`/`unless` conditions, so it only speaks
 while the house agrees (D-2026-122). Auto only trusts what is
 witnessed: a room without any usable presence sensor is unknown, not
