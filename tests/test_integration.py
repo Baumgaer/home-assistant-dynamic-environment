@@ -1468,6 +1468,7 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     calls = async_mock_service(hass, "climate", "set_temperature")
+    hass.states.async_set("binary_sensor.presence_lr", "off")  # measured empty
     await setup_de(hass)
     coord = coord_of(hass)
 
@@ -1477,7 +1478,8 @@ async def test_heating_setback_and_bounds_roundtrip(hass: HomeAssistant) -> None
         "heat",
         {"temperature": 21.0, "current_temperature": 20.2},
     )
-    # simulate "empty since 45 min" (eco_delay_min default is 30)
+    # simulate "empty since 45 min" (eco_delay_min default is 30) —
+    # a witness says so; ignorance never sets back (D-2026-128)
     coord._flip_times["living_room"] = dt_util.now() - timedelta(minutes=45)
     await coord.force_recompute()
 
@@ -1651,6 +1653,7 @@ async def test_heating_intent_hold_change_lapse(hass: HomeAssistant) -> None:
     )
 
     calls = async_mock_service(hass, "climate", "set_temperature")
+    hass.states.async_set("binary_sensor.presence_lr", "off")  # measured empty
     await setup_de(hass)
     coord = coord_of(hass)
     hass.states.async_set("person.rene", "home")
@@ -2938,6 +2941,7 @@ async def test_hypothetical_mode_shows_the_day_face(hass: HomeAssistant) -> None
     room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
     hall_sensor = "sensor.dynamic_environment_hallway_hypothetical"
     # 2026-06-15 is a Monday
+    hass.states.async_set("binary_sensor.hallway_motion", "off")
     with frozen_clock("2026-06-15 06:15:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
@@ -2966,6 +2970,8 @@ async def test_hypothetical_mode_shows_the_day_face(hass: HomeAssistant) -> None
         assert hass.states.get(room_sensor).state == "Active"
 
         # the hallway has run its setback for four hours — it is Eco
+        # (a witness has been reading empty all along — D-2026-128:
+        # ignorance earns nothing)
         coord._flip_times["hallway"] = dt_util.now() - timedelta(minutes=240)
         await coord.force_recompute()
         assert hass.states.get(hall_sensor).state == "Eco"
@@ -6234,3 +6240,51 @@ async def test_a_queued_room_waits_for_the_robot_to_land_and_rest(
         await coord.force_recompute()
         assert start, "after the rest the queued room gets its robot"
         assert tasks._runs.get("study"), "the order survived intact"
+
+
+# ------------------------------------------- unknown is not absence (D-2026-128)
+
+
+async def test_unknown_presence_is_not_absence(hass: HomeAssistant) -> None:
+    """D-2026-128: a room whose presence sensors are all unavailable is
+    ignorant, not empty. It must not settle into the Eco setback — no
+    absence clock runs on nobody's word; Auto keeps the schedule's face.
+    When a witness comes back and reads empty, the clock restarts and
+    the setback may finally walk in."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    away_sensor = "sensor.dynamic_environment_living_room_away_for"
+    with frozen_clock("2026-06-15 12:00:00") as clock:
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+
+        # the witness goes dark — the room knows nothing now
+        hass.states.async_set("binary_sensor.presence_lr", "unavailable")
+        await coord.force_recompute()
+        face = hass.states.get(room_sensor).state
+
+        # four hours of ignorance — longer than eco_delay_min (30)
+        clock.tick(timedelta(hours=4))
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == face, [
+            "ignorance never earns the Eco setback"
+        ]
+        assert hass.states.get(away_sensor).state == "unknown", [
+            "no absence clock runs in ignorance"
+        ]
+
+        # a witness returns and reads empty — the clock restarts, so the
+        # setback still needs its full delay from now on
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert hass.states.get(away_sensor).state in ("0.0", "0")
+        assert hass.states.get(room_sensor).state == face
+        clock.tick(timedelta(minutes=45))  # past eco_delay_min
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Eco", [
+            "a measured-empty room earns its setback"
+        ]

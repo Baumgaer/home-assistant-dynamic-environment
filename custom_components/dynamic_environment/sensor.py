@@ -680,6 +680,7 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
             "world": {
                 "mode": rt.mode,
                 "occupied": rt.occupied,
+                "presence_known": rt.presence_known,
                 "occupied_for_min": rt.presence_min,
                 "away_in_min": rt.away_in_min,
                 "people_in_room": rt.people_in_room,

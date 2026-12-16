@@ -25,6 +25,10 @@ class AreaRuntime:
     #: what Auto would make of the room right now, as a real mode
     hypothetical_mode: str = "Auto"
     occupied: bool = False
+    #: whether a presence source actually reports right now (D-2026-128):
+    #: no sensor, or only unavailable ones, is not absence but ignorance —
+    #: absence timers only run on knowledge
+    presence_known: bool = True
     presence_min: float | None = None  # continuous presence (minutes)
     away_min: float | None = None  # continuous absence (minutes)
     promoted: bool = False

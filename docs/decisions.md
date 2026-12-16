@@ -4090,3 +4090,43 @@ order through the whole wait. The hand-queue, attempt and foreign-run
 tests pin that nothing else moved: their floors rest zero minutes;
 the two that assert the handover itself (`a foreign run`, `a room after
  a per-room pass`) now watch the rest gate first.
+
+## D-2026-128 · Unknown is not absence
+
+**Context.** A live house with no reachable presence sensors (the only
+motion sensor stored in a box, the bedroom and living-room presence
+sensors `unavailable`) watched every room's hypothetical sensor settle
+into *Energiespar* and stay there. The integration had read
+"no usable sensor reading" as "sensor says empty": the absence clock
+ran on nobody's word, and past `eco_delay_min` every room honestly
+believed it had earned the setback. The user's diagnosis, in one
+sentence: *ohne Sensoren bleiben eigentlich nur noch die Zeitpläne* —
+without sensors, all that may remain are the schedules. (The same
+audit found the night's *Schlafen* missing for a different reason: the
+house's time profiles simply never schedule that face — correct
+behavior, worth knowing.)
+
+**Decision.** Presence becomes three-valued at the fact layer:
+a room's sources either report (occupied / empty *measured*) or they
+do not (no sources, or all unavailable) — and ignorance is its own
+state. Consequences: `away_min` only runs on measured emptiness, so
+every absence-gated decision — Auto's Eco setback (effective *and*
+hypothetical), the away-for sensor, absence-conditioned rules —
+quietly stays out while nobody is watching; when knowledge returns,
+the clock restarts at that moment, because the dark minutes were
+measured by nobody. `occupied` itself remains a two-valued gate for
+things that *defer* on presence (cleaning, consideration): ignorance
+must not hold those hostage either — a sensorless house still gets
+cleaned on its bookings. What ignorance leaves behind is exactly the
+schedule: the time profiles, the wake bands, the house-level presence
+(persons and their tracking devices, which the house already asks)
+still drive every face. The diagnostics world gained
+`presence_known` so the dashboard can tell an empty room from an
+unwitnessed one.
+
+**Verification.** `test_unknown_presence_is_not_absence` walks a room
+through dark witness → four ignorant hours (face holds, away sensor
+unknown) → witness returns empty → clock restarts → Eco only after its
+full delay. The heating setback and hypothetical-face tests now *earn*
+their emptiness with a witness reading off before the clock is bent —
+a faked flip time alone buys nothing anymore.

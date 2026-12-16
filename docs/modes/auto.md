@@ -26,7 +26,10 @@ modes are variations on this.
   the house learned from your thermostat turning).
 - Empty for less than `eco_delay_min` (30) → the last preset *holds* —
   who only visits the garden comes back into a warm room.
-- Empty longer → **eco** (`eco_delta` = 2 °C below comfort).
+- Empty longer → **eco** (`eco_delta` = 2 °C below comfort). Empty means
+  *measured* empty: while no presence source actually reports (none
+  assigned, or only unavailable ones), no absence clock runs and Auto
+  stays on the schedule's face — unknown is not absence (D-2026-128).
 - A return is expected (learned rhythm, `reheat_lead_min` 45 min plus
   the learned ramp and `resume_buffer_min` 20) → the house pre-heats so
   that it is warm *at* arrival.

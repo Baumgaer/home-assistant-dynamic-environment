@@ -6,6 +6,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **Unknown is not absence.** Rooms whose presence sensors are all
+  unavailable (or absent altogether) were read as *empty* — and after
+  the Eco delay every room settled into `Energiespar` with nobody ever
+  having measured it (a live house with the sensors out of service
+  showed exactly this across every room). Absence clocks now only run
+  while a presence source actually reports: the Eco setback, the
+  away-duration sensor and absence-conditioned rules stay out of
+  ignorance, and when a witness comes back the clock starts fresh.
+  What remains without sensors is exactly the schedule — time profiles,
+  wake bands and the house's own person tracking (D-2026-128). The
+  diagnostics show `presence_known` so an unwitnessed room is
+  recognizable as one.
 - **The robot lands before it is sent.** A cleaning order handed to the
   robot the second it reported *docked* was swallowed mid-landing —
   the robot cleaned some other room than the one it was given, and the

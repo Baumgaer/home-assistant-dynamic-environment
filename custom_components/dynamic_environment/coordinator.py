@@ -968,9 +968,22 @@ class DynamicEnvironmentCoordinator:
             zone_seen = zone_seen or any(v is not None for v in z)
             zone_values[name] = any(v for v in z if v is not None)
         rt.zone_occupied = zone_values
+        # unknown is not absence (D-2026-128): a room counts as
+        # measurably empty only while at least one presence source
+        # actually reports — no sensors, or only unavailable ones, keep
+        # the room in ignorance, where Auto stays on the schedule's face
+        was_known = rt.presence_known
+        presence_known = bool(on_values) or zone_seen
+        rt.presence_known = presence_known
         occupied = any(on_values) or any(zone_values.values())
         last_flip = self._flip_times.get(rt.area_id)
-        if occupied != rt.occupied or last_flip is None:
+        if (
+            occupied != rt.occupied
+            or last_flip is None
+            or (presence_known and not was_known)
+        ):
+            # the clock also restarts when knowledge returns: the dark
+            # minutes were measured by nobody (D-2026-128)
             self._flip_times[rt.area_id] = now
             last_flip = now
         rt.occupied = occupied
@@ -1020,7 +1033,9 @@ class DynamicEnvironmentCoordinator:
                 )
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
-        rt.away_min = None if occupied else duration
+        rt.away_min = (
+            duration if presence_known and not occupied else None  # D-2026-128
+        )
 
         lux_raw = [
             _state_float(st.get(e).state if st.get(e) else None)
@@ -1268,7 +1283,9 @@ class DynamicEnvironmentCoordinator:
             # the room's face of the moment (D-2026-121): the house
             # theory — except a room where somebody actually sleeps
             # simply *is* Schlafen right now, and a room long empty and
-            # actually running its setback simply *is* Energiespar
+            # actually running its setback simply *is* Energiespar —
+            # the setback only where presence actually reads empty
+            # (D-2026-128: away_min stays None in ignorance)
             rt.hypothetical_mode = self.house.hypothetical_mode
             if rt.sleeping:
                 rt.hypothetical_mode = MODE_SLEEP
