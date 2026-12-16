@@ -1372,7 +1372,13 @@ class DynamicEnvironmentCoordinator:
             elif (
                 self.house.hypothetical_base == MODE_AUTO
                 and not rt.occupied
-                and (rt.away_min or 0.0) >= area.bound("eco_delay_min")
+                # the setback's delay is earned by a witness reading
+                # empty - never by a zero delay outrunning ignorance
+                # itself (D-2026-128/132: away_min is None in ignorance,
+                # and "no delay" means "at once when measured", not
+                # "always when unmeasured")
+                and rt.away_min is not None
+                and rt.away_min >= area.bound("eco_delay_min")
             ):
                 rt.hypothetical_mode = MODE_ECO
             # the room's own mode scripts (D-2026-111): a room enters a

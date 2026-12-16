@@ -21,6 +21,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   device sheet, and playing sleep sound never vetoes the night.
 
 ### Fixed
+- **Zero delay does not open the door to ignorance.** With
+  `eco_delay_min` set to 0 ("set back the moment a witness reads
+  empty"), the hypothetical Eco comparison read ignorance's missing
+  absence clock as *zero minutes* — and zero had legally reached the
+  zero-minute threshold: every room without a presence witness showed
+  `Energiespar` again (the heating ladder had always compared
+  correctly; the hypothetical face was the last leak). Absence
+  comparisons now require a *measured* absence first — unknown has no
+  length, so it can never be long enough (D-2026-132).
 - **The alarm outranks the typed hour.** A bedroom opening that
   should rise in the morning waited for its configured `up_at` — a
   fixed clock time or the +6° `morning` wish — even when everybody

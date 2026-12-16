@@ -6673,3 +6673,29 @@ async def test_white_noise_is_a_sleep_aid_not_a_veto(
         assert room.auto_night and room.mode == "Sleep", [
             "white noise is a sleep aid, not a witness of the living"
         ]
+
+
+async def test_a_zero_delay_never_earns_eco_from_ignorance(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-132: eco_delay_min 0 says "set back the moment a witness
+    reads empty" - it never says "set back while nobody is measuring".
+    Ignorance has no length, so it can never be long enough."""
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["bounds"] = {"eco_delay_min": 0}
+    room_sensor = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        # the witness stays silent - the room knows nothing of itself
+        hass.states.async_set("binary_sensor.presence_lr", "unavailable")
+        await coord.force_recompute()
+        face = hass.states.get(room_sensor).state
+        assert face != "Eco", "an unwitnessed room never earns the setback"
+        # a witness reads empty - with zero delay that earns it at once
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert hass.states.get(room_sensor).state == "Eco", [
+            "zero delay still pays out on measurements"
+        ]

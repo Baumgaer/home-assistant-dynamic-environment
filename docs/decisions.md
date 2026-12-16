@@ -4243,3 +4243,27 @@ silence counts from its end, a midnight veto no longer bites) and
 above the sleeping room, Follow-house back into the night) and
 `test_white_noise_is_a_sleep_aid_not_a_veto` (the sleep aid runs all
 evening and the room sleeps anyway).
+
+## D-2026-132 · Zero delay does not open the door to ignorance
+
+**Context.** With D-2026-128 in place, a live bedroom still showed
+*Energiespar* on its hypothetical sensor though nobody could have
+measured it empty. The absence doctrine was intact - `away_min` stays
+`None` in ignorance - but the hypothetical Eco comparison had been
+written `(away_min or 0.0) >= eco_delay_min`. With the legally
+configurable `eco_delay_min = 0` ("set back the moment the room
+reads empty") ignorance's `None` collapsed to `0.0` and won `0 >= 0`
+in every room that owned no witness. The heating ladder had always
+compared with `is not None` - the hypothetical face had been the
+lone leak.
+
+**Decision.** Ignorance has no length, so it can never be long
+enough: every absence comparison requires a *measured* absence
+first, and `eco_delay_min = 0` reads "at once when measured", never
+"always when unmeasured". The comparison idiom becomes
+`away_min is not None and away_min >= delay` house-wide.
+
+**Verification.** `test_a_zero_delay_never_earns_eco_from_ignorance`
+fails on the old comparison (proven by reverting it) and passes on
+the new one: an unwitnessed room keeps its day face at zero delay,
+and a witness reading empty still earns the setback immediately.
