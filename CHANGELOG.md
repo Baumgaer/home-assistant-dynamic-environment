@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The robot's own word outranks the landing timer.** When the
+  cleaner's device carries a `running` binary sensor (Roborock and
+  friends keep it on through the whole dock chore — dust-emptying,
+  mop-washing — long after the vacuum deigned to report `docked`), no
+  dispatch leaves while it reports running: the queue holds the room
+  until the robot itself goes quiet, instead of trusting `ready_min`
+  alone. Two swallowed orders on the live device (34 seconds apart
+  from the truth) inspired it; robots without such a sensor keep the
+  old timer behavior, and no new setting appeared (D-2026-137).
 - **The collective night — the house turns in with its bedrooms.** A
   global switch (off by default): once only sleeping bedrooms are
   still occupied, Auto says Sleep for the whole house — mode source

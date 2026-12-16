@@ -437,7 +437,7 @@
     "floor_attempts": "Versuche pro Termin",
     "floor_attempts_help": "Wie oft der Roboter pro Kalendereintrag geschickt werden darf, bevor der Raum bis zum nächsten Termin aufgegeben wird. 1 schaltet Wiederholungen aus.",
     "floor_ready": "Ruhepause nach dem Lauf",
-    "floor_ready_help": "Minuten, die der Roboter nach der Heimkehr keinen neuen Befehl annehmen darf — ein frisch angedockter Roboter verschluckt Befehle und reinigt ein anderes Zimmer als gewünscht. 0 übergibt den nächsten Befehl sofort.",
+    "floor_ready_help": "Minuten, die der Roboter nach dem Heimkehren keinen neuen Auftrag annehmen darf – ein frisch gedockter Roboter verschluckt Aufträge und reinigt ein anderes Zimmer als gewünscht. Meldet das Gerät einen running-Sensor, wartet der Auftrag zusätzlich dazu, egal wie kurz die Rast ist. 0 übergibt den nächsten Auftrag sofort (der running-Sensor wartet weiterhin).",
     "cleaning_announce": "Vor jedem Versuch",
     "prep_message": "Ansage",
     "prep_message_help": "Was der Roboter vor jedem Versuch bittet — {room} steht für den Raumnamen. Ohne Ansage wird nichts gemeldet, der Roboter fährt dann einfach los.",

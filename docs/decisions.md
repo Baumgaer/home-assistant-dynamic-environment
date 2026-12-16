@@ -4402,3 +4402,37 @@ empty bed ends night and consideration
 together) and `test_the_tucked_in_room_takes_consideration` (auto
 night is a reason) pin it; reverting the derivation to the
 two-person window fails the first.
+
+## D-2026-137 · The robot's own word outranks the landing timer
+
+**Context.** D-2026-127 taught the house to let a docked robot rest
+`ready_min` minutes before the next order - a guess at how long
+docking, dust-emptying and mop-washing take. On the live device the
+guess lost by 34 seconds: a room was re-queued three minutes after the
+robot reported docked, the dock was still mid-chore (washing the mop,
+emptying the bin), and the order was swallowed - twice. The robot's
+own integration had been saying the whole time what it was really
+doing: a binary sensor with device class `running` on the robot's
+device stays on through the entire chore and only falls when the robot
+is truly finished - the user's observation ("it reads out of service
+when the robot is really done"), and the history agreed to the second.
+
+**Decision.** Where the robot tells the house it is working, its word
+outranks the timer. If the cleaner's device carries a `binary_sensor`
+whose state reports `device_class: running`, no dispatch leaves while
+it reads *on* - queue entries and preparation windows hold through the
+chore, the handover waits, exactly as under D-2026-127. Robots without
+such a sensor live off `ready_min` alone, so the rule degrades to the
+old behavior wherever it cannot be heard. The sensor is discovered
+automatically on the cleaner's device - no new setting; `ready_min`
+stays as the floor's lower bound for devices that stay silent. What
+the sensor can never prove is *where* the robot cleaned: a robot that
+physically visited the wrong room while its own telemetry claimed the
+right one stays beyond any house-side verification - that is a map
+problem, not a scheduler one.
+
+**Tests.** `test_a_running_robot_gets_no_next_order` replays the live
+incident: a second room queued behind a run, the robot reporting
+docked while its `running` sensor is still on, the timer rest passing
+- and no order going out until the sensor falls. Deactivating the
+sensor gate fails it.

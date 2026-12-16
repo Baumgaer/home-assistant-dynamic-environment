@@ -278,7 +278,7 @@ Entry "Dynamic Environment"
 │  │          (house-wide zone library, D-2026-74; the room's lamps join
 │  │          through its entity settings, areas see a runtime view)
 │  ├─ floors: { <ha_floor_id>: { cleaner, cleaning_calendar,
-│  │            retry_min, attempts, ready_min } }     # D-2026-76/94/127
+│  │            retry_min, attempts, ready_min } }     # D-2026-76/94/127/137
 │  │          (one robot + one trigger + one retry policy per floor,
 │  │          D-2026-76/94; how the robot cleans is its own business)
 │  └─ areas:

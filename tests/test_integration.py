@@ -6242,6 +6242,89 @@ async def test_a_queued_room_waits_for_the_robot_to_land_and_rest(
         assert tasks._runs.get("study"), "the order survived intact"
 
 
+# ------------------------------ the robot's own word outranks the timer (D-2026-137)
+
+
+async def test_a_running_robot_gets_no_next_order(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-137: the dock chore after a run — dust emptying, mop
+    washing — keeps a real robot from hearing its next order, and the
+    robot's own device says so: a ``running`` binary sensor stays on
+    for minutes after the vacuum deigned to report docked. The timer
+    rest alone was 34 seconds too short on the live device; the queue
+    now holds the order until the robot's word goes quiet."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    reg.async_get_or_create(
+        "binary_sensor",
+        "test",
+        "roomba-running-uid",
+        suggested_object_id="roomba_running",
+        device_id=device.id,
+    )
+    running = "binary_sensor.roomba_running"
+    running_attrs = {"device_class": "running"}
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set(running, "off", running_attrs)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=3, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        def queued() -> str:
+            return hass.states.get("sensor.dynamic_environment_cleaning_queue").state
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start, "the cellar leaves"
+        start.clear()
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert queued() == "Cellar → Study", "the hand's order waits in the queue"
+
+        # the robot reports docked — but its device is still at work
+        # (the dock chore): the timer rest alone would hand over now
+        hass.states.async_set("vacuum.roomba", "docked")
+        hass.states.async_set(running, "on", running_attrs)
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))  # the landing rest has passed
+        await coord.force_recompute()
+        assert not start, "a working robot hears no order — its own word rules"
+        assert queued() == "Study", "the order survives the chore"
+
+        # the chore is done — the quiet word hands the order over
+        hass.states.async_set(running, "off", running_attrs)
+        await coord.force_recompute()
+        assert start, "the robot's quiet word delivers the queued room"
+        assert tasks._runs.get("study"), "the order arrived intact"
+
+
 # ------------------------------------------- unknown is not absence (D-2026-128)
 
 

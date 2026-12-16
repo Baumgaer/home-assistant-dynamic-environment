@@ -101,6 +101,11 @@ One house-wide scheduler, single lane (only one run at a time):
   still undocking, dust-emptying or mop-washing swallows the order and
   cleans some other room than the one it was given; the queue keeps the
   order in the meantime, only the handover waits.
+- The robot's own word outranks the clock (D-2026-137): when the
+  cleaner's device carries a ``running`` binary sensor — integrations
+  like Roborock keep it on through the whole dock chore — no dispatch
+  leaves while it reports running, however long the rest has waited.
+  Robots without such a sensor live off ``ready_min`` alone.
 
 The robot belongs to the floor (D-2026-76/94): ``global.floors`` resolves
 which vacuum serves a room, and the same floor object carries that
@@ -510,6 +515,16 @@ class TasksController(DomainController):
                 )
                 held = True
                 continue
+            if cleaner and self._busy_cleaner(cleaner):
+                # the robot's own word says work (D-2026-137): the
+                # preparation stands through the dock chore
+                self.note(
+                    area_id,
+                    f"robot still working — attempt {prep['attempt']} "
+                    "waits for its own word (D-2026-137)",
+                )
+                held = True
+                continue
             self._preparations.pop(area_id, None)
             await self._dispatch(area_id, view.now, prep["attempt"])
             held = True
@@ -522,6 +537,32 @@ class TasksController(DomainController):
             if floor.cleaner == cleaner:
                 return timedelta(minutes=floor.ready_min)
         return timedelta(minutes=STANDARD_FLOOR.ready_min)
+
+    def _busy_cleaner(self, cleaner: str) -> bool:
+        """Is this cleaner still at work (D-2026-137)?
+
+        A ``running`` binary sensor on the robot's own device is the
+        robot's word that it is busy — cleaning or deep in its dock
+        chore, long after it deigned to report ``docked``. An order
+        spoken into that noise is swallowed; the house listens to the
+        sensor instead of guessing from a timer. Robots whose device
+        offers no such sensor live off the landing rest alone.
+        """
+        registry = er.async_get(self.coord.hass)
+        entry = registry.async_get(cleaner)
+        if entry is None or entry.device_id is None:
+            return False
+        for other in er.async_entries_for_device(registry, entry.device_id):
+            if not other.entity_id.startswith("binary_sensor."):
+                continue
+            state = self.coord.hass.states.get(other.entity_id)
+            if (
+                state is not None
+                and state.state == "on"
+                and state.attributes.get("device_class") == "running"
+            ):
+                return True
+        return False
 
     def _unready_verdict(self, area_id: str, rt) -> str:
         """Why this room is not robot-ready right now, "" when it is."""
@@ -545,6 +586,15 @@ class TasksController(DomainController):
             self.note(
                 area_id,
                 f"robot still lands — dispatch waits until {rest:%H:%M} (D-2026-127)",
+            )
+            return
+        if self._busy_cleaner(cleaner):
+            # the robot's own word says work (D-2026-137): cleaning or
+            # dock chore, an order now would be swallowed — the queue
+            # keeps the room until the sensor goes quiet
+            self.note(
+                area_id,
+                "robot still working — dispatch waits for its own word (D-2026-137)",
             )
             return
         self._forced.pop(area_id, None)  # the dispatch is taken (D-2026-70)

@@ -3765,7 +3765,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
             this._t("editor.floor_ready", "Rest after a run"),
             this._t(
               "editor.floor_ready_help",
-              "Minutes the robot may not take a new order after coming home — a freshly docked robot swallows orders and cleans another room than asked. 0 hands the next order over at once."
+              "Minutes the robot may not take a new order after coming home — a freshly docked robot swallows orders and cleans another room than asked. A running sensor on the robot's device waits the order out on top of this, however short the rest is. 0 hands the next order over at once (the running sensor still waits)."
             ),
             numInput("ready_min", 0, 60)
           )
