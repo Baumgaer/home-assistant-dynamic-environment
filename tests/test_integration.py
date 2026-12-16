@@ -6359,6 +6359,83 @@ async def test_a_wake_band_alone_carries_the_night(hass: HomeAssistant) -> None:
         assert hass.states.get(room_sensor).state == "Morning"
 
 
+# --------------------------------- consideration is the room's own night (D-2026-136)
+
+
+async def test_a_solo_sleeper_is_taken_consideration_for(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-136: consideration needs neither two people nor a bed
+    sensor — the room's night is the whole reason. Inside the wake band
+    the room takes care of its sleeper; the band's end releases it just
+    like it releases the room itself. The old two-person window could
+    never have seen this night at all."""
+    raw = raw_for_test_house()  # rene's band: Mon-Fri 06:30-07:30
+    raw["global"]["persons"][0]["bedroom"] = "living_room"
+    with frozen_clock("2026-06-15 07:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert room.consideration
+
+        clock.tick(timedelta(minutes=45))  # past 07:30 — the band's end
+        coord._flip_times["living_room"] = dt_util.now()  # ignore the Eco ladder
+        await coord.force_recompute()
+        assert not room.consideration
+
+
+async def test_a_measured_empty_bed_ends_the_consideration(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-136: consideration follows the wake doctrine — inside the
+    band the night holds, and the moment a bed reports *empty* the
+    morning's proof ends it. One clock, not two."""
+    raw = raw_for_test_house()
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["bed_sides"] = [
+        {"name": "left", "side": "left", "entity": "binary_sensor.bed_left"}
+    ]
+    _wire_bed_side(hass)
+    with frozen_clock("2026-06-15 07:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.bed_left", "on")
+        await coord.force_recompute()
+        assert room.consideration
+
+        hass.states.async_set("binary_sensor.bed_left", "off")
+        await coord.force_recompute()
+        assert not room.consideration
+
+
+async def test_the_tucked_in_room_takes_consideration(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-136: a room that tucked itself in (D-2026-131) sleeps —
+    and while it sleeps it takes care, robot and main light waiting,
+    even without a single bed sensor in the house."""
+    raw = raw_for_test_house()  # night rest: 22:30 - 06:30
+    _auto_night_room(raw, sleep_fallback_min=30)
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert not room.consideration  # not tucked in yet, no reason yet
+        clock.tick(timedelta(minutes=32))  # 23:07 - half an hour of silence
+        await coord.force_recompute()
+        assert room.auto_night and room.consideration
+
+
 # ------------------------------------- the alarm strikes the human waits (D-2026-130)
 
 

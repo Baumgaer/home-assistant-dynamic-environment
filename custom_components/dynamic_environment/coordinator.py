@@ -1253,12 +1253,15 @@ class DynamicEnvironmentCoordinator:
         # the room's own way into the night (D-2026-131)
         self._auto_night_update(rt, now, bed_sides, bed_dark_any)
         rt.sleeping = sleeping
-        rt.consideration.update(
-            now_min=minutes_of(now),
-            people_in_room=rt.people_in_room,
-            bed_sides=bed_sides,
-            max_min=cfg.global_.consideration_max_min,
-        )
+        # consideration (D-2026-136) is no longer its own state machine -
+        # it is the room's night that has not ended: somebody measured in
+        # bed, a morning the wake logic still holds shut (the wake band is
+        # the natural end, no cap needed), or a room that tucked itself
+        # in. The very predicate the room's hypothetical face quotes as
+        # Sleep: what the sensor shows, the domains honour. No bed sensor
+        # required - the band rules alone - and no setting: the wake
+        # window the house already has is the whole configuration.
+        rt.consideration = sleeping or wake_held or rt.auto_night
         rt.away_in_min = min(away_candidates) if away_candidates else None
 
         rt.promoted = modes_engine.update_mixed_promotion(
@@ -1871,7 +1874,7 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temperature,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_current,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PEOPLE}": rt.people_in_room,
-            f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration.active,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_CONSIDERATION}": rt.consideration,
             f"{FACT_AREA_PREFIX}{FACT_AREA_SLEEPING}": rt.sleeping,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OVERRIDE}": (
                 rt.override_until is not None or bool(rt.held)
@@ -1927,7 +1930,7 @@ class DynamicEnvironmentCoordinator:
             temperature=rt.temperature,
             preset_current=rt.preset_current,
             people_in_room=rt.people_in_room,
-            consideration=rt.consideration.active,
+            consideration=rt.consideration,
             sleeping=rt.sleeping,
             # the room's own night rest (D-2026-111): Sleep in the
             # room's effective mode and no night gate of the room

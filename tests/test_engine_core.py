@@ -28,10 +28,7 @@ from custom_components.dynamic_environment.engine.modes import (
     update_mixed_promotion,
 )
 from custom_components.dynamic_environment.engine.persons import (
-    BedInfo,
-    ConsiderationState,
     PersonAwakeState,
-    consideration_active,
 )
 from custom_components.dynamic_environment.engine.timeutil import (
     in_window,
@@ -218,32 +215,3 @@ def test_awake_requires_motion_streak_while_in_bed():
     assert changed and st.awake
     st.update(bed_occupied=False, motion=False, now_min=11)
     assert not st.awake
-
-
-def test_consideration_condition_and_timeout():
-    assert consideration_active(2, [BedInfo(True, True), BedInfo(True, False)])
-    assert not consideration_active(2, [BedInfo(True, True), BedInfo(True, True)])
-    assert not consideration_active(1, [BedInfo(True, True), BedInfo(True, False)])
-
-    st = ConsiderationState()
-    bed_sides = [BedInfo(True, True), BedInfo(True, False)]
-    assert st.update(now_min=6 * 60, people_in_room=2, bed_sides=bed_sides, max_min=120)
-    assert st.active
-    # second person wakes up -> window ends
-    bed_sides = [BedInfo(True, True), BedInfo(True, True)]
-    assert st.update(
-        now_min=6 * 60 + 30, people_in_room=2, bed_sides=bed_sides, max_min=120
-    )
-    assert not st.active
-    # timeout path
-    st2 = ConsiderationState()
-    mixed = [*bed_sides[:1], BedInfo(True, False)]
-    st2.update(now_min=6 * 60, people_in_room=2, bed_sides=mixed, max_min=120)
-    assert st2.active
-    assert st2.update(
-        now_min=6 * 60 + 121,
-        people_in_room=2,
-        bed_sides=[BedInfo(True, True), BedInfo(True, False)],
-        max_min=120,
-    )
-    assert not st2.active

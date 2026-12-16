@@ -129,11 +129,12 @@ the night rest window began (22:30), night lamps — and only they — carry
 a faint path at ≤20 % when someone crosses a dark room. Heating holds
 the sleep preset, 2.5 °C below comfort.
 
-**Early morning, someone stirs.** A bed-side sensor reports one of two
-people awake. The rooms where someone is still sleeping switch to
+**Early morning, someone stirs.** One person is already up while another
+still sleeps. Rooms where the night has not ended switch to
 *consideration*: night lamps only at 12 %, no main light, heating stays
-at sleep level, speakers keep quiet — for at most 120 minutes, so one
-broken bed sensor can't darken the whole day. The early riser gets
+at sleep level, speakers keep quiet — not on a separate clock but as long
+as the room's own night holds (wake window, alarm), ending the moment a
+bed reports empty or the band runs out. The early riser gets
 normal light in the kitchen; only the sleeping rooms stay in the dark.
 
 **Dawn.** At sun elevation −6° — the first grey light — the *dawn*

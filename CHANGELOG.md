@@ -31,6 +31,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   need not worry: a speaker can be declared a **sleep aid** on its
   device sheet, and playing sleep sound never vetoes the night.
 
+### Changed
+- **Consideration is derived, not counted.** The old window needed
+  two people, two bed sides and knew its own 120-minute cap; a solo
+  sleeper got nothing. Now a room takes care exactly while *its own
+  night* lasts — somebody measured in bed whose morning the wake
+  logic still holds (wake band, alarm), or a room that tucked itself
+  in (D-2026-131): night lamps only, heating at sleep level, the
+  robot waits. One clock now — when the night ends, consideration
+  ends; a bed sensor stuck on "occupied" can no longer darken the
+  morning, the band's end is the end. No sensor to wire, nothing to
+  set: `consideration_max_min` lost its field in the editor (stored
+  configs keep loading) and the whole thing is the same predicate the
+  room's hypothetical mode quotes as Sleep (D-2026-136).
+
 ### Fixed
 - **The editor never offers its own mirrors.** The auto-maintained
   dashboard groups (D-2026-125) showed up in the room's device list

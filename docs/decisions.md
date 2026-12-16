@@ -4360,3 +4360,45 @@ an explicit assignment remains a legitimate wish.
 by side in the room: the owned one is absent from `area_entities` and
 the blind proposals, the user's is present in both; `owned_entities`
 names the house's own auto groups. Reverting the filter fails it.
+
+## D-2026-136 · Consideration is the room's night, not a second clock
+
+**Context.** Consideration ("Rücksicht") had run since the plan as its
+own state machine: two people in a room, one bed-side awake, one still
+asleep, capped by `consideration_max_min` (120 min). By now three
+things had grown around it. The two-person precondition left a gap:
+a *solo* sleeper was unprotected - holiday deep setback straight over
+their head, a robot starting next to the bed. The 120-minute cap had
+been the only morning rescue against a bed sensor stuck on "occupied"
+- but D-2026-129/130 had since built the real wake doctrine (alarm,
+band, measured empty), so two clocks ruled the same night. And with
+auto night (D-2026-131) and the collective night (D-2026-134) there
+were suddenly three systems holding "this place still sleeps" in
+slightly different words. The user's question - is consideration
+still needed at all? - and their doctrine: derive it, ask for no
+sensor and no setting, and let the room's hypothetical face be the
+truth ("man sieht es ja am hypothetischen Modus").
+
+**Decision.** The behaviour stays, the machine goes: consideration
+becomes a *derived* fact, recomputed every pass - somebody measured
+in bed while the wake logic still holds the morning shut
+(`wake_held`, whose end is the wake band itself: no cap needed), or a
+room that tucked itself in (`auto_night`). Exactly the predicate the
+room's hypothetical face quotes as Sleep; what the sensor shows, the
+domains honour. `ConsiderationState` and `consideration_active` are
+deleted; `consideration_max_min` loses its knob in the editor and its
+meaning in the engine, but the config key survives so stored configs
+keep parsing. Consumers (lighting caps, heating eco floor, robot
+block, the per-room binary sensor, the world fact) keep their trigger
+word - `rt.consideration` is a plain bool now. Solo sleepers are
+covered by construction; a stuck "occupied" bed no longer darkens the
+morning because the band's end is the end.
+
+**Tests.** `test_a_solo_sleeper_is_taken_consideration_for` (one
+person, no bed sensor at all - the old machine could never have fired
+here; the band's end releases),
+`test_a_measured_empty_bed_ends_the_consideration` (one clock: the
+empty bed ends night and consideration
+together) and `test_the_tucked_in_room_takes_consideration` (auto
+night is a reason) pin it; reverting the derivation to the
+two-person window fails the first.

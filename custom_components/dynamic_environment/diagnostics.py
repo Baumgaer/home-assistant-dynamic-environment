@@ -73,7 +73,7 @@ async def async_get_config_entry_diagnostics(
             "people_home": coord.house.people_home,
             "energy_price": coord.house.energy_price,
             "consideration_active": any(
-                rt.consideration.active for rt in coord.areas.values()
+                rt.consideration for rt in coord.areas.values()
             ),
         },
         "runtime": {
@@ -82,7 +82,7 @@ async def async_get_config_entry_diagnostics(
                 "occupied": rt.occupied,
                 "lux": rt.lux,
                 "override": rt.override_until is not None,
-                "consideration": rt.consideration.active,
+                "consideration": rt.consideration,
                 "reheat_rate": rt.reheat_rate,
             }
             for area_id, rt in coord.areas.items()

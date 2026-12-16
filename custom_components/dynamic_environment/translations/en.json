@@ -784,8 +784,6 @@
     "mode_scripts": "Mode scripts",
     "mode_scripts_help": "One script or scene per mode, run the moment the house enters a mode — for example the 'Good night' scene when sleep mode starts. It also runs when the house slips into the mode on its own; what happens then is the script's own decision.",
     "mode_scripts_add": "Add script",
-    "consideration_max": "Consideration cap (min)",
-    "consideration_max_help": "How long the house may stay quiet and dimmed at most out of consideration for someone sleeping — afterwards it returns to normal even if nobody got up (otherwise one faulty sensor would darken the whole day).",
     "manual_title": "Hand control",
     "manual_help": "As soon as you touch a lamp, a thermostat or a roller shutter yourself, the house keeps its hands off it — for as long as you set directly below. Everything else it continues to look after as usual.",
     "manual_release": "Hand-held devices return after (h)",

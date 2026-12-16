@@ -76,7 +76,7 @@ class Consideration(DEEntityBase, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.coord.areas[self._area_id].consideration.active
+        return self.coord.areas[self._area_id].consideration
 
 
 class Override(DEEntityBase, BinarySensorEntity):

@@ -1022,7 +1022,7 @@ class TasksController(DomainController):
 
     def _consideration(self, area_id: str) -> bool:
         rt = self.coord.areas[area_id]
-        return rt.consideration.active
+        return rt.consideration
 
     # ----------------------------------------------------------------- area
     async def async_schedule_rooms(self, area_ids: list[str]) -> None:

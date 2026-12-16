@@ -58,15 +58,19 @@ one promise: **nothing wakes anybody**.
 - Pushes at **critical** urgency only; speakers silent. The house saves
   its opinions for the morning.
 
-## Consideration — one up, one asleep
+## Consideration — the room's own night
 
-With two people in a bed and bed-side sensors, the house knows who is
-still lying there. While the other one is up and about
-(`consideration`), the sleeping room behaves like night: night lamps
-only at `consideration_dim_pct` (12 %), no main light, speakers off,
-heating stays at sleep level. Out of consideration is not forever:
-after `consideration_max_min` (120 min) the day starts regardless —
-one faulty bed sensor shouldn't darken the whole morning.
+While somebody is still sleeping in a room, the room takes care: night
+lamps only at `consideration_dim_pct` (12 %), no main light, speakers off,
+heating stays at sleep level, the robot waits. Consideration is not a
+second concept next to the night — it *is* the room's own night (D-2026-136):
+somebody measured in bed whose morning the wake logic still holds shut
+(wake band, alarm, dark bed), or a room that tucked itself in (auto night).
+No bed sensor is required and nothing is to set: the wake window the house
+already has is the whole configuration. It ends the moment the night ends —
+a bed reports empty, the alarm has run, the band is through. The rest of
+the house may have woken long since; the sleeping room does not have to
+agree yet.
 
 ## Sleep gate
 

@@ -784,8 +784,6 @@
     "mode_scripts": "Modus-Skripte",
     "mode_scripts_help": "Pro Modus ein Skript oder eine Szene, das läuft sobald das Haus in den Modus geht — zum Beispiel die „Gute Nacht“-Szene beim Start des Schlafmodus. Es läuft auch, wenn das Haus von allein in den Modus rutscht; was dann geschieht, entscheidet das Skript selbst.",
     "mode_scripts_add": "Skript hinzufügen",
-    "consideration_max": "Rücksicht-Obergrenze (Min.)",
-    "consideration_max_help": "Wie lange das Haus aus Rücksicht auf Schlafende höchstens leise und gedimmt bleiben darf — danach wird es auch wieder normal, wenn noch niemand aufgestanden ist (sonst verdunkelt ein kaputter Sensor den ganzen Tag).",
     "manual_title": "Handbedienung",
     "manual_help": "Sobald du selbst eine Lampe, ein Thermostat oder einen Rollladen anfasst, lässt das Haus die Finger davon — wie lange, stellst du direkt darunter ein. Um den Rest kümmert es sich weiter wie bisher.",
     "manual_release": "Handbediente Geräte zurück nach (h)",

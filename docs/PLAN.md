@@ -77,9 +77,11 @@ mode resolution is frozen. Rules always reference an explicit level
 Facts: `people_in_room`, `betten_occupied` (beds with sides, tied to persons),
 `person_awake` (bed-side change + motion, time-confirmed).
 
-```
-consideration = (people_in_room >= 2) AND (>=1 awake) AND (>=1 still asleep)
-```
+`consideration` is a derived fact (D-2026-136), not a state machine of its
+own: the room still sleeps — somebody measured in bed while the wake logic
+holds the morning shut (wake band, alarm, D-2026-129/130) — or the room has
+tucked itself in (auto night, D-2026-131). No two-person precondition, no
+bed sensor required, no cap to configure.
 
 While active, each domain is capped — no full day-mode switch:
 
@@ -91,7 +93,9 @@ While active, each domain is capped — no full day-mode switch:
 | Notifications | speakers `nie`, push only `critical` |
 | Tasks | cleaning/run blocked |
 
-Ends when: all beds empty / second person awake / timeout `consideration_max_min`.
+Ends when the room's own night ends: a bed reports empty, a rung alarm runs
+out, the wake band ends, or a tucked-in room rises again. One clock for the
+night and its consideration.
 Wake times are per person: `number.weckzeit_<person>` (+ weekend variant).
 
 ---
@@ -250,7 +254,7 @@ Entry "Dynamic Environment"
 │  │   dashboard group helpers: rooms' lamps and blinds, plus the
 │  │   house-wide aggregates; helper entries walked through the core
 │  │   group config flow, marked with our unique id, D-2026-125)
-│  ├─ night_rest: [start, end] · consideration_max_min
+│  ├─ night_rest: [start, end]   (consideration_max_min deprecated, D-2026-136)
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ time_profiles: [{ start, end, mode, when?, unless? }]
 │  ├─ mode_scripts: [{ mode, entity }]         # D-2026-41/118

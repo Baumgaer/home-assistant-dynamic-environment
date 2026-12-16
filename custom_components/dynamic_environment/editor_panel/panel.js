@@ -1364,18 +1364,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         { min: 1, max: 120, step: 1 }
       )
     );
-    body.appendChild(
-      numberField(
-        this._t("editor.consideration_max", "Consideration cap (min)"),
-        this._t("editor.consideration_max_help"),
-        g.consideration_max_min ?? 120,
-        (v) => {
-          g.consideration_max_min = v;
-          this._cfgEdited();
-        },
-        { min: 0, max: 600, step: 10 }
-      )
-    );
+    // the consideration cap setting died with D-2026-136: consideration
+    // is derived from the wake logic now - no knob, no clock
     // sleep gate (D-2026-42): conditions that must clear before Sleep —
     // the user's "Bedingungskonfigurator", since D-2026-111 the full
     // automation stack: And/Or/Not nest freely, State/Value/Time ask

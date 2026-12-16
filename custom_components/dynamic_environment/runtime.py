@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from .engine.persons import ConsiderationState, PersonAwakeState
+from .engine.persons import PersonAwakeState
 from .engine.smoothing import LuxSmoother
 
 
@@ -61,8 +61,11 @@ class AreaRuntime:
     #: open and a measured bed or a sustained veto-free silence - the
     #: coordinator turns this into the room's effective Sleep
     auto_night: bool = False
+    #: someone here is still sleeping (D-2026-136): measured in bed, a
+    #: morning the wake logic holds, or an auto night - derived each pass,
+    #: no state machine of its own
+    consideration: bool = False
     awake: dict[str, PersonAwakeState] = field(default_factory=dict)
-    consideration: ConsiderationState = field(default_factory=ConsiderationState)
     override_until: datetime | None = None
     #: entities a human operates — held until the empty-release gate
     #: (which needs presence to have been *seen* empty), the global

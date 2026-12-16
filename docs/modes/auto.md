@@ -62,7 +62,7 @@ announce (ducked, rate-limited, silent during night rest).
   sun climbs, D-2026-91). Bedrooms usually set
   `morning` (+6°, later) and always respect the wake gate:
   nobody is woken by a blind (see [sleep.md](sleep.md)).
-- **Consideration:** one person up while the partner still sleeps →
-  night lamps only at `consideration_dim_pct` (12 %), no main light,
-  heating stays at sleep level — as long as the consideration cap
-  (`consideration_max_min`, 120 min) hasn't run out.
+- **Consideration:** while the room still sleeps — its own night, by
+  wake logic or auto night (see [sleep.md](sleep.md)) — night lamps only
+  at `consideration_dim_pct` (12 %), no main light, heating stays at
+  sleep level.

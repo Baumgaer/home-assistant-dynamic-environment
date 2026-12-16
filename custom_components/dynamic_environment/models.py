@@ -671,6 +671,9 @@ class GlobalConfig:
     #: Sleep while any node holds (D-2026-42, full stack D-2026-111)
     sleep_gate: list[dict] = field(default_factory=list)
     night_rest: tuple[str, str] = DEFAULT_NIGHT_REST
+    #: deprecated (D-2026-136): consideration is derived from the wake
+    #: logic now and needs no cap; the key survives so stored configs
+    #: keep parsing, the value rules nothing
     consideration_max_min: int = DEFAULT_CONSIDERATION_MAX_MIN
     #: the house goes to bed when only sleeping bedrooms are still
     #: occupied (D-2026-134) - off by default; a player in a room counts
