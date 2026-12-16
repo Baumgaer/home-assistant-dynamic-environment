@@ -6699,3 +6699,32 @@ async def test_a_zero_delay_never_earns_eco_from_ignorance(
         assert hass.states.get(room_sensor).state == "Eco", [
             "zero delay still pays out on measurements"
         ]
+
+
+async def test_the_house_never_reads_its_own_reports(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-133: the integration's own ``occupied`` sensor sits in the
+    room's area on the room's controller device and carries the
+    occupancy class - auto-discovery must never claim it as evidence.
+    A room of its own reports would read itself empty forever and earn
+    every absence setback from nothing."""
+    area_registry.async_create("Living Room")  # the live-house setting
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["roles"].pop("presence", None)
+    raw["areas"]["living_room"]["bounds"] = {"eco_delay_min": 0}
+    occupied = "binary_sensor.dynamic_environment_living_room_occupied"
+    away = "sensor.dynamic_environment_living_room_away_for"
+    face = "sensor.dynamic_environment_living_room_hypothetical"
+    with frozen_clock("2026-06-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        await coord.force_recompute()
+        # the report itself exists and says empty - and proves nothing
+        assert hass.states.get(occupied).state == "off"
+        assert hass.states.get(away).state == "unknown"
+        await coord.force_recompute()
+        assert hass.states.get(face).state != "Eco", [
+            "a room must never earn its setback by listening to itself"
+        ]

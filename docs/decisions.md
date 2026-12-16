@@ -4267,3 +4267,32 @@ first, and `eco_delay_min = 0` reads "at once when measured", never
 fails on the old comparison (proven by reverting it) and passes on
 the new one: an unwitnessed room keeps its day face at zero delay,
 and a witness reading empty still earns the setback immediately.
+
+## D-2026-133 · The house never reads its own reports
+
+**Context.** A live bedroom kept showing *Energiespar* on its
+hypothetical face although every real sensor in the room was dark.
+D-2026-128's doctrine was intact - the culprit was the witness itself:
+since D-2026-27 every room owns a controller device *placed inside
+the room's HA area*, and that device carries
+`binary_sensor.dynamic_environment_<room>_occupied` - an entity of
+device class `occupancy`. Auto-discovery claimed it as the room's
+presence source, so the room reported itself measurably empty: the
+away clock ran forever, Eco setbacks were "earned" from nothing, and
+D-2026-128 was silently nullified in every room. Tests never caught
+it because the controller device only gets an area once the room
+exists in the HA area registry - a live-house condition.
+
+**Decision.** Own entities are reports, never evidence: auto-discovery
+skips the integration's own platform exactly like it already skips
+helper groups (D-2026-125). An explicit role assignment still works -
+the *auto* layer no longer claims them; what a user deliberately
+assigns remains assigned. The room's `occupied` sensor stays the
+integration speaking; it never becomes its own witness.
+
+**Verification.** `test_the_house_never_reads_its_own_reports` creates
+the room in the area registry (the live-house setting), strips every
+other presence source and sets `eco_delay_min = 0`: the room's own
+`occupied` sensor says `off`, yet `away_for` stays `unknown` and the
+hypothetical face never turns Eco. On the old discovery rule the test
+fails - the room earns the setback by listening to itself.

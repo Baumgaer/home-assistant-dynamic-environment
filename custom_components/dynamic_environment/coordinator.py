@@ -427,11 +427,16 @@ class DynamicEnvironmentCoordinator:
             if entity_id.split(".", 1)[0] not in _AUTO_DOMAINS:
                 continue
             reg_entry = registry.async_get(entity_id)
-            if reg_entry is not None and reg_entry.platform == "group":
+            if reg_entry is not None and reg_entry.platform in ("group", DOMAIN):
                 # helper groups aggregate devices (D-2026-125) — even
                 # one that sits in the room is no lamp to drive; the
                 # house works on devices, an explicit assignment can
-                # still promote an aggregate on purpose
+                # still promote an aggregate on purpose. Own entities
+                # are reports, never evidence (D-2026-133): the room's
+                # ``occupied`` sensor lives on the room's controller
+                # device and carries the occupancy class — discovered
+                # as a presence source it would read the room empty
+                # forever and earn every Eco setback from nothing
                 continue
             area_id = area_of(entity_id)
             if area_id is None or area_id not in cfg.areas:

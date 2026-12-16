@@ -21,6 +21,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   device sheet, and playing sleep sound never vetoes the night.
 
 ### Fixed
+- **The house no longer reads its own reports.** Every room's own
+  `occupied` sensor lives on the room's controller device inside the
+  room's area — and carries device class `occupancy`. Auto-discovery
+  claimed it as the room's presence source, so each room reported
+  *itself* measurably empty: the away clock ran forever, Eco setbacks
+  were earned from nothing, and a dark bedroom showed `Energiespar`
+  again (D-2026-128 nullified by its own output; D-2026-133). Own
+  entities are now reports, never evidence — discovery skips them
+  like it already skips helper groups; explicit assignments stay.
 - **Zero delay does not open the door to ignorance.** With
   `eco_delay_min` set to 0 ("set back the moment a witness reads
   empty"), the hypothetical Eco comparison read ignorance's missing
