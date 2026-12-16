@@ -94,7 +94,9 @@ one latch, and both only ever read measurements:
 The room's night gate (and its speakers) are a **veto, not a
 trigger**: they keep the night from beginning, they never have to.
 Once the room sleeps, the veto no longer bites — whoever switched on
-the radio at midnight has not opened a door back out.
+the radio at midnight has not opened a door back out. One exemption:
+a speaker may be declared a **sleep aid** (white noise, a sleep
+soundtrack) — it plays *for* sleep, so it never vetoes (D-2026-131).
 
 Release reads measurements too: a bed *measurably* empty for
 `sleep_release_min` (25) gives the room back to the house; otherwise

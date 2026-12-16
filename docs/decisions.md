@@ -4231,7 +4231,8 @@ mode - the fact pass sees it one tick stale, and it is no *room*
 veto). The room then does what Sleep always did - blackout, setback,
 dark quiet - alone; the rest of the house keeps its evening. The UI
 finally describes the gate stacks as what they have always been:
-a veto.
+a veto. White noise got its own truth: a speaker declared a **sleep
+aid** plays *for* sleep and is exempt from the veto entirely.
 
 **Verification.** `test_the_plan_engine_tucks_the_room_in` (window +
 silence, window's end wakes it), `test_a_brief_visit_does_not_tuck_in`
@@ -4239,4 +4240,6 @@ silence, window's end wakes it), `test_a_brief_visit_does_not_tuck_in`
 `test_the_playing_veto_delays_and_silence_tucks_in` (radio vetoes,
 silence counts from its end, a midnight veto no longer bites) and
 `test_getting_up_gives_the_room_back` (empty-bed release, Manual
-above the sleeping room, Follow-house back into the night).
+above the sleeping room, Follow-house back into the night) and
+`test_white_noise_is_a_sleep_aid_not_a_veto` (the sleep aid runs all
+evening and the room sleeps anyway).

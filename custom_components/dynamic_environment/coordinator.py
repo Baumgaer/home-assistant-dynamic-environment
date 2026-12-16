@@ -1494,12 +1494,21 @@ class DynamicEnvironmentCoordinator:
             self._sleep_clocks.pop(rt.area_id, None)
             return
         st = self.hass.states
+
         # the veto is the room's own silence only - the house-level
         # guards (a hand's Manual, an empty house) stand at the mode
-        # override, not here: the clock must keep the room's word
+        # override, not here: the clock must keep the room's word.
+        # A declared sleep aid plays *for* sleep (D-2026-131): white
+        # noise never vetoes the night
+        def _keeps_it_awake(entity: str) -> bool:
+            conf = area.entities.get(entity)
+            if conf is not None and conf.sleep_aid:
+                return False
+            s = st.get(entity)
+            return s is not None and s.state == "playing"
+
         veto = any(
-            (s := st.get(entity)) is not None and s.state == "playing"
-            for entity in area.role(ROLE_SPEAKER)
+            _keeps_it_awake(entity) for entity in area.role(ROLE_SPEAKER)
         ) or self._gates_hold(f"area:{rt.area_id}", area.sleep_gate, now)
         clocks = self._sleep_clocks.setdefault(rt.area_id, {})
 

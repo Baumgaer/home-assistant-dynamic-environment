@@ -560,6 +560,8 @@
     "role_outlet": "Steckdose",
     "entity_role_type_help": "Was dieses Gerät fürs Haus bedeutet — auto liest es vom Gerätetyp ab. Wähle „Leuchte“, wenn eine Leuchte an diesem Schalter hängt; „Steckdose“, wenn der Schalter in Wahrheit eine Steckdose ist; „keine Rolle“ macht selbst eine falsch deklarierte Lampe zum reinen Fakt.",
     "entity_speaker_hint": "Dieser Lautsprecher geht für Ansagen leiser und spricht Mitteilungen, die für diesen Raum ankommen.",
+    "sleep_aid": "Schlafmittel — Spielen heißt nicht Wachsein",
+    "sleep_aid_help": "Eine Weißes-Rauschen-Maschine oder ein Einschlaf-Soundtrack spielt FÜR den Schlaf: Solange sie spielt, legt sie kein Veto gegen die Auto-Nacht dieses Raums. Mitteilungen bleiben weiter beim Modus des Raums.",
     "entity_vacuum_hint": "Saugroboter laufen über die Etage — stell sie oben auf der Etagen-Karte ein, nicht hier.",
     "gone_devices": "{n} Geräte, die umgezogen sind",
     "gone_devices_help": "Diese Geräte wohnen nicht mehr in diesem Raum — in Home Assistant wurden sie einem anderen Bereich gegeben. Hier sind sie noch eingerichtet: Entferne sie, wenn das stimmt, oder gib ihnen in Home Assistant den alten Bereich zurück.",

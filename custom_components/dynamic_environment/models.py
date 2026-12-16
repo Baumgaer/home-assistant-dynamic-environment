@@ -240,6 +240,9 @@ class EntityConfig:
     #: what a cover *is* for the night rest — auto-discovered openings
     #: default to window, the entity dialog can turn one into a door
     kind: str = "window"
+    #: this speaker is a sleep aid (D-2026-131): white noise plays
+    #: *for* sleep — while it plays, it never vetoes the auto night
+    sleep_aid: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -801,6 +804,7 @@ _ENTITY_CONF_SCHEMA = vol.Schema(
         vol.Optional("light_type", default="main"): vol.In(LIGHT_TYPES),
         vol.Optional("zone", default=""): str,
         vol.Optional("kind", default="window"): vol.In(("window", "door")),
+        vol.Optional("sleep_aid", default=False): bool,
     }
 )
 
@@ -1333,6 +1337,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     light_type=c["light_type"],
                     zone=c["zone"],
                     kind=c["kind"],
+                    sleep_aid=bool(c["sleep_aid"]),
                 )
                 for eid, c in a[CONF_ENTITIES].items()
             },
@@ -1483,6 +1488,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "light_type": c.light_type,
                         "zone": c.zone,
                         "kind": c.kind,
+                        "sleep_aid": c.sleep_aid,
                     }
                     for eid, c in a.entities.items()
                 },

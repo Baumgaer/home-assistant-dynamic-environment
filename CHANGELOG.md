@@ -16,7 +16,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the empty bed has held its minutes, otherwise the window's own end
   does. The room's own conditions are now honestly what they always
   were — a **veto**, never a trigger — and the panel says so; all
-  three durations are configurable (D-2026-131).
+  three durations are configurable (D-2026-131). White-noise people
+  need not worry: a speaker can be declared a **sleep aid** on its
+  device sheet, and playing sleep sound never vetoes the night.
 
 ### Fixed
 - **The alarm outranks the typed hour.** A bedroom opening that

@@ -6648,3 +6648,28 @@ async def test_getting_up_gives_the_room_back(hass: HomeAssistant) -> None:
         clock.tick(timedelta(minutes=20))
         await coord.force_recompute()
         assert not room.auto_night and room.mode != "Sleep"
+
+
+async def test_white_noise_is_a_sleep_aid_not_a_veto(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-131: a white-noise machine plays for sleep - a speaker
+    declared a sleep aid never vetoes the auto night, no matter how
+    long it runs."""
+    raw = raw_for_test_house()
+    _auto_night_room(raw, sleep_fallback_min=30)
+    raw["areas"]["living_room"]["entities"] = {
+        "media_player.living_room": {"sleep_aid": True}
+    }
+    with frozen_clock("2026-06-15 22:35:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        room = coord.areas["living_room"]
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("media_player.living_room", "playing")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=35))  # half an hour of soft hissing
+        await coord.force_recompute()
+        assert room.auto_night and room.mode == "Sleep", [
+            "white noise is a sleep aid, not a witness of the living"
+        ]

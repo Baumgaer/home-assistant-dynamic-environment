@@ -4138,6 +4138,32 @@ class DynamicEnvironmentEditor extends HTMLElement {
           ),
         })
       );
+      // white noise plays for sleep, not against it (D-2026-131):
+      // a declared sleep aid never vetoes the auto night
+      const aidLabel = el("label", { class: "de-neg" });
+      aidLabel.title = this._t(
+        "editor.sleep_aid_help",
+        "A white-noise machine or sleep soundtrack plays FOR sleep: while it plays it never vetoes this room's auto night. Announcements still stay with the room's mode."
+      );
+      const aidBox = document.createElement("input");
+      aidBox.type = "checkbox";
+      aidBox.checked = !!conf.sleep_aid;
+      aidBox.addEventListener("change", () => {
+        if (aidBox.checked) conf.sleep_aid = true;
+        else delete conf.sleep_aid;
+        this._cfgDirty();
+      });
+      aidLabel.append(
+        aidBox,
+        document.createTextNode(
+          " " +
+            this._t(
+              "editor.sleep_aid",
+              "Sleep aid — playing is not being awake"
+            )
+        )
+      );
+      body.appendChild(aidLabel);
     } else if (ent.domain === "vacuum") {
       body.appendChild(
         el("p", {
