@@ -431,6 +431,10 @@ for (const needle of [
   "Room heating: the thermostats follow",
   "Cleaning of this room: the floor's robot",
   "Messages in this room",
+  // sub-blocks read as full headed sections, like on the floors (D-2026-139)
+  "Comfort ranges",
+  "Devices & roles",
+  "Before each attempt",
 ]) {
   if (!pageText.includes(needle)) {
     console.error(`FAIL: rendered page misses ${JSON.stringify(needle)}`);

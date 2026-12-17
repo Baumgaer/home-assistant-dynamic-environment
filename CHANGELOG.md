@@ -47,6 +47,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   before sleep (min)", "Quiet before sleep (min)" and "Bed empty
   before waking (min)" instead of "Silence tucks in after" and
   friends (D-2026-139).
+- **Sub-blocks are real sections now.** "Comfort ranges", "Devices &
+  roles", "Before each attempt", "Night rhythm", "Windows & doors",
+  "Wake times" and "Bed sides" carried a small uppercase caption
+  where the floor cards use a proper heading - icon, larger type and
+  a divider above. They all render as full sections now, and comfort
+  ranges got their heading in every controller, not just lighting
+  and blinds; the leftover caption style was deleted (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**

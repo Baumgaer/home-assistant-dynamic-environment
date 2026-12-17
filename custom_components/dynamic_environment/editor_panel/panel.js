@@ -292,8 +292,6 @@ details[open] > summary .de-caret { transform:none; }
   color:var(--secondary-text-color); }
 .de-sectionHelp { font-size:.86em; color:var(--secondary-text-color); margin:0 0 10px;
   max-width:70ch; }
-.de-subLabel { font-size:.78em; text-transform:uppercase; letter-spacing:.06em;
-  color:var(--secondary-text-color); margin:14px 0 4px; }
 
 /* field rows: label | control | explanation */
 .de-fieldRow { display:grid; grid-template-columns:200px minmax(0,340px) 1fr;
@@ -3530,12 +3528,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // asks before an attempt, how loudly and how far ahead — a room with
   // no message says nothing and leaves at once
   _announceBody(area) {
-    const box = document.createDocumentFragment();
-    box.appendChild(
-      el("div", {
-        class: "de-subLabel",
-        text: this._t("editor.cleaning_announce", "Before each attempt"),
-      })
+    const box = this._section(
+      "mdi:bullhorn-outline",
+      this._t("editor.cleaning_announce", "Before each attempt")
     );
     // defaults are not written — an untouched room stays silent in
     // entry.data, and an empty message is the whole announcement
@@ -4523,21 +4518,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
     area.night_up_at = area.night_up_at || "dawn";
     area.night_down_time = area.night_down_time || "22:00";
     area.night_up_time = area.night_up_time || "07:00";
-    box.appendChild(
-      el("div", {
-        class: "de-subLabel",
-        text: this._t("editor.night_rhythm_heading", "Night rhythm"),
-      })
+    const rhythm = this._section(
+      "mdi:weather-night",
+      this._t("editor.night_rhythm_heading", "Night rhythm"),
+      this._t(
+        "editor.night_rhythm_help",
+        "The times that define the night for this room. Blinds without their own schedule follow it; each window optionally does too."
+      )
     );
-    box.appendChild(
-      el("div", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.night_rhythm_help",
-          "The times that define the night for this room. Blinds without their own schedule follow it; each window optionally does too."
-        ),
-      })
-    );
+    box.appendChild(rhythm);
     const rhythmBox = el("div");
     const drawRhythm = () => {
       rhythmBox.replaceChildren();
@@ -4601,7 +4590,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     };
     drawRhythm();
-    box.appendChild(rhythmBox);
+    rhythm.appendChild(rhythmBox);
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
@@ -4618,12 +4607,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const box = document.createElement("div");
     const draw = () => {
       box.replaceChildren();
-      if (heading) box.appendChild(el("div", { class: "de-subLabel", text: heading }));
-      if (help) box.appendChild(el("div", { class: "de-fieldHelp", text: help }));
+      // headed openings get the same section look as every other block
+      let host = box;
+      if (heading) {
+        host = this._section("mdi:window-open-variant", heading, help || "");
+        box.appendChild(host);
+      }
       const list = area.windows.filter((w) => (onlyCoverless ? !w.cover : true));
       for (const w of list)
-        box.appendChild(this._openingRow(areaId, area, w, { withCover: onlyCoverless }));
-      box.appendChild(
+        host.appendChild(this._openingRow(areaId, area, w, { withCover: onlyCoverless }));
+      host.appendChild(
         button("mdi:plus " + this._t("editor.opening_add", "Add opening"), {
           class: "de-text",
           onclick: () => {
@@ -5329,14 +5322,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
             const groupAll = this._domainRoles(d, area, meta);
             const roleEntries = groupAll.filter(([, spec]) => spec.ui);
             if (roleEntries.length) {
-              body.appendChild(
-                el("div", {
-                  class: "de-subLabel",
-                  text: this._t("editor.roles_section", "Devices & roles"),
-                })
+              const rolesBox = this._section(
+                "mdi:tag-multiple-outline",
+                this._t("editor.roles_section", "Devices & roles"),
+                this._t(
+                  "editor.roles_section_help",
+                  "Which devices the controllers use for this room and which roles they take on."
+                )
               );
               for (const [role, spec] of roleEntries)
-                body.appendChild(this._roleRow(areaId, area, role, spec));
+                rolesBox.appendChild(this._roleRow(areaId, area, role, spec));
+              body.appendChild(rolesBox);
             }
             const overrideEntries = groupAll.filter(
               ([role, spec]) => !spec.ui && (area.roles?.[role] || []).length
@@ -5367,15 +5363,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
               body.appendChild(det);
             }
             if (specs.length) {
-              if (d === "lighting" || d === "shading")
-                body.appendChild(
-                  el("div", {
-                    class: "de-subLabel",
-                    text: this._t("editor.bounds_section", "Comfort ranges"),
-                  })
-                );
+              const boundsBox = this._section(
+                "mdi:sliders",
+                this._t("editor.bounds_section", "Comfort ranges"),
+                this._t(
+                  "editor.bounds_section_help",
+                  "The comfort ranges for lighting, shading, heating and cleaning of this room — each value overrides the global setting."
+                )
+              );
               for (const [name, spec] of specs)
-                body.appendChild(this._boundRow(area, name, spec));
+                boundsBox.appendChild(this._boundRow(area, name, spec));
+              body.appendChild(boundsBox);
             }
             // cleaning asks the household before every attempt (D-2026-94)
             if (d === "tasks") body.appendChild(this._announceBody(area));
@@ -5693,24 +5691,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     };
     drawWakes();
-    body.appendChild(
-      el(
-        "div",
-        { class: "de-col" },
-        el("div", {
-          class: "de-subLabel",
-          text: this._t("editor.wake_times", "Wake times"),
-        }),
-        el("div", {
-          class: "de-sectionHelp",
-          text: this._t(
-          "editor.wake_times_help",
-          "When this person's night ends — one entry per weekday group, each with a start and end time. Before the start time the night continues; after the end time it is definitively over. An alarm that has rung or an empty bed end the night earlier. The room warms up towards the end time."
-        ),
-        }),
-        wakeBox
+    const wakeSec = this._section(
+      "mdi:sun-clock",
+      this._t("editor.wake_times", "Wake times"),
+      this._t(
+        "editor.wake_times_help",
+        "When this person's night ends — one entry per weekday group, each with a start and end time. Before the start time the night continues; after the end time it is definitively over. An alarm that has rung or an empty bed end the night earlier. The room warms up towards the end time."
       )
     );
+    wakeSec.appendChild(wakeBox);
+    body.appendChild(wakeSec);
 
     body.appendChild(
       this._fieldRow(
@@ -5742,10 +5732,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
 
-    body.appendChild(el("div", { class: "de-subLabel", text: this._t("editor.bed_sides", "Bed sides") }));
-    body.appendChild(
-      el("div", { class: "de-sectionHelp", text: this._t("editor.bed_sides_help", "One occupancy sensor per bed half (for example under the mattress). This is how the integration recognises who is still asleep: if one person gets up, the room stays quiet and dim for the other.") })
+    const bedSec = this._section(
+      "mdi:bed-outline",
+      this._t("editor.bed_sides", "Bed sides"),
+      this._t("editor.bed_sides_help", "One occupancy sensor per bed half (for example under the mattress). This is how the integration recognises who is still asleep: if one person gets up, the room stays quiet and dim for the other.")
     );
+    body.appendChild(bedSec);
     p.bed_sides = p.bed_sides || [];
     p.bed_sides.forEach((b, bi) => {
       const row = document.createElement("div");
@@ -5782,9 +5774,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
           this._cfgDirty();
         }, this._t("editor.delete", "Delete"))
       );
-      body.appendChild(row);
+      bedSec.appendChild(row);
     });
-        body.appendChild(
+        bedSec.appendChild(
           button("mdi:plus " + this._t("editor.add_bed_side", "Add bed side"), {
             class: "de-text",
             onclick: () => {

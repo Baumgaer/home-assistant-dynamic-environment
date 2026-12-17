@@ -4530,4 +4530,11 @@ explanation, unlike every other section - each now opens with one
 plain sentence (`domain_helps.*`, `openings_help`, the shading
 section already had its own); and the bed-timing labels ("Silence
 tucks in after", "Rising releases after") were poetry without a
-unit - they are now "Quiet before sleep (min)" and friends.
+unit - they are now "Quiet before sleep (min)" and friends. The
+sub-blocks ("Comfort ranges", "Devices & roles", "Before each
+attempt", "Night rhythm", "Windows & doors", "Wake times", "Bed
+sides") still wore the small uppercase caption where the floor cards
+use icon, larger type and a divider - all of them render as proper
+sections now, comfort ranges got that heading in every controller
+rather than lighting and blinds only, and the caption style itself
+was deleted.
