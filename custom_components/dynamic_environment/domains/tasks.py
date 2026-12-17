@@ -305,7 +305,15 @@ class TasksController(DomainController):
                 # rides along (D-2026-140): 100 % is the robot's own
                 # word that this room is done — however small it was
                 progress = self._progress_for(cleaner) if cleaner else None
-                if progress is not None:
+                if progress is not None and (
+                    # the percentage only speaks for this run once the
+                    # run has lived under it (D-2026-140): the robot
+                    # that just came home may still carry its last
+                    # task's 100 when the next one leaves - a 100 read
+                    # in that carry-over would bless a drive-by as a
+                    # finished clean and bury its retry
+                    progress < FULL_PROGRESS or "progress" in run
+                ):
                     run["progress"] = max(run.get("progress", 0), progress)
             elapsed = now - run["start"]
             self.note(

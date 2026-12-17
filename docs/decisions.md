@@ -4586,7 +4586,11 @@ the Roborock-style `…_cleaning_progress` - its percentage is the
 robot's own proof: 100 % earns the run as finished however short it
 was, while a return below it stays the drive-by the attempt
 machinery retries; the running room's live percentage rides along on
-the queue and robot plan sensors (D-2026-138).
+the queue and robot plan sensors (D-2026-138). The sensor belongs to
+the robot, not to the run, and between tasks it may still carry the
+finished one's 100 - so a percentage only speaks for its run once the
+run has lived under it: readings count from the first sub-100
+observation, and a carry-over 100 blesses nothing.
 
 **Consequences.** `Rest after a run` in the editor means what it now
 does: a value for silent robots. The settle is deliberately not

@@ -17,7 +17,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the task, the cleaning percentage is the robot's own proof of a
   finished clean: 100 % earns a short real run as success instead of
   a misjudged drive-by, and the live percentage shows on the queue
-  and the robot's plan sensor (D-2026-140).
+  and the robot's plan sensor. A percentage only counts once the new
+  run has lived under it - the finished task's carried-over 100
+  certifies nothing and buries no retry (D-2026-140).
 - **The editor speaks to strangers now.** Every label and help text in
   the environment editor was rewritten: plain professional wording
   instead of developer shorthand, and **no direct address anywhere** —

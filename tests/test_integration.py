@@ -6574,6 +6574,165 @@ async def test_the_cleaning_percentage_proves_the_finished_clean(
         ), "the plan is through"
 
 
+async def test_a_carry_over_percentage_blesses_no_new_run(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-140: the progress sensor belongs to the robot, not to the
+    run — while the queue hands the next room over, it may still carry
+    the finished task's 100. That carry-over must neither ride on the
+    plan nor certify the new run: a drive-by that follows stays a
+    drive-by and keeps its retry."""
+    async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    reg.async_get_or_create(
+        "sensor",
+        "test",
+        "roomba-progress-uid",
+        suggested_object_id="roomba_cleaning_progress",
+        device_id=device.id,
+    )
+    progress = "sensor.roomba_cleaning_progress"
+    progress_attrs = {"device_class": "progress"}
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set(progress, "0", progress_attrs)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=0, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        # the first run finishes honestly at 100 % — and the sensor
+        # just stays there, as integrations do between tasks
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=1))
+        hass.states.async_set(progress, "100", progress_attrs)
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        assert tasks.next_attempt_for("cellar") is None, "run one is earned"
+
+        # run two leaves while the sensor still reads 100 — the carry-
+        # over is not the new run's word: the plan shows no percentage
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        # the study's booking is on — the owed retry stays its business
+        # (D-2026-94: a retry outlives nothing but its own calendar event)
+        hass.states.async_set("calendar.study_cleaning", "on")
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        rows = hass.states.get("sensor.dynamic_environment_cleaning_queue").attributes[
+            "queue"
+        ]
+        study = next(row for row in rows if row["area_id"] == "study")
+        assert "progress" not in study, "a 100 from the last task proves nothing"
+
+        # the drive-by comes back as itself: no blessing, its retry owed
+        clock.tick(timedelta(seconds=60))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        assert tasks.next_attempt_for("study") is not None, (
+            "the carry-over blessed nothing — the drive-by owes its retry"
+        )
+
+
+async def test_the_queue_walks_past_a_room_it_cannot_reach(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-140 asks it plainly: several rooms queued, one of them
+    shut off. The robot serves the reachable ones one by one, the shut
+    one stays in the queue with its one ask, and when the way opens it
+    gets its turn — the robot home meanwhile, waiting its rest out."""
+    start = async_mock_service(hass, "vacuum", "start")
+    push = async_mock_service(hass, "notify", "cellar_phone")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    door = "binary_sensor.door_cellar_hall"
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                cellar={
+                    "blocked_message": ("Robot stands before {room} — open the door")
+                },
+                edges=[{"sensor": door, "between": ["cellar", "hall"]}],
+                rooms={"study": _STUDY},
+                ready_min=0,
+            ),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        hass.states.async_set(door, "closed")
+
+        def queued() -> str:
+            return hass.states.get("sensor.dynamic_environment_cleaning_queue").state
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar", "study"]}, blocking=True
+        )
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert start and set(tasks._runs) == {"study"}, (
+            "the shut room is skipped, the reachable one served"
+        )
+        assert queued() == "Study → Cellar", "the shut room keeps its place"
+        push.clear()
+
+        # the study is cleaned properly — the robot comes home, the
+        # cellar is still shut, so nothing leaves
+        start.clear()
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        assert not start, "an unreachable room earns no dispatch"
+        assert queued() == "Cellar", "it waits in the queue, not in the dock's way"
+        assert not [c for c in push if "open the door" in str(c.data)], (
+            "the hand-queued entry waits silently — the ask belongs to bookings"
+        )
+
+        # the household opens the door — the queue hands it over
+        start.clear()
+        hass.states.async_set(door, "open")
+        await coord.force_recompute()
+        assert start and set(tasks._runs) == {"cellar"}, (
+            "the opened way takes the next turn, in queue order"
+        )
+
+
 # --------------------------- the robot's device shows its own plan (D-2026-138)
 
 
