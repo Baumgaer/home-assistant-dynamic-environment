@@ -18,6 +18,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   unchanged one ends the run. When the robot moves again the stumble
   is forgiven outright: its run keeps the stopwatch, the queue lane
   and the retry it never lost (D-2026-141).
+- **A blocked room now asks whoever sent the robot.** The
+  "cannot get in - open the way" message only answered for
+  calendar-booked rooms; a room queued by hand waited behind a shut
+  door in silence. It asks now alike: once per waiting episode, at
+  warning urgency, occupied rooms still never asking (D-2026-142).
 
 ### Fixed
 - **The preparation window no longer stumbles over its own lead.**

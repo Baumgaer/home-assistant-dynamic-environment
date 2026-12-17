@@ -3607,7 +3607,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         this._t("editor.blocked_message", "Announcement when unreachable"),
         this._t(
           "editor.blocked_message_help",
-          "Notification for when the robot cannot reach a scheduled room because access is blocked. It is sent once per attempt at warning urgency; {room} is replaced by the room name. Failed attempts and giving up are never announced."
+          "Notification for when the robot cannot reach a room because access is blocked - for booked rooms and hand-queued rooms alike. It is sent once per waiting episode at warning urgency; {room} is replaced by the room name. Failed attempts and giving up are never announced."
         ),
         el(
           "div",

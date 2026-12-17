@@ -450,7 +450,7 @@
     "prep_urgency": "Dringlichkeit",
     "prep_urgency_help": "Die Dringlichkeit der Ankündigung; welche Kanäle sie erreichen, richten sich nach den Benachrichtigungseinstellungen des aktiven Modus.",
     "blocked_message": "Ansage bei Unerreichbarkeit",
-    "blocked_message_help": "Benachrichtigung, wenn der Roboter einen geplanten Raum nicht erreichen kann, weil der Weg versperrt ist. Die Meldung erfolgt einmal pro Versuch mit Dringlichkeit „Warnung“; {room} wird durch den Raumnamen ersetzt. Fehlgeschlagene Versuche und Aufgabe werden nie angekündigt.",
+    "blocked_message_help": "Benachrichtigung, wenn der Roboter einen Raum nicht erreichen kann, weil der Weg versperrt ist – bei geplanten ebenso wie bei per Hand eingereihten Räumen. Die Meldung erfolgt einmal pro Wartephase mit Dringlichkeit „Warnung“; {room} wird durch den Raumnamen ersetzt. Fehlgeschlagene Versuche und Aufgabe werden nie angekündigt.",
     "blocked_message_ph": "Der Roboter kommt nicht in {room} – bitte Weg öffnen",
     "prep_lead": "Vorlauf (min)",
     "prep_lead_help": "Minuten zwischen Ankündigung und Start der Reinigung – Zeit, um den Boden freizuräumen. 0 startet direkt nach der Ankündigung.",

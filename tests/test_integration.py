@@ -6904,6 +6904,10 @@ async def test_the_queue_walks_past_a_room_it_cannot_reach(
             "the shut room is skipped, the reachable one served"
         )
         assert queued() == "Study → Cellar", "the shut room keeps its place"
+        asks = [c for c in push if "open the door" in str(c.data)]
+        assert len(asks) == 1, (
+            "the hand-queued room shut off asks its household too (D-2026-142)"
+        )
         push.clear()
 
         # the study is cleaned properly — the robot comes home, the
@@ -6919,7 +6923,7 @@ async def test_the_queue_walks_past_a_room_it_cannot_reach(
         assert not start, "an unreachable room earns no dispatch"
         assert queued() == "Cellar", "it waits in the queue, not in the dock's way"
         assert not [c for c in push if "open the door" in str(c.data)], (
-            "the hand-queued entry waits silently — the ask belongs to bookings"
+            "one ask per episode — the wait repeats, the message does not"
         )
 
         # the household opens the door — the queue hands it over

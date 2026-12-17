@@ -4642,3 +4642,32 @@ single error record — a swallowed exception is still an exception.
 What this round deliberately left open: the blocked-room ask still
 fires only for calendar-booked rooms, while hand-queued rooms wait
 silently — the user has not yet said whether that asymmetry is right.
+
+## D-2026-142 · A blocked room asks, whoever called the robot
+
+**Context.** D-2026-141 had ended with the one asymmetry its
+forensics surfaced: a shut-off room with a `blocked_message` asked
+its household to open the way - but only when a *calendar booking*
+was what held the robot there. A room queued by hand
+(`schedule_clean`, the dashboard button) waited out its shut door in
+silence, however long the wait ran. The gate dated from D-2026-70's
+"a hand-sent robot needs no ceremony" - yet the ask was never a
+ceremony. It is the one message the household can act on: the
+scheduler cannot open a door, whoever sent the robot can. Asked
+directly, the user's word was plain: asking makes sense.
+
+**Decision.** The blocked-room ask answers for every waiting room
+alike - booked or hand-queued. Nothing else about the ask changes:
+one ask per waiting episode rather than per tick, `warning` urgency,
+the room's own text with `{room}`, no text no ask. Occupied rooms
+still never ask - nobody wants a notification for their own presence
+- and the episode still ends with the dispatch, a re-arm or taking
+the room off the plan.
+
+**Consequences.** A hand-queued room behind a shut door now behaves
+like a booked one; the queue sensor was already showing it, the
+message only adds the push. The editor help for *Announcement when
+unreachable* now says "booked rooms and hand-queued rooms alike" and
+quotes the episode, not the attempt, as the ask's rhythm. The
+queue-walk test flipped its pin: the shut-off hand-queued room asks
+exactly once and then waits quietly.

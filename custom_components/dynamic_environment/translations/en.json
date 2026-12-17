@@ -450,7 +450,7 @@
     "prep_urgency": "Urgency",
     "prep_urgency_help": "The urgency of the notification; which channels receive it follows the notification settings of the active mode.",
     "blocked_message": "Announcement when unreachable",
-    "blocked_message_help": "Notification for when the robot cannot reach a scheduled room because access is blocked. It is sent once per attempt at warning urgency; {room} is replaced by the room name. Failed attempts and giving up are never announced.",
+    "blocked_message_help": "Notification for when the robot cannot reach a room because access is blocked - for booked rooms and hand-queued rooms alike. It is sent once per waiting episode at warning urgency; {room} is replaced by the room name. Failed attempts and giving up are never announced.",
     "blocked_message_ph": "The robot cannot get into {room} — please open the way",
     "prep_lead": "Preparation lead (min)",
     "prep_lead_help": "Minutes between notification and start of cleaning — time to clear the floor. 0 starts immediately after the notification.",

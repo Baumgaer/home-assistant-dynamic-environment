@@ -36,8 +36,9 @@ One house-wide scheduler, single lane (only one run at a time):
   run waits until it resumes. A closing *calendar event* does not
   interrupt a run in flight — the robot finishes what it started
   (D-2026-59).
-- A booked room the robot *cannot reach* — every passage into it shut
-  by doors or surrounded by people — is never driven into (D-2026-48).
+- A room the robot *cannot reach* — every passage into it shut
+  by doors or surrounded by people — is never driven into (D-2026-48),
+  booked or hand-queued alike (D-2026-142).
   It waits without burning an attempt; a room whose ``blocked_message``
   is set asks the household with that text once per waiting episode
   (D-2026-95, ``warning``; occupied rooms never ask). When a passage
@@ -443,10 +444,11 @@ class TasksController(DomainController):
                 continue
             if not self._reachable(area_id):
                 self.note(area_id, "not reachable — passages blocked by people or shut")
-                if not forced:
-                    # the household can open a door, the scheduler
-                    # cannot (D-2026-95) — ask once per episode
-                    await self._notify_blocked(area_id)
+                # the household can open a door, the scheduler cannot
+                # (D-2026-95) — ask once per episode, however the room
+                # came to be waiting: a hand-queued one wants its way
+                # opened just as much as a booked one (D-2026-142)
+                await self._notify_blocked(area_id)
                 continue  # every passage blocked or surrounded by people (D-2026-48)
             attempt = 1
             if owed:
@@ -994,16 +996,17 @@ class TasksController(DomainController):
             self.coord.note_learned(area_id, "clean_failed", 0.0)
 
     async def _notify_blocked(self, area_id: str) -> None:
-        """Ask the household to open the way (D-2026-95).
+        """Ask the household to open the way (D-2026-95/142).
 
-        A booked room the robot cannot reach — door shut, passage
-        surrounded — never gets driven into; it waits without burning
-        an attempt. A room whose ``blocked_message`` is set asks the
-        household with exactly that text (``{room}`` names the room):
-        once per waiting episode, not once per tick. No text, no ask —
-        the robot then simply waits. The episode ends with the
-        dispatch, an explicit intent or the booking; occupied rooms
-        never ask — nobody wants a notification for their own presence.
+        A room the robot cannot reach — door shut, passage surrounded
+        — never gets driven into; it waits without burning an attempt,
+        whether its booking or a hand sent it. A room whose
+        ``blocked_message`` is set asks the household with exactly
+        that text (``{room}`` names the room): once per waiting
+        episode, not once per tick. No text, no ask — the robot then
+        simply waits. The episode ends with the dispatch, an explicit
+        intent or the booking; occupied rooms never ask — nobody wants
+        a notification for their own presence.
         """
         if area_id in self._blocked_asks:
             return
