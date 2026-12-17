@@ -709,7 +709,7 @@ if (gate0.state !== undefined || gate0.is !== "playing") {
   process.exit(1);
 }
 for (const needle of [
-  "Sleep entry conditions", // the house gate is a stack now
+  "Conditions that delay Sleep mode", // the house gate is a stack now
   "Mode scripts", // house and rooms speak one word for their scripts
   "Room-specific configuration", // the room's cards hide under one head
   "no conditions", // a room without a night gate says so

@@ -1249,7 +1249,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       this._fieldRow(
         this._t("editor.weather", "Weather entity"),
-        this._t("editor.weather_help"),
+        this._t("editor.weather_help", "The weather determines whether sun shading makes sense: blinds do not lower when the sun is hidden behind clouds. The entity is found under Settings → Devices & Services."),
         this._entityPicker({
           value: g.weather_entity || "",
           domains: ["weather"],
@@ -1264,7 +1264,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       this._fieldRow(
         this._t("editor.security", "Alarm panel"),
-        this._t("editor.security_help"),
+        this._t("editor.security_help", "If an alarm system is available, state its status here: while armed, the house behaves as if nobody is there — even without presence sensors."),
         this._entityPicker({
           value: g.security_entity || "",
           domains: ["alarm_control_panel", "binary_sensor", "input_select"],
@@ -1303,6 +1303,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       [document.createTextNode(`${g.night_rest[0]}–${g.night_rest[1]}`)]
     );
     const body = card.body;
+    body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.night_help",
+          "The evening and night of the house: the night rest window, the shared night of all bedrooms and the conditions that delay the automatic Sleep mode."
+        ),
+      })
+    );
     const nightRow = document.createElement("div");
     nightRow.className = "de-fieldRow";
     nightRow.append(
@@ -1320,7 +1329,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
           this._cfgEdited();
         })
       ),
-      el("div", { class: "de-fieldHelp", text: this._t("editor.night_rest_help") })
+      el(
+        "div",
+        {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.night_rest_help",
+            "The time frame the house counts as night: within it rooms fall asleep automatically, blinds close for the night and speakers and messages turn quiet."
+          ),
+        }
+      )
     );
     body.appendChild(nightRow);
     // the house goes to bed with its bedrooms (D-2026-134): once only
@@ -1328,10 +1346,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // player in a room counts as a person, a sleep aid never does
     const houseNightRow = document.createElement("label");
     houseNightRow.className = "de-neg";
-    houseNightRow.title = this._t(
-          "editor.house_night_help",
-          "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. The house wakes again when the last sleeper gets up."
-        );
     const houseNightBox = document.createElement("input");
     houseNightBox.type = "checkbox";
     houseNightBox.checked = !!g.house_night;
@@ -1349,8 +1363,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     body.appendChild(houseNightRow);
     body.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.house_night_help",
+          "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. The house wakes again when the last sleeper gets up."
+        ),
+      })
+    );
+    body.appendChild(
       numberField(
-        this._t("editor.house_night_wake", "A watcher wakes the house after (min)"),
+        this._t("editor.house_night_wake", "House wakes after (min)"),
         this._t(
           "editor.house_night_wake_help",
           "How long someone must stay up outside the bedrooms before the house leaves Sleep again — long enough that a short walk through the hallway does not wake the house."
@@ -1370,26 +1393,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // the user's "Bedingungskonfigurator", since D-2026-111 the full
     // automation stack: And/Or/Not nest freely, State/Value/Time ask
     g.sleep_gate = g.sleep_gate || [];
-    body.appendChild(
-      el("div", {
-        class: "de-subLabel",
-        text: this._t("editor.sleep_gate", "Sleep entry conditions"),
-      })
+    const gateBox = this._section(
+      "mdi:power-sleep",
+      this._t("editor.sleep_gate", "Conditions that delay Sleep mode"),
+      this._t(
+        "editor.sleep_gate_help",
+        "Conditions that delay the automatic switch to Sleep mode — for example \"bedroom speaker = playing\" postpones Sleep until the playback ends. Conditions are combined with And, Or and Not; a manually chosen Sleep starts immediately."
+      )
     );
-    body.appendChild(
-      el("div", {
-        class: "de-fieldHelp",
-        text: this._t(
-          "editor.sleep_gate_help",
-          "Conditions that must be met before the house goes to Sleep — for example \"bedroom speaker = playing\" delays Sleep until the playback ends. Conditions are combined with And, Or and Not. Choosing Sleep manually starts immediately."
-        ),
-      })
-    );
-    body.appendChild(
+    gateBox.appendChild(
       this._condList(g.sleep_gate, {
         addLabel: this._t("editor.sleep_gate_add", "Add condition"),
       })
     );
+    body.appendChild(gateBox);
     return card;
   }
 
@@ -1425,7 +1442,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     card.body.appendChild(
       numberField(
         this._t("editor.manual_release", "Hand-held devices return after (h)"),
-        this._t("editor.manual_release_help"),
+        this._t("editor.manual_release_help", "How long a manually operated device remains under manual control at most. Usually it returns sooner: as soon as the automatic control would set the value the device already has, when the room's mode changes, or when the room becomes empty. 0 = the timer never returns devices on its own."),
         g.manual_release_h ?? 12,
         (v) => {
           g.manual_release_h = v;
@@ -2913,10 +2930,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
-        text: this._t(
-          "editor.passages_help",
-          "Doorways and passages between rooms, each monitored by a sensor. This is how the integration knows where people are moving — and a robot only starts when its route is clear. Rooms not listed here always count as reachable."
-        ),
+        text: this._t("editor.passages_help", "Doorways and passages between rooms, each monitored by a sensor. The vacuum robot plans its routes through these passages and only starts when its way is clear. Rooms not listed here always count as reachable."),
       })
     );
     for (const e of graph.edges) body.appendChild(this._passageRow(e));
@@ -3007,7 +3021,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     const sleepLabel = document.createElement("label");
     sleepLabel.className = "de-neg";
-    sleepLabel.title = this._t("editor.zone_sleep_help");
     const sleepBox = document.createElement("input");
     sleepBox.type = "checkbox";
     sleepBox.checked = !!zone.sleep;
@@ -3031,6 +3044,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }, this._t("editor.delete", "Delete"))
     );
     box.appendChild(head);
+    box.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.zone_sleep_help",
+          "Someone sleeps at this spot (sofa bed, for example). While the zone is occupied, the rest of the house stays as quiet and dim as at night."
+        ),
+      })
+    );
     box.appendChild(
       this._fieldRow(
         this._t("editor.zone_presence", "Presence"),
@@ -3270,11 +3292,20 @@ class DynamicEnvironmentEditor extends HTMLElement {
       this._t("editor.basics", "Basics"),
       [document.createTextNode(this._t(`editor.class_names.${cls}`, cls))]
     );
+    card.body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.basics_help",
+          "The type of this room and how it detects presence. Everything else is handled by the controllers below."
+        ),
+      })
+    );
     area.domains = area.domains || {};
     card.body.appendChild(
       this._fieldRow(
         this._t("editor.class", "Room type"),
-        this._t("editor.class_help"),
+        this._t("editor.class_help", "The room type determines how strongly the integration reacts. Inhabited = a room for longer stays (living room, bedroom, office) — the full program. Mixed = a room for quick visits (kitchen, bathroom) — it is only considered while in use. Transit = hallway, staircase — here only the lighting follows people passing through."),
         selectBox(
           meta.classes.map((c) => ({ id: c, label: this._t(`editor.class_names.${c}`, c) })),
           area.class || "inhabited",
@@ -3292,7 +3323,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       card.body.appendChild(
         numberField(
           this._t("editor.promote_after", "Count as live after (min)"),
-          this._t("editor.promote_after_help"),
+          this._t("editor.promote_after_help", "How long someone must be in a mixed room (kitchen, bathroom) before it is treated like a fully equipped living room — with full lighting and heating."),
           area.promote_after_min ?? meta.promote_after_min,
           (v) => {
             area.promote_after_min = v;
@@ -3304,7 +3335,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       card.body.appendChild(
         numberField(
           this._t("editor.demote_after", "Fall back after (min)"),
-          this._t("editor.demote_after_help"),
+          this._t("editor.demote_after_help", "How long after the last movement the room counts as empty again and the lighting switches off."),
           area.demote_after_min ?? meta.demote_after_min,
           (v) => {
             area.demote_after_min = v;
@@ -3393,24 +3424,29 @@ class DynamicEnvironmentEditor extends HTMLElement {
       el("p", {
         class: "de-sectionHelp",
         text: this._t(
-          "editor.room_gate_help",
-          "A veto, nothing more: as long as one of these conditions applies, the night rest of this room does not begin. Every opening and closing that follows the night rest waits, including the blackout. The night itself starts on its own — with the automatic sleep of this room or a time profile of the house."
+          "editor.room_night_help",
+          "When this room sleeps and wakes: the automatic sleep, how long the bed must be occupied or empty for it, and what can delay the night."
         ),
       })
     );
-    card.body.appendChild(
+    const roomGate = this._section(
+      "mdi:power-sleep",
+      this._t("editor.room_gate", "Conditions that delay this room's night"),
+      this._t(
+        "editor.room_gate_help",
+        "A veto, nothing more: as long as one of these conditions applies, the night rest of this room does not begin. Every opening and closing that follows the night rest waits, including the blackout. The night itself starts on its own — with the automatic sleep of this room or a time profile of the house."
+      )
+    );
+    roomGate.appendChild(
       this._condList(area.sleep_gate, {
         addLabel: this._t("editor.room_gate_add", "Add night condition"),
       })
     );
+    card.body.appendChild(roomGate);
     // the room goes to bed on its own (D-2026-131): a measured bed or
     // the room's plain silence tucks it in; the gate above is the veto
     const autoRow = document.createElement("label");
     autoRow.className = "de-neg";
-    autoRow.title = this._t(
-          "editor.auto_sleep_help",
-          "Within the night window the room falls asleep on its own: as soon as a bed has been recognised as occupied for a few minutes, or after half an hour of quiet with nothing playing and nothing blocking. When the bed is empty again for long enough, the room wakes up."
-        );
     const autoBox = document.createElement("input");
     autoBox.type = "checkbox";
     autoBox.checked = !!area.auto_sleep;
@@ -3426,6 +3462,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
     card.body.appendChild(autoRow);
+    card.body.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.auto_sleep_help",
+          "Within the night window the room falls asleep on its own: as soon as a bed has been recognised as occupied for a few minutes, or after half an hour of quiet with nothing playing and nothing blocking. When the bed is empty again for long enough, the room wakes up."
+        ),
+      })
+    );
     const setNight = (key, value) => {
       if (value === AREA_NIGHT_DEFAULTS[key]) delete area[key];
       else area[key] = value;
@@ -3717,10 +3762,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const retries = this._section(
           "mdi:restart",
           this._t("editor.floor_retries", "Failed attempts"),
-          this._t(
-          "editor.floor_retries_help",
-          "An attempt that produced no cleaning — blocked door, stuck robot — is repeated after a delay, up to the limit per booking. The cleaning intensity is decided by the robot itself."
-        )
+          this._t("editor.floor_retries_help", "An attempt that produced no cleaning — blocked door, stuck robot — is repeated after a delay, up to the limit per booking.")
         );
         const numInput = (key, min, max) => {
           const f = document.createElement("input");
@@ -3784,10 +3826,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         const roomsBox = this._section(
           "mdi:sofa-outline",
           this._t("editor.floor_rooms", "Rooms"),
-          this._t(
-          "editor.floor_rooms_help",
-          "Cleaning is scheduled per room. The announcement and preparation time before each attempt are set on the respective room card."
-        )
+          this._t("editor.floor_rooms_help", "All rooms of this floor — each card holds the room's complete settings: type and presence detection, mode scripts, night and the controllers with their devices, including the cleaning preparation.")
         );
         for (const areaId of rooms) roomsBox.appendChild(this._roomCard(areaId));
         body.appendChild(roomsBox);
@@ -4183,10 +4222,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       // white noise plays for sleep, not against it (D-2026-131):
       // a declared sleep aid never vetoes the auto night
       const aidLabel = el("label", { class: "de-neg" });
-      aidLabel.title = this._t(
-          "editor.sleep_aid_help",
-          "Marks this device as a sleep aid, for example a white-noise machine. While it plays, it does not prevent this room from falling asleep automatically. Announcements still follow the room's mode."
-        );
       const aidBox = document.createElement("input");
       aidBox.type = "checkbox";
       aidBox.checked = !!conf.sleep_aid;
@@ -4206,6 +4241,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       );
       body.appendChild(aidLabel);
+      body.appendChild(
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.sleep_aid_help",
+            "Marks this device as a sleep aid, for example a white-noise machine. While it plays, it does not prevent this room from falling asleep automatically. Announcements still follow the room's mode."
+          ),
+        })
+      );
     } else if (ent.domain === "vacuum") {
       body.appendChild(
         el("p", {
@@ -5679,7 +5723,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       this._fieldRow(
         this._t("editor.alarm", "Alarm clock"),
-        this._t("editor.alarm_help"),
+        this._t("editor.alarm_help", "If the alarm clock is available as an entity in Home Assistant — for example an app alarm — state it here: as soon as it rings, the night ends: blinds open and the heating increases."),
         this._entityPicker({
           value: p.alarm || "",
           domains: ["binary_sensor", "sensor", "switch", "input_boolean", "alarm_control_panel", "timer"],
@@ -5696,7 +5740,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       numberField(
         this._t("editor.alarm_snooze", "Alarm snooze (min)"),
-        this._t("editor.alarm_snooze_help"),
+        this._t("editor.alarm_snooze_help", "How long a ringing alarm is respected before the morning begins: the night lasts for these minutes from the first ring — possibly past the wake-up time — so the blinds do not open at the first alarm signal. 0 ends the night immediately with the alarm."),
         p.alarm_snooze_min ?? 0,
         (v) => {
           p.alarm_snooze_min = v;
@@ -5708,7 +5752,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
 
     body.appendChild(el("div", { class: "de-subLabel", text: this._t("editor.bed_sides", "Bed sides") }));
     body.appendChild(
-      el("div", { class: "de-sectionHelp", text: this._t("editor.bed_sides_help") })
+      el("div", { class: "de-sectionHelp", text: this._t("editor.bed_sides_help", "One occupancy sensor per bed half (for example under the mattress). This is how the integration recognises who is still asleep: if one person gets up, the room stays quiet and dim for the other.") })
     );
     p.bed_sides = p.bed_sides || [];
     p.bed_sides.forEach((b, bi) => {

@@ -19,6 +19,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the source of truth and was regenerated to match; the fallback texts
   compiled into the panel and compass scripts follow the catalogue
   (D-2026-139).
+- **Corrections from the first live read.** The sleep-gate section
+  now says what it does — *delaying* the automatic Sleep, never
+  gating a manual one —, room transitions are explained as the
+  robot's route check they are, "a watcher wakes the house" became a
+  plain "house wakes after", and the failed-attempts blurb dropped a
+  sentence about cleaning intensity that had nothing to do with
+  retries. Form was levelled too: "Night & quiet" and the room
+  basics gained their intro texts, the room's night card reads intro
+  plus headed veto section, and checkbox explanations (collective
+  night, automatic sleep, sleep zone, sleep aid) are visible below
+  the box instead of hiding in tooltips (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**

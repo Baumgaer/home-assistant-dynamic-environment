@@ -4489,3 +4489,19 @@ are what renders before translations load.
 **Tests.** `test_strings.py` pins the three-file mirror; the render
 drill-down needles follow the new copy; a sweep over every strings
 file and both JS catalogues asserts no address form survived.
+
+**Live review.** The first read on a live instance found what the
+sweep could not: descriptions that misstate behaviour - the sleep
+gate does not *admit* Sleep, it *delays* the automatic switch (a
+manual choice always starts at once), so the section became
+"Conditions that delay Sleep mode" / "Bedingungen zur
+Schlafmodusverzögerung"; passages do not tell the integration where
+people move - they tell the robot whether its route is clear. And
+gaps in the uniform form: "Night & quiet" had no intro while every
+other card had one; "Collective night", auto sleep, sleep zone and
+sleep aid hid their explanation in tooltips nobody hovers on on a
+phone; the room gate's help stood where its heading should be; one
+label invented a persona ("a watcher"). Three rules were added to
+the style: every card and every sub-block reads heading + intro,
+checkbox explanations are visible text below the box - tooltip-only
+help is invalid - and a label names the mechanism, never a mascot.
