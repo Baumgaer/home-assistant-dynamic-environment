@@ -28,6 +28,25 @@ Read-only commands are always allowed: `status`, `diff`, `log`, `show`, `blame`,
 Editing files is allowed; staging, committing or pushing is not. If it is unclear
 whether a command writes: ask first and name the command.
 
+## Releases: the bot versions, never the agent
+
+Releases are owned by **python-semantic-release** (`.github/workflows/auto-version.yml`):
+every push to `main` (or `beta`) reads the Conventional Commits since the last tag,
+stamps `manifest.json`, commits `"<version> [skip ci]"`, tags `v<version>`, and
+publishes the GitHub Release with the HACS zip.
+
+Agents must therefore:
+
+- Push **only** the `feat:`/`fix:`/`perf:` commits — nothing else, no version bump,
+  no tag, no `--follow-tags`. The bot creates the release from the pushed commits.
+- Never stamp `manifest.json` by hand and never create `v*` tags manually: the tag
+  makes the bot's "commits since last release" empty, and the `[skip ci]` in a head
+  commit makes Actions skip the whole push — the release silently never happens.
+- The manual path for a tag that already exists (hotfix, repair) is a
+  `workflow_dispatch` on `.github/workflows/release.yml` with the tag as input
+  (`gh workflow run release.yml -f tag=vX.Y.Z` or the Actions page) — it validates
+  tag ↔ manifest, runs the suite and publishes the release.
+
 ## Plan and documentation locations
 
 - **The plan** lives in [`docs/PLAN.md`](docs/PLAN.md). It is the single source of
