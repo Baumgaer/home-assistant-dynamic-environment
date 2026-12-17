@@ -386,7 +386,10 @@ positions …), fact **sensors** (`lux`, `occupied_for`, `away_in`,
 `clean_failed`). The house
 gets the mode select, the `cleaning_queue` sensor — the hand-scheduled
 rooms in the order they run —, the source sensor and a house diagnostics
-sensor that packs the whole state into one entity.
+sensor that packs the whole state into one entity. And every robot
+carries a **cleaning planned** sensor on its own device, beside the
+sensors the robot reports itself: the rooms that wait for exactly this
+machine.
 
 ## Rules: when the defaults aren't yours
 

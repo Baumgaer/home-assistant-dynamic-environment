@@ -270,6 +270,9 @@
       "cleaning_queue": {
         "name": "Cleaning Queue"
       },
+      "cleaner_plan": {
+        "name": "Cleaning planned"
+      },
       "diagnostics": {
         "name": "Diagnostics"
       },

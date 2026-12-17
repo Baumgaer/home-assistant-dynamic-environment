@@ -15,10 +15,12 @@ from homeassistant.components.sensor import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, DOMAIN_TASKS, MODE_MANUAL, MODE_REGISTRY
+from .const import DOMAIN, DOMAIN_TASKS, MODE_MANUAL, MODE_REGISTRY, ROLE_CLEANER
 from .coordinator import DynamicEnvironmentCoordinator
 from .domains.heating import LADDER_ORDER
 from .engine.timeutil import in_window, minutes_of
@@ -55,6 +57,16 @@ async def async_setup_entry(
                 AreaDiagnosticsSensor(coord, area_id),
             ]
         )
+    # every robot the floors name carries its own plan on its own device
+    # (D-2026-138), next to the sensors the robot reports itself
+    for cleaner in sorted(
+        {
+            floor.cleaner
+            for floor in coord.config.global_.floors.values()
+            if floor.cleaner
+        }
+    ):
+        entities.append(CleanerPlanSensor(coord, cleaner))
     async_precreate(hass, entry, "sensor", entities)
     async_add_entities(entities)
 
@@ -476,6 +488,68 @@ class CleaningQueueSensor(DEEntityBase, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         return {"queue": self._plan()}
+
+
+def _cleaner_device(hass: HomeAssistant, cleaner: str) -> dr.DeviceEntry | None:
+    """The robot's own device (D-2026-138), for an entity that should
+    live on it. Devices belong to one config entry each, so this goes
+    through ``Entity.device_entry`` — claiming the robot's identifiers
+    would only grow a same-named shadow device. None when the robot is
+    not registered yet; a reload attaches the plan later."""
+    entry = er.async_get(hass).async_get(cleaner)
+    if entry is None or entry.device_id is None:
+        return None
+    return dr.async_get(hass).async_get(entry.device_id)
+
+
+class CleanerPlanSensor(DEEntityBase, SensorEntity):
+    """What one robot still has on its schedule (D-2026-138): the
+    cleaning plan's entries that resolve to this cleaner — the rooms
+    running, preparing or queued for it — shown as the robot's own
+    "cleaning planned" sensor on the robot's device.
+
+    The house-wide ``…_cleaning_queue`` says what the household told
+    the robots; this one answers for a single machine: whoever stands
+    at the robot's card sees which rooms are waiting for it."""
+
+    _attr_icon = "mdi:robot-vacuum"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, cleaner: str) -> None:
+        slug = cleaner.split(".", 1)[-1]
+        super().__init__(
+            coord,
+            f"cleaner_plan:{cleaner}",
+            "cleaner_plan",
+            "cleaning",
+            "plan",
+            slug,
+        )
+        self._cleaner = cleaner
+        device = _cleaner_device(coord.hass, cleaner)
+        if device is not None:
+            self.device_entry = device
+
+    def _plan(self) -> list[dict]:
+        tasks = _tasks(self.coord)
+        if not tasks:
+            return []
+        return [
+            row
+            for row in tasks.cleaning_plan()
+            if self._cleaner in tasks.role(row["area_id"], ROLE_CLEANER)
+        ]
+
+    @property
+    def native_value(self) -> str:
+        plan = self._plan()
+        if not plan:
+            return "idle"
+        text = " → ".join(row["room"] for row in plan)
+        return (text[:252] + "…") if len(text) > 255 else text
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"cleaner": self._cleaner, "plan": self._plan()}
 
 
 def _live_reading(hass, entity_id: str) -> dict:

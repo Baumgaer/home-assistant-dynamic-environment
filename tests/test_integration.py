@@ -6325,6 +6325,69 @@ async def test_a_running_robot_gets_no_next_order(
         assert tasks._runs.get("study"), "the order arrived intact"
 
 
+# --------------------------- the robot's device shows its own plan (D-2026-138)
+
+
+async def test_the_robot_carries_its_own_plan(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-138: whoever stands at the robot's card sees which rooms
+    wait for it — the household's plan, filtered to this one machine,
+    lives as its own "cleaning planned" sensor on the robot's device."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    hass.states.async_set("vacuum.roomba", "docked")
+    planned = "sensor.dynamic_environment_cleaning_plan_roomba"
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=0, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        entry = reg.async_get(planned)
+        assert entry is not None and entry.device_id == device.id, [
+            "the robot's plan lives on the robot's device"
+        ]
+        assert hass.states.get(planned).state == "idle"
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        await coord.force_recompute()
+        assert start, "the cellar leaves"
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        await coord.force_recompute()
+        assert hass.states.get(planned).state == "Cellar → Study", [
+            "the plan this robot is told to run shows on its own card"
+        ]
+        assert [
+            row["state"] for row in hass.states.get(planned).attributes["plan"]
+        ] == [
+            "running",
+            "queued",
+        ]
+
+
 # ------------------------------------------- unknown is not absence (D-2026-128)
 
 

@@ -4436,3 +4436,27 @@ incident: a second room queued behind a run, the robot reporting
 docked while its `running` sensor is still on, the timer rest passing
 - and no order going out until the sensor falls. Deactivating the
 sensor gate fails it.
+
+## D-2026-138 · Each robot carries its own plan
+
+**Context.** The household's plan lived on one house-wide entity
+(D-2026-97): correct, but far from the machine. Standing at the
+robot's card - where its own "cleaning" and dock sensors already live -
+the question "what is this one still supposed to do?" had no answer.
+
+**Decision.** Every robot a floor names gets a **cleaning planned**
+sensor: the entries of `cleaning_plan()` whose room resolves to this
+cleaner (rooms share one robot, D-2026-59), in the plan's order,
+empty reads `idle`. It shows exactly what the hand queue shows -
+running, preparing, queued - scoped to the machine; the calendar's
+open bookings stay the house queue's exclusion, so the two entities
+never disagree. The entity lives on the robot's device through
+`Entity.device_entry`: HA scopes device identifiers per config entry,
+and a `DeviceInfo` claim of another integration's device grows a
+shadow device instead - a test proved it. The robot is discovered via
+its entity-registry device, never by guessing ids.
+
+**Tests.** `test_the_robot_carries_its_own_plan` registers a vacuum
+on a device, queues two rooms and asserts the plan state
+("Cellar → Study"), the per-entry states and the device attachment;
+attaching via shadow device or detaching fails it.

@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **Every robot now carries its own plan.** A **cleaning planned**
+  sensor sits on the robot's device, right beside its own "cleaning"
+  sensors: the rooms this machine is told to run — running first,
+  then preparing and queued, in order — `idle` when its schedule is
+  empty. The house-wide queue answers "what did the household say?",
+  the robot's sensor answers "what is waiting for *this* one"
+  (D-2026-138).
 - **The robot's own word outranks the landing timer.** When the
   cleaner's device carries a `running` binary sensor (Roborock and
   friends keep it on through the whole dock chore — dust-emptying,
