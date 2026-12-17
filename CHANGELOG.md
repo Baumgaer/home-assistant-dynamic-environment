@@ -5,6 +5,21 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Changed
+- **The editor speaks to strangers now.** Every label and help text in
+  the environment editor was rewritten: plain professional wording
+  instead of developer shorthand, and **no direct address anywhere** —
+  no "you", no "Sie" or "du" — every string reads as an impersonal
+  statement, in English and German alike. Terms were unified (one word
+  for floor, robot, blind), option labels referenced inside help texts
+  now read exactly as they appear on screen, and every configurable
+  field finally carries its own explanation — the section heads, the
+  device roles and the blind flags gained the help texts they never
+  had. The string catalogue in `scripts/gen_editor_strings.py` remains
+  the source of truth and was regenerated to match; the fallback texts
+  compiled into the panel and compass scripts follow the catalogue
+  (D-2026-139).
+
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**
   sensor sits on the robot's device, right beside its own "cleaning"

@@ -179,7 +179,7 @@ export function miniCompass(hass, { azimuth, sector, size = 84, t, onclick }) {
     class: "de-mini-compass",
     role: "button",
     tabindex: "0",
-    title: tt("editor.compass.title", "Which way does your façade face?"),
+    title: tt("editor.compass.title", "Which direction does the façade face?"),
   });
   if (onclick) {
     svg.addEventListener("click", onclick);
@@ -284,7 +284,7 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
   const needle = icon("mdi:navigation", "de-phone-needle");
   const readout = el("span", {
     class: "de-phone-read",
-    text: tt("editor.compass.phone_hint", "Point the top of the phone at the glass."),
+    text: tt("editor.compass.phone_hint", "Hold the top edge of the phone against the glass, as if photographing the window."),
   });
   const useBtn = el("button", {
     class: "de-chip",
@@ -392,10 +392,7 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
     running = true;
     samples.length = 0;
     sawEvent = false;
-    readout.textContent = tt(
-      "editor.compass.phone_hint",
-      "Point the top of the phone at the glass."
-    );
+    readout.textContent = tt("editor.compass.phone_hint", "Hold the top edge of the phone against the glass, as if photographing the window.");
     useBtn.disabled = true;
     window.addEventListener("deviceorientation", onOrient, true);
     window.addEventListener("deviceorientationabsolute", onOrient, true);
@@ -412,21 +409,15 @@ export function phoneCompassControl({ onHeading, onUse, tt = (k, fb) => fb } = {
         sensor = null; // no Generic Sensor API — events carry us
       }
     }
-    toggle.textContent = tt("editor.compass.phone_stop", "■ Stop");
+    toggle.textContent = tt("editor.compass.phone_stop", "Stop");
     // distinguish the two dead ends: a browser that stays silent vs. one
     // that reports orientation but has no north reference (no magnetometer
     // or the browser withholds it)
     firstSignal = setTimeout(() => {
       if (!running || smoothed != null) return;
       readout.textContent = sawEvent
-        ? tt(
-            "editor.compass.phone_nocompass",
-            "This browser reports movement but no north direction — your device likely has no compass (or the browser blocks it). Pick the direction below instead."
-          )
-        : tt(
-            "editor.compass.phone_nosignal",
-            "No compass signal from this device — allow sensor access for this site and hold the phone flat."
-          );
+        ? tt("editor.compass.phone_nocompass", "This browser reports movement but no north direction — either the device has no compass or the browser blocks it. Select the direction below instead.")
+        : tt("editor.compass.phone_nosignal", "No compass signal — allow sensor access for this page and hold the phone flat.");
       stop();
     }, 6000);
     // the dialog can close any time — then the listener has to leave too
@@ -480,7 +471,7 @@ function buildElevationDialog(card, current, onApply, close, tt = (k, fb) => fb)
       class: "de-sectionHelp",
       text: tt(
         "editor.elev_help",
-        "Shading is active only while the sun stands between these two heights — pick a preset or set the band yourself.",
+        "Sun shading only when the sun stands between these two elevations: the high summer sun often glares through windows, the low evening sun usually does not. Choose a preset or enter the values yourself.",
       ),
     }),
   );
@@ -523,11 +514,11 @@ function buildElevationDialog(card, current, onApply, close, tt = (k, fb) => fb)
 function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) => fb) {
   dialogHead(
     card,
-    tt("editor.compass.title", "Which way does your façade face?"),
+    tt("editor.compass.title", "Which direction does the façade face?"),
     tt(
-      "editor.compass.sub",
-      "Drag the needle or pick a direction — no compass needed. The arc shows the sun today at your location.",
-    ),
+        "editor.compass.sub",
+        "Drag the needle or select a direction — the arc shows today's sun path at the current location.",
+      ),
   );
 
   const lat = hass.config.latitude ?? 50;
@@ -703,7 +694,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
       class: "de-stepLabel",
       text: tt(
         "editor.compass.step_direction",
-        "1 · Which way does this wall face?",
+        "1 · Which direction does this wall face?",
       ),
     }),
   );
@@ -736,7 +727,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
     el("small", {
       text: tt(
         "editor.compass.capture",
-        "2 · How much of the wall counts as sun on the glass:",
+        "2 · Which part of the wall counts as sun-facing:",
       ),
     }),
     radioFn(45, halfWidth === 45),
@@ -745,9 +736,9 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
   const captureHelp = el("small", {
     class: "de-legend",
     text: tt(
-      "editor.compass.capture_help",
-      "Wide or angled glazing: choose “both wall sides”.",
-    ),
+        "editor.compass.capture_help",
+        "For wide or angled windows: select \"both wall sides\" so that the entire glass surface is taken into account.",
+      ),
   });
 
   // real phone compass: stand at the glass, point, the needle follows live
@@ -770,9 +761,9 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
         el("small", {
           class: "de-legend",
           text: tt(
-            "editor.compass.legend",
-            "Dashed arc: the sun's path today · dot: the sun right now · yellow wedge: the glass you chose (north is up).",
-          ),
+        "editor.compass.legend",
+        "Dashed arc: today's sun path · dot: current sun position · yellow sector: the selected area (north is up).",
+      ),
         }),
         el("small", { text: tt("editor.compass.hint", SUN_TRAVEL_HINT) }))),
   );

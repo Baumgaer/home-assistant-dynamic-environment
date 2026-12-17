@@ -712,7 +712,7 @@ for (const needle of [
   "Sleep entry conditions", // the house gate is a stack now
   "Mode scripts", // house and rooms speak one word for their scripts
   "Room-specific configuration", // the room's cards hide under one head
-  "night falls freely", // a room without a night gate says so
+  "no conditions", // a room without a night gate says so
   "Add condition", // the palette stands ready
 ]) {
   if (!pageText.includes(needle)) {
@@ -774,7 +774,7 @@ const pickBody = captureSheetEl(() => view._condPickSheet(() => {}));
 const pickText = pickBody ? pickBody.textContent : "";
 for (const needle of [
   "Pick a target",
-  "Rooms follow the house's floors",
+  "Rooms follow the floors in Home Assistant",
   "Time",
   "Attribute value",
   "Unassigned",
@@ -943,7 +943,7 @@ const paletteDrill = async () => {
     bad("crumb lost its way back");
   findPickRow(list, "Kitchen").dispatch("click");
   if (!list.textContent.includes("Covers")) bad("a room lost its categories");
-  if (!list.textContent.includes("All or any of them together"))
+  if (!list.textContent.includes("Whether all or at least one entity applies"))
     bad("a category lost its group question");
   const foldBoxOf = () => {
     const b = findFold(list, "Covers");
@@ -974,7 +974,7 @@ const paletteDrill = async () => {
   findPickRow(list3, "Kitchen").dispatch("click");
   const coversBand = findFold(list3, "Covers");
   const coversBox = list3.children[list3.children.indexOf(coversBand) + 1];
-  findPickRow(coversBox, "All or any of them together").dispatch("click");
+  findPickRow(coversBox, "Whether all or at least one entity applies").dispatch("click");
   if (
     !picked3 ||
     picked3.scope?.kind !== "area" ||

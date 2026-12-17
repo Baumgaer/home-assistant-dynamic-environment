@@ -4460,3 +4460,32 @@ its entity-registry device, never by guessing ids.
 on a device, queues two rooms and asserts the plan state
 ("Cellar → Study"), the per-entry states and the device attachment;
 attaching via shadow device or detaching fails it.
+
+## D-2026-139 · The editor copy speaks to strangers
+
+**Context.** The editor's strings grew over thirty rounds of live
+debugging, and it showed: sentences written as internal shorthand for
+one developer's machine ("what the hand asks", "night falls freely"),
+an informal tone mixed through half the German catalogue, and fields
+standing with a bare label and no explanation. Users who never saw a
+decision record could not decode it.
+
+**Decision.** Three rules for every UI string, pinned as a copy
+style: **(1) no direct address in any language** - no "you", no
+"Sie"/"du"/"dein"; help texts read as impersonal statements ("Wird ein
+Rollladen selbst bedient, pausiert die Automatik…"), never as commands
+to the reader. Object-referencing "sie" (they/it) stays legal.
+**(2) plain professional language** - describe what a setting does
+now, never the incident or doctrine behind it; one term per thing
+(floor, robot, blind), and option labels quoted inside help texts must
+read exactly as the select shows them. **(3) every configurable field
+carries label + help** - buttons, options, chips and counters stay
+bare. The catalogue in `scripts/gen_editor_strings.py` stays the
+source of truth for the `editor` block (it was regenerated from the
+strings after the rewrite and verified idempotent), and the fallback
+literals compiled into `panel.js`/`compass.js` must match it - they
+are what renders before translations load.
+
+**Tests.** `test_strings.py` pins the three-file mirror; the render
+drill-down needles follow the new copy; a sweep over every strings
+file and both JS catalogues asserts no address form survived.
