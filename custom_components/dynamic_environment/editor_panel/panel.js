@@ -1279,10 +1279,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       this._fieldRow(
         this._t("editor.security_armed", "Armed-away state"),
-        this._t(
-          "editor.security_armed_help",
-          "The alarm state that means the house is empty — usually called armed_away or armed_home. While it is active, the integration switches to Away or Sleep."
-        ),
+        this._t("editor.security_armed_help", "The alarm state that means the house is empty — usually armed_away. While it is active, the integration switches to Away or Sleep."),
         textInput(g.security_armed_state || "armed_away", (v) => {
           g.security_armed_state = v;
           this._cfgEdited();
@@ -3728,7 +3725,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         );
         basics.appendChild(
           this._fieldRow(
-            this._t("editor.floor_cleaner", "Vacuum for this floor"),
+            this._t("editor.floor_cleaner", "Vacuum robot for this floor"),
             this._t(
           "editor.floor_cleaner_help",
           "The vacuum robot that services this floor. If empty, the robot found on the floor is used automatically. A robot assigned to an individual room in older versions keeps serving only that room while the floor has no robot of its own."
@@ -4157,10 +4154,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       body.appendChild(
         this._fieldRow(
           this._t("editor.zone_light_type", "Light type"),
-          this._t(
-          "editor.light_type_help",
-          "The lamp type determines when and how brightly the integration switches it: Main = room lighting · Ambient = soft indirect light · Task = work light · Night = night light."
-        ),
+          this._t("editor.light_type_help", "The lamp type determines when and how brightly the integration switches it: Main light = normal room light · Ambient light = soft indirect light · Task light = work light · Night light = small night light."),
           selectBox(
             (meta.light_types || ["main", "ambient", "task", "night"]).map(
               (tp) => ({
@@ -4505,20 +4499,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
       box.appendChild(
         el("p", {
           class: "de-sectionHelp",
-          text: this._t(
-          "editor.shading_help",
-          "All blinds of this room appear here automatically. Enable sun shading for blinds that should lower in direct sun; enable night closing to close them at night. Open a blind to set its window, orientation and opening and closing times."
-        ),
+          text: this._t("editor.shading_help", "All blinds of this room appear here automatically. Enable sun shading for blinds that should lower in direct sun; enable Night rest to close them at night. Open a blind to set its window, orientation and opening and closing times."),
         })
       );
       if (!this._areaCovers(areaId, area).length) {
         box.appendChild(
           el("p", {
             class: "de-sectionHelp",
-            text: this._t(
-          "editor.shading_none",
-          "This room has no covers yet. Assign covers to the room in Home Assistant first."
-        ),
+            text: this._t("editor.shading_none", "This room has no blinds yet. Assign them to the room in Home Assistant first."),
           })
         );
       }
@@ -4559,10 +4547,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       rhythmBox.append(
         rowFor(
           this._t("editor.sched_down", "Close"),
-          this._t(
-          "editor.night_down_help",
-          "\"At dusk\" closes at the first twilight, \"When dark\" at the last daylight, \"Night rest\" when this room goes to sleep (mode Sleep, night gate clear), \"At time\" at the time entered beside it."
-        ),
+          this._t("editor.night_down_help", "\"At dusk\" closes at the first twilight, \"When dark\" at the last daylight, \"Night rest start\" when this room goes to sleep (mode Sleep, night gate clear), \"At time\" at the time entered beside it."),
           [
             { id: "dusk", label: this._t("editor.sched_dusk", "At dusk") },
             { id: "dark", label: this._t("editor.sched_dark", "When dark") },
@@ -4586,10 +4571,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ),
         rowFor(
           this._t("editor.sched_up", "Open"),
-          this._t(
-          "editor.night_up_help",
-          "\"At dawn\" opens at the first daylight, \"In the morning\" at real daylight, \"Night rest\" when this room wakes up, \"At time\" at the time entered beside it."
-        ),
+          this._t("editor.night_up_help", "\"At dawn\" opens at the first daylight, \"In the morning\" at real daylight, \"Night rest end\" when this room wakes up, \"At time\" at the time entered beside it."),
           [
             { id: "dawn", label: this._t("editor.sched_dawn", "At dawn") },
             {
@@ -4621,10 +4603,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     box.appendChild(
       el("p", {
         class: "de-sectionHelp",
-        text: this._t(
-          "editor.shade_rest_note",
-          "At night, every blind enabled for night closing follows its own schedule; sun shading is not required for that. In bedrooms, the morning opening waits for sleepers to wake."
-        ),
+        text: this._t("editor.shade_rest_note", "At night, every blind enabled for Night rest follows its own schedule; sun shading is not required for that. In bedrooms, the morning opening waits for sleepers to wake."),
       })
     );
     return box;
@@ -5006,7 +4985,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
       parts.push(
         this._fieldRow(
-          this._t("editor.shade_band", "Sun hours"),
+          this._t("editor.shade_band", "Sun elevation"),
           this._t(
           "editor.shade_band_help",
           "Shading only starts when the sun stands high enough to glare into the room. Set the limits here — the presets contain proven values."

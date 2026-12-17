@@ -4505,3 +4505,17 @@ label invented a persona ("a watcher"). Three rules were added to
 the style: every card and every sub-block reads heading + intro,
 checkbox explanations are visible text below the box - tooltip-only
 help is invalid - and a label names the mechanism, never a mascot.
+
+**Audit.** After that, every string was read against the code and
+the catalogue it sits in. Wrong claims fell out: the reheat lead is
+a *floor* for preheating (`max(learned, reheat_lead_min)`) and had
+been described as a cap; "armed_home" was suggested as a house-empty
+alarm state, which it is not; "protects hearing at night" was
+invented. Labels quoted inside helps must read exactly as displayed
+- that fixed "Leuchte", "Hauptlicht/Ambientelicht", "Bewohnt",
+"Night rest start/end" and the compass hint's leaked `at_least/
+at_most` keys. Terms were swept to one word per thing (Sonnenschutz,
+Reinigungskalender, Staubsaugerroboter, Eco-Tief, deep-eco,
+Transit/Durchgang only where the class or the hallway is meant),
+and a mislabelled bound ("Sun hours" for sun *elevation*, "Rücksicht-
+Absenkung" for a surcharge) was renamed.

@@ -416,7 +416,7 @@ for (const needle of [
   "Global configuration",
   "Ground",
   "Rooms without a floor",
-  "Vacuum for this floor",
+  "Vacuum robot for this floor",
   "Attic",
   "lighting",
   "Sensors & facts",

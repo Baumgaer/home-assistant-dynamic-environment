@@ -420,7 +420,7 @@
     "remove_area_confirm": "{area} aus Dynamic Environment entfernen? Die zugehörigen Entitäten werden entfernt.",
     "deleted_area": "Raum entfernt – Speichern wendet dies an.",
     "floors": "Etagen",
-    "floors_help": "Räume folgen den in Home Assistant zugewiesenen Etagen (Einstellungen → Bereiche, Beschriftungen & Etagen). Die Etagen-Karten enthalten den gemeinsamen Staubsaugerroboter, den Putzkalender und die Räume der Etage.",
+    "floors_help": "Räume folgen den in Home Assistant zugewiesenen Etagen (Einstellungen → Bereiche, Beschriftungen & Etagen). Die Etagen-Karten enthalten den gemeinsamen Staubsaugerroboter, den Reinigungskalender und die Räume der Etage.",
     "floor_none": "Räume ohne Etage",
     "floor_basics": "Grundlagen",
     "floor_basics_help": "Die Reinigung wird pro Etage organisiert: Ein Roboter versorgt alle Räume der Etage, die Zeitpläne gelten pro Raum.",
@@ -428,9 +428,9 @@
     "floor_retries_help": "Ein Versuch ohne Reinigungsergebnis – blockierte Tür, feststeckender Roboter – wird nach einer Verzögerung wiederholt, bis zum Limit pro Buchung.",
     "floor_rooms": "Räume",
     "floor_rooms_help": "Alle Räume dieser Etage – jede Karte enthält die komplette Konfiguration des Raums: Typ und Anwesenheitserkennung, Modus-Skripte, Nacht und die Regler mit ihren Geräten, inklusive der Reinigungsvorbereitung.",
-    "floor_cleaner": "Saugroboter für diese Etage",
+    "floor_cleaner": "Staubsaugerroboter für diese Etage",
     "floor_cleaner_help": "Der Staubsaugerroboter, der diese Etage versorgt. Ohne Angabe wird automatisch der auf der Etage gefundene Roboter verwendet. Einem einzelnen Raum aus älteren Versionen zugewiesene Roboter versorgen weiterhin nur diesen Raum, solange die Etage keinen eigenen Roboter hat.",
-    "floor_calendar": "Putzkalender",
+    "floor_calendar": "Reinigungskalender",
     "floor_calendar_help": "Die Reinigung läuft, während dieser Kalender eine aktive Veranstaltung hat. Ein Raum mit eigenem Kalender folgt stattdessen seinem Kalender.",
     "urgency_info": "Info",
     "urgency_warning": "Warnung",
@@ -480,7 +480,7 @@
     "controllers": "Regler",
     "controllers_help": "Jeder Regler kümmert sich um seine Geräte und Komfortbereiche in diesem Raum. Ein Regler öffnet sich für Details; sein Schalter deaktiviert ihn für diesen Raum.",
     "class": "Raumtyp",
-    "class_help": "Der Raumtyp bestimmt, wie stark die Integration reagiert. Wohnraum = Raum für längere Aufenthalte (Wohnzimmer, Schlafzimmer, Arbeitszimmer) – das volle Programm. Gemischt = Raum für kurze Besuche (Küche, Bad) – er wird nur bei Nutzung berücksichtigt. Durchgang = Flur, Treppe – hier folgt nur die Beleuchtung den vorbeigehenden Personen.",
+    "class_help": "Der Raumtyp bestimmt, wie stark die Integration reagiert. Bewohnt = Raum für längere Aufenthalte (Wohnzimmer, Schlafzimmer, Arbeitszimmer) – das volle Programm. Gemischt = Raum für kurze Besuche (Küche, Bad) – er wird nur bei Nutzung berücksichtigt. Transit = Flur, Treppe – hier folgt nur die Beleuchtung den vorbeigehenden Personen.",
     "class_names": {
       "inhabited": "Bewohnt",
       "mixed": "Gemischt",
@@ -527,7 +527,7 @@
       "window_contact": "Ein Fenstersensor wird normalerweise direkt am Fenster in der Liste „Fenster & Türen“ angelegt. Diese Rolle ist ein Auffangpfad: Wenn hier zugewiesen, pausiert die Sonnenschattierung in diesem Raum, solange das Fenster offen ist.",
       "door_contact": "Wie der Fenstersensor: normalerweise direkt an der Tür in der Öffnungsliste erfasst. Wenn hier zugewiesen, öffnen sich alle Rollläden des Raums vollständig, solange die Tür offen ist.",
       "thermostats": "Die Thermostate, die die Raumheizung mit Komfort-, Eco- und Nachttemperaturen anspricht.",
-      "cleaner": "Der Staubsaugerroboter für diesen Raum; er startet innerhalb der konfigurierten Putzzeiten.",
+      "cleaner": "Der Staubsaugerroboter für diesen Raum; er startet innerhalb der konfigurierten Reinigungszeiten.",
       "cleaning_calendar": "Optional: Ein zusätzlicher Kalender bestimmt den Start – während seiner Veranstaltungen wird gereinigt, unabhängig vom Zeitfenster. Ohne Angabe entscheidet nur das Zeitfenster.",
       "power_sensor": "Ungenutzte Alt-Rolle aus einer früheren Version. Der Eintrag kann gefahrlos gelöscht werden.",
       "contact": "Ungenutzte Alt-Rolle aus einer früheren Version. Der Eintrag kann gefahrlos gelöscht werden.",
@@ -544,7 +544,7 @@
     "zone_rooms": "Räume",
     "zone_rooms_help": "Die Räume, zu denen diese Zone gehört – die Zone erscheint in jedem ausgewählten Raum, zum Beispiel ein Tresen zwischen Küche und Wohnzimmer.",
     "zone_light_type": "Lichttyp",
-    "light_type_help": "Der Lampentyp bestimmt, wann und wie hell die Integration sie schaltet: Haupt = normales Raumlicht · Indirekt = weiches Umgebungslicht · Arbeit = Arbeitslicht · Nacht = kleines Nachtlicht.",
+    "light_type_help": "Der Lampentyp bestimmt, wann und wie hell die Integration sie schaltet: Hauptlicht = normales Raumlicht · Ambientelicht = weiches indirektes Licht · Arbeitslicht = Licht zum Arbeiten · Nachtlicht = kleines Nachtlicht.",
     "light_types": {
       "main": "Hauptlicht",
       "ambient": "Ambientelicht",
@@ -562,7 +562,7 @@
     "role_none": "keine Rolle — nur Fakt",
     "role_auto": "auto (nach Gerätetyp)",
     "role_outlet": "Steckdose",
-    "entity_role_type_help": "„Lampe“ wird gewählt, wenn an diesem Schalter eine Lampe hängt, „Steckdose“, wenn er tatsächlich eine Steckdose ist, und „keine Rolle“, wenn das Gerät nur Messwerte liefern soll.",
+    "entity_role_type_help": "„Leuchte“ wird gewählt, wenn an diesem Schalter eine Lampe hängt, „Steckdose“, wenn er tatsächlich eine Steckdose ist, und „keine Rolle“, wenn das Gerät nur Messwerte liefern soll.",
     "entity_speaker_hint": "Dieser Lautsprecher reduziert für Ansagen in diesem Raum die Lautstärke und kann Nachrichten vorlesen.",
     "sleep_aid": "Schlafhilfe – Wiedergabe ist keine Aktivität",
     "sleep_aid_help": "Markiert dieses Gerät als Schlafhilfe, zum Beispiel eine White-Noise-Maschine. Während es abspielt, verhindert es nicht das automatische Einschlafen dieses Raums. Ansagen richten sich weiterhin nach dem Modus des Raums.",
@@ -574,7 +574,7 @@
       "lamp_zone": "Zonenlampe",
       "cover_window": "Fenster",
       "cover_door": "Tür",
-      "thermostat": "Heizkörper",
+      "thermostat": "Thermostat",
       "speaker": "Lautsprecher",
       "switch": "Schalter",
       "outlet": "Steckdose",
@@ -602,7 +602,7 @@
     "zone_sleep_help": "An diesem Platz schläft jemand (zum Beispiel Schlafsofa). Solange die Zone belegt ist, bleiben andere Räume so ruhig und gedimmt wie nachts.",
     "add_zone": "Zone hinzufügen",
     "shading_help": "Alle Rollläden dieses Raums erscheinen hier automatisch. Sonnenschutz fährt Rollläden bei Sonne herunter; Nachtruhe schließt sie in der Nacht. In den Rollladen-Details werden Fenster, Himmelsrichtung sowie Öffnen- und Schließzeiten festgelegt.",
-    "shading_none": "Dieser Raum hat noch keine Beschattungen. Beschattungen müssen zuerst in Home Assistant dem Raum zugewiesen werden.",
+    "shading_none": "Dieser Raum hat noch keine Rollläden. Diese müssen zuerst in Home Assistant dem Raum zugewiesen werden.",
     "shade_flag": "Sonnenschutz",
     "shade_flag_help": "Dieser Rollladen liefert Sonnenschutz: Er fährt automatisch herunter, je nach Raumhelligkeit und Sonnenstand.",
     "night_flag": "Nachtruhe",
@@ -633,13 +633,13 @@
     "sun_az": "Az",
     "sun_here": "direkt beschienen",
     "sun_away": "nicht direkt beschienen",
-    "shade_band": "Sonnenzeit",
-    "shade_band_help": "Beschattung beginnt erst, wenn die Sonne hoch genug steht, um ins Rauminnere zu blenden. Die Grenzen werden hier festgelegt – die Vorgaben enthalten bewährte Werte.",
+    "shade_band": "Sonnenhöhe",
+    "shade_band_help": "Sonnenschutz beginnt erst, wenn die Sonne hoch genug steht, um ins Rauminnere zu blenden. Die Grenzen werden hier festgelegt – die Vorgaben enthalten bewährte Werte.",
     "shade_set": "Kompass…",
     "shade_change": "Ändern",
     "shade_anytime": "jede Sonnenhöhe",
     "shade_details": "Details",
-    "shade_pos": "Beschattungsposition (%)",
+    "shade_pos": "Sonnenschutz-Position (%)",
     "shade_pos_help": "Die Position, die dieser Rollladen bei voller Sonne einnimmt. Leer = der Wert des Raums.",
     "shade_vent": "Lüftungsposition (%)",
     "shade_vent_help": "Die Position beim Lüften des Fensters. Leer = die Lüftungsposition des Raums.",
@@ -651,7 +651,7 @@
     "pct_mirror_hint": "Dieses Gerät zählt von der offenen Seite – der Wert wird wie auf dem Dashboard angezeigt.",
     "shade_id": "Fenster-ID",
     "shade_id_help": "Der technische Name dieses Fensters (zum Beispiel für Automationen). Normalerweise wird hier nichts geändert.",
-    "shade_rest_note": "Nachts folgt jeder Rollladen mit aktiver Nachtschließung seinem eigenen Zeitplan; Sonnenschutz ist dafür nicht nötig. In Schlafzimmern wartet die Morgenöffnung auf das Aufwachen.",
+    "shade_rest_note": "Nachts folgt jeder Rollladen mit aktiver Nachtruhe seinem eigenen Zeitplan; Sonnenschutz ist dafür nicht nötig. In Schlafzimmern wartet die Morgenöffnung auf das Aufwachen.",
     "bounds_custom": "{n} angepasst",
     "count_zone_one": "1 Zone",
     "count_zones": "{n} Zonen",
@@ -659,7 +659,7 @@
     "count_windows": "{n} Fenster",
     "count_roles_one": "1 übersteuert",
     "count_roles": "{n} übersteuert",
-    "shading_none_short": "keine Beschattung aktiviert",
+    "shading_none_short": "kein Sonnenschutz aktiviert",
     "default_hint": "Standard: {value}",
     "promote_after": "Zählt als belebt nach (Min.)",
     "promote_after_help": "Wie lange jemand in einem gemischten Raum (Küche, Bad) anwesend sein muss, bevor er wie ein vollwertiger Wohnraum behandelt wird – mit voller Beleuchtung und Heizung.",
@@ -670,7 +670,7 @@
     "security": "Alarmanlage",
     "security_help": "Wenn eine Alarmanlage vorhanden ist, wird ihr Status hier angegeben: Während die Anlage scharf ist, verhält sich das Haus als wäre niemand da – auch ohne Präsenzsensoren.",
     "security_armed": "Scharf-Status (weg)",
-    "security_armed_help": "Der Alarmzustand, der leeres Haus bedeutet – üblicherweise armed_away oder armed_home. Während er aktiv ist, wechselt die Integration in Abwesend oder Schlafen.",
+    "security_armed_help": "Der Alarmzustand, der ein leeres Haus bedeutet – üblicherweise armed_away. Während er aktiv ist, wechselt die Integration zu Abwesend oder Schlafen.",
     "night_rest": "Nachtruhe",
     "night_rest_help": "Das Zeitfenster, in dem das Haus als Nacht gilt: Innerhalb dieses Zeitraums schlafen Räume automatisch ein, Rollläden schließen nachts und Lautsprecher sowie Meldungen werden leise.",
     "house_night": "Gemeinsame Nacht",
@@ -825,7 +825,7 @@
     "save_failed": "Speichern fehlgeschlagen.",
     "err_config_load": "Konfiguration konnte nicht geladen werden.",
     "bounds_section": "Komfortwerte",
-    "bounds_section_help": "Die Komfortbereiche von Beleuchtung, Beschattung, Heizung und Reinigung für diesen Raum – jeder Wert überschreibt die globale Einstellung.",
+    "bounds_section_help": "Die Komfortbereiche von Beleuchtung, Sonnenschutz, Heizung und Reinigung für diesen Raum – jeder Wert überschreibt die globale Einstellung.",
     "roles_section": "Geräte & Rollen",
     "roles_section_help": "Welche Geräte die Regler in diesem Raum nutzen und welche Rollen sie dabei übernehmen.",
     "overrides_section": "{n} Übersteuerungen",
@@ -836,17 +836,17 @@
     "kind_window": "Fenster",
     "kind_door": "Tür",
     "opening_contact": "Kontakt-Sensor",
-    "opening_contact_help": "Der Fenster- oder Türsensor, der zu dieser Öffnung gehört: Während er offen meldet, pausiert die Beschattung an diesem Fenster und die Heizung des Raums reduziert.",
+    "opening_contact_help": "Der Fenster- oder Türsensor, der zu dieser Öffnung gehört: Während er offen meldet, pausiert der Sonnenschutz an diesem Fenster und die Heizung des Raums reduziert.",
     "opening_contact_ph": "Melder dieser Öffnung…",
     "opening_cover_ph": "ihr Rollladen…",
     "opening_add": "Öffnung hinzufügen",
     "elev_title": "Sonnenstand · Höhe",
-    "elev_sub": "Ein Kurzweg für Blend- und Beschattungsregeln",
+    "elev_sub": "Ein Kurzweg für Blend- und Sonnenschutzregeln",
     "elev_help": "Sonnenschutz nur wenn die Sonne zwischen diesen beiden Höhenwinkeln steht: Die hohe Sommersonne blendet oft durchs Fenster, die tiefe Abendsonne meist nicht. Es stehen Vorgaben bereit; die Werte lassen sich auch frei eintragen.",
     "elev_presets": "Vorlagen:",
     "elev_from": "von (°)",
     "elev_to": "bis (°)",
-    "elev_tip": "Tipp: 0–20° ist die tief stehende Sonne, die blendet – dagegen helfen Beschattungsregeln am besten.",
+    "elev_tip": "Tipp: 0–20° ist die tief stehende Sonne, die blendet – dagegen helfen Sonnenschutzregeln am besten.",
     "elev_preset": {
       "winter": "Tiefer Winter / Abendsonne",
       "midyear": "Frühjahr / Herbst",
@@ -872,7 +872,7 @@
     "compass": {
       "title": "In welche Richtung zeigt die Fassade?",
       "sub": "Die Nadel ziehen oder eine Richtung wählen – der Bogen zeigt den heutigen Sonnenpfad am aktuellen Standort.",
-      "hint": "Die Sonne wandert auf dem Kompass von Osten (rechts) über Süden (unten) nach Westen (links). Sektoren, die über Nord hinausreichen, werden automatisch als ODER-Bedingung erstellt (at_least/at_most).",
+      "hint": "Die Sonne wandert auf dem Kompass von Osten (rechts) über Süden (unten) nach Westen (links). Sektoren, die über Nord hinausreichen, werden automatisch als ODER-Bedingung erstellt.",
       "step_direction": "1 · In welche Richtung zeigt diese Wand?",
       "capture": "2 · Welcher Teil der Wand gilt als besonnt:",
       "capture_help": "Bei breiten oder schrägen Fenstern: „beide Wandseiten“ wählen, damit die gesamte Glasfläche berücksichtigt wird.",
@@ -925,22 +925,22 @@
       },
       "consideration_dim_pct": {
         "label": "Rücksicht-Helligkeit",
-        "help": "Helligkeit während der Schlafschonung in Prozent: Solange jemand schläft, bleiben Lampen auf diesem Wert."
+        "help": "Helligkeit in Prozent, die Lampen behalten, solange jemand in diesem Raum schläft."
       },
       "transit_dim_frac": {
-        "label": "Durchgangs-Lichtpegel",
+        "label": "Helligkeit im Durchgang (Anteil)",
         "help": "Der Anteil der normalen Flurhelligkeit beim Gehen durch den Raum (0,4 = 40 %). Flure werden nur so hell wie zum Gehen nötig."
       },
       "shade_position": {
-        "label": "Beschattungsposition",
+        "label": "Sonnenschutz-Position",
         "help": "Die Standardposition der Rollläden gegen die Sonne – ein mittlerer Wert erhält die Sicht und reduziert Blendung."
       },
       "shade_lux_min": {
-        "label": "Beschattung ab",
+        "label": "Sonnenschutz ab",
         "help": "Unter dieser Raumhelligkeit in Lux gibt es keinen Sonnenschutz."
       },
       "shade_lux_max": {
-        "label": "Beschattung voll ab",
+        "label": "Sonnenschutz voll ab",
         "help": "Oberhalb dieser Raumhelligkeit in Lux nimmt der Rollladen die Abschattungsposition vollständig ein; dazwischen arbeitet er anteilig."
       },
       "night_blind_position": {
@@ -965,7 +965,7 @@
       },
       "eco_deep_min": {
         "label": "Eco-Tief nach",
-        "help": "Die Abwesenheitsminuten, nach denen der Raum auf Tiefer Eco wechselt."
+        "help": "Die Abwesenheitsminuten, nach denen der Raum auf Eco-Tief wechselt."
       },
       "quick_trip_min": {
         "label": "Kurz-Weg-Fenster",
@@ -992,7 +992,7 @@
         "help": "Die Mindesttemperatur, die immer gehalten wird – auch bei längerer Abwesenheit friert nichts ein."
       },
       "consideration_delta": {
-        "label": "Rücksicht-Absenkung",
+        "label": "Rücksicht-Zuschlag",
         "help": "Der Temperaturzuschlag in °C über dem Eco-Modus, solange jemand im Raum schläft."
       },
       "window_open_wait_min": {
@@ -1008,8 +1008,8 @@
         "help": "Die Minuten, die das Haus leer sein muss, bevor die Heizung zurückfährt – kurze Abwesenheiten lösen nichts aus."
       },
       "reheat_lead_min": {
-        "label": "Vorheiz-Vorlauf",
-        "help": "Der frühzeitigste Start des Vorheizens in Minuten vor der erwarteten Rückkehr (0 = nur das gelernte Heizverhalten nutzen). Der Wert kann das Vorheizen verzögern, nie vorziehen."
+        "label": "Vorheiz-Vorlauf (min)",
+        "help": "Es wird mindestens so viele Minuten vor der erwarteten Rückkehr vorgeheizt (0 = nur dem gelernten Heizverhalten vertrauen)."
       },
       "max_runtime": {
         "label": "Max. Laufzeit",
@@ -1021,7 +1021,7 @@
       },
       "notify_volume_max_pct": {
         "label": "Max. Ansage-Lautstärke",
-        "help": "Über diese Lautstärke steigen Ansagen nicht – schützt nachts das Gehör."
+        "help": "Über diese Lautstärke steigen Ansagen nicht, auch wenn die Ansage-Lautstärke höher eingestellt ist."
       },
       "max_announce_per_hour": {
         "label": "Ansagen pro Stunde",

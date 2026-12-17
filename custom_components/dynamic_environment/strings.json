@@ -428,7 +428,7 @@
     "floor_retries_help": "An attempt that produced no cleaning — blocked door, stuck robot — is repeated after a delay, up to the limit per booking.",
     "floor_rooms": "Rooms",
     "floor_rooms_help": "All rooms of this floor — each card holds the room's complete settings: type and presence detection, mode scripts, night and the controllers with their devices, including the cleaning preparation.",
-    "floor_cleaner": "Vacuum for this floor",
+    "floor_cleaner": "Vacuum robot for this floor",
     "floor_cleaner_help": "The vacuum robot that services this floor. If empty, the robot found on the floor is used automatically. A robot assigned to an individual room in older versions keeps serving only that room while the floor has no robot of its own.",
     "floor_calendar": "Cleaning calendar",
     "floor_calendar_help": "Cleaning runs while this calendar has an active event. A room with its own calendar follows that calendar instead.",
@@ -544,7 +544,7 @@
     "zone_rooms": "Rooms",
     "zone_rooms_help": "The rooms this zone belongs to. The zone appears in each selected room — for example a counter between kitchen and living room.",
     "zone_light_type": "Light type",
-    "light_type_help": "The lamp type determines when and how brightly the integration switches it: Main = room lighting · Ambient = soft indirect light · Task = work light · Night = night light.",
+    "light_type_help": "The lamp type determines when and how brightly the integration switches it: Main light = normal room light · Ambient light = soft indirect light · Task light = work light · Night light = small night light.",
     "light_types": {
       "main": "Main light",
       "ambient": "Ambient light",
@@ -601,10 +601,10 @@
     "zone_sleep": "Sleep zone",
     "zone_sleep_help": "Someone sleeps at this spot (sofa bed, for example). While the zone is occupied, the rest of the house stays as quiet and dim as at night.",
     "add_zone": "Add zone",
-    "shading_help": "All blinds of this room appear here automatically. Enable sun shading for blinds that should lower in direct sun; enable night closing to close them at night. Open a blind to set its window, orientation and opening and closing times.",
-    "shading_none": "This room has no covers yet. Assign covers to the room in Home Assistant first.",
+    "shading_help": "All blinds of this room appear here automatically. Enable sun shading for blinds that should lower in direct sun; enable Night rest to close them at night. Open a blind to set its window, orientation and opening and closing times.",
+    "shading_none": "This room has no blinds yet. Assign them to the room in Home Assistant first.",
     "shade_flag": "Sun shading",
-    "shade_flag_help": "This blind provides sun protection: it lowers automatically based on room brightness and sun position.",
+    "shade_flag_help": "This blind takes part in sun shading: it lowers automatically based on room brightness and sun position.",
     "night_flag": "Night rest",
     "night_flag_help": "This blind closes at night, following the room's schedule — or its own, if configured below.",
     "sched_down": "Close",
@@ -619,8 +619,8 @@
     "sched_time": "At time",
     "night_rhythm_heading": "Night rhythm",
     "night_rhythm_help": "The times that define the night for this room. Blinds without their own schedule follow it; each window optionally does too.",
-    "night_down_help": "\"At dusk\" closes at the first twilight, \"When dark\" at the last daylight, \"Night rest\" when this room goes to sleep (mode Sleep, night gate clear), \"At time\" at the time entered beside it.",
-    "night_up_help": "\"At dawn\" opens at the first daylight, \"In the morning\" at real daylight, \"Night rest\" when this room wakes up, \"At time\" at the time entered beside it.",
+    "night_down_help": "\"At dusk\" closes at the first twilight, \"When dark\" at the last daylight, \"Night rest start\" when this room goes to sleep (mode Sleep, night gate clear), \"At time\" at the time entered beside it.",
+    "night_up_help": "\"At dawn\" opens at the first daylight, \"In the morning\" at real daylight, \"Night rest end\" when this room wakes up, \"At time\" at the time entered beside it.",
     "sched_down_help": "When the blind closes at night. \"Follow the room\" uses the room's schedule; \"At time\" uses the time entered next to it.",
     "sched_wake_help": "Bedroom mornings wait: the blind does not open while someone might still be asleep. It opens when the alarm ends, the bed is empty, or the wake-up time has passed.",
     "cover_dir_label": "Position counts",
@@ -633,7 +633,7 @@
     "sun_az": "az",
     "sun_here": "directly sunlit",
     "sun_away": "not directly sunlit",
-    "shade_band": "Sun hours",
+    "shade_band": "Sun elevation",
     "shade_band_help": "Shading only starts when the sun stands high enough to glare into the room. Set the limits here — the presets contain proven values.",
     "shade_set": "Compass…",
     "shade_change": "Change",
@@ -651,7 +651,7 @@
     "pct_mirror_hint": "This device counts from the open side — the value is shown as on the dashboard.",
     "shade_id": "Window id",
     "shade_id_help": "The technical name of this window (for automations, for example). Normally nothing is changed here.",
-    "shade_rest_note": "At night, every blind enabled for night closing follows its own schedule; sun shading is not required for that. In bedrooms, the morning opening waits for sleepers to wake.",
+    "shade_rest_note": "At night, every blind enabled for Night rest follows its own schedule; sun shading is not required for that. In bedrooms, the morning opening waits for sleepers to wake.",
     "bounds_custom": "{n} adjusted",
     "count_zone_one": "1 zone",
     "count_zones": "{n} zones",
@@ -670,7 +670,7 @@
     "security": "Alarm panel",
     "security_help": "If an alarm system is available, state its status here: while armed, the house behaves as if nobody is there — even without presence sensors.",
     "security_armed": "Armed-away state",
-    "security_armed_help": "The alarm state that means the house is empty — usually called armed_away or armed_home. While it is active, the integration switches to Away or Sleep.",
+    "security_armed_help": "The alarm state that means the house is empty — usually armed_away. While it is active, the integration switches to Away or Sleep.",
     "night_rest": "Night rest",
     "night_rest_help": "The time frame the house counts as night: within it rooms fall asleep automatically, blinds close for the night and speakers and messages turn quiet.",
     "house_night": "Collective night",
@@ -872,7 +872,7 @@
     "compass": {
       "title": "Which direction does the façade face?",
       "sub": "Drag the needle or select a direction — the arc shows today's sun path at the current location.",
-      "hint": "The sun moves across the compass from east (right) through south (bottom) to west (left). Sectors extending past north are created automatically as an OR condition (at_least/at_most).",
+      "hint": "The sun moves across the compass from east (right) through south (bottom) to west (left). Sectors extending past north are created automatically as an OR condition.",
       "step_direction": "1 · Which direction does this wall face?",
       "capture": "2 · Which part of the wall counts as sun-facing:",
       "capture_help": "For wide or angled windows: select \"both wall sides\" so that the entire glass surface is taken into account.",
@@ -925,10 +925,10 @@
       },
       "consideration_dim_pct": {
         "label": "Consideration light level",
-        "help": "Brightness during sleep consideration in percent: as long as someone is sleeping, lamps stay at this level."
+        "help": "Brightness in percent that lamps keep while someone is sleeping in this room."
       },
       "transit_dim_frac": {
-        "label": "Passage light level",
+        "label": "Transit light level",
         "help": "The share of normal hallway brightness when passing through (0.4 = 40 %). Hallways are only lit as much as needed to walk through."
       },
       "shade_position": {
@@ -965,7 +965,7 @@
       },
       "eco_deep_min": {
         "label": "Deep-eco after",
-        "help": "The minutes of absence after which the room switches to deep eco."
+        "help": "The minutes of absence after which the room switches to deep-eco."
       },
       "quick_trip_min": {
         "label": "Quick-trip window",
@@ -1008,8 +1008,8 @@
         "help": "How long the heating waits after the window closes before it heats up again."
       },
       "reheat_lead_min": {
-        "label": "Reheat lead floor",
-        "help": "The earliest start of pre-heating, in minutes before the expected return (0 = use only the learned heating behaviour). The value can delay pre-heating, never bring it forward."
+        "label": "Preheat lead (min)",
+        "help": "Preheating happens at least this many minutes before the expected return (0 = trust only the learned heating behaviour)."
       },
       "max_runtime": {
         "label": "Max runtime",
@@ -1021,7 +1021,7 @@
       },
       "notify_volume_max_pct": {
         "label": "Maximum announce volume",
-        "help": "Announcements never exceed this volume — protects hearing at night."
+        "help": "Announcements never exceed this volume, even if the announce volume is set higher."
       },
       "max_announce_per_hour": {
         "label": "Announcements per hour",

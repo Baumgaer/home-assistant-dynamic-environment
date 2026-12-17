@@ -30,6 +30,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   plus headed veto section, and checkbox explanations (collective
   night, automatic sleep, sleep zone, sleep aid) are visible below
   the box instead of hiding in tooltips (D-2026-139).
+- **Every string audited against the code.** Wrong statements were
+  corrected — the preheat lead is a minimum for preheating, not a
+  cap; the empty-house alarm example is `armed_away` only — and so
+  were misnomers ("Sun hours" for sun elevation, "Rücksicht-
+  Absenkung" for a temperature surcharge). Help texts now quote
+  option and field labels exactly as shown, and one term per thing
+  holds across both languages (Sonnenschutz, Reinigungskalender,
+  deep-eco/Eco-Tief) (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**
