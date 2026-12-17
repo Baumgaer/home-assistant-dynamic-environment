@@ -4598,3 +4598,47 @@ configurable - it guards an integration quirk, not a household
 preference. The three new tests pin the handover without the timer,
 the settle against the late chore, and the percentage against the
 stopwatch.
+
+## D-2026-141 · Cleaning is what the household lives, not what the dock reports
+
+**Context.** A live run told the story from the ugly side: the robot
+caught under a chair, and the wife freed it before the robot itself
+ever said error. Through that whole minute the room's *cleaning*
+sensor told the household `idle` — twice wrongly. At the start it
+read `idle` while the robot was already crawling off its dock,
+because the sensor only trusted the vacuum state `cleaning` ("the
+preparation belongs to the cleaning" — the user's words); mid-run a
+stopped blink of `idle` away from the dock ended the whole run, and
+the room stood as done though its robot was still under the chair.
+The forensics over the coordinator log dug up a second wound: the
+preparation window (D-2026-94) still quoted the pre-rename key
+`faellig` in its verdicts after the German→English sweep renamed the
+dict field to `due` — every tick inside a lead threw a `KeyError`
+that the house guard swallowed, invisible in the UI, silently
+starving that tick's remaining verdicts.
+
+**Decision.** The room's sensor follows the household's view, not the
+device's: `preparing` while the preparation window asks the household
+to clear the way, `cleaning` from the dispatch — the robot leaving
+its dock belongs to the run rather than preceding it — `paused`
+while its robot stands still mid-run (D-2026-97), `idle` only once
+the run has ended. And a robot stopped away from its dock is not
+necessarily an ended run: an `idle` or `error` blink after it had
+begun cleaning earns a second, unchanged look — one observation is a
+stumble, the second is an ending — and the moment the robot moves
+again the stumble is forgiven outright, stopwatch, lane and retry
+untouched. `docked` still ends with its first word (the robot is
+visibly home) and `unavailable` with its only one; the hand that
+paused a run (D-2026-116) is remembered across the extra look, so a
+hand-stopped run is still given up rather than retried.
+
+**Consequences.** A genuinely ended run is now noticed one tick
+(at most a minute) later, and only away from the dock — the price of
+not burying a freed robot's room. The `…_cleaning` sensor gained a
+fourth state, `preparing`; automations on the old three keep working
+unchanged. The lead's verdicts read `due` again, and a new test
+pins that a preparation window ticks through its lead without a
+single error record — a swallowed exception is still an exception.
+What this round deliberately left open: the blocked-room ask still
+fires only for calendar-booked rooms, while hand-queued rooms wait
+silently — the user has not yet said whether that asymmetry is right.

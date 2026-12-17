@@ -24,8 +24,12 @@ One house-wide scheduler, single lane (only one run at a time):
   ready again. A room with no message sends nothing and leaves at once.
   An explicit ``an: true`` dispatch is immediate — whoever sends the
   robot by hand needs no warning.
-- A run ends when the vacuum reports ``idle``/``docked`` after having
-  started to clean, after ``max_runtime`` (forced
+- A run ends when the vacuum reports ``docked`` after having
+  started to clean, after a second unchanged look at a stopped
+  ``idle``/``error`` away from the dock (D-2026-141: a robot caught
+  under a chair and freed by a hand blinks idle mid-task — one
+  observation is a stumble, the second an ending), after
+  ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
   starts, or when every passage out of the room fills up with people
   (D-2026-48). A *paused* robot does not end a run (D-2026-97) — the
@@ -157,9 +161,6 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-#: vacuum states that mean "not cleaning (anymore)" — a *paused* robot
-#: is none of these: its run waits rather than ends (D-2026-97)
-IDLE_STATES = ("idle", "docked", "unavailable", "error")
 #: grace before judging a vacuum that never started cleaning
 START_GRACE = timedelta(minutes=10)
 #: the shortest span of observed cleaning that may end a run as finished
@@ -205,7 +206,7 @@ class TasksController(DomainController):
         #: the ``…_clean_failed`` problem sensor, persisted as the
         #: learned value ``clean_failed``
         self._unresolved: set[str] = set()
-        #: preparation windows (D-2026-94): area -> {faellig, attempt}
+        #: preparation windows (D-2026-94): area -> {due, attempt}
         self._preparations: dict[str, dict] = {}
         #: attempt bookkeeping of the current booking (D-2026-94):
         #: dispatches used, and the time the next attempt is due
@@ -278,6 +279,9 @@ class TasksController(DomainController):
                 # lane held, no attempt burned — until the robot moves
                 # on, by ``resume_clean`` or by hand
                 run.setdefault("paused_since", now)
+                # the household's hand is on this run — the decision
+                # must outlive the beat a stopped look takes (D-2026-141)
+                run["paused_recent"] = True
                 self.note(
                     area_id,
                     "run paused — the robot waits where it stands (D-2026-97)",
@@ -315,7 +319,22 @@ class TasksController(DomainController):
                     progress < FULL_PROGRESS or "progress" in run
                 ):
                     run["progress"] = max(run.get("progress", 0), progress)
+            if status in ("cleaning", "returning"):
+                # the robot is moving again — a stopped blink (D-2026-141)
+                # was a stumble, not an ending: someone freed it, or it
+                # found its way itself, and the run carries on; the hand
+                # that paused it earlier has let go
+                run.pop("stopped_seen", None)
+                run.pop("paused_recent", None)
             elapsed = now - run["start"]
+            # a stopped robot away from its dock is not necessarily an
+            # ended run (D-2026-141): caught under a chair, freed by a
+            # hand, cleaning where it stands — integrations spell that
+            # idle or error. One stopped look earns another; only a
+            # second, unchanged one ends the run. Docked needs no
+            # second word: the robot is visibly home.
+            if started_cleaning and status in ("idle", "error"):
+                run["stopped_seen"] = run.get("stopped_seen", 0) + 1
             self.note(
                 area_id,
                 f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
@@ -326,7 +345,8 @@ class TasksController(DomainController):
             max_min = self.coord.bound(area_id, "max_runtime")
             must_end = (
                 status == "unavailable"
-                or (started_cleaning and status in IDLE_STATES)
+                or (started_cleaning and status == "docked")
+                or run.get("stopped_seen", 0) >= 2
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > START_GRACE)
                 or self._consideration(area_id)
@@ -356,8 +376,12 @@ class TasksController(DomainController):
                 not started_cleaning or gave_up or status in ("error", "unavailable")
             )
             # ended on the tick after a seen pause — the household paused
-            # this run and then stopped it (D-2026-116)
-            stopped = failed and paused_since is not None
+            # this run and then stopped it (D-2026-116); the second look
+            # at a stopped robot may take that tick away (D-2026-141),
+            # so the remembered pause speaks too
+            stopped = failed and (
+                paused_since is not None or run.get("paused_recent") is not None
+            )
             self._end_run(
                 area_id,
                 now,
@@ -507,7 +531,7 @@ class TasksController(DomainController):
             self.note(
                 area_id,
                 f"household asked — attempt {attempt} starts at "
-                f"{self._preparations[area_id]['faellig']:%H:%M} (D-2026-94)",
+                f"{self._preparations[area_id]['due']:%H:%M} (D-2026-94)",
             )
             return
         await self._dispatch(area_id, now, attempt)
@@ -548,7 +572,7 @@ class TasksController(DomainController):
                 self.note(
                     area_id,
                     f"household asked — attempt {prep['attempt']} starts at "
-                    f"{prep['faellig']:%H:%M}",
+                    f"{prep['due']:%H:%M}",
                 )
                 held = True
                 continue
@@ -793,19 +817,27 @@ class TasksController(DomainController):
         return None
 
     def is_cleaning(self, area_id: str) -> bool:
-        """Is the robot physically cleaning this room right now?
+        """Is a cleaning run underway for this room (D-2026-141)?
 
-        The room a run was dispatched to counts while its robot reports
-        ``cleaning``; a whole-house run (no per-room support) counts for
-        every room that robot serves (D-2026-71)."""
-        serving = self._run_for(area_id)
-        return serving is not None and serving[1] == "cleaning"
+        From the moment the robot is dispatched — the preparation is
+        done, the order is out, and the robot crawling off its dock
+        belongs to the run rather than preceding it. A whole-house run
+        (no per-room support) counts for every room that robot serves
+        (D-2026-71). While its robot reports ``paused`` the run waits,
+        not ended — :meth:`is_paused` tells the two apart."""
+        return self._run_for(area_id) is not None
 
     def is_paused(self, area_id: str) -> bool:
         """Is the run serving this room paused right now (D-2026-97) —
         by ``pause_clean`` or by a hand on the robot itself?"""
         serving = self._run_for(area_id)
         return serving is not None and serving[1] == "paused"
+
+    def is_preparing(self, area_id: str) -> bool:
+        """Is this room inside its preparation window (D-2026-94) —
+        the household asked, the robot not yet sent? Part of the
+        cleaning as the household experiences it (D-2026-141)."""
+        return area_id in self._preparations
 
     def cleaning_plan(self) -> list[dict]:
         """The plan at a glance (D-2026-97): the running room first —

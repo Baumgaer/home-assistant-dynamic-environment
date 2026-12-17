@@ -427,10 +427,13 @@ class CleaningStateSensor(DEEntityBase, SensorEntity):
     third state. Per-room dispatch lights exactly that one room, a
     whole-house run every room its robot serves; ``paused`` shows while
     a run serving this room waits, whether ``pause_clean`` or a hand on
-    the robot stopped it."""
+    the robot stopped it. ``cleaning`` begins with the dispatch, not
+    with the robot's first metre (D-2026-141) — leaving the dock
+    belongs to the run — and ``preparing`` shows while the household
+    is asked to clear the way."""
 
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options: ClassVar[list[str]] = ["cleaning", "paused", "idle"]
+    _attr_options: ClassVar[list[str]] = ["cleaning", "paused", "preparing", "idle"]
     _attr_icon = "mdi:robot-vacuum"
 
     def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
@@ -448,10 +451,12 @@ class CleaningStateSensor(DEEntityBase, SensorEntity):
     def native_value(self) -> str:
         tasks = _tasks(self.coord)
         if tasks is not None:
-            if tasks.is_cleaning(self._area_id):
-                return "cleaning"
             if tasks.is_paused(self._area_id):
                 return "paused"
+            if tasks.is_cleaning(self._area_id):
+                return "cleaning"
+            if tasks.is_preparing(self._area_id):
+                return "preparing"
         return "idle"
 
 

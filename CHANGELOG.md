@@ -6,6 +6,27 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **The room's *cleaning* sensor now follows the household, not the
+  dock.** It read `idle` while the robot was still crawling off its
+  dock and never showed the preparation at all. Now: `preparing`
+  while the household is asked to clear the way, `cleaning` from the
+  moment the robot is dispatched, `paused` while the robot stands
+  still mid-run, `idle` only when the run is over (D-2026-141).
+- **A robot freed from under a chair carries on cleaning.** Away
+  from its dock a caught robot blinks `idle` (or `error`) before it
+  is free again — one such look is now a stumble, and only a second,
+  unchanged one ends the run. When the robot moves again the stumble
+  is forgiven outright: its run keeps the stopwatch, the queue lane
+  and the retry it never lost (D-2026-141).
+
+### Fixed
+- **The preparation window no longer stumbles over its own lead.**
+  A leftover from the German→English rename made every tick during a
+  preparation window crash on a stale key — silently swallowed, but
+  it starved the window's verdicts and filled the log with invisible
+  tracebacks (D-2026-141).
+
+### Changed
 - **A robot that says ready waits for no timer.** Queueing rooms
   while the robot cleans always landed in the queue; the handover
   however still served the floor's *Rest after a run* even when the
