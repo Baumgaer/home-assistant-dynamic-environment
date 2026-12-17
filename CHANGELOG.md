@@ -38,6 +38,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   option and field labels exactly as shown, and one term per thing
   holds across both languages (Sonnenschutz, Reinigungskalender,
   deep-eco/Eco-Tief) (D-2026-139).
+- **Controller sections explain themselves.** Lighting, heating,
+  cleaning and notifications each open with their own sentence now,
+  as every other section already did, and the "Windows & doors"
+  block likewise. The checkbox explanations added in the previous
+  round finally render styled — the help style had only ever applied
+  inside field rows. The bed-timing labels read "Bed occupied
+  before sleep (min)", "Quiet before sleep (min)" and "Bed empty
+  before waking (min)" instead of "Silence tucks in after" and
+  friends (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**

@@ -709,11 +709,11 @@
     "room_gate_add": "Nacht-Bedingung hinzufügen",
     "auto_sleep": "Dieser Raum geht von selbst ins Bett",
     "auto_sleep_help": "Innerhalb des Nachtfensters schläft der Raum von selbst ein: sobald ein Bett einige Minuten als belegt erkannt wurde oder nach einer halben Stunde Ruhe ohne Spiel und ohne blockierende Bedingung. Ist das Bett lange genug leer, wacht der Raum wieder auf.",
-    "sleep_confirm": "Im Bett gesetzt seit",
+    "sleep_confirm": "Bett belegt vor dem Einschlafen (min)",
     "sleep_confirm_help": "Wie lange das Bett zusammenhängend als belegt erkannt werden muss, bevor der Raum einschläft – kurzes Hochholen zählt nicht.",
-    "sleep_fallback": "Stille bettet nach",
+    "sleep_fallback": "Stille vor dem Einschlafen (min)",
     "sleep_fallback_help": "Wie lange der Raum ruhig sein muss (kein Lautsprecher spielt, keine Bedingung blockiert), bevor er ohne Bettsensor einschläft. 0 = sofort mit Beginn des Nachtfensters.",
-    "sleep_release": "Aufstehen gibt frei nach",
+    "sleep_release": "Bett leer vor dem Aufwachen (min)",
     "sleep_release_help": "Wie lange das Bett als leer erkannt werden muss, bevor der Raum wieder aufwacht – lang genug für einen nächtlichen Weg ins Bad.",
     "cond_edit": "Bedingung bearbeiten",
     "cond_remove": "Bedingung entfernen",
@@ -831,6 +831,7 @@
     "overrides_section": "{n} Übersteuerungen",
     "overrides_help": "Diese Zuweisungen erfolgen anderweitig – zum Beispiel bei der Person oder dem Fenster –, deshalb ist das Auswahlfeld hier ausgeblendet. Eine bestehende Zuweisung bleibt aktiv; durch Löschen wird die Zuweisung hier wieder freigegeben.",
     "openings_heading": "Fenster & Türen",
+    "openings_help": "Alle Fenster und Türen dieses Raums: Während eines offen meldet, pausiert der Sonnenschutz und die Heizung reduziert.",
     "opening_kind": "Art",
     "opening_kind_help": "Fenster pausieren im geöffneten Zustand die Sonnenschutz-Funktion ihrer Öffnung; Türen öffnen die Rollläden des Raums während des Öffnens vollständig.",
     "kind_window": "Fenster",
@@ -1044,7 +1045,13 @@
     "facts_help": "Sensoren liefern der Integration Informationen – sie werden ausgewertet, nicht gesteuert: Bewegung, Helligkeit, Temperatur, Fensterstatus. Hier zeigt sich, welcher Sensor wofür genutzt wird; über einen geöffneten Sensor lässt sich eine andere Rolle einstellen, falls er falsch interpretiert wird.",
     "count_devices": "{n} Geräte",
     "count_devices_off": "{on}/{n} an",
-    "count_entities": "{n} Sensoren"
+    "count_entities": "{n} Sensoren",
+    "domain_helps": {
+      "lighting": "Die automatische Beleuchtung dieses Raums: Lampen folgen Anwesenheit und Modus des Raums und bleiben innerhalb der Helligkeitsgrenzen unten.",
+      "heating": "Die Heizung dieses Raums: Die Thermostate folgen den hier eingestellten Komfort-, Eco- und Nachttemperaturen; Anwesenheit, Aufstehzeiten und offene Fenster entscheiden, was gerade gilt.",
+      "tasks": "Die Reinigung dieses Raums: Der Roboter der Etage wird innerhalb der Reinigungszeiten gesendet; die Vorbereitung unten kündigt jeden Versuch vorher an.",
+      "notifications": "Nachrichten in diesem Raum: Die hier erlaubten Lautsprecher und Ziele erhalten die Ansagen des Hauses; die Grenzen unten legen Lautstärke und Häufigkeit fest."
+    }
   },
   "panel": {
     "title": "Umgebungs-Editor",

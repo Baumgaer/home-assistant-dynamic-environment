@@ -709,11 +709,11 @@
     "room_gate_add": "Add night condition",
     "auto_sleep": "This room goes to bed on its own",
     "auto_sleep_help": "Within the night window the room falls asleep on its own: as soon as a bed has been recognised as occupied for a few minutes, or after half an hour of quiet with nothing playing and nothing blocking. When the bed is empty again for long enough, the room wakes up.",
-    "sleep_confirm": "Settled in bed for",
+    "sleep_confirm": "Bed occupied before sleep (min)",
     "sleep_confirm_help": "How long the bed must be continuously recognised as occupied before the room goes to sleep — briefly picking something up does not count.",
-    "sleep_fallback": "Silence tucks in after",
+    "sleep_fallback": "Quiet before sleep (min)",
     "sleep_fallback_help": "How long the room must be quiet (no speaker playing, no condition blocking) before it goes to sleep without bed sensor. 0 = immediately when the night window begins.",
-    "sleep_release": "Rising releases after",
+    "sleep_release": "Bed empty before waking (min)",
     "sleep_release_help": "How long the bed must be recognised as empty before the room wakes up again — long enough for a trip to the bathroom at night.",
     "cond_edit": "Edit condition",
     "cond_remove": "Remove condition",
@@ -831,6 +831,7 @@
     "overrides_section": "{n} overrides",
     "overrides_help": "These assignments are made elsewhere — for example on the person or the window — so the selection field is hidden here. An existing assignment remains active; deleting it here releases the assignment again.",
     "openings_heading": "Windows & doors",
+    "openings_help": "Every window and door of this room: while one reports open, sun shading pauses and the heating steps back.",
     "opening_kind": "Type",
     "opening_kind_help": "Windows pause the sun shading of their opening while open; doors open the room's blinds fully while open.",
     "kind_window": "Window",
@@ -1044,7 +1045,13 @@
     "facts_help": "Sensors provide information to the integration — they are evaluated, not controlled: motion, brightness, temperature, window state. This shows which sensor is used for what; open a sensor to assign another role if it is being interpreted incorrectly.",
     "count_devices": "{n} devices",
     "count_devices_off": "{on}/{n} on",
-    "count_entities": "{n} sensors"
+    "count_entities": "{n} sensors",
+    "domain_helps": {
+      "lighting": "Automatic lighting in this room: lamps follow presence and the room's mode and stay within the brightness limits below.",
+      "heating": "Room heating: the thermostats follow the comfort, eco and night temperatures set here; presence, wake times and open windows decide which one applies.",
+      "tasks": "Cleaning of this room: the floor's robot is sent within the cleaning times; the preparation below announces every attempt in advance.",
+      "notifications": "Messages in this room: the speakers and push targets allowed here carry the household's announcements; the limits below set volume and frequency."
+    }
   },
   "panel": {
     "title": "Environment editor",

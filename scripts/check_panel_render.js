@@ -179,7 +179,6 @@ if (!Cls) {
   process.exit(1);
 }
 const view = new Cls();
-view._t = (key, fallback) => fallback;
 view._cfgDirty = () => {};
 view._cfgEdited = () => {};
 view._hass = {
@@ -382,6 +381,10 @@ fullCfg.config.areas.kitchen.entities = {
   "switch.kitchen_power": { role: "outlet", light_type: "main", zone: "", kind: "window" },
 };
 view._state = {
+  // production renders from the fetched catalogue, not the literals:
+  // load the real strings so dynamic keys (domain_helps, class_names)
+  // resolve exactly as they will in a browser
+  strings: require(path.join(PANEL, "..", "strings.json")),
   expanded: new Set(),
   cfgDirty: false,
   status: null,
@@ -418,16 +421,28 @@ for (const needle of [
   "Rooms without a floor",
   "Vacuum robot for this floor",
   "Attic",
-  "lighting",
+  "Lighting",
   "Sensors & facts",
   "Sleeps in",
   "Wake times",
   "Kitchen West",
+  // every controller opens with its own sentence (D-2026-139)
+  "Automatic lighting in this room",
+  "Room heating: the thermostats follow",
+  "Cleaning of this room: the floor's robot",
+  "Messages in this room",
 ]) {
   if (!pageText.includes(needle)) {
     console.error(`FAIL: rendered page misses ${JSON.stringify(needle)}`);
     process.exit(1);
   }
+}
+// a free-standing field help must carry the help style itself - the
+// per-row rules only apply inside a .de-fieldRow (D-2026-139)
+const panelSource = require("fs").readFileSync(path.join(PANEL, "panel.js"), "utf8");
+if (!/\.de-fieldHelp \{ font-size/.test(panelSource)) {
+  console.error("FAIL: base .de-fieldHelp rule missing - checkbox help renders unstyled");
+  process.exit(1);
 }
 // the device sheet: light (type + zone), cover (full opening editor)
 // and sensor (role) all render without throwing

@@ -316,11 +316,11 @@ EN = {
     "room_gate_add": "Add night condition",
     "auto_sleep": "This room goes to bed on its own",
     "auto_sleep_help": "Within the night window the room falls asleep on its own: as soon as a bed has been recognised as occupied for a few minutes, or after half an hour of quiet with nothing playing and nothing blocking. When the bed is empty again for long enough, the room wakes up.",
-    "sleep_confirm": "Settled in bed for",
+    "sleep_confirm": "Bed occupied before sleep (min)",
     "sleep_confirm_help": "How long the bed must be continuously recognised as occupied before the room goes to sleep — briefly picking something up does not count.",
-    "sleep_fallback": "Silence tucks in after",
+    "sleep_fallback": "Quiet before sleep (min)",
     "sleep_fallback_help": "How long the room must be quiet (no speaker playing, no condition blocking) before it goes to sleep without bed sensor. 0 = immediately when the night window begins.",
-    "sleep_release": "Rising releases after",
+    "sleep_release": "Bed empty before waking (min)",
     "sleep_release_help": "How long the bed must be recognised as empty before the room wakes up again — long enough for a trip to the bathroom at night.",
     "cond_edit": "Edit condition",
     "cond_remove": "Remove condition",
@@ -438,6 +438,7 @@ EN = {
     "overrides_section": "{n} overrides",
     "overrides_help": "These assignments are made elsewhere — for example on the person or the window — so the selection field is hidden here. An existing assignment remains active; deleting it here releases the assignment again.",
     "openings_heading": "Windows & doors",
+    "openings_help": "Every window and door of this room: while one reports open, sun shading pauses and the heating steps back.",
     "opening_kind": "Type",
     "opening_kind_help": "Windows pause the sun shading of their opening while open; doors open the room's blinds fully while open.",
     "kind_window": "Window",
@@ -652,6 +653,12 @@ EN = {
     "count_devices": "{n} devices",
     "count_devices_off": "{on}/{n} on",
     "count_entities": "{n} sensors",
+    "domain_helps": {
+        "lighting": "Automatic lighting in this room: lamps follow presence and the room's mode and stay within the brightness limits below.",
+        "heating": "Room heating: the thermostats follow the comfort, eco and night temperatures set here; presence, wake times and open windows decide which one applies.",
+        "tasks": "Cleaning of this room: the floor's robot is sent within the cleaning times; the preparation below announces every attempt in advance.",
+        "notifications": "Messages in this room: the speakers and push targets allowed here carry the household's announcements; the limits below set volume and frequency.",
+    },
 }
 
 DE = {
@@ -952,11 +959,11 @@ DE = {
     "room_gate_add": "Nacht-Bedingung hinzufügen",
     "auto_sleep": "Dieser Raum geht von selbst ins Bett",
     "auto_sleep_help": "Innerhalb des Nachtfensters schläft der Raum von selbst ein: sobald ein Bett einige Minuten als belegt erkannt wurde oder nach einer halben Stunde Ruhe ohne Spiel und ohne blockierende Bedingung. Ist das Bett lange genug leer, wacht der Raum wieder auf.",
-    "sleep_confirm": "Im Bett gesetzt seit",
+    "sleep_confirm": "Bett belegt vor dem Einschlafen (min)",
     "sleep_confirm_help": "Wie lange das Bett zusammenhängend als belegt erkannt werden muss, bevor der Raum einschläft – kurzes Hochholen zählt nicht.",
-    "sleep_fallback": "Stille bettet nach",
+    "sleep_fallback": "Stille vor dem Einschlafen (min)",
     "sleep_fallback_help": "Wie lange der Raum ruhig sein muss (kein Lautsprecher spielt, keine Bedingung blockiert), bevor er ohne Bettsensor einschläft. 0 = sofort mit Beginn des Nachtfensters.",
-    "sleep_release": "Aufstehen gibt frei nach",
+    "sleep_release": "Bett leer vor dem Aufwachen (min)",
     "sleep_release_help": "Wie lange das Bett als leer erkannt werden muss, bevor der Raum wieder aufwacht – lang genug für einen nächtlichen Weg ins Bad.",
     "cond_edit": "Bedingung bearbeiten",
     "cond_remove": "Bedingung entfernen",
@@ -1074,6 +1081,7 @@ DE = {
     "overrides_section": "{n} Übersteuerungen",
     "overrides_help": "Diese Zuweisungen erfolgen anderweitig – zum Beispiel bei der Person oder dem Fenster –, deshalb ist das Auswahlfeld hier ausgeblendet. Eine bestehende Zuweisung bleibt aktiv; durch Löschen wird die Zuweisung hier wieder freigegeben.",
     "openings_heading": "Fenster & Türen",
+    "openings_help": "Alle Fenster und Türen dieses Raums: Während eines offen meldet, pausiert der Sonnenschutz und die Heizung reduziert.",
     "opening_kind": "Art",
     "opening_kind_help": "Fenster pausieren im geöffneten Zustand die Sonnenschutz-Funktion ihrer Öffnung; Türen öffnen die Rollläden des Raums während des Öffnens vollständig.",
     "kind_window": "Fenster",
@@ -1288,6 +1296,12 @@ DE = {
     "count_devices": "{n} Geräte",
     "count_devices_off": "{on}/{n} an",
     "count_entities": "{n} Sensoren",
+    "domain_helps": {
+        "lighting": "Die automatische Beleuchtung dieses Raums: Lampen folgen Anwesenheit und Modus des Raums und bleiben innerhalb der Helligkeitsgrenzen unten.",
+        "heating": "Die Heizung dieses Raums: Die Thermostate folgen den hier eingestellten Komfort-, Eco- und Nachttemperaturen; Anwesenheit, Aufstehzeiten und offene Fenster entscheiden, was gerade gilt.",
+        "tasks": "Die Reinigung dieses Raums: Der Roboter der Etage wird innerhalb der Reinigungszeiten gesendet; die Vorbereitung unten kündigt jeden Versuch vorher an.",
+        "notifications": "Nachrichten in diesem Raum: Die hier erlaubten Lautsprecher und Ziele erhalten die Ansagen des Hauses; die Grenzen unten legen Lautstärke und Häufigkeit fest.",
+    },
 }
 
 for fname, lang in (

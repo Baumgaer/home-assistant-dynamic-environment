@@ -4519,3 +4519,15 @@ Reinigungskalender, Staubsaugerroboter, Eco-Tief, deep-eco,
 Transit/Durchgang only where the class or the hallway is meant),
 and a mislabelled bound ("Sun hours" for sun *elevation*, "Rücksicht-
 Absenkung" for a surcharge) was renamed.
+
+**Second review round.** Three gaps remained on the live panel: the
+freestanding checkbox helps had no styling at all - every
+`.de-fieldHelp` rule in the stylesheet was scoped inside a field row,
+so a help below a bare checkbox rendered unstyled - which got a base
+rule; the four controller sections (lighting, heating, cleaning,
+notifications) and the Windows & doors block had no own
+explanation, unlike every other section - each now opens with one
+plain sentence (`domain_helps.*`, `openings_help`, the shading
+section already had its own); and the bed-timing labels ("Silence
+tucks in after", "Rising releases after") were poetry without a
+unit - they are now "Quiet before sleep (min)" and friends.

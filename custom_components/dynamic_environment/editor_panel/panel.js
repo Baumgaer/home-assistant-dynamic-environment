@@ -299,6 +299,8 @@ details[open] > summary .de-caret { transform:none; }
 .de-fieldRow { display:grid; grid-template-columns:200px minmax(0,340px) 1fr;
   gap:4px 16px; align-items:start; padding:8px 0; }
 .de-fieldRow > label { padding-top:9px; }
+/* base: a free-standing field help (e.g. below a checkbox row) */
+.de-fieldHelp { font-size:.82em; color:var(--secondary-text-color); }
 .de-fieldRow .de-fieldHelp { font-size:.82em; color:var(--secondary-text-color);
   padding-top:9px; }
 .de-fieldRow.chipsRow { grid-template-columns:200px 1fr; }
@@ -3493,7 +3495,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     card.body.appendChild(
       this._fieldRow(
-        this._t("editor.sleep_confirm", "Settled in bed for"),
+        this._t("editor.sleep_confirm", "Bed occupied before sleep (min)"),
         this._t(
           "editor.sleep_confirm_help",
           "How long the bed must be continuously recognised as occupied before the room goes to sleep — briefly picking something up does not count."
@@ -3503,7 +3505,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     card.body.appendChild(
       this._fieldRow(
-        this._t("editor.sleep_fallback", "Silence tucks in after"),
+        this._t("editor.sleep_fallback", "Quiet before sleep (min)"),
         this._t(
           "editor.sleep_fallback_help",
           "How long the room must be quiet (no speaker playing, no condition blocking) before it goes to sleep without bed sensor. 0 = immediately when the night window begins."
@@ -3513,7 +3515,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     card.body.appendChild(
       this._fieldRow(
-        this._t("editor.sleep_release", "Rising releases after"),
+        this._t("editor.sleep_release", "Bed empty before waking (min)"),
         this._t(
           "editor.sleep_release_help",
           "How long the bed must be recognised as empty before the room wakes up again — long enough for a trip to the bathroom at night."
@@ -4612,11 +4614,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // Contact-only openings: rows without a shading cover. Under Blinds
   // they complete the auto-listed covers; under Heating (no shading in
   // the room) they are the whole opening editor (D-2026-45).
-  _openingsBody(areaId, area, { onlyCoverless = false, heading = null }) {
+  _openingsBody(areaId, area, { onlyCoverless = false, heading = null, help = null }) {
     const box = document.createElement("div");
     const draw = () => {
       box.replaceChildren();
       if (heading) box.appendChild(el("div", { class: "de-subLabel", text: heading }));
+      if (help) box.appendChild(el("div", { class: "de-fieldHelp", text: help }));
       const list = area.windows.filter((w) => (onlyCoverless ? !w.cover : true));
       for (const w of list)
         box.appendChild(this._openingRow(areaId, area, w, { withCover: onlyCoverless }));
@@ -5292,6 +5295,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
             },
           },
           build: (body) => {
+            // one plain sentence per controller: what it drives here
+            const dHelp = this._t(`editor.domain_helps.${d}`, "");
+            if (dHelp)
+              body.appendChild(
+                el("p", { class: "de-sectionHelp", text: dHelp })
+              );
             // the devices this controller drives (D-2026-78) — shading
             // frames them with help above and openings below
             if (d === "shading") body.appendChild(this._shadingBody(areaId, area, "head"));
@@ -5307,6 +5316,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
               body.appendChild(
                 this._openingsBody(areaId, area, {
                   heading: this._t("editor.openings_heading", "Windows & doors"),
+                  help: this._t(
+                    "editor.openings_help",
+                    "Every window and door of this room: while one reports open, sun shading pauses and the heating steps back."
+                  ),
                 })
               );
             }
