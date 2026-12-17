@@ -391,21 +391,55 @@ class BoundSpec:
     #: first-class setting owns the decision (D-2026-46: the cleaning
     #: window is calendar days now); the bound still works as an entity.
     ui: bool = True
+    #: Editor sub-heading this bound sits under (D-2026-139): controllers
+    #: with many bounds cluster them into titled groups. Empty = the
+    #: plain comfort-ranges section, as before.
+    group: str = ""
 
 
 BOUNDS: Final[dict[str, BoundSpec]] = {
     spec.name: spec
     for spec in (
         # -- lighting ---------------------------------------------------------
-        BoundSpec("lux_min", DOMAIN_LIGHTING, 45, 0, 100000),
-        BoundSpec("lux_max", DOMAIN_LIGHTING, 100, 0, 100000),
-        BoundSpec("night_dim_cap", DOMAIN_LIGHTING, 20, 0, 100, unit="%"),
-        BoundSpec("dim_min_pct", DOMAIN_LIGHTING, 30, 0, 100, unit="%"),
-        BoundSpec("dim_max_pct", DOMAIN_LIGHTING, 100, 10, 100, unit="%"),
-        BoundSpec("ambient_drop_pct", DOMAIN_LIGHTING, 45, 0, 95, unit="%"),
-        BoundSpec("consideration_dim_pct", DOMAIN_LIGHTING, 12, 0, 100, unit="%"),
+        # grouped in the editor (D-2026-139): when lamps act, how bright
+        # they get, what stays quiet at night and on a pass-through
+        BoundSpec("lux_min", DOMAIN_LIGHTING, 45, 0, 100000, group="daylight"),
+        BoundSpec("lux_max", DOMAIN_LIGHTING, 100, 0, 100000, group="daylight"),
         BoundSpec(
-            "transit_dim_frac", DOMAIN_LIGHTING, 0.9, 0.1, 1.0, step=0.05
+            "dim_min_pct", DOMAIN_LIGHTING, 30, 0, 100, unit="%", group="brightness"
+        ),
+        BoundSpec(
+            "dim_max_pct", DOMAIN_LIGHTING, 100, 10, 100, unit="%", group="brightness"
+        ),
+        BoundSpec(
+            "ambient_drop_pct",
+            DOMAIN_LIGHTING,
+            45,
+            0,
+            95,
+            unit="%",
+            group="brightness",
+        ),
+        BoundSpec(
+            "night_dim_cap", DOMAIN_LIGHTING, 20, 0, 100, unit="%", group="night"
+        ),
+        BoundSpec(
+            "consideration_dim_pct",
+            DOMAIN_LIGHTING,
+            12,
+            0,
+            100,
+            unit="%",
+            group="night",
+        ),
+        BoundSpec(
+            "transit_dim_frac",
+            DOMAIN_LIGHTING,
+            0.9,
+            0.1,
+            1.0,
+            step=0.05,
+            group="night",
         ),  # D-2026-21
         # -- shading ----------------------------------------------------
         BoundSpec("shade_position", DOMAIN_SHADING, 40, 0, 100, unit="%"),
@@ -429,6 +463,8 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         # times carry their own from-to band now, so no room-wide slack
         # is needed; the loader strips the old bound
         # -- heating ---------------------------------------------------------
+        # grouped in the editor (D-2026-139): the levels themselves, when
+        # they step back, and how the room warms up again
         BoundSpec(
             "comfort_temp",
             DOMAIN_HEATING,
@@ -438,6 +474,7 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             step=0.5,
             unit="°C",
             temp="abs",
+            group="temps",
         ),
         BoundSpec(
             "eco_delta",
@@ -448,6 +485,7 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             step=0.5,
             unit="°C",
             temp="delta",
+            group="temps",
         ),
         BoundSpec(
             "eco_deep_delta",
@@ -458,6 +496,7 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             step=0.5,
             unit="°C",
             temp="delta",
+            group="temps",
         ),
         BoundSpec(
             "sleep_delta",
@@ -468,24 +507,18 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             step=0.5,
             unit="°C",
             temp="delta",
+            group="temps",
         ),
-        BoundSpec("eco_deep_min", DOMAIN_HEATING, 60, 0, 1440, unit="min"),
-        BoundSpec("quick_trip_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
-        BoundSpec("resume_buffer_min", DOMAIN_HEATING, 20, 0, 240, unit="min"),
-        BoundSpec("preset_hold_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
         BoundSpec(
-            "setback_hysteresis_k",
+            "frost_min",
             DOMAIN_HEATING,
-            0.5,
+            5.0,
             0,
-            5,
-            step=0.1,
+            15,
+            step=0.5,
             unit="°C",
-            temp="delta",
-        ),
-        BoundSpec("max_changes_per_day", DOMAIN_HEATING, 12, 0, 96),
-        BoundSpec(
-            "frost_min", DOMAIN_HEATING, 5.0, 0, 15, step=0.5, unit="°C", temp="abs"
+            temp="abs",
+            group="temps",
         ),
         BoundSpec(
             "consideration_delta",
@@ -496,17 +529,62 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             step=0.5,
             unit="°C",
             temp="delta",
+            group="temps",
         ),
-        BoundSpec("eco_delay_min", DOMAIN_HEATING, 30, 0, 240, unit="min"),
+        BoundSpec("eco_deep_min", DOMAIN_HEATING, 60, 0, 1440, unit="min", group="eco"),
+        BoundSpec("eco_delay_min", DOMAIN_HEATING, 30, 0, 240, unit="min", group="eco"),
+        BoundSpec(
+            "quick_trip_min", DOMAIN_HEATING, 30, 0, 240, unit="min", group="eco"
+        ),
+        BoundSpec(
+            "preset_hold_min", DOMAIN_HEATING, 30, 0, 240, unit="min", group="eco"
+        ),
+        BoundSpec(
+            "setback_hysteresis_k",
+            DOMAIN_HEATING,
+            0.5,
+            0,
+            5,
+            step=0.1,
+            unit="°C",
+            temp="delta",
+            group="eco",
+        ),
+        BoundSpec("max_changes_per_day", DOMAIN_HEATING, 12, 0, 96, group="eco"),
+        BoundSpec(
+            "resume_buffer_min",
+            DOMAIN_HEATING,
+            20,
+            0,
+            240,
+            unit="min",
+            group="reheat",
+        ),
+        BoundSpec(
+            "reheat_lead_min", DOMAIN_HEATING, 45, 0, 240, unit="min", group="reheat"
+        ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only
         # venting buffers (D-2026-36): how long a window must stay open
         # before the heating steps back — and how long it waits after
         # closing before it heats up again; quick cross-ventilations then
         # never touch the setpoint at all
-        BoundSpec("window_open_wait_min", DOMAIN_HEATING, 5, 0, 120, unit="min"),
-        BoundSpec("window_resume_wait_min", DOMAIN_HEATING, 5, 0, 120, unit="min"),
         BoundSpec(
-            "reheat_lead_min", DOMAIN_HEATING, 45, 0, 240, unit="min"
-        ),  # floor for the return-expected reheat (D-2026-21); 0 = learned only
+            "window_open_wait_min",
+            DOMAIN_HEATING,
+            5,
+            0,
+            120,
+            unit="min",
+            group="reheat",
+        ),
+        BoundSpec(
+            "window_resume_wait_min",
+            DOMAIN_HEATING,
+            5,
+            0,
+            120,
+            unit="min",
+            group="reheat",
+        ),
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
         # -- notifications --------------------------------------------------

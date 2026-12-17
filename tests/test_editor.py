@@ -276,6 +276,15 @@ async def test_editor_config_api_reports_cover_direction(
     assert meta["bounds"]["eco_delta"]["temp"] == "delta"
     assert meta["bounds"]["eco_delta"]["unit"] == "°C"
     assert meta["bounds"]["lux_min"]["temp"] == ""
+    # D-2026-139: controllers with many bounds cluster them into titled
+    # groups — the panel renders one section per group and needs the
+    # grouping straight from the registry
+    assert meta["bounds"]["lux_min"]["group"] == "daylight"
+    assert meta["bounds"]["ambient_drop_pct"]["group"] == "brightness"
+    assert meta["bounds"]["comfort_temp"]["group"] == "temps"
+    assert meta["bounds"]["reheat_lead_min"]["group"] == "reheat"
+    # bounds without a group keep the plain comfort-ranges section
+    assert meta["bounds"]["shade_position"]["group"] == ""
 
 
 async def test_editor_config_api(hass: HomeAssistant, hass_client, de_entry) -> None:

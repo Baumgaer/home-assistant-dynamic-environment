@@ -2177,7 +2177,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         entityRows(states());
 
       pickSection(
-        "mdi:dots-square-horizontal",
+        "mdi:dots-horizontal",
         this._t("editor.cond_other", "Other")
       );
       if (states().some((e) => e.startsWith("person.")))
@@ -5363,17 +5363,46 @@ class DynamicEnvironmentEditor extends HTMLElement {
               body.appendChild(det);
             }
             if (specs.length) {
-              const boundsBox = this._section(
-                "mdi:sliders",
-                this._t("editor.bounds_section", "Comfort ranges"),
-                this._t(
-                  "editor.bounds_section_help",
-                  "The comfort ranges for lighting, shading, heating and cleaning of this room — each value overrides the global setting."
-                )
-              );
-              for (const [name, spec] of specs)
-                boundsBox.appendChild(this._boundRow(area, name, spec));
-              body.appendChild(boundsBox);
+              // controllers with many bounds cluster them into titled
+              // groups (D-2026-139); the rest keep one comfort section
+              const groups = new Map();
+              for (const [name, spec] of specs) {
+                const g = spec.group || "";
+                if (!groups.has(g)) groups.set(g, []);
+                groups.get(g).push([name, spec]);
+              }
+              const GROUP_ICONS = {
+                daylight: "mdi:weather-sunny",
+                brightness: "mdi:lightbulb-on-outline",
+                night: "mdi:weather-night",
+                temps: "mdi:thermometer",
+                eco: "mdi:leaf",
+                reheat: "mdi:thermometer-plus",
+              };
+              if (groups.size === 1 && groups.has("")) {
+                const boundsBox = this._section(
+                  "mdi:tune",
+                  this._t("editor.bounds_section", "Comfort ranges"),
+                  this._t(
+                    "editor.bounds_section_help",
+                    "The comfort ranges for lighting, shading, heating and cleaning of this room — each value overrides the global setting."
+                  )
+                );
+                for (const [name, spec] of specs)
+                  boundsBox.appendChild(this._boundRow(area, name, spec));
+                body.appendChild(boundsBox);
+              } else {
+                for (const [g, rows] of groups) {
+                  const boundsBox = this._section(
+                    GROUP_ICONS[g] || "mdi:tune",
+                    this._t(`editor.bound_groups.${g}`, ""),
+                    this._t(`editor.bound_group_helps.${g}`, "")
+                  );
+                  for (const [name, spec] of rows)
+                    boundsBox.appendChild(this._boundRow(area, name, spec));
+                  body.appendChild(boundsBox);
+                }
+              }
             }
             // cleaning asks the household before every attempt (D-2026-94)
             if (d === "tasks") body.appendChild(this._announceBody(area));

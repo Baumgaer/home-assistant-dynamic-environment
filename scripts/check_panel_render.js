@@ -363,7 +363,16 @@ const fullCfg = {
       push: ROLE_SPEC(["notifications"], ["notify"]),
     },
     bounds: {
-      lux_min: { domain: "lighting", default: 10, min: 0, max: 1000, step: 5, unit: "lx", ui: true },
+      // grouped bounds (D-2026-139): the panel renders one titled
+      // section per group; shade_position stays ungrouped on purpose
+      // so the plain comfort-ranges section is covered as well
+      lux_min: { domain: "lighting", default: 10, min: 0, max: 1000, step: 5, unit: "lx", ui: true, group: "daylight" },
+      dim_min_pct: { domain: "lighting", default: 30, min: 0, max: 100, step: 1, unit: "%", ui: true, group: "brightness" },
+      night_dim_cap: { domain: "lighting", default: 20, min: 0, max: 100, step: 1, unit: "%", ui: true, group: "night" },
+      shade_position: { domain: "shading", default: 40, min: 0, max: 100, step: 1, unit: "%", ui: true, dash: true },
+      comfort_temp: { domain: "heating", default: 21, min: 5, max: 30, step: 0.5, unit: "°C", temp: "abs", ui: true, group: "temps" },
+      eco_delay_min: { domain: "heating", default: 30, min: 0, max: 240, step: 1, unit: "min", ui: true, group: "eco" },
+      reheat_lead_min: { domain: "heating", default: 45, min: 0, max: 240, step: 1, unit: "min", ui: true, group: "reheat" },
     },
   },
 };
@@ -435,6 +444,13 @@ for (const needle of [
   "Comfort ranges",
   "Devices & roles",
   "Before each attempt",
+  // lighting and heating cluster their bounds into titled groups (D-2026-139)
+  "Daylight thresholds",
+  "Brightness range",
+  "Night and transit",
+  "Temperatures",
+  "Eco behaviour",
+  "Reheating & ventilation",
 ]) {
   if (!pageText.includes(needle)) {
     console.error(`FAIL: rendered page misses ${JSON.stringify(needle)}`);

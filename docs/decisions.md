@@ -4537,4 +4537,15 @@ sides") still wore the small uppercase caption where the floor cards
 use icon, larger type and a divider - all of them render as proper
 sections now, comfort ranges got that heading in every controller
 rather than lighting and blinds only, and the caption style itself
-was deleted.
+was deleted. One heading icon stayed blank on the live panel:
+`mdi:sliders` does not exist in Material Design Icons and `ha-icon`
+renders nothing for an unknown name - verified against the upstream
+icon set, `mdi:tune` replaced it; the same sweep caught
+`mdi:dots-square-horizontal` in the condition picker and a new pin
+now checks every `mdi:` name in the panel against a vendored copy
+of the upstream name list. Lighting and heating then split
+their comfort values further: the registry now carries a `group` per
+bound and each controller renders one titled section per group
+(daylight / brightness range / night and transit; temperatures / eco
+behaviour / reheating & ventilation), while controllers with few
+bounds keep the single comfort-ranges section.

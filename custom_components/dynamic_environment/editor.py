@@ -945,6 +945,7 @@ class ConfigView(_EditorView):
                     "temp": spec.temp,
                     "dash": name in COVER_PERCENT_BOUNDS,
                     "ui": spec.ui,
+                    "group": spec.group,
                 }
                 for name, spec in BOUNDS.items()
             },

@@ -54,6 +54,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   a divider above. They all render as full sections now, and comfort
   ranges got their heading in every controller, not just lighting
   and blinds; the leftover caption style was deleted (D-2026-139).
+- **Comfort values are grouped.** The heading icon of "Comfort
+  ranges" had stayed blank - `mdi:sliders` does not exist in
+  Material Design Icons, and an unknown name renders nothing; the
+  verified `mdi:tune` took its place. Lighting and heating then
+  split their many bounds into titled subsections: **Daylight
+  thresholds**, **Brightness range**, **Night and transit** and
+  **Temperatures**, **Eco behaviour**, **Reheating & ventilation** -
+  the grouping lives in the bound registry, every group carries its
+  own intro, and controllers with few bounds keep the one comfort-
+  ranges section. A new pin checks every `mdi:` name the panel uses
+  against the upstream icon set - it caught a second dead glyph,
+  `mdi:dots-square-horizontal` in the condition picker (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**
