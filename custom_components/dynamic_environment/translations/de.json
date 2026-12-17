@@ -442,7 +442,7 @@
     "floor_attempts": "Versuche pro Termin",
     "floor_attempts_help": "Wie oft der Roboter pro Kalendertermin gesendet werden darf, bevor der Raum auf den nächsten Termin wartet. 1 deaktiviert Wiederholungen.",
     "floor_ready": "Ruhepause nach dem Lauf",
-    "floor_ready_help": "Minuten, die der Roboter nach der Rückkehr zur Dockstation inaktiv bleibt, bevor er einen neuen Auftrag annimmt – ein Roboter, der noch Dock-Routinen beendet (Auffangen des Staubs, Reinigung des Mopps), ignoriert Befehle. Meldet der Roboter seinen Beschäftigtstatus, hat dieses Signal Vorrang und Aufträge warten, bis es verstummt. 0 startet den nächsten Auftrag sofort.",
+    "floor_ready_help": "Minuten Ruhezeit, die ein Roboter ohne eigene Statusmeldung nach einem Lauf vor dem nächsten Befehl erhält. Roboter, die an ihrem Gerät einen Beschäftigtstatus melden, ignorieren diesen Wert: Ihr nächster Befehl geht sofort heraus, wenn sie Bereitschaft melden.",
     "cleaning_announce": "Vor jedem Versuch",
     "prep_message": "Ansage",
     "prep_message_help": "Benachrichtigung vor jedem Versuch. {room} wird durch den Raumnamen ersetzt. Ohne Text wird nichts angekündigt.",

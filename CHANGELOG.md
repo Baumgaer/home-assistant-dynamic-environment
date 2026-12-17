@@ -6,6 +6,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **A robot that says ready waits for no timer.** Queueing rooms
+  while the robot cleans always landed in the queue; the handover
+  however still served the floor's *Rest after a run* even when the
+  robot's own busy sensor had gone quiet. Robots that report a busy
+  state on their device now take the next queued room the moment
+  they report ready - the rest is the silent robots' fallback only,
+  and a short internal landing settle (not a setting) guards the
+  beat before a dock chore announces itself. Where the device meters
+  the task, the cleaning percentage is the robot's own proof of a
+  finished clean: 100 % earns a short real run as success instead of
+  a misjudged drive-by, and the live percentage shows on the queue
+  and the robot's plan sensor (D-2026-140).
 - **The editor speaks to strangers now.** Every label and help text in
   the environment editor was rewritten: plain professional wording
   instead of developer shorthand, and **no direct address anywhere** —

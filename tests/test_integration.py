@@ -6325,6 +6325,255 @@ async def test_a_running_robot_gets_no_next_order(
         assert tasks._runs.get("study"), "the order arrived intact"
 
 
+# --------------------- the ready word hands over without the rest (D-2026-140)
+
+
+async def test_a_ready_robot_ignores_the_rest_timer(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-140: ``ready_min`` is the silent robot's fallback — a
+    robot that reports its busy state takes the next queued room the
+    moment its word goes quiet, however long the timer still says."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    reg.async_get_or_create(
+        "binary_sensor",
+        "test",
+        "roomba-running-uid",
+        suggested_object_id="roomba_running",
+        device_id=device.id,
+    )
+    running = "binary_sensor.roomba_running"
+    running_attrs = {"device_class": "running"}
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set(running, "off", running_attrs)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=30, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        def queued() -> str:
+            return hass.states.get("sensor.dynamic_environment_cleaning_queue").state
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start, "the cellar leaves"
+        start.clear()
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))  # a cleaning worth its name
+        await coord.force_recompute()
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert queued() == "Cellar → Study", "the hand's order waits in the queue"
+
+        # home, and the dock chore has its word — the queue holds
+        hass.states.async_set("vacuum.roomba", "docked")
+        hass.states.async_set(running, "on", running_attrs)
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        assert not start, "while the word says work, no order goes out"
+
+        # the word goes quiet two minutes after landing — the timer
+        # would still hold the order for 25 more, but the robot speaks
+        hass.states.async_set(running, "off", running_attrs)
+        await coord.force_recompute()
+        assert start, "the quiet word hands the queued room over at once"
+        assert tasks._runs.get("study"), "the order arrived intact"
+
+
+# ------------------------- the landing settle guards the silent beat (D-2026-140)
+
+
+async def test_a_freshly_landed_robot_settles_before_its_silence_counts(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-140: some robots first notice their own dock chore half
+    a minute after reporting home — a dispatch into that beat is
+    swallowed, so a just-landed robot's silence counts as ready only
+    after the short landing settle, not after the floor's rest."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    reg.async_get_or_create(
+        "binary_sensor",
+        "test",
+        "roomba-running-uid",
+        suggested_object_id="roomba_running",
+        device_id=device.id,
+    )
+    running = "binary_sensor.roomba_running"
+    running_attrs = {"device_class": "running"}
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set(running, "off", running_attrs)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=0, rooms={"study": _STUDY}),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        def queued() -> str:
+            return hass.states.get("sensor.dynamic_environment_cleaning_queue").state
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start
+        start.clear()
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+
+        # home — and the chore has not started yet: the sensor is
+        # still quiet. This silence is not the robot's word (D-2026-140)
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert not start, "a silence spoken in the landing beat hands nothing over"
+        assert queued() == "Study", "the order survives the beat"
+
+        # half a minute late, the chore announces itself — the word
+        # takes the gate from here
+        clock.tick(timedelta(seconds=30))
+        hass.states.async_set(running, "on", running_attrs)
+        await coord.force_recompute()
+        assert not start, "the late chore closes the gate as its own word"
+
+        # the chore ends past the settle — the quiet word delivers
+        clock.tick(timedelta(seconds=90))
+        hass.states.async_set(running, "off", running_attrs)
+        await coord.force_recompute()
+        assert start, "the settle spent, the quiet word hands the order over"
+        assert tasks._runs.get("study"), "the order arrived intact"
+
+
+# ------------------- the percentage proves the finished clean (D-2026-140)
+
+
+async def test_the_cleaning_percentage_proves_the_finished_clean(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-140: a small room can honestly be clean in under two
+    minutes — where the robot's device meters the task, 100 % is its
+    own proof, and the plan sensors carry the live percentage."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "roomba")}
+    )
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "vacuum",
+        "test",
+        "roomba-uid",
+        suggested_object_id="roomba",
+        device_id=device.id,
+    )
+    reg.async_get_or_create(
+        "sensor",
+        "test",
+        "roomba-progress-uid",
+        suggested_object_id="roomba_cleaning_progress",
+        device_id=device.id,
+    )
+    progress = "sensor.roomba_cleaning_progress"
+    progress_attrs = {"device_class": "progress"}
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set(progress, "0", progress_attrs)
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await setup_de(
+            hass,
+            _raw_cellar_floor(floor.floor_id, ready_min=0),
+        )
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        hass.states.async_set(progress, "40", progress_attrs)
+        await coord.force_recompute()
+        rows = hass.states.get("sensor.dynamic_environment_cleaning_queue").attributes[
+            "queue"
+        ]
+        assert {
+            "area_id": "cellar",
+            "room": "Cellar",
+            "state": "running",
+            "progress": 40,
+        } in rows
+
+        # one honest minute — below the two-minute span the stopwatch
+        # alone would call a drive-by, but the robot says it is done
+        clock.tick(timedelta(minutes=1))
+        hass.states.async_set(progress, "100", progress_attrs)
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert tasks._runs == {}, "the run ended"
+        assert tasks.next_attempt_for("cellar") is None, [
+            "100 % is the robot's own proof — no failure, no retry"
+        ]
+        assert not tasks.is_clean_failed("cellar"), "nothing unresolved remains"
+        assert (
+            hass.states.get("sensor.dynamic_environment_cleaning_queue").state == "idle"
+        ), "the plan is through"
+
+
 # --------------------------- the robot's device shows its own plan (D-2026-138)
 
 

@@ -3819,10 +3819,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
               retries.appendChild(
                 this._fieldRow(
                   this._t("editor.floor_ready", "Rest after a run"),
-                  this._t(
-          "editor.floor_ready_help",
-          "Minutes the robot stays idle after returning to its dock before it accepts a new order — a robot still finishing dock routines (emptying the dust bin, washing the mop) ignores commands. If the robot reports its busy state, that signal takes priority and orders wait until it goes quiet. 0 starts the next order immediately."
-        ),
+                  this._t("editor.floor_ready_help", "Minutes of rest a silent robot is granted after a run before the next order goes out. Robots that report their busy state on the device ignore this value: their next order goes out as soon as they report ready."),
                   numInput("ready_min", 0, 60)
                 )
               );

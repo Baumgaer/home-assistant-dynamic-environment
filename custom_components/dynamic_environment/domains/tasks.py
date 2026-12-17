@@ -95,17 +95,27 @@ One house-wide scheduler, single lane (only one run at a time):
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
 - A robot that came home must land before it is sent out again
-  (D-2026-127): every dispatch — queued or booked — waits until the
-  cleaner has rested ``ready_min`` minutes (the floor's setting, 0
-  switches it off) past its last run, ours or a foreign one. A robot
-  still undocking, dust-emptying or mop-washing swallows the order and
-  cleans some other room than the one it was given; the queue keeps the
-  order in the meantime, only the handover waits.
-- The robot's own word outranks the clock (D-2026-137): when the
+  (D-2026-127): a robot that stays silent about its busy state waits
+  ``ready_min`` minutes (the floor's setting, 0 switches it off) past
+  its last run, ours or a foreign one, before the next dispatch. A
+  robot still undocking, dust-emptying or mop-washing swallows the
+  order and cleans some other room than the one it was given; the
+  queue keeps the order in the meantime, only the handover waits.
+- The robot's own word outranks the clock (D-2026-137/140): when the
   cleaner's device carries a ``running`` binary sensor — integrations
   like Roborock keep it on through the whole dock chore — no dispatch
-  leaves while it reports running, however long the rest has waited.
-  Robots without such a sensor live off ``ready_min`` alone.
+  leaves while it reports running, and one that reports ready takes
+  the next order at once: the ``ready_min`` rest is the silent
+  robot's fallback, never a wait a talking robot must serve. Only
+  the short landing settle stays (D-2026-140) — a dock chore some
+  robots first notice half a minute after reporting home, and a
+  silence spoken in that beat is not yet the robot's word.
+- Where the device also offers a cleaning progress sensor, its
+  percentage is the robot's own proof of a finished clean
+  (D-2026-140): 100 % earned the run even a small room's short
+  minutes, while an early return below it stays the drive-by the
+  attempt machinery retries. The plan sensors carry the live
+  percentage of the running room along.
 
 The robot belongs to the floor (D-2026-76/94): ``global.floors`` resolves
 which vacuum serves a room, and the same floor object carries that
@@ -158,6 +168,15 @@ START_GRACE = timedelta(minutes=10)
 #: never in the vacuum state — and the state machine alone cannot tell
 #: that drive-by from a completed clean
 MIN_CLEAN = timedelta(minutes=2)
+#: the beat between a reported arrival and the dock chore's start
+#: (D-2026-140): some robots first notice their own dust-emptying half
+#: a minute after they deigned to report home — a silence spoken in
+#: that beat is not yet the robot's word, so a just-landed talking
+#: robot gets this short settle before its quiet counts as ready
+#: (the live truth ran 34 seconds late)
+LANDING_SETTLE = timedelta(seconds=90)
+#: the progress reading that proves a finished clean (D-2026-140)
+FULL_PROGRESS = 100
 #: what a floor without any settings of its own dictates (D-2026-94)
 STANDARD_FLOOR = FloorConfig()
 
@@ -196,8 +215,13 @@ class TasksController(DomainController):
         #: (D-2026-95) — one per waiting episode, not one per tick
         self._blocked_asks: set[str] = set()
         #: when each cleaner may take its next order again (D-2026-127):
-        #: a freshly docked robot swallows dispatches mid-landing
+        #: a freshly docked robot swallows dispatches mid-landing —
+        #: the silent robots' fallback rest, the talking ones only
+        #: settle for the chore's late start (D-2026-140)
         self._ready_at: dict[str, datetime] = {}
+        #: until when a talking robot's silence does not yet count as
+        #: ready after landing (D-2026-140)
+        self._settle_at: dict[str, datetime] = {}
         #: cleaners seen on foreign runs (D-2026-49) — when one of them
         #: stops, its rest window opens like a finished run's (D-2026-127)
         self._foreign_seen: set[str] = set()
@@ -212,10 +236,14 @@ class TasksController(DomainController):
             return
         foreign = self._foreign_cleaners()
         if self._foreign_seen - foreign:
-            # a foreign run just ended (D-2026-49): it lands like our own
-            # (D-2026-127) — the next of our orders waits for the rest
+            # a foreign run just ended (D-2026-49): it lands like our
+            # own — the next of our orders waits for the robot's word,
+            # or for the rest if it has none (D-2026-127/140)
             for cleaner in self._foreign_seen - foreign:
-                self._ready_at[cleaner] = view.now + self._rest_for(cleaner)
+                if self._cleaner_word(cleaner) is None:
+                    self._ready_at[cleaner] = view.now + self._rest_for(cleaner)
+                else:
+                    self._settle_at[cleaner] = view.now + LANDING_SETTLE
         self._foreign_seen = foreign
         if foreign:
             self._note_all("another run on the robot — waiting (D-2026-49)")
@@ -273,10 +301,17 @@ class TasksController(DomainController):
                 run["clean_seen"] = run.get("clean_seen", 0) + 1
                 run.setdefault("clean_first", now)
                 run["clean_last"] = now
+                # and where the device meters the task, its percentage
+                # rides along (D-2026-140): 100 % is the robot's own
+                # word that this room is done — however small it was
+                progress = self._progress_for(cleaner) if cleaner else None
+                if progress is not None:
+                    run["progress"] = max(run.get("progress", 0), progress)
             elapsed = now - run["start"]
             self.note(
                 area_id,
                 f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
+                + (f", {run['progress']} %" if "progress" in run else "")
                 + (" (this room only)" if run.get("per_room") else " (whole house)"),
                 status=status,
             )
@@ -299,7 +334,13 @@ class TasksController(DomainController):
             # never reported cleaning, or it ended broken. Why the room
             # was not ready is not the scheduler's to guess.
             cleaned_span = run.get("clean_last", now) - run.get("clean_first", now)
-            thoroughly = run.get("clean_seen", 0) >= 2 and cleaned_span >= MIN_CLEAN
+            thoroughly = (
+                # the robot's own percentage outranks the stopwatch
+                # (D-2026-140): a small room can honestly be done in
+                # under two minutes — and a battery abort never says 100
+                run.get("progress", 0) >= FULL_PROGRESS
+                or (run.get("clean_seen", 0) >= 2 and cleaned_span >= MIN_CLEAN)
+            )
             gave_up = (
                 started_cleaning and status in ("idle", "docked") and not thoroughly
             )
@@ -504,24 +545,14 @@ class TasksController(DomainController):
                 held = True
                 continue
             cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
-            rest = self._ready_at.get(cleaner) if cleaner else None
-            if rest is not None and view.now < rest:
-                # the robot is home but has not landed (D-2026-127): the
-                # preparation stands, the dispatch follows the rest
+            hold = self._cleaner_hold(cleaner, view.now) if cleaner else ""
+            if hold:
+                # the robot is not free (D-2026-127/137/140): the
+                # preparation stands — what it measured was the
+                # household's preparation, not the robot's patience
                 self.note(
                     area_id,
-                    f"robot still lands — attempt {prep['attempt']} starts "
-                    f"at {rest:%H:%M} (D-2026-127)",
-                )
-                held = True
-                continue
-            if cleaner and self._busy_cleaner(cleaner):
-                # the robot's own word says work (D-2026-137): the
-                # preparation stands through the dock chore
-                self.note(
-                    area_id,
-                    f"robot still working — attempt {prep['attempt']} "
-                    "waits for its own word (D-2026-137)",
+                    f"robot not free — attempt {prep['attempt']}: {hold}",
                 )
                 held = True
                 continue
@@ -531,38 +562,104 @@ class TasksController(DomainController):
         return held
 
     def _rest_for(self, cleaner: str) -> timedelta:
-        """How long a cleaner rests after landing (D-2026-127) — the
-        setting of the floor whose robot it is, the standard otherwise."""
+        """How long a silent cleaner rests after landing (D-2026-127) —
+        the setting of the floor whose robot it is, the standard otherwise."""
         for floor in self.coord.config.global_.floors.values():
             if floor.cleaner == cleaner:
                 return timedelta(minutes=floor.ready_min)
         return timedelta(minutes=STANDARD_FLOOR.ready_min)
 
-    def _busy_cleaner(self, cleaner: str) -> bool:
-        """Is this cleaner still at work (D-2026-137)?
+    def _device_sensors(self, cleaner: str, domain: str) -> list:
+        """The registry entries of *cleaner*'s own device, by domain —
+        the robot speaks through what hangs beside it."""
+        registry = er.async_get(self.coord.hass)
+        entry = registry.async_get(cleaner)
+        if entry is None or entry.device_id is None:
+            return []
+        return [
+            other
+            for other in er.async_entries_for_device(registry, entry.device_id)
+            if other.entity_id.startswith(f"{domain}.")
+        ]
+
+    def _device_class(self, entry, state) -> str:
+        """The entity's class — registry first, state attribute as the
+        fallback integrations and test harnesses use alike."""
+        return (
+            entry.device_class
+            or entry.original_device_class
+            or (state.attributes.get("device_class") if state else None)
+            or ""
+        )
+
+    def _cleaner_word(self, cleaner: str) -> bool | None:
+        """Is this cleaner at work — by its own word (D-2026-137)?
 
         A ``running`` binary sensor on the robot's own device is the
         robot's word that it is busy — cleaning or deep in its dock
         chore, long after it deigned to report ``docked``. An order
         spoken into that noise is swallowed; the house listens to the
-        sensor instead of guessing from a timer. Robots whose device
-        offers no such sensor live off the landing rest alone.
+        sensor instead of guessing from a timer. ``None`` answers the
+        robots whose device offers no such sensor — they live off the
+        landing rest alone.
         """
-        registry = er.async_get(self.coord.hass)
-        entry = registry.async_get(cleaner)
-        if entry is None or entry.device_id is None:
-            return False
-        for other in er.async_entries_for_device(registry, entry.device_id):
-            if not other.entity_id.startswith("binary_sensor."):
-                continue
+        word: bool | None = None
+        for other in self._device_sensors(cleaner, "binary_sensor"):
             state = self.coord.hass.states.get(other.entity_id)
-            if (
-                state is not None
-                and state.state == "on"
-                and state.attributes.get("device_class") == "running"
-            ):
+            if self._device_class(other, state) != "running":
+                continue
+            if state is not None and state.state == "on":
                 return True
-        return False
+            word = False if word is None else word
+        return word
+
+    def _cleaner_hold(self, cleaner: str, now: datetime) -> str:
+        """Why this cleaner takes no order right now, "" when it is free.
+
+        The talking robots are gated by their own word (D-2026-140):
+        running holds, ready hands over at once — the ``ready_min``
+        rest is the silent robots' fallback, not a wait a robot that
+        says ready must serve. Only the landing settle guards the beat
+        before a dock chore begins, when even a talking robot has not
+        yet learned it is busy.
+        """
+        word = self._cleaner_word(cleaner)
+        if word is None:
+            rest = self._ready_at.get(cleaner)
+            if rest is not None and now < rest:
+                return (
+                    "robot still lands — dispatch waits until "
+                    f"{rest:%H:%M} (D-2026-127)"
+                )
+            return ""
+        if word:
+            return "robot still working — dispatch waits for its own word (D-2026-137)"
+        settle = self._settle_at.get(cleaner)
+        if settle is not None and now < settle:
+            return (
+                f"robot just landed — dispatch waits until {settle:%H:%M} (D-2026-140)"
+            )
+        return ""
+
+    def _busy_cleaner(self, cleaner: str) -> bool:
+        """Legacy view of :meth:`_cleaner_word` — busy, silent included."""
+        return bool(self._cleaner_word(cleaner))
+
+    def _progress_for(self, cleaner: str) -> int | None:
+        """The robot's own cleaning progress, if its device reports one
+        (D-2026-140): a ``progress`` sensor — the Roborock way carries
+        the ``_cleaning_progress`` name — as a whole percentage."""
+        for other in self._device_sensors(cleaner, "sensor"):
+            state = self.coord.hass.states.get(other.entity_id)
+            if self._device_class(
+                other, state
+            ) != "progress" and not other.entity_id.endswith("_cleaning_progress"):
+                continue
+            try:
+                return max(0, min(FULL_PROGRESS, int(float(state.state))))
+            except (TypeError, ValueError):
+                continue  # unknown/unavailable — no word this tick
+        return None
 
     def _unready_verdict(self, area_id: str, rt) -> str:
         """Why this room is not robot-ready right now, "" when it is."""
@@ -578,24 +675,12 @@ class TasksController(DomainController):
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         if cleaner is None:
             return
-        rest = self._ready_at.get(cleaner)
-        if rest is not None and now < rest:
-            # the robot came home but has not landed (D-2026-127): the
-            # order waits in the queue — sending it now, the robot would
-            # swallow it mid-landing and clean another room than asked
-            self.note(
-                area_id,
-                f"robot still lands — dispatch waits until {rest:%H:%M} (D-2026-127)",
-            )
-            return
-        if self._busy_cleaner(cleaner):
-            # the robot's own word says work (D-2026-137): cleaning or
-            # dock chore, an order now would be swallowed — the queue
-            # keeps the room until the sensor goes quiet
-            self.note(
-                area_id,
-                "robot still working — dispatch waits for its own word (D-2026-137)",
-            )
+        hold = self._cleaner_hold(cleaner, now)
+        if hold:
+            # the robot is not free — the order waits in the queue:
+            # sending it now, the robot would swallow it mid-landing or
+            # mid-chore and clean another room than asked (D-2026-127/137)
+            self.note(area_id, hold)
             return
         self._forced.pop(area_id, None)  # the dispatch is taken (D-2026-70)
         self._blocked_asks.discard(area_id)  # the episode of waiting is over
@@ -729,7 +814,12 @@ class TasksController(DomainController):
                 if serving is not None and serving[1] == "paused"
                 else "running"
             )
-            entries.append(self._plan_entry(area_id, status))
+            entry = self._plan_entry(area_id, status)
+            # the running room tells how far its robot has come
+            # (D-2026-140) — where the device meters it at all
+            if (progress := self._runs[area_id].get("progress")) is not None:
+                entry["progress"] = progress
+            entries.append(entry)
             seen.add(area_id)
         for area_id in self._preparations:
             if area_id not in seen:
@@ -801,9 +891,13 @@ class TasksController(DomainController):
         # not be swallowed by the issue dedup cache (D-2026-13)
         if cleaner:
             self.purge_entity_cache([cleaner])
-            # and it must not be swallowed by the robot itself (D-2026-127):
-            # landing, dust-emptying and mop-washing get their time first
-            self._ready_at[cleaner] = now + self._rest_for(cleaner)
+            # and it must not be swallowed by the robot itself: the
+            # talking robot settles for the chore's late start, the
+            # silent one rests the floor's minutes (D-2026-127/140)
+            if self._cleaner_word(cleaner) is None:
+                self._ready_at[cleaner] = now + self._rest_for(cleaner)
+            else:
+                self._settle_at[cleaner] = now + LANDING_SETTLE
 
     def _attempt_failed(
         self, area_id: str, attempt: int, now: datetime, why: str = ""

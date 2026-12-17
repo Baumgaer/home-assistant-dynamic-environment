@@ -462,7 +462,9 @@ class CleaningQueueSensor(DEEntityBase, SensorEntity):
     The state names them in order — running room first, then what
     waits behind it — and the ``queue`` attribute carries the same list
     as ``{area_id, room, state}`` entries with ``state`` one of
-    ``running``, ``paused``, ``preparing`` or ``queued``. Only what was
+    ``running``, ``paused``, ``preparing`` or ``queued``; the running
+    room also carries the robot's cleaning percentage where its device
+    meters one (D-2026-140). Only what was
     *told* to go shows up: the calendar's open bookings run behind the
     hand queue and are not planned here."""
 

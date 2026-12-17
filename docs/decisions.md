@@ -4554,3 +4554,43 @@ card under a new *Floor-specific configuration* heading - the slots
 where the growing per-floor settings will arrive - and the robot
 name now reads once, on the cleaning card's head, instead of twice
 in the floor card.
+
+## D-2026-140 · A robot that says ready waits for no timer
+
+**Context.** The queue discipline itself had long since been proven
+by test - queue a room while the robot cleans, the order waits - yet
+the handover still ran on two gates in series: the floor's
+`ready_min` rest *and* the robot's `running` sensor (D-2026-127/137).
+For a robot that reports its own busy state the timer is a guess it
+does not need: once its word says ready, nothing is being washed,
+emptied or swallowed any more, and every extra minute is the queue
+waiting on a calendar instead of on the machine. The user's words:
+the rest "shouldn't theoretically be necessary". A returning-state
+trigger, as an outside suggestion had it, would fire earlier still -
+but also on low-battery aborts and on a hand sending the robot home,
+and the house does not fight either decision (D-2026-116). What was
+still missing for the full picture: a small room honestly cleaned in
+under two minutes read as a drive-by (D-2026-98), because the
+stopwatch could not tell a finished clean from a surrender.
+
+**Decision.** Talking robots are gated by their word alone: a device
+with a `running` binary sensor takes the next queued room the moment
+the sensor goes quiet - `ready_min` is now the fallback rest of the
+silent robots, never a wait a talking robot must serve. Only a short
+internal landing settle (90 s, not a setting) stays between a
+reported arrival and the first trust in a fresh silence, because the
+live robot had announced its chore 34 seconds after reporting docked
+- a silence spoken in that beat is not yet the robot's word. Where
+the robot's device also meters the task - a `progress` sensor, or
+the Roborock-style `…_cleaning_progress` - its percentage is the
+robot's own proof: 100 % earns the run as finished however short it
+was, while a return below it stays the drive-by the attempt
+machinery retries; the running room's live percentage rides along on
+the queue and robot plan sensors (D-2026-138).
+
+**Consequences.** `Rest after a run` in the editor means what it now
+does: a value for silent robots. The settle is deliberately not
+configurable - it guards an integration quirk, not a household
+preference. The three new tests pin the handover without the timer,
+the settle against the late chore, and the percentage against the
+stopwatch.
