@@ -4548,4 +4548,9 @@ their comfort values further: the registry now carries a `group` per
 bound and each controller renders one titled section per group
 (daylight / brightness range / night and transit; temperatures / eco
 behaviour / reheating & ventilation), while controllers with few
-bounds keep the single comfort-ranges section.
+bounds keep the single comfort-ranges section. The floors followed:
+their always-open cleaning blocks moved into a collapsible *Cleaning*
+card under a new *Floor-specific configuration* heading - the slots
+where the growing per-floor settings will arrive - and the robot
+name now reads once, on the cleaning card's head, instead of twice
+in the floor card.

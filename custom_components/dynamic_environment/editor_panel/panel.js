@@ -940,10 +940,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       sectionTitle("mdi:office-building", this._t("editor.floors", "Floors"))
     );
     content.appendChild(
-      hint(this._t(
-          "editor.floors_help",
-          "Rooms follow the floors assigned in Home Assistant (Settings → Areas, Labels & Floors). Open a floor to configure its shared vacuum robot, its cleaning calendar and the rooms on it."
-        ))
+      hint(this._t("editor.floors_help", "Rooms follow the floors assigned in Home Assistant (Settings → Areas, Labels & Floors). Each floor holds its floor-specific configuration — beginning with the shared cleaning — and the rooms on it."))
     );
     // floors group the rooms by their HA floor registry entry (D-2026-76);
     // every registry area is a room by default (D-2026-77) — rooms
@@ -3650,7 +3647,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const summary = [
       this._tf("editor.count_rooms", { n: rooms.length }, `${rooms.length} rooms`),
     ];
-    if (conf.cleaner) summary.push(labelOf(this._hass, conf.cleaner) || conf.cleaner);
+    // the robot reads on the cleaning card's head, not twice in the floor
     if (allOff) summary.push(this._t("editor.deactivated", "deactivated"));
     else if (offCount)
       summary.push(
@@ -3709,104 +3706,131 @@ class DynamicEnvironmentEditor extends HTMLElement {
           }
         : null,
       build: (body) => {
-        // the floor card groups like the room cards (D-2026-94): the
-        // basics of its shared robot, the fate of failed attempts, then
-        // the rooms themselves — every heading with its short reading
-        const basics = this._section(
-          "mdi:broom",
-          this._t("editor.floor_basics", "Basics"),
+        // floor-wide topics sit under one heading (D-2026-139), each as
+        // its own collapsible card — cleaning is the first and grows
+        const confSec = this._section(
+          "mdi:cog-outline",
           this._t(
-          "editor.floor_basics_help",
-          "Cleaning is organised per floor: one robot serves all rooms of a floor, while the times are scheduled per room."
-        )
+            "editor.floor_config_section",
+            "Floor-specific configuration"
+          ),
+          this._t(
+            "editor.floor_config_section_help",
+            "Everything that concerns this floor as a whole — currently the shared cleaning; further topics will join here."
+          )
         );
-        basics.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_cleaner", "Vacuum robot for this floor"),
-            this._t(
+        const cleanSummary = [];
+        if (conf.cleaner)
+          cleanSummary.push(labelOf(this._hass, conf.cleaner) || conf.cleaner);
+        if (conf.cleaning_calendar)
+          cleanSummary.push(
+            labelOf(this._hass, conf.cleaning_calendar) || conf.cleaning_calendar
+          );
+        confSec.appendChild(
+          this._expandable(`floorclean:${floor.id}`, {
+            icon: "mdi:broom",
+            title: this._t("editor.floor_cleaning", "Cleaning"),
+            summary: cleanSummary,
+            build: (cbody) => {
+              cbody.appendChild(
+                el("p", {
+                  class: "de-sectionHelp",
+                  text: this._t(
+                    "editor.floor_cleaning_help",
+                    "Cleaning is organised per floor: one robot serves all rooms of a floor, while the times are scheduled per room."
+                  ),
+                })
+              );
+              cbody.appendChild(
+                this._fieldRow(
+                  this._t("editor.floor_cleaner", "Vacuum robot for this floor"),
+                  this._t(
           "editor.floor_cleaner_help",
           "The vacuum robot that services this floor. If empty, the robot found on the floor is used automatically. A robot assigned to an individual room in older versions keeps serving only that room while the floor has no robot of its own."
         ),
-            this._entityPicker({
-              value: conf.cleaner || "",
-              domains: ["vacuum"],
-              ph: "vacuum.roomba",
-              onChange: (v) => setFloor("cleaner", v || ""),
-            })
-          )
-        );
-        basics.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_calendar", "Cleaning calendar"),
-            this._t(
+                  this._entityPicker({
+                    value: conf.cleaner || "",
+                    domains: ["vacuum"],
+                    ph: "vacuum.roomba",
+                    onChange: (v) => setFloor("cleaner", v || ""),
+                  })
+                )
+              );
+              cbody.appendChild(
+                this._fieldRow(
+                  this._t("editor.floor_calendar", "Cleaning calendar"),
+                  this._t(
           "editor.floor_calendar_help",
           "Cleaning runs while this calendar has an active event. A room with its own calendar follows that calendar instead."
         ),
-            this._entityPicker({
-              value: conf.cleaning_calendar || "",
-              domains: ["calendar"],
-              ph: "calendar.cleaning",
-              onChange: (v) => setFloor("cleaning_calendar", v || ""),
-            })
-          )
-        );
-        body.appendChild(basics);
-        // the attempt machinery (D-2026-94): what happens when a run
-        // fails — how the robot decides to clean is its own business
-        const retries = this._section(
-          "mdi:restart",
-          this._t("editor.floor_retries", "Failed attempts"),
-          this._t("editor.floor_retries_help", "An attempt that produced no cleaning — blocked door, stuck robot — is repeated after a delay, up to the limit per booking.")
-        );
-        const numInput = (key, min, max) => {
-          const f = document.createElement("input");
-          f.type = "number";
-          f.min = min;
-          f.max = max;
-          f.step = 1;
-          f.value = conf[key] ?? "";
-          f.placeholder = `${FLOOR_DEFAULTS[key]}`;
-          f.title = this._tf(
-            "editor.default_hint",
-            { value: `${FLOOR_DEFAULTS[key]}` },
-            `default: ${FLOOR_DEFAULTS[key]}`
-          );
-          f.addEventListener("change", () =>
-            setFloor(key, f.value === "" ? FLOOR_DEFAULTS[key] : Number(f.value))
-          );
-          return f;
-        };
-        retries.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_retry", "Retry after"),
-            this._t(
+                  this._entityPicker({
+                    value: conf.cleaning_calendar || "",
+                    domains: ["calendar"],
+                    ph: "calendar.cleaning",
+                    onChange: (v) => setFloor("cleaning_calendar", v || ""),
+                  })
+                )
+              );
+              // the attempt machinery (D-2026-94): what happens when a run
+              // fails — how the robot decides to clean is its own business
+              const retries = this._section(
+                "mdi:restart",
+                this._t("editor.floor_retries", "Failed attempts"),
+                this._t("editor.floor_retries_help", "An attempt that produced no cleaning — blocked door, stuck robot — is repeated after a delay, up to the limit per booking.")
+              );
+              const numInput = (key, min, max) => {
+                const f = document.createElement("input");
+                f.type = "number";
+                f.min = min;
+                f.max = max;
+                f.step = 1;
+                f.value = conf[key] ?? "";
+                f.placeholder = `${FLOOR_DEFAULTS[key]}`;
+                f.title = this._tf(
+                  "editor.default_hint",
+                  { value: `${FLOOR_DEFAULTS[key]}` },
+                  `default: ${FLOOR_DEFAULTS[key]}`
+                );
+                f.addEventListener("change", () =>
+                  setFloor(key, f.value === "" ? FLOOR_DEFAULTS[key] : Number(f.value))
+                );
+                return f;
+              };
+              retries.appendChild(
+                this._fieldRow(
+                  this._t("editor.floor_retry", "Retry after"),
+                  this._t(
           "editor.floor_retry_help",
           "Minutes before a failed attempt is repeated — for example when the robot could not enter the room and returned to its dock."
         ),
-            numInput("retry_min", 1, 720)
-          )
-        );
-        retries.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_attempts", "Attempts per booking"),
-            this._t(
+                  numInput("retry_min", 1, 720)
+                )
+              );
+              retries.appendChild(
+                this._fieldRow(
+                  this._t("editor.floor_attempts", "Attempts per booking"),
+                  this._t(
           "editor.floor_attempts_help",
           "How often the robot may be sent per calendar event before the room waits for the next event. 1 disables repetition."
         ),
-            numInput("attempts", 1, 10)
-          )
-        );
-        retries.appendChild(
-          this._fieldRow(
-            this._t("editor.floor_ready", "Rest after a run"),
-            this._t(
+                  numInput("attempts", 1, 10)
+                )
+              );
+              retries.appendChild(
+                this._fieldRow(
+                  this._t("editor.floor_ready", "Rest after a run"),
+                  this._t(
           "editor.floor_ready_help",
           "Minutes the robot stays idle after returning to its dock before it accepts a new order — a robot still finishing dock routines (emptying the dust bin, washing the mop) ignores commands. If the robot reports its busy state, that signal takes priority and orders wait until it goes quiet. 0 starts the next order immediately."
         ),
-            numInput("ready_min", 0, 60)
-          )
+                  numInput("ready_min", 0, 60)
+                )
+              );
+              cbody.appendChild(retries);
+            },
+          })
         );
-        body.appendChild(retries);
+        body.appendChild(confSec);
         if (!rooms.length) {
           body.appendChild(
             hint(

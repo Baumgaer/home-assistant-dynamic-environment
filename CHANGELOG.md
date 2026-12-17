@@ -66,6 +66,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   ranges section. A new pin checks every `mdi:` name the panel uses
   against the upstream icon set - it caught a second dead glyph,
   `mdi:dots-square-horizontal` in the condition picker (D-2026-139).
+- **Floors gained a collapsible cleaning card.** The robot, the
+  cleaning calendar and the retry rules no longer sit always-open on
+  the floor card: they fold into a **Cleaning** card under a new
+  **Floor-specific configuration** heading with its own intro - the
+  slot the further per-floor settings will use. The robot now reads
+  once, on the cleaning card's head, instead of in both heads
+  (D-2026-139).
 
 ### Added
 - **Every robot now carries its own plan.** A **cleaning planned**

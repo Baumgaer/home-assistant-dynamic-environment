@@ -440,6 +440,9 @@ for (const needle of [
   "Room heating: the thermostats follow",
   "Cleaning of this room: the floor's robot",
   "Messages in this room",
+  // floors wrap their wide settings in a collapsible cleaning card (D-2026-139)
+  "Floor-specific configuration",
+  "Failed attempts",
   // sub-blocks read as full headed sections, like on the floors (D-2026-139)
   "Comfort ranges",
   "Devices & roles",
