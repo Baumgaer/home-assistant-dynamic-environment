@@ -25,6 +25,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   warning urgency, occupied rooms still never asking (D-2026-142).
 
 ### Fixed
+- **A fresh cover no longer lies about taking part.** In a new room
+  every cover row unchecked itself while the shading controller still
+  drove all of them — the automatic covers follow the night's rest by
+  default (D-2026-75), so an unchecked box that is not opted out is
+  not excluded. The checkbox now reads active until the device is
+  actually opted out; saving can no longer move a cover the editor
+  showed as not taking part.
 - **The preparation window no longer stumbles over its own lead.**
   A leftover from the German→English rename made every tick during a
   preparation window crash on a stale key — silently swallowed, but

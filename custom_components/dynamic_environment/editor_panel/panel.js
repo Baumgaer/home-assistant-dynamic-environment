@@ -3855,8 +3855,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
   // the row opens the device's settings sheet (D-2026-79).
   _deviceRow(areaId, area, ent, kind) {
     const z = this._state;
-    // kind "cover" participates through its entry in the openings list —
-    // one decision, no second checkbox (D-2026-78)
     const row = el("div", { class: "de-devRow" });
     const check = document.createElement("input");
     check.type = "checkbox";
@@ -3867,11 +3865,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         : this._t("editor.entity_out", "This device is excluded — check to include it");
       row.classList.toggle("de-entityOff", !on);
     };
-    const isOn = () =>
-      kind === "cover"
-        ? (area.windows || []).some((w) => w.cover === ent.id) &&
-          !(area.opt_out || []).includes(ent.id)
-        : !(area.opt_out || []).includes(ent.id);
+    // participation is opt-out, never openings-list membership (D-2026-75):
+    // a fresh cover with no opening configured still follows the night's
+    // rest, so it reads active — the list only holds what was configured
+    const isOn = () => !(area.opt_out || []).includes(ent.id);
     setOn(isOn());
     check.addEventListener("click", (ev) => ev.stopPropagation());
     check.addEventListener("change", () => {
