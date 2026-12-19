@@ -112,6 +112,26 @@ from .store import ConfigStore
 
 _LOGGER = logging.getLogger(__name__)
 
+#: minutes a wake band's end waits for an armed alarm's ring to arrive
+#: (D-2026-143): a band ending at eight and an alarm ringing at eight
+#: are a race — the ring's signal can trail the tick that ends the band
+#: by seconds, and the blinds must not be up before the alarm spoke
+ALARM_OVERLAP_MIN = 2
+
+
+def _band_over(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
+    """Has the wake band ended — does the morning hold (D-2026-24/143)?
+
+    The band's end releases whatever still lies there — but an armed
+    alarm that has not spoken yet may have its ring trailing the band's
+    last minute by seconds, and it is owed the short overlap before the
+    morning takes over; silence yields when the overlap runs out.
+    """
+    if band is None or now_min < band[1]:
+        return False
+    return not (info.get("alarm_pending") and now_min <= band[1] + ALARM_OVERLAP_MIN)
+
+
 #: domains auto-discovery ever looks at (D-2026-75) — everything else in
 #: an area (person, weather, notify, …) is handled by explicit config
 _AUTO_DOMAINS = frozenset(
@@ -1026,9 +1046,14 @@ class DynamicEnvironmentCoordinator:
                 _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
         # auto-release: after manual_release_h hours without a hand on it
         # the device goes back to the house — for a room without presence
-        # sensorry this is the only release it ever sees (D-2026-62)
+        # sensorry this is the only release it ever sees (D-2026-62).
+        # While the household sleeps the deadline waits though (D-2026-143):
+        # handing a device back means moving it, and nothing moves around
+        # sleeping people — the release runs when the house, or this
+        # room's own night, is over
         hours = cfg.global_.manual_release_h
-        if rt.held and hours:
+        sleeping_now = self.house.mode == MODE_SLEEP or rt.consideration
+        if rt.held and hours and not sleeping_now:
             horizon = now - timedelta(hours=hours)
             stale = sorted(e for e, since in rt.held.items() if since <= horizon)
             for ent in stale:
@@ -1179,6 +1204,9 @@ class DynamicEnvironmentCoordinator:
                 # a bed that reports nothing (D-2026-129): the night is
                 # neither witnessed nor over — only the band may end it
                 "bed_dark": side_dark or zone_dark,
+                # armed and silent (D-2026-143): the ring may still be
+                # on its way — the band's end owes it the overlap
+                "alarm_pending": alarm_armed and ring is None,
             }
             sleepers.append(info)
             if not belongs_here:
@@ -1208,7 +1236,7 @@ class DynamicEnvironmentCoordinator:
             info["night_over"] = (
                 alarm_done
                 or side_awake
-                or (band is not None and now_min >= band[1])
+                or _band_over(info, now_min, band)
                 or (info["bed_sensor"] and not info["in_bed"] and not info["bed_dark"])
             )
             if not info["home"]:
@@ -1381,14 +1409,18 @@ class DynamicEnvironmentCoordinator:
                 now,
             )
         )
-        # the hypothetical theory knows the collective night too (raw
-        # invariant, no latch - the theory is the moment, D-2026-120)
+        # the hypothetical theory knows the collective night too — and
+        # it knows it as Auto knows it: latched (D-2026-120/143). A
+        # sound sleeper is not measurable at 04:45 and a watcher
+        # crossing the kitchen is a passage, not a morning — a theory
+        # that denied the night the house is still living in would
+        # answer exactly the debugging question wrong. The raw moment
+        # may open the night, only the latch decides when it ends
         if (
             cfg.global_.house_night
             and self.house.hypothetical_source == "presence"
             and self.house.hypothetical_mode == MODE_AUTO
-            and sleepers
-            and not watchers
+            and (self._house_night or (sleepers and not watchers))
         ):
             self.house.hypothetical_mode = MODE_SLEEP
             self.house.hypothetical_source = "night"
@@ -1574,7 +1606,10 @@ class DynamicEnvironmentCoordinator:
         - the alarm has rung and its snooze is over → up.
         - past the wake band's end → released, whatever still sleeps
           there: the snooze grace has run out and a long Sunday or a
-          skipped alarm must not hold the blinds shut all day.
+          skipped alarm must not hold the blinds shut all day. An armed
+          alarm that has not rung yet is owed a short overlap past the
+          end — its ring can trail the band's last minute by seconds
+          (D-2026-143).
         - no band for this weekday and no bed sensor → nothing can
           prove a running night, so nothing holds. A dark bed without
           a band has nothing to end it either — the night lets go.
@@ -1587,7 +1622,7 @@ class DynamicEnvironmentCoordinator:
             return True
         if band is None:
             return not info["bed_sensor"] or bool(info.get("bed_dark"))
-        return now_min >= band[1]
+        return _band_over(info, now_min, band)
 
     def _auto_night_update(
         self, rt: AreaRuntime, now: datetime, bed_sides: list, bed_dark: bool

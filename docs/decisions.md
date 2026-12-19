@@ -4671,3 +4671,40 @@ unreachable* now says "booked rooms and hand-queued rooms alike" and
 quotes the episode, not the attempt, as the ask's rhythm. The
 queue-walk test flipped its pin: the shut-off hand-queued room asks
 exactly once and then waits quietly.
+
+## D-2026-143 · The night outranks the schedule
+
+**Context.** One night and one morning told three stories. At some
+hour past midnight a held living-room cover reached the end of its
+`manual_release_h` window — in the middle of the house's Sleep — and
+the release moved it to its daytime position around the sleepers.
+At 04:45, debugging exactly that, the hypothetical mode answered
+"Ambiente" in every room but the bedroom: the theory quotes the raw
+invariant (a *measurable* sleeper, no watcher), while the house's
+actual night is latched (D-2026-134) — a silent sleeper is not
+measurable and a glass of water is a passage, so the theory denied
+the very night the house was living in. And at 08:00, wake band end
+and alarm ring colliding to the second: the ring's signal trailed
+the tick by moments, the band ended before the snooze had anything
+to start from, and the blinds went up through the snooze.
+
+**Decision.** While the household sleeps, no schedule moves anything:
+the auto-release deadline waits out the house's Sleep and the room's
+own consideration, and runs as ever from the moment they end (for
+every controller alike — a deferred hand-back harms nobody, a release
+at 04:00 harms everybody; a per-controller switch for this would only
+let one configure the disturbance). The hypothetical mode is what
+Auto would decide, and Auto's night is the *latched* one: the theory
+still opens on the raw invariant but lets go only when the latch
+does, so house and theory end the night together. And an armed alarm
+that has not rung yet is owed a short overlap (2 minutes, not a
+setting) past its wake band's end — the ring may trail the last
+minute by seconds; a ring within the overlap takes the full snooze
+from its onset (D-2026-117), silence hands the morning over when the
+overlap runs out.
+
+**Consequences.** Held devices now go back at the first tick after
+the household wakes, never during it. The hypothetical sensor becomes
+trustworthy at night — which is exactly when it gets consulted. The
+alarm's overlap only exists for a wired `alarm` entity: a clock the
+integration cannot see remains a clock it cannot respect.

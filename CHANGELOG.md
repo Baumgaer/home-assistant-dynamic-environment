@@ -5,6 +5,23 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **Nothing moves around a sleeping house.** The auto-release of
+  hand-held devices expired straight through the night: a cover
+  pulled down in the evening was taken back and moved at some hour
+  past midnight while the house slept. The deadline now waits for
+  the morning (D-2026-143).
+- **The hypothetical mode no longer denies the night.** With the
+  house asleep, a silent sleeper or a quick passage through the
+  kitchen made every room's hypothetical read Ambiente at 04:45 —
+  the theory now lives the latched night the house lives and ends it
+  together with the house (D-2026-143).
+- **The morning waits a moment for the alarm.** A wake window ending
+  at the same minute the alarm rings could open the blinds before
+  the ring's signal even arrived. An armed alarm that has not rung
+  yet now gets a short overlap past the window's end; a ring within
+  it runs the full snooze, silence still ends the morning (D-2026-143).
+
 ### Changed
 - **The room's *cleaning* sensor now follows the household, not the
   dock.** It read `idle` while the robot was still crawling off its

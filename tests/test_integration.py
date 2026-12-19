@@ -7563,6 +7563,175 @@ async def test_the_house_never_reads_its_own_reports(
         ]
 
 
+# ------------------- what one sleeping night taught (D-2026-143)
+
+
+async def test_a_sleeping_house_defers_the_auto_release(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-143: the release window sleeps while the household sleeps.
+
+    The kitchen blind was pulled down by hand; hours later the global
+    window runs out — in the middle of the collective night. Handing
+    the device back then moves it around sleeping people, so the
+    deadline waits for the morning and runs as ever from there."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        await coord.force_recompute()
+        # a hand pulls the kitchen blind all the way down
+        hass.states.async_set("cover.kitchen_west", "open", {"current_position": 0})
+        await hass.async_block_till_done()
+        hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
+        await hass.async_block_till_done()
+        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+        # the bedroom turns in and the house sleeps with it
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+
+        # the window runs out during the night — nothing goes back now
+        coord.areas["kitchen"].held["cover.kitchen_west"] = dt_util.now() - timedelta(
+            hours=7
+        )
+        moves.clear()
+        await coord.force_recompute()
+        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}, (
+            "no device is handed back while the household sleeps"
+        )
+        assert not moves, "and no cover moves around the sleepers"
+
+        # the bedroom gets up — the deferred release runs at once
+        coord.async_set_select("living_room", "Follow house")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep"
+        assert coord.areas["kitchen"].held.keys() == set()
+
+
+async def test_the_hypothetical_quotes_the_latched_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-120/143: the theory lives the night the house lives.
+
+    The hypothetical mode is what Auto would decide — and Auto's
+    collective night is the latched one. A watcher crossing the kitchen
+    at midnight may not make the theory answer "Ambiente" to a
+    debugging human while the house sleeps on around them; only the
+    watcher who *stays* ends both, night and theory, together."""
+    raw = raw_for_test_house()
+    _house_night(raw, house_night_wake_min=10)
+    with frozen_clock("2026-06-15 23:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+
+        clock.tick(timedelta(hours=1))  # 00:00 - the night's water glass
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", "a walk does not wake the house"
+        hypo = hass.states.get("sensor.dynamic_environment_house_mode_hypothetical")
+        assert hypo.state == "Sleep", (
+            "the theory must not deny the night it is still living in"
+        )
+        assert hypo.attributes["source"] == "night"
+
+        # the watcher who stays wins the night — and the theory lets go
+        # with the house, not one raw fact before it
+        clock.tick(timedelta(minutes=11))
+        await coord.force_recompute()
+        assert coord.house.mode == "Auto"
+        assert (
+            hass.states.get("sensor.dynamic_environment_house_mode_hypothetical").state
+            != "Sleep"
+        )
+
+
+async def test_an_armed_alarm_gets_its_morning_overlap(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-117/143: the ring may trail the band's last minute.
+
+    A wake band that ends at eight and an alarm that rings at eight
+    are a race: the ring's signal can arrive seconds after the tick
+    that ends the band, and the blinds would be up before the alarm
+    ever spoke. An armed alarm that has not rung yet gets a short
+    overlap past the band's end; a ring within it takes the full
+    snooze, silence hands the morning over when the overlap runs out."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 10)
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    hass.states.async_set("person.rene", "home")
+    with frozen_clock("2026-06-22 07:55:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        assert lr.wake_held is True
+
+        # 08:00 — the band ends and the alarm has not rung yet: an armed
+        # alarm is owed the moment its ring may still need
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the morning waits its overlap for the ring"
+
+        # 08:01 — the ring arrives late, past the band's end: from its
+        # onset the full snooze speaks
+        hass.states.async_set("binary_sensor.alex_alarm", "on")
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the late ring is respected like any"
+
+
+async def test_a_quiet_band_end_still_ends_the_morning(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-143: the overlap is a courtesy to a ringing alarm, not a
+    new alarm clock — a band that ends in silence to an armed alarm
+    still hands over the morning once the overlap has run out."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 10)
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor",
+        "template",
+        "bed-left-uid",
+        suggested_object_id="bed_left",
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("binary_sensor.alex_alarm", "off")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    hass.states.async_set("person.rene", "home")
+    with frozen_clock("2026-06-22 07:55:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        assert lr.wake_held is True, "inside the overlap"
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        assert lr.wake_held is False, "silence was heard — the day begins"
+
+
 # ------------------------------------------- collective night (D-2026-134)
 
 
