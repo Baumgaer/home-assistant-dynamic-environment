@@ -4735,3 +4735,39 @@ control* card under **Return during the night**, right beside the
 release window it modulates. Notifications needed no entry: they
 never hold a device, so there is nothing to hand back — a message
 that must stay silent is silenced by its own urgency, not here.
+
+## D-2026-145 · A stopped robot is the household's hand, not a failure
+
+**Context.** Pressing pause at the robot itself ended in a fight:
+the integration judged the paused run a failed attempt and the retry
+sent the robot out again — "it keeps starting on its own". D-2026-97
+honours a robot that reports `paused`, but that is the integration's
+word, not the robot's: plenty spell the hand's pause at the device as
+plain `idle`, and the household's own robot was read as an error —
+and D-2026-141's second, unchanged look then ended the run as a
+genuine failure, exactly as the stuck-under-a-chair case demands.
+The same stopped robot was thus both the hand and the machine's
+confession, depending only on how its integration happens to spell a
+standstill.
+
+**Decision.** A run whose robot stops mid-run away from its dock —
+`idle` or `error`, once it had begun cleaning — **is** the hand's
+pause, whatever word the integration spells it: the run waits, its
+clocks stand (D-2026-97's pause-time-is-not-run-time), the room's
+sensor reads `paused`, and no retry, no re-dispatch and no return
+order ever rides over that hand — for as long as it lasts. What
+keeps failing stays failing: a dispatch the robot never moved on
+(a start that took no single cleaning metre) is a failed attempt the
+room is owed again, a drive-back home short of an earned clean stays
+"target unreachable?", and a hand that pauses and then carries the
+robot home ends the run without a retry (D-2026-116). The scheduler
+no longer ends anything on a standstill: D-2026-141's second look is
+retired, motion or the dock are the only endings left.
+
+**Consequences.** The hand is honoured with every pause word every
+integration has — the price is that a robot stuck in a genuine error
+awaits a free hand rather than retrying itself into the same chair,
+which is the calmer wrong. The `…_cleaning` sensor now says `paused`
+for such a standstill too. A paused run holds its room's lane until
+the household ends the plan or the robot goes home by itself — the
+household stays the only one who can overrule the hand.

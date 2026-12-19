@@ -2207,12 +2207,13 @@ async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> Non
     tasks = next(c for c in coord.controllers if c.domain == "tasks")
     assert "living_room" in tasks._runs
 
-    # the robot's own report ends the run — after the second, unchanged
-    # look (D-2026-141) — and nothing restarts while the calendar stays
-    # off (start gate, not interrupt)
+    # the robot's own report ends the run — a robot stopped on the
+    # floor only pauses (D-2026-145), coming home ends it — and nothing
+    # restarts while the calendar stays off (start gate, not interrupt)
     hass.states.async_set("vacuum.cleaner", "idle")
     await coord.force_recompute()
-    assert "living_room" in tasks._runs, "one stopped look is a stumble"
+    assert tasks._runs, "a stopped robot is the hand's pause (D-2026-145)"
+    hass.states.async_set("vacuum.cleaner", "docked")
     await coord.force_recompute()
     assert tasks._runs == {}
     start.clear()
@@ -2438,9 +2439,7 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
         clock.tick(timedelta(minutes=3))
         hass.states.async_set("calendar.lr_reinigung", "on")
         await coord.force_recompute()
-        hass.states.async_set("vacuum.cleaner", "idle")
-        await coord.force_recompute()
-        assert "kitchen" in tasks._runs, "one stopped look is a stumble"
+        hass.states.async_set("vacuum.cleaner", "docked")
         await coord.force_recompute()
         assert tasks._runs == {}
         start.clear()
@@ -2483,9 +2482,7 @@ async def test_a_room_booked_after_the_pass_keeps_its_turn(
         hass.states.async_set("vacuum.roomba", "cleaning")
         clock.tick(timedelta(minutes=3))
         await coord.force_recompute()
-        hass.states.async_set("vacuum.roomba", "idle")
-        await coord.force_recompute()
-        assert tasks._runs, "one stopped look is a stumble (D-2026-141)"
+        hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         assert tasks._runs == {}
         assert tasks._last_sent.get("study") is None, (
@@ -2539,10 +2536,11 @@ async def test_a_hand_stopped_run_is_given_up_not_retried(
         assert tasks._runs.get("cellar"), "the pause holds the run"
         hass.states.async_set("vacuum.roomba", "idle")
         await coord.force_recompute()
-        assert tasks._runs.get("cellar"), "one stopped look is a stumble"
+        assert tasks._runs.get("cellar"), "a stopped robot stays paused (D-2026-145)"
+        hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert tasks._runs == {}, "the stopped run is over"
+        assert tasks._runs == {}, "carried home — the stopped run is over"
         assert tasks.next_attempt_for("cellar") is None, (
             "a stop is a decision, not a failure — no retry (D-2026-116)"
         )
@@ -6796,17 +6794,18 @@ async def test_the_room_reads_cleaning_from_the_dispatch(
         assert hass.states.get(sensor).state == "idle"
 
 
-async def test_a_robot_freed_from_a_stumble_carries_on_cleaning(
+async def test_a_stopped_robot_is_read_as_paused(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-141: a robot caught under a chair is not a finished room.
+    """D-2026-145: a robot paused at its own button is a paused run.
 
-    Someone — a person faster than the robot's own error word — frees
-    it mid-task. Away from its dock the robot blinks ``idle`` (or
-    ``error``) for a beat on its way back into the task. One such look
-    is a stumble; only a second, unchanged one ends the run. And when
-    the robot moves again the stumble is forgiven: the run keeps its
-    stopwatch, its lane and the retry it never lost."""
+    Many integrations spell the hand's pause as plain ``idle`` — and a
+    scheduler that ends the run then reads the pause as a failed
+    attempt: the retry sends the robot out again straight over the
+    household's hand. So a robot that stops mid-run away from its dock
+    *is* paused: the run waits, its clocks stand, the room reads
+    ``paused`` — and nothing sends the robot out until it moves by
+    itself or the household ends the plan."""
     start = async_mock_service(hass, "vacuum", "start")
     docks = async_mock_service(hass, "vacuum", "return_to_base")
     floor = floor_registry.async_create("Ground")
@@ -6819,7 +6818,7 @@ async def test_a_robot_freed_from_a_stumble_carries_on_cleaning(
     hass.states.async_set("binary_sensor.presence_cellar", "off")
     await coord.force_recompute()
 
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         hass.states.async_set("calendar.cellar_cleaning", "on")
         await coord.force_recompute()
         assert start, "the booked cellar is dispatched"
@@ -6830,34 +6829,131 @@ async def test_a_robot_freed_from_a_stumble_carries_on_cleaning(
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
 
-        # it catches and stops: one look at an idle robot away from the
-        # dock — the room keeps its run, no dock order, no retry
+        # a hand pauses it at the device: the integration spells that
+        # idle — the run pauses, it does not fail
         hass.states.async_set("vacuum.roomba", "idle")
         await coord.force_recompute()
-        assert tasks._runs, "one stopped look is a stumble"
-        assert not docks, "a stumbling robot is not sent home"
+        assert tasks._runs, "the hand's pause holds the run"
+        assert (
+            hass.states.get("sensor.dynamic_environment_cellar_cleaning").state
+            == "paused"
+        ), "the room reads the pause, not a failure"
+        assert not docks, "a paused robot is not pushed anywhere"
+
+        # it waits as long as the hand keeps it — no retry rides,
+        # nothing ever sends it out again on its own
+        clock.tick(timedelta(minutes=45))
+        await coord.force_recompute()
+        assert tasks._runs, "the pause is respected for as long as it lasts"
+        assert not tasks.next_attempt_for("cellar")
+        assert not start, "the scheduler does not fight the hand"
+
+        # the household (or the app) lets it go on — the run continues
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
         assert (
             hass.states.get("sensor.dynamic_environment_cellar_cleaning").state
             == "cleaning"
-        ), "the room is cleaning — its robot is out"
+        )
 
-        # someone frees it and it drives on — the stumble is forgiven
+        # home the normal way — the run ends and is judged as ever
+        clock.tick(timedelta(minutes=4))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert not tasks._runs
+        assert not docks, "a robot that came home by itself needs no order"
+
+
+async def test_a_standing_error_waits_as_a_pause_too(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-145: a stopped robot is the hand, whatever it spells.
+
+    A run whose robot stands still with an ``error`` — the way several
+    integrations spell the pause pressed at the device itself — waits
+    exactly like one that stops as ``idle``: no failed attempt, no
+    retry ride, no second dispatch over the household's hand. What
+    keeps failing is what never left its dock: a dispatch the robot
+    never moved on stays a failed attempt the room is owed again."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        assert start
+        start.clear()
+
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
 
-        # it stops again and stays stopped: the second, unchanged look
-        # ends the run — its retry rides for the room
-        hass.states.async_set("vacuum.roomba", "idle")
+        # the hand pauses at the device and the integration answers
+        # with an error — the run reads the pause it is, and waits
+        hass.states.async_set("vacuum.roomba", "error")
         await coord.force_recompute()
-        assert tasks._runs, "one stopped look is a stumble"
         await coord.force_recompute()
-        assert not tasks._runs
-        assert not docks, "a stopped robot is not pushed by a dock order"
+        assert tasks._runs, "a standing error is the hand's pause"
+        assert (
+            hass.states.get("sensor.dynamic_environment_cellar_cleaning").state
+            == "paused"
+        ), "the room reads the pause, not a failure"
+        clock.tick(timedelta(minutes=30))
+        await coord.force_recompute()
+        assert tasks._runs, "the pause is honoured for as long as it stands"
+        assert not tasks.next_attempt_for("cellar")
+        assert not start, "the scheduler does not fight the hand"
+
+        # freed — it drives on as if nothing had happened
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        assert (
+            hass.states.get("sensor.dynamic_environment_cellar_cleaning").state
+            == "cleaning"
+        )
+
+
+async def test_a_robot_that_never_left_its_dock_is_still_a_failed_attempt(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-145 keeps the real failure failing.
+
+    A pause is a hand on a *moving* robot. A dispatch the robot never
+    moved on — it never reported a single cleaning metre — is a failed
+    start, not a household's hand: the grace ends the attempt and the
+    room is owed its retry."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        assert start
+        start.clear()
+
+        # the order went out and the robot never moved
+        clock.tick(timedelta(minutes=11))
+        await coord.force_recompute()
+        assert not tasks._runs, "a dispatch that never started ends"
         assert tasks.next_attempt_for("cellar") == dt_util.now() + timedelta(
             minutes=15
-        ), "the lost run owes its room a second attempt"
-
-        # the robot never restarted on its own meanwhile
+        ), "a failed start is retried — a paused run never"
         assert not start
 
 

@@ -5,6 +5,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Fixed
+- **A pause at the robot is a pause, not a failure.** Pressing pause
+  at the device itself was judged a failed attempt — the retry sent
+  the robot out again on its own, straight over the hand that stopped
+  it. Robots spell that pause however they like (`idle`, even
+  `error`); any robot that stops mid-run away from its dock is now
+  read as paused: the run waits, its clocks stand, the room reads
+  `paused`, and nothing restarts the robot until it moves by itself
+  or the household ends the plan. Only a robot that never left its
+  dock is a failed start, and a drive-back home stays an end
+  (D-2026-145).
+
 ### Added
 - **Who may hand back by night is now a choice.** Hand-held devices
   whose release time passes during the night wait for the morning —

@@ -25,17 +25,18 @@ One house-wide scheduler, single lane (only one run at a time):
   An explicit ``an: true`` dispatch is immediate — whoever sends the
   robot by hand needs no warning.
 - A run ends when the vacuum reports ``docked`` after having
-  started to clean, after a second unchanged look at a stopped
-  ``idle``/``error`` away from the dock (D-2026-141: a robot caught
-  under a chair and freed by a hand blinks idle mid-task — one
-  observation is a stumble, the second an ending), after
-  ``max_runtime`` (forced
+  started to clean, after ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
   starts, or when every passage out of the room fills up with people
-  (D-2026-48). A *paused* robot does not end a run (D-2026-97) — the
-  run waits until it resumes. A closing *calendar event* does not
-  interrupt a run in flight — the robot finishes what it started
-  (D-2026-59).
+  (D-2026-48). A robot that *stops* mid-run away from its dock does not
+  end a run either — it is read as a pause (D-2026-145), however its
+  integration spells the stop (``paused``, ``idle`` or even ``error``:
+  many never say ``paused`` when the household pressed the button at
+  the device itself). The run waits until it moves on (D-2026-97);
+  reading such a stop as a failure would send the robot out again
+  straight over the hand that stopped it. A closing *calendar event*
+  does not interrupt a run in flight — the robot finishes what it
+  started (D-2026-59).
 - A room the robot *cannot reach* — every passage into it shut
   by doors or surrounded by people — is never driven into (D-2026-48),
   booked or hand-queued alike (D-2026-142).
@@ -275,10 +276,19 @@ class TasksController(DomainController):
             state = self.coord.hass.states.get(cleaner) if cleaner else None
             status = state.state if state else "unavailable"
             now = view.now
-            if status == "paused":
+            if status == "paused" or (status in ("idle", "error") and run["cleaned"]):
                 # someone pressed pause (D-2026-97): the run waits —
                 # lane held, no attempt burned — until the robot moves
-                # on, by ``resume_clean`` or by hand
+                # on, by ``resume_clean`` or by hand. And a robot that
+                # stops mid-run away from its dock *is* such a hand,
+                # however its integration spells the stop: plenty
+                # never say ``paused``, some spell the pause at the
+                # device as ``idle`` or even ``error`` (D-2026-145).
+                # Reading that as a failed attempt would send the robot
+                # out again straight over the hand that stopped it —
+                # reading it as a pause leaves the decision with the
+                # household. Only a robot that never left its dock is
+                # a failed start, and a drive-back home stays an end.
                 run.setdefault("paused_since", now)
                 # the household's hand is on this run — the decision
                 # must outlive the beat a stopped look takes (D-2026-141)
@@ -321,21 +331,10 @@ class TasksController(DomainController):
                 ):
                     run["progress"] = max(run.get("progress", 0), progress)
             if status in ("cleaning", "returning"):
-                # the robot is moving again — a stopped blink (D-2026-141)
-                # was a stumble, not an ending: someone freed it, or it
-                # found its way itself, and the run carries on; the hand
-                # that paused it earlier has let go
-                run.pop("stopped_seen", None)
+                # the robot is moving again — the hand that paused it
+                # earlier has let go
                 run.pop("paused_recent", None)
             elapsed = now - run["start"]
-            # a stopped robot away from its dock is not necessarily an
-            # ended run (D-2026-141): caught under a chair, freed by a
-            # hand, cleaning where it stands — integrations spell that
-            # idle or error. One stopped look earns another; only a
-            # second, unchanged one ends the run. Docked needs no
-            # second word: the robot is visibly home.
-            if started_cleaning and status in ("idle", "error"):
-                run["stopped_seen"] = run.get("stopped_seen", 0) + 1
             self.note(
                 area_id,
                 f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
@@ -347,7 +346,6 @@ class TasksController(DomainController):
             must_end = (
                 status == "unavailable"
                 or (started_cleaning and status == "docked")
-                or run.get("stopped_seen", 0) >= 2
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > START_GRACE)
                 or self._consideration(area_id)
@@ -361,7 +359,9 @@ class TasksController(DomainController):
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
             # a failed attempt is pure robot-state logic (D-2026-94): it
             # never reported cleaning, or it ended broken. Why the room
-            # was not ready is not the scheduler's to guess.
+            # was not ready is not the scheduler's to guess. A robot
+            # stopped mid-run never reaches this judgement — it waits
+            # as a pause (D-2026-145).
             cleaned_span = run.get("clean_last", now) - run.get("clean_first", now)
             thoroughly = (
                 # the robot's own percentage outranks the stopwatch
@@ -370,16 +370,14 @@ class TasksController(DomainController):
                 run.get("progress", 0) >= FULL_PROGRESS
                 or (run.get("clean_seen", 0) >= 2 and cleaned_span >= MIN_CLEAN)
             )
-            gave_up = (
-                started_cleaning and status in ("idle", "docked") and not thoroughly
-            )
+            # home again before a clean was earned
+            gave_up = started_cleaning and status == "docked" and not thoroughly
             failed = (
                 not started_cleaning or gave_up or status in ("error", "unavailable")
             )
             # ended on the tick after a seen pause — the household paused
-            # this run and then stopped it (D-2026-116); the second look
-            # at a stopped robot may take that tick away (D-2026-141),
-            # so the remembered pause speaks too
+            # this run and then stopped it (D-2026-116): the hand ended
+            # this attempt, so no retry sends the robot out against it
             stopped = failed and (
                 paused_since is not None or run.get("paused_recent") is not None
             )
@@ -800,6 +798,21 @@ class TasksController(DomainController):
         mapping = entry.options.get("vacuum", {}).get("area_mapping")
         return bool(isinstance(mapping, dict) and mapping.get(area_id))
 
+    @staticmethod
+    def _effective_status(run: dict | None, state) -> str:
+        """What the robot is really doing (D-2026-145).
+
+        A robot stopped mid-run away from its dock *is* a hand's pause
+        even when the integration spells it ``idle`` or ``error`` —
+        plenty of robots never say ``paused`` when their own button was
+        pressed. The run waits it out exactly as a spoken pause
+        (D-2026-97) and the room's sensor reports it as one; only
+        motion or the way home ends the waiting."""
+        status = state.state if state is not None else "unavailable"
+        if status in ("idle", "error") and run is not None and run.get("cleaned"):
+            return "paused"
+        return status
+
     def _run_for(self, area_id: str) -> tuple[dict, str] | None:
         """The run serving this room and what its robot reports right
         now — the base of the ``…_cleaning`` sensor states (D-2026-97).
@@ -813,9 +826,9 @@ class TasksController(DomainController):
             if state is None:
                 continue
             if target == area_id:
-                return run, state.state
+                return run, self._effective_status(run, state)
             if not run.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
-                return run, state.state
+                return run, self._effective_status(run, state)
         return None
 
     def is_cleaning(self, area_id: str) -> bool:
