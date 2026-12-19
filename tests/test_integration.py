@@ -7613,6 +7613,75 @@ async def test_a_sleeping_house_defers_the_auto_release(
         assert coord.areas["kitchen"].held.keys() == set()
 
 
+async def test_the_night_handback_is_per_controller(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-144: which device returns by night is the household's call.
+
+    A thermostat handed back at four quietly re-set its setpoint, and a
+    lamp that went dark harmed nobody — but a blind moves and wakes the
+    house. So the night's wait-out is per controller: by default
+    lighting and heating still hand back during the night, blinds wait
+    for the morning — and the list is a global setting."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        assert coord.config.global_.night_release_controllers == [
+            "lighting",
+            "heating",
+        ], "lamps and radiators disturb nobody at night (D-2026-144)"
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        stale = dt_util.now() - timedelta(hours=7)
+        kitchen = coord.areas["kitchen"]
+        kitchen.held["cover.kitchen_west"] = stale
+        kitchen.held_seen.add("cover.kitchen_west")
+        living = coord.areas["living_room"]
+        living.held["light.lr_lamp"] = stale
+        living.held_seen.add("light.lr_lamp")
+        living.held["climate.lr_thermostat"] = stale
+        living.held_seen.add("climate.lr_thermostat")
+        calls.clear()
+        await coord.force_recompute()
+        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
+            "the blind waits out the night"
+        )
+        assert living.held.keys() == set(), (
+            "light and heating hand back as ever — their night value disturbs nobody"
+        )
+
+        # the household may extend the night's wait to heating too
+        coord.config.global_.night_release_controllers = ["lighting"]
+        living.held["climate.lr_thermostat"] = stale
+        living.held_seen.add("climate.lr_thermostat")
+        await coord.force_recompute()
+        assert living.held.keys() == {"climate.lr_thermostat"}, (
+            "the switch is honoured the moment it is set"
+        )
+
+
+async def test_the_night_release_setting_roundtrips(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-144: the configured list survives the config cycle."""
+    raw = raw_for_test_house()
+    raw["global"]["night_release_controllers"] = ["shading"]
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    assert coord.config.global_.night_release_controllers == ["shading"]
+    assert coord.entry.data["global"]["night_release_controllers"] == ["shading"], (
+        "the stored config keeps the household's choice"
+    )
+
+
 async def test_the_hypothetical_quotes_the_latched_night(
     hass: HomeAssistant,
 ) -> None:

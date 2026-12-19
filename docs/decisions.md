@@ -4708,3 +4708,30 @@ the household wakes, never during it. The hypothetical sensor becomes
 trustworthy at night — which is exactly when it gets consulted. The
 alarm's overlap only exists for a wired `alarm` entity: a clock the
 integration cannot see remains a clock it cannot respect.
+
+## D-2026-144 · The household names who may hand back by night
+
+**Context.** D-2026-143 deferred every auto-release while the house
+slept, deliberately without a setting — "a deferred hand-back harms
+nobody". The household disagreed on the strength of lived experience:
+a thermostat quietly re-set at four is nobody's enemy, a lamp handed
+back in the night at worst goes dark, and neither wakes anyone. A
+blind is a different animal entirely — it moves, it is heard — and
+announcements would disturb too, were they ever held. How loud a
+controller's return is differs from home to home; the blanket rule
+made the quiet cases wait for no reason.
+
+**Decision.** The night's wait-out of the auto-release is now a
+global per-controller choice: `night_release_controllers` lists the
+controllers whose hand-held devices may still be handed back while
+the house (or the room's own night) sleeps. Default: **lighting and
+heating** hand back as ever; **blinds** wait for the morning. A held
+device whose kind no controller claims waits too — unknown may not
+mean careless.
+
+**Consequences.** D-2026-143's "no setting" stands only for what the
+list cannot express; the list itself lives in the editor's *Manual
+control* card under **Return during the night**, right beside the
+release window it modulates. Notifications needed no entry: they
+never hold a device, so there is nothing to hand back — a message
+that must stay silent is silenced by its own urgency, not here.

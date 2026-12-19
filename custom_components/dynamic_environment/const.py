@@ -620,7 +620,13 @@ CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 #: or when the room's mode turns a page (D-2026-115). 0 disables the
 #: window (holds until agreement, a mode turn or ``release_override``).
 DEFAULT_MANUAL_RELEASE_H: Final = 8
+#: lamps going dark and radiators re-setting disturb nobody asleep —
+#: blinds move and wake the house (D-2026-144)
+DEFAULT_NIGHT_RELEASE_CONTROLLERS: Final = ("lighting", "heating")
 CONF_MANUAL_RELEASE_H: Final = "manual_release_h"
+#: controllers whose hand-held devices may return while the household
+#: sleeps — the rest wait for the morning (D-2026-144)
+CONF_NIGHT_RELEASE_CONTROLLERS: Final = "night_release_controllers"
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.

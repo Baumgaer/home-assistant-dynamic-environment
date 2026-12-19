@@ -1445,6 +1445,50 @@ class DynamicEnvironmentEditor extends HTMLElement {
         { min: 0, max: 720, step: 1 }
       )
     );
+    // D-2026-144: which controllers may still hand back by night is the
+    // household's call — the list speaks controller names, absent means
+    // the device waits for the morning
+    card.body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.night_release_title",
+          "Return during the night"
+        ),
+      })
+    );
+    card.body.appendChild(
+      el("p", {
+        class: "de-sectionHelp",
+        text: this._t(
+          "editor.night_release_help",
+          "Hand-held devices whose return time passes while the household sleeps normally wait until the night is over. The controllers listed here return their devices during the night as ever — their automatic values disturb nobody in bed."
+        ),
+      })
+    );
+    const nightList = () =>
+      Array.isArray(g.night_release_controllers)
+        ? g.night_release_controllers
+        : ["lighting", "heating"];
+    for (const [dom, key, fallback] of [
+      ["lighting", "editor.night_release_lighting", "Lighting"],
+      ["heating", "editor.night_release_heating", "Heating"],
+      ["shading", "editor.night_release_blinds", "Blinds"],
+    ]) {
+      const row = el("label", { class: "de-neg" });
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = nightList().includes(dom);
+      box.addEventListener("change", () => {
+        const cur = new Set(nightList());
+        if (box.checked) cur.add(dom);
+        else cur.delete(dom);
+        g.night_release_controllers = [...cur];
+        this._cfgEdited();
+      });
+      row.append(box, el("span", { text: this._t(key, fallback) }));
+      card.body.appendChild(row);
+    }
     return card;
   }
 

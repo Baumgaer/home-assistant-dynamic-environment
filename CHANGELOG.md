@@ -5,6 +5,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Who may hand back by night is now a choice.** Hand-held devices
+  whose release time passes during the night wait for the morning —
+  but a thermostat quietly re-set or a lamp going dark disturb nobody
+  in bed. A new **Return during the night** section in the *Manual
+  control* card picks per controller which may still hand back while
+  the house sleeps (default: Lighting and Heating; Blinds wait)
+  (D-2026-144).
+
 ### Fixed
 - **Nothing moves around a sleeping house.** The auto-release of
   hand-held devices expired straight through the night: a cover

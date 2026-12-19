@@ -977,6 +977,20 @@ class DynamicEnvironmentCoordinator:
             return "Sleep"
         return None
 
+    @staticmethod
+    def _held_controller(entity_id: str) -> str:
+        """Which controller a held device belongs to (D-2026-144).
+
+        The night's hand-back list speaks controller names; the entity
+        says which one it is. An unclaimed device type waits out the
+        night — unknown may not mean careless.
+        """
+        return {
+            "light": "lighting",
+            "cover": "shading",
+            "climate": "heating",
+        }.get(entity_id.split(".", 1)[0], "")
+
     def _refresh_area_facts(self, rt: AreaRuntime, now: datetime) -> None:
         cfg = self.config
         area = cfg.areas.get(rt.area_id)
@@ -1047,15 +1061,24 @@ class DynamicEnvironmentCoordinator:
         # auto-release: after manual_release_h hours without a hand on it
         # the device goes back to the house — for a room without presence
         # sensorry this is the only release it ever sees (D-2026-62).
-        # While the household sleeps the deadline waits though (D-2026-143):
-        # handing a device back means moving it, and nothing moves around
-        # sleeping people — the release runs when the house, or this
-        # room's own night, is over
+        # During the night the deadline waits for controllers whose return
+        # moves something loud (D-2026-143/144) — which ones those are is
+        # the household's global call; lamps and radiators hand back as
+        # ever unless the household names them differently
         hours = cfg.global_.manual_release_h
-        sleeping_now = self.house.mode == MODE_SLEEP or rt.consideration
-        if rt.held and hours and not sleeping_now:
+        night = self.house.mode == MODE_SLEEP or rt.consideration
+        if rt.held and hours:
             horizon = now - timedelta(hours=hours)
-            stale = sorted(e for e, since in rt.held.items() if since <= horizon)
+            stale = sorted(
+                e
+                for e, since in rt.held.items()
+                if since <= horizon
+                and not (
+                    night
+                    and self._held_controller(e)
+                    not in cfg.global_.night_release_controllers
+                )
+            )
             for ent in stale:
                 rt.held.pop(ent, None)
                 rt.held_seen.discard(ent)
