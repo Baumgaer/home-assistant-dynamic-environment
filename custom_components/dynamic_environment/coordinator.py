@@ -132,6 +132,26 @@ def _band_over(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
     return not (info.get("alarm_pending") and now_min <= band[1] + ALARM_OVERLAP_MIN)
 
 
+def _alarm_rang_at(state: str, now: datetime, window: timedelta) -> datetime | None:
+    """The moment a timestamp alarm has just run past (D-2026-148)?
+
+    Phones and Echos report the next alarm as a ``timestamp`` sensor and
+    never let Home Assistant see them ring — as a plain state such a
+    clock can never be *on*. Once the reported moment lies in the past
+    the alarm has spoken as surely as an "on" sensor ever said it, and
+    the episode begins at the reported moment, not at the tick that
+    first noticed it. Only a moment inside the given window speaks: a
+    stale timestamp belongs to a night nobody is watching any more, and
+    silence stays silence.
+    """
+    rung = dt_util.parse_datetime(state)
+    if rung is None:
+        return None
+    if rung.tzinfo is None:
+        rung = dt_util.as_local(rung)
+    return rung if rung <= now < rung + window else None
+
+
 #: domains auto-discovery ever looks at (D-2026-75) — everything else in
 #: an area (person, weather, notify, …) is handled by explicit config
 _AUTO_DOMAINS = frozenset(
@@ -1170,8 +1190,22 @@ class DynamicEnvironmentCoordinator:
                 continue  # global exception (D-2026-26)
             alarm_armed = bool(person.alarm and area.participates(person.alarm))
             alarm_on = False
-            if alarm_armed and (alarm_state := st.get(person.alarm)):
+            alarm_state = st.get(person.alarm) if alarm_armed else None
+            if alarm_state is not None:
                 alarm_on = bool(_state_on(alarm_state.state))
+            snooze = timedelta(minutes=person.alarm_snooze_min)
+            # a clock that speaks in moments (D-2026-148): phone and Echo
+            # alarms report the next alarm as a timestamp and never ring —
+            # once that moment has passed the alarm has spoken, and the
+            # snooze begins at the moment it was set for, not at the tick
+            # that happened to be watching
+            rang_at: datetime | None = None
+            if alarm_state is not None and not alarm_on:
+                rang_at = _alarm_rang_at(
+                    alarm_state.state,
+                    now,
+                    snooze + timedelta(minutes=ALARM_OVERLAP_MIN),
+                )
             # alarm snooze (D-2026-117): the first ring starts a grace
             # window that outlives the ringing itself — while it runs
             # the alarm is *respected* and the night holds, past the
@@ -1179,13 +1213,12 @@ class DynamicEnvironmentCoordinator:
             # heard: the bed's awake state begins, one verdict per ring
             # and in every area alike. The morning decision itself keeps
             # speaking band and still-ringing alarm, exactly as before.
-            snooze = timedelta(minutes=person.alarm_snooze_min)
             ring = self._alarm_at.get(person.person)  # (onset, heard)
             alarm_grace = alarm_heard = alarm_up = False
-            if alarm_on:
+            if alarm_on or rang_at is not None:
                 if ring is None or (ring[1] and now >= ring[0] + snooze):
                     # the first ring of this episode — the snooze starts
-                    ring = self._alarm_at[person.person] = (now, False)
+                    ring = self._alarm_at[person.person] = (rang_at or now, False)
                 if now < ring[0] + snooze:
                     alarm_grace = True
                 else:

@@ -4853,3 +4853,34 @@ stands guard, and the first waking tick runs the deferred release as
 ever. No setting changed, nothing persisted. Tests: the tick the alarm
 arms the house to Sleep keeps a Manual room's overdue blind held and
 motionless, and hands it back at the disarming.
+
+## D-2026-148 · An alarm that cannot ring is still heard
+
+**Context.** The person's alarm clock ends the night — the editor
+promises it and the whole morning gate is built on it. But phones and
+Echos report their alarm to Home Assistant as a `timestamp` sensor:
+the next alarm as a moment in time, never a state that turns *on*. A
+configured sensor of that kind could therefore never ring in DE's
+ears — the night only ever ended with the wake band, and the promise
+was silently dead for the most common alarm entity there is, without
+any setting or error to hint at it.
+
+**Decision.** A moment that passes *is* a ring. When the alarm sensor
+reports a parseable timestamp that has just run past, the episode
+begins at the reported moment — not at the tick that happened to be
+watching — and from there the familiar machinery speaks unchanged:
+the snooze is respected from the alarm's own minute, a window running
+out in silence was heard, and the morning proves itself long before
+the band's end. Only a moment inside `snooze + overlap` minutes
+speaks: a stale timestamp belongs to a night nobody is watching any
+more and must not end today's, and a future one simply keeps the
+alarm armed and waiting, exactly as before.
+
+**Consequences.** Binary alarm sensors are untouched; every ring path
+shares one episode store, so a phone that later shows a fresh moment
+re-rings like any clock. The fix is best-effort by nature — a sensor
+that jumps straight to tomorrow's alarm at the moment of ringing is
+never seen ringing, and then the band ends the morning the ordinary
+way. Tests: a silent timestamp sensor whose minute passed holds the
+night through its snooze and releases after it; yesterday's dismissed
+alarm stays silent and the band rules as ever.

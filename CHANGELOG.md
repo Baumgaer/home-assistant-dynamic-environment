@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **An alarm that cannot ring is understood.** The phone or Echo alarm
+  reports the next alarm as a moment in time and never appears as
+  *on* in Home Assistant — a configured alarm of that kind silently
+  never ended the night, and the blinds waited for the wake-up window
+  however long the alarm had been rung. Now the reported moment
+  counts as the ring once it has passed: the snooze starts at the
+  alarm's own minute, and when it runs out the morning begins. A
+  future time keeps the alarm armed as ever, and yesterday's
+  dismissed timestamp stays silent (D-2026-148).
 - **A switched-off robot no longer eats the plan.** Orders are only
   spoken to a robot that answers: while it reports itself offline, a
   queued room simply waits — nothing is dispatched, nothing fails, no

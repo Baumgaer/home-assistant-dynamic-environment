@@ -8128,6 +8128,87 @@ async def test_a_quiet_band_end_still_ends_the_morning(
         assert lr.wake_held is False, "silence was heard — the day begins"
 
 
+async def test_a_timestamp_alarm_ends_the_night_at_its_moment(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-148: a phone that reports its alarm as a timestamp and
+    never lets Home Assistant see it ring still ends the night — the
+    reported moment passing *is* the ring, the snooze starts there, and
+    the morning proves itself long before the band's end."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 10)
+    raw["global"]["persons"][0]["alarm"] = "sensor.rene_next_alarm"
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor", "template", "bed-left-uid", suggested_object_id="bed_left"
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    with frozen_clock("2026-06-22 06:30:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        rung = dt_util.now().replace(hour=6, minute=35, second=0, microsecond=0)
+        hass.states.async_set("sensor.rene_next_alarm", rung.isoformat())
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the coming moment holds the night"
+
+        # 06:37 — the moment has passed and the phone has not moved:
+        # the alarm has spoken, and the snooze is owed from the moment
+        clock.tick(timedelta(minutes=7))
+        await coord.force_recompute()
+        assert lr.wake_held is True, "the ringing moment is respected like any"
+
+        # 06:46 — the snooze ran out on a still-silent sensor: they are
+        # up, and the band's remaining minutes no longer hold the room
+        clock.tick(timedelta(minutes=9))
+        await coord.force_recompute()
+        assert lr.wake_held is False, "the rung alarm ends the night early"
+
+
+async def test_a_stale_timestamp_belongs_to_a_finished_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-148: yesterday's dismissed alarm must not speak today.
+
+    A timestamp sensor nobody dismissed can carry an old moment for
+    days. Such a stale report is neither a ring nor an armed alarm
+    waiting for one: the night stays the band's to end."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    raw = _snooze_house(raw_for_test_house(), 10)
+    raw["global"]["persons"][0]["alarm"] = "sensor.rene_next_alarm"
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor", "template", "bed-left-uid", suggested_object_id="bed_left"
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    seed_entity_states(hass, raw)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set("binary_sensor.bed_left", "on")
+    with frozen_clock("2026-06-22 06:30:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        stale = (dt_util.now() - timedelta(days=1)).replace(
+            hour=6, minute=35, second=0, microsecond=0
+        )
+        hass.states.async_set("sensor.rene_next_alarm", stale.isoformat())
+        await coord.force_recompute()
+        assert lr.wake_held is True, (
+            "the running band holds, the stale moment stays silent"
+        )
+
+        # 08:03 — past the band and its courtesy: the morning proves
+        # itself the ordinary way, the old timestamp never rang
+        clock.tick(timedelta(minutes=93))
+        await coord.force_recompute()
+        assert lr.wake_held is False, "the band ends the morning, as ever"
+
+
 # ------------------------------------------- collective night (D-2026-134)
 
 
