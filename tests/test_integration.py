@@ -7948,6 +7948,53 @@ async def test_the_night_handback_is_per_controller(
         )
 
 
+async def test_the_tick_the_house_falls_asleep_is_already_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-147: the night's handback gate reads *this* tick's mode.
+
+    The auto-release used to sit inside the fact pass and read the mode
+    as the *previous* tick had resolved it. So in the very tick the
+    household fell asleep, a held device whose window had run out was
+    handed back a moment before the night was noticed. The pass now
+    runs after the modes resolve: the tick that says Sleep also stands
+    guard at once. (The kitchen keeps its own word here — a room whose
+    mode turns with the house hands its holds back at the page turn
+    itself, D-2026-115, a different matter entirely.)"""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    raw["global"]["security_entity"] = "input_text.alarm"
+    raw["global"]["security_armed_state"] = "armed_away"
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("kitchen", "Manual")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep"
+        kitchen = coord.areas["kitchen"]
+        kitchen.held["cover.kitchen_west"] = dt_util.now() - timedelta(hours=7)
+        kitchen.held_seen.add("cover.kitchen_west")
+
+        # the alarm is armed for the night — the household sleeps *this*
+        # tick, and the blind's release window is already run out
+        hass.states.async_set("input_text.alarm", "armed_home")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", "the house slept this tick"
+        assert kitchen.mode == "Manual"
+        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
+            "the night stands guard in its own first tick, not one late"
+        )
+        assert not moves, "and no cover moves around the walk to bed"
+
+        # the disarmed morning — the deferred release runs at once
+        hass.states.async_set("input_text.alarm", "disarmed")
+        await coord.force_recompute()
+        assert coord.house.mode != "Sleep"
+        assert kitchen.held.keys() == set()
+
+
 async def test_the_night_release_setting_roundtrips(
     hass: HomeAssistant,
 ) -> None:

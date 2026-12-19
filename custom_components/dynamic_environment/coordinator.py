@@ -908,6 +908,7 @@ class DynamicEnvironmentCoordinator:
                 for area_rt in self.areas.values():
                     self._refresh_area_facts(area_rt, now)
                 self._resolve_modes(now)
+                self._release_holds(now)  # the night's gate sees this tick (D-2026-147)
                 scopes = self._build_scopes(now)
                 intents, releases = self.rules.evaluate(
                     now_min=minutes_of(now),
@@ -991,6 +992,55 @@ class DynamicEnvironmentCoordinator:
             "climate": "heating",
         }.get(entity_id.split(".", 1)[0], "")
 
+    def _release_holds(self, now: datetime) -> None:
+        """Auto-release: after ``manual_release_h`` hours without a hand
+        on it the device goes back to the house — for a room without
+        presence sensorry this is the only release it ever sees
+        (D-2026-62). During the night the deadline waits for controllers
+        whose return moves something loud (D-2026-143/144) — which ones
+        those are is the household's global call; lamps and radiators
+        hand back as ever unless the household names them differently.
+
+        A decision the mode rules over, not a fact feeding them (D-2026-147):
+        this pass runs *after* :meth:`_resolve_modes`, so the night it
+        honours is the one of this very tick. It used to sit inside the
+        fact pass and read yesterday's mode — the tick the household
+        fell asleep, a loud hold was released a tick before the night
+        noticed.
+        """
+        cfg = self.config
+        hours = cfg.global_.manual_release_h
+        if not hours:
+            return
+        night = self.house.mode == MODE_SLEEP
+        for rt in self.areas.values():
+            if not rt.held:
+                continue
+            dark = night or rt.consideration
+            horizon = now - timedelta(hours=hours)
+            stale = sorted(
+                e
+                for e, since in rt.held.items()
+                if since <= horizon
+                and not (
+                    dark
+                    and self._held_controller(e)
+                    not in cfg.global_.night_release_controllers
+                )
+            )
+            for ent in stale:
+                rt.held.pop(ent, None)
+                rt.held_seen.discard(ent)
+            if stale:
+                self._release_memory(rt.area_id, stale)
+                self._persist_manual()
+                _LOGGER.debug(
+                    "auto-released holds in %s after %s h: %s",
+                    rt.area_id,
+                    hours,
+                    stale,
+                )
+
     def _refresh_area_facts(self, rt: AreaRuntime, now: datetime) -> None:
         cfg = self.config
         area = cfg.areas.get(rt.area_id)
@@ -1058,39 +1108,6 @@ class DynamicEnvironmentCoordinator:
                 self._release_memory(rt.area_id, released)
                 self._persist_manual()
                 _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
-        # auto-release: after manual_release_h hours without a hand on it
-        # the device goes back to the house — for a room without presence
-        # sensorry this is the only release it ever sees (D-2026-62).
-        # During the night the deadline waits for controllers whose return
-        # moves something loud (D-2026-143/144) — which ones those are is
-        # the household's global call; lamps and radiators hand back as
-        # ever unless the household names them differently
-        hours = cfg.global_.manual_release_h
-        night = self.house.mode == MODE_SLEEP or rt.consideration
-        if rt.held and hours:
-            horizon = now - timedelta(hours=hours)
-            stale = sorted(
-                e
-                for e, since in rt.held.items()
-                if since <= horizon
-                and not (
-                    night
-                    and self._held_controller(e)
-                    not in cfg.global_.night_release_controllers
-                )
-            )
-            for ent in stale:
-                rt.held.pop(ent, None)
-                rt.held_seen.discard(ent)
-            if stale:
-                self._release_memory(rt.area_id, stale)
-                self._persist_manual()
-                _LOGGER.debug(
-                    "auto-released holds in %s after %s h: %s",
-                    rt.area_id,
-                    hours,
-                    stale,
-                )
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
         rt.away_min = (

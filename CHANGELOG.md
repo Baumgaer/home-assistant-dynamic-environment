@@ -26,6 +26,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   or the household ends the plan. Only a robot that never left its
   dock is a failed start, and a drive-back home stays an end
   (D-2026-145).
+- **The night notices the tick it begins.** In the very moment the
+  household fell asleep, a held device whose release window had run
+  out could be handed back a beat before the night was seen — because
+  the wait-out checked the mode as the previous tick had left it. It
+  now reads the current one, so the tick that says Sleep keeps loud
+  devices still, and hands them back at the first waking tick
+  (D-2026-147).
 
 ### Changed
 - **One clean a day — honestly.** A whole-house pass that cleaned has

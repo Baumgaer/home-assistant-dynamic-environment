@@ -4825,3 +4825,31 @@ robot is never dispatched into; a queued room gets every retry its
 floor promises and hands the day back afterwards; a swept pass closes
 the day for the carried rooms; unscheduling a carried room ends the
 pass; yesterday's retry is stale.
+
+## D-2026-147 · The night's handback gate reads its own tick
+
+**Context.** A tick reads facts, resolves modes, then evaluates rules —
+in that order. The auto-release of manual holds (D-2026-62) lived
+*inside* the fact pass, and its night gate (D-2026-143/144: a loud
+device waits for the morning instead of being handed back over
+sleepers) read `house.mode` there — the mode as the *previous* tick had
+resolved it. In the very tick a household fell asleep, a held blind
+whose release window had run out was handed back a moment before the
+night was noticed: one tick of a few seconds, but its whole point was
+to not move a cover around people on their way to bed. It was the last
+known one-tick staleness in the pipeline.
+
+**Decision.** The night's wait-out is a decision the modes rule over,
+not a fact feeding them, so it moves after the modes resolve: the
+release pass now runs as its own step right after `_resolve_modes`, and
+the night it honours is the one of this very tick. Rooms whose mode
+turns with the house hand their holds back at the page turn itself
+(D-2026-115) and never reach the release gate asleep; the gate governs
+the rooms that keep their own word — a hand-picked Manual, a room
+already tucked in — which is exactly where it always mattered.
+
+**Consequences.** Same rule, honest clock: the tick that says Sleep also
+stands guard, and the first waking tick runs the deferred release as
+ever. No setting changed, nothing persisted. Tests: the tick the alarm
+arms the house to Sleep keeps a Manual room's overdue blind held and
+motionless, and hands it back at the disarming.
