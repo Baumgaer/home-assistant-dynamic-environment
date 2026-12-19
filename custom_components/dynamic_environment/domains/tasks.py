@@ -15,6 +15,11 @@ One house-wide scheduler, single lane (only one run at a time):
   Rooms sharing one vacuum share the day mark (D-2026-59): the robot
   physically cleans the whole house per run, so several calendars that
   happen to be on at the same time must not multiply whole-house passes.
+  A pass that cleaned honestly has swept *every* room its robot serves,
+  and each of them has its day done — a booking opening later the same
+  day reads "cleaned today" and stays put (D-2026-146 amends
+  D-2026-116; one clean a day). A hand's dispatch still always runs,
+  and a room the plan already holds is never planned twice.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - Before every scheduled or retried attempt a room that has a
   ``prep_message`` set opens a preparation window (D-2026-94): the
@@ -57,7 +62,15 @@ One house-wide scheduler, single lane (only one run at a time):
   the room is booked and still dirty. When the attempts run out, or the
   booking window ends, the room is given up on until the next event;
   a run that cleaned clears the attempt cycle. All of it survives
-  restarts (learned store ``clean_try``/``clean_retry_at``).
+  restarts (learned store ``clean_try``/``clean_retry_at``), but a
+  cycle does not outlive its day's right: a retry that slept far past
+  its due time dissolves and the next booking starts fresh
+  (D-2026-146). A dispatch is only ever spoken to a robot that answers:
+  against an ``unavailable``/``unknown`` entity the order waits, queue
+  place kept, burning nothing (D-2026-146). And a cycle the *hand*
+  started is owed its retries regardless of any calendar — its failure
+  hands the day mark back, so the room's own booking still gets its
+  robot (D-2026-146).
 - A room the robot cannot serve *right now* never holds up the others
   (D-2026-114): a blocked preparation keeps its ask and its attempt but
   frees the lane, and a whole-house pass that cleaned nothing hands the
@@ -165,6 +178,10 @@ _LOGGER = logging.getLogger(__name__)
 
 #: grace before judging a vacuum that never started cleaning
 START_GRACE = timedelta(minutes=10)
+
+#: a persisted retry older than this has slept past its world — the
+#: attempt cycle it belongs to is stale and starts over (D-2026-146)
+RETRY_STALE = timedelta(hours=6)
 #: the shortest span of observed cleaning that may end a run as finished
 #: (D-2026-98): a robot that gives up on an unreachable target drives
 #: home silently — Roborock says "target unreachable" in its app only,
@@ -228,6 +245,11 @@ class TasksController(DomainController):
         #: cleaners seen on foreign runs (D-2026-49) — when one of them
         #: stops, its rest window opens like a finished run's (D-2026-127)
         self._foreign_seen: set[str] = set()
+        #: rooms whose owed retry came from the hand, not a booking
+        #: (D-2026-146) — a hand's order is not tied to a booking
+        #: window, so its retry survives a closed calendar; persisted
+        #: as the learned value ``clean_hand``
+        self._hand_retry: set[str] = set()
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -429,12 +451,20 @@ class TasksController(DomainController):
                 continue
             retry_due = self._retry_due_for(area_id)
             owed = retry_due is not None and not forced
-            if owed and calendars and not self._calendar_open(calendars):
+            hand = owed and self._hand_owed(area_id)
+            if owed and calendars and not self._calendar_open(calendars) and not hand:
                 # the booking window passed while a retry was pending —
-                # nothing left to retry for (D-2026-94)
+                # nothing left to retry for (D-2026-94). A *hand's*
+                # retry is not tied to any window (D-2026-146): the
+                # household named this room, it stays owed
                 self._give_up(area_id, "the booking window ended")
                 continue
-            if calendars and not forced and not self._calendar_open(calendars):
+            if (
+                calendars
+                and not forced
+                and not hand
+                and not self._calendar_open(calendars)
+            ):
                 # the booking passed — the waiting episode ends quietly,
                 # so the next booking may ask again (D-2026-95)
                 self._end_waiting(area_id)
@@ -707,6 +737,18 @@ class TasksController(DomainController):
         cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
         if cleaner is None:
             return
+        state = self.coord.hass.states.get(cleaner)
+        if state is None or state.state in ("unavailable", "unknown"):
+            # the robot does not speak — powered off, offline, still
+            # booting. An order into that silence is a guaranteed
+            # failed attempt: the day mark stamped at dispatch, an
+            # attempt burned, the hand's queue poisoned (D-2026-146).
+            # D-2026-97's patience moves in front of the dispatch: the
+            # order simply waits, queue place kept, until the robot
+            # answers again
+            word = state.state if state is not None else "gone"
+            self.note(area_id, f"{cleaner} says nothing ({word}) — waiting")
+            return
         hold = self._cleaner_hold(cleaner, now)
         if hold:
             # the robot is not free — the order waits in the queue:
@@ -714,8 +756,16 @@ class TasksController(DomainController):
             # mid-chore and clean another room than asked (D-2026-127/137)
             self.note(area_id, hold)
             return
+        hand = area_id in self._forced or self._hand_owed(area_id)
         self._forced.pop(area_id, None)  # the dispatch is taken (D-2026-70)
         self._blocked_asks.discard(area_id)  # the episode of waiting is over
+        # whose wish is this cycle? a hand's retry outranks the closed
+        # booking window (D-2026-146); a booked one does not
+        if hand:
+            self._hand_retry.add(area_id)
+        else:
+            self._hand_retry.discard(area_id)
+        self.coord.note_learned(area_id, "clean_hand", float(hand))
         self._clear_unresolved(area_id)  # a new attempt reopens hope (D-2026-96)
         per_room = self._room_capable(cleaner, area_id)
         # say it before sending — the action log quotes this verdict as
@@ -742,8 +792,13 @@ class TasksController(DomainController):
             started = await self.issue("vacuum", "start", entity_id=[cleaner])
             per_room = False
         if started:
+            # a whole-house pass sweeps every room this robot serves —
+            # whether or not a calendar had named them (D-2026-146):
+            # the robot physically cleans them, one clean a day counts
+            # for all of them; the run remembers the marks it overwrites
+            # so a pass that fails can hand them back (D-2026-114)
             target_areas = (
-                [area_id] if per_room else self._pass_targets(cleaner, area_id)
+                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
             )
             self._runs[area_id] = {
                 "start": now,
@@ -914,7 +969,9 @@ class TasksController(DomainController):
         if run and run.get("per_room"):
             mark = [area_id]
         else:
-            mark = self._pass_targets(cleaner, area_id)
+            # the whole house was physically cleaned — every room this
+            # robot serves has its day done (D-2026-146), booked or not
+            mark = self._shared_rooms(cleaner, area_id)
         if run and failed:
             if stopped:
                 # a hand stopped this run: the rooms the pass carried keep
@@ -937,7 +994,7 @@ class TasksController(DomainController):
                 # seen paused by the household and then ended without a
                 # clean — that is a decision, not a robot failure: no
                 # automatic second chance on this booking (D-2026-116)
-                self._give_up(area_id, why or "stopped by hand")
+                self._give_up(area_id, why or "stopped by hand", keep_mark=True)
             else:
                 self._attempt_failed(area_id, run.get("attempt", 1), now, why)
         elif run:
@@ -977,19 +1034,33 @@ class TasksController(DomainController):
         # still act on — the retry itself is what helps (D-2026-95);
         # the verdict stands in the diagnostics and on the sensors
 
-    def _give_up(self, area_id: str, reason: str) -> None:
+    def _give_up(self, area_id: str, reason: str, *, keep_mark: bool = False) -> None:
         """Stop owing this booking anything (D-2026-94).
 
-        The day mark stays — the last dispatch earned it — so the room
-        waits for the *next* calendar event, and that event starts a
-        fresh attempt cycle.
+        A *booked* room keeps its day mark — its booking got the robot
+        out, and the room waits for the *next* calendar event. A *hand's*
+        cycle that died without a clean hands the day back (D-2026-146):
+        the hand asked, not the calendar, and the room's own booking
+        must still get its robot today. A hand that stopped a running
+        run made a decision, and marks stand (D-2026-116) —
+        ``keep_mark``.
         """
-        if self._retry_due.get(area_id) is None and not self._attempts.get(area_id):
+        if (
+            self._retry_due.get(area_id) is None
+            and not self._attempts.get(area_id)
+            and area_id not in self._hand_retry
+        ):
             return  # nothing pending — one verdict is enough
+        hand = area_id in self._hand_retry
+        self._hand_retry.discard(area_id)
+        self.coord.note_learned(area_id, "clean_hand", 0.0)
         self._retry_due[area_id] = None
         self._attempts[area_id] = 0
         self.coord.note_learned(area_id, "clean_retry_at", 0.0)
         self.coord.note_learned(area_id, "clean_try", 0.0)
+        if hand and not keep_mark:
+            # the failed hand must not cost the room its own booking
+            self._mark_day(area_id, None)
         self.note(area_id, f"giving up on this booking — {reason} (D-2026-94)")
         self._mark_unresolved(area_id)  # the sensor keeps the news (D-2026-96)
 
@@ -1050,6 +1121,9 @@ class TasksController(DomainController):
 
     def _clear_cycle(self, area_id: str) -> None:
         """A run that cleaned (or a hand that stopped one) resets the cycle."""
+        if area_id in self._hand_retry:
+            self._hand_retry.discard(area_id)
+            self.coord.note_learned(area_id, "clean_hand", 0.0)
         if area_id in self._attempts or area_id in self._retry_due:
             if self._retry_due.get(area_id) is not None:
                 # consumed at dispatch already — nothing to reset here
@@ -1080,28 +1154,6 @@ class TasksController(DomainController):
             for target in self.coord.areas
             if cleaner in self.role(target, ROLE_CLEANER)
         ] or [area_id]
-
-    def _pass_targets(self, cleaner: str | None, area_id: str) -> list[str]:
-        """The rooms this whole-house pass speaks for (D-2026-59/116).
-
-        A house-wide robot physically cleans whatever it drives through,
-        so the pass marks every *booked* room sharing it — several
-        calendars that are on at the same time must not multiply passes.
-        A room whose window is not on right now is not this pass's
-        business though, and stamping its day mark would silently
-        swallow the booking that comes later: the kitchen booked for
-        seven in the evening must still get its robot after a pass that
-        left in the morning (D-2026-116).
-        """
-        rooms = []
-        for target in self._shared_rooms(cleaner, area_id):
-            if target == area_id:
-                rooms.append(target)
-                continue
-            calendars = self.role(target, ROLE_CLEANING_CALENDAR)
-            if calendars and self._calendar_open(calendars):
-                rooms.append(target)
-        return rooms
 
     def _last_sent_for(self, area_id: str) -> datetime | None:
         """Last finish, hydrated from the persisted learned value once."""
@@ -1143,10 +1195,28 @@ class TasksController(DomainController):
         """When the next attempt is due (D-2026-94), hydrated once."""
         if area_id not in self._retry_due:
             epoch = self.coord.config.areas[area_id].learned.get("clean_retry_at")
-            self._retry_due[area_id] = (
-                dt_util.as_local(dt_util.utc_from_timestamp(epoch)) if epoch else None
-            )
+            due = dt_util.as_local(dt_util.utc_from_timestamp(epoch)) if epoch else None
+            if due is not None and dt_util.now() > due + RETRY_STALE:
+                # a cycle that slept far past its due time is stale —
+                # yesterday's spent attempts must not send the robot
+                # out as "attempt 3 of 3" under a fresh booking
+                # (D-2026-146); the cycle starts over
+                due = None
+                self._attempts[area_id] = 0
+                self._hand_retry.discard(area_id)
+                self.coord.note_learned(area_id, "clean_try", 0.0)
+                self.coord.note_learned(area_id, "clean_hand", 0.0)
+            self._retry_due[area_id] = due
         return self._retry_due[area_id]
+
+    def _hand_owed(self, area_id: str) -> bool:
+        """Is this room's owed retry the hand's, not a booking's
+        (D-2026-146)? Hydrated from the learned store across restarts."""
+        if area_id not in self._hand_retry:
+            area = self.coord.config.areas.get(area_id)
+            if area is not None and area.learned.get("clean_hand"):
+                self._hand_retry.add(area_id)
+        return area_id in self._hand_retry
 
     # public view for the sensors (D-2026-94)
     def last_clean_for(self, area_id: str) -> datetime | None:
@@ -1244,8 +1314,7 @@ class TasksController(DomainController):
         button; who should no longer be planned at all, says the hand."""
         target_areas = list(self._runs) if area_ids is None else area_ids
         for target in target_areas:
-            self._forced.pop(target, None)  # out of the queue too
-            await self._stop_run(target, dt_util.now())
+            await self._stop_run(target, dt_util.now())  # leaves the queue too
 
     async def async_pause_rooms(self, area_ids: list[str] | None = None) -> None:
         """Pause running rooms (D-2026-97): the robot stops mid-run and
@@ -1277,24 +1346,67 @@ class TasksController(DomainController):
         return [target for target in wanted if target in self._runs]
 
     async def _stop_run(self, area_id: str, now: datetime) -> None:
-        """Stop one room's run and preparation."""
+        """Stop the run *serving* one room, and its preparation.
+
+        Three hands' wishes, in order (D-2026-146): a room with a run of
+        its own stops it — a room that merely *waits* (queue,
+        preparation) only loses that place, the driving pass belongs to
+        another room and nobody aborts it here — and a room that is
+        being carried by a whole-house pass with nothing else pending:
+        unscheduling it is the household saying "not this room, not
+        now", and the pass that occupies its robot stops with it. One
+        robot is one body; the end is a hand's decision (D-2026-116),
+        no retry rides.
+        """
         self._preparations.pop(area_id, None)
-        if area_id in self._runs:
-            cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
+        # the queue place goes too — but the knowledge that the room
+        # only *waited* must outlive the pop: a waiting room loses
+        # exactly that place and never stops a driving pass (D-2026-146)
+        waiting = area_id in self._forced
+        self._forced.pop(area_id, None)
+        target = area_id if area_id in self._runs else None
+        if target is None and not waiting:
+            target = self._run_serving(area_id)
+        if target is not None:
+            cleaner = self._runs[target].get("cleaner")
             if cleaner:
                 await self.issue("vacuum", "return_to_base", entity_id=[cleaner])
-            self._end_run(area_id, now)
+            self._end_run(
+                target, now, failed=True, stopped=True, why="cancelled by hand"
+            )
         self._forced_held.discard(area_id)
         self._blocked_asks.discard(area_id)  # episode over (D-2026-95)
+
+    def _run_serving(self, area_id: str) -> str | None:
+        """Which run's robot serves this room (D-2026-146): the room it
+        was dispatched to, or any room a whole-house pass carries
+        (D-2026-71)."""
+        for target, run in self._runs.items():
+            if target == area_id:
+                return target
+            if not run.get("per_room") and run.get("cleaner") in self.role(
+                area_id, ROLE_CLEANER
+            ):
+                return target
+        return None
 
     async def _arm(self, area_id: str) -> None:
         """Arm one explicit dispatch (D-2026-70): it outranks a closed
         calendar and the day mark — exactly the legacy
         ``force_cleaning`` label — resets the attempt cycle
         (D-2026-94) and queues in the order it was sent in
-        (D-2026-96)."""
-        if area_id not in self._forced:
-            self._forced[area_id] = None  # last in the queue
+        (D-2026-96). It never plans the same cleaning twice (D-2026-146):
+        a room whose own run is driving, or that already waits in the
+        queue, is named once — naming it again changes nothing. A
+        hand's wish otherwise always runs, however cleaned today.
+        """
+        if area_id in self._runs:
+            self.note(area_id, "this room's run is already driving (D-2026-146)")
+            return
+        if area_id in self._forced:
+            self.note(area_id, "already on the plan — waiting its turn")
+            return
+        self._forced[area_id] = None  # last in the queue
         self._blocked_asks.discard(area_id)  # a fresh start (D-2026-95)
         # the day mark must not resurrect from storage after a
         # restart; the room's own mark is what the robot owes

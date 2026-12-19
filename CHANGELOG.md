@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Fixed
+- **A switched-off robot no longer eats the plan.** Orders are only
+  spoken to a robot that answers: while it reports itself offline, a
+  queued room simply waits — nothing is dispatched, nothing fails, no
+  day mark is stamped — and the moment the robot comes back the plan
+  runs in order. Failed attempts also cleared their way too eagerly
+  before: a hand-queued room's retry is now owed its floor's full
+  attempts however the calendar stands, and a hand's cycle that still
+  fails hands the day back, so the room's own booking gets its robot
+  the same day. A retry that slept past its day dissolves instead of
+  resuming someone else's old attempt count (D-2026-146).
 - **A pause at the robot is a pause, not a failure.** Pressing pause
   at the device itself was judged a failed attempt — the retry sent
   the robot out again on its own, straight over the hand that stopped
@@ -16,6 +26,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   or the household ends the plan. Only a robot that never left its
   dock is a failed start, and a drive-back home stays an end
   (D-2026-145).
+
+### Changed
+- **One clean a day — honestly.** A whole-house pass that cleaned has
+  swept every room its robot serves; a room booked later the same day
+  now reads "cleaned today" instead of getting the robot a second
+  time. A hand-sent room always runs, but the plan never holds the
+  same cleaning twice — and unscheduling a room that the current pass
+  is carrying sends that pass home (D-2026-146).
 
 ### Added
 - **Who may hand back by night is now a choice.** Hand-held devices

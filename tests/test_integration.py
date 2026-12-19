@@ -2448,14 +2448,15 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
         assert not start, "a whole-house pass is done for the day (D-2026-70)"
 
 
-async def test_a_room_booked_after_the_pass_keeps_its_turn(
+async def test_a_room_booked_after_a_swept_pass_has_its_day_done(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-116: a whole-house pass marks the rooms it speaks for —
-    and only those. A room whose booking opens after the pass returns
-    was not what that pass was sent out for, and it keeps its turn:
-    the kitchen booked for seven in the evening still gets its robot
-    after a pass that left in the morning."""
+    """D-2026-146 (amends D-2026-116): a whole-house pass that cleaned
+    has swept every room its robot serves — the kitchen physically
+    cleaned at five does not need the robot again at seven. One clean
+    a day, and the robot physically drove through every room. (A pass
+    that did not clean hands its marks back — D-2026-114, pinned
+    separately — and a hand-sent room always runs regardless.)"""
     start = async_mock_service(hass, "vacuum", "start")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
@@ -2476,25 +2477,200 @@ async def test_a_room_booked_after_the_pass_keeps_its_turn(
         assert start, "the booked cellar gets the pass"
         start.clear()
 
-        # the pass leaves, cleans thoroughly and comes back — the
-        # study was not booked while it was out, so the pass does not
-        # speak for it
+        # the pass sweeps the whole house, thoroughly, and comes home
         hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
         clock.tick(timedelta(minutes=3))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         assert tasks._runs == {}
-        assert tasks._last_sent.get("study") is None, (
-            "the unbooked room's day mark was never stamped"
+        assert tasks._last_sent.get("study") is not None, (
+            "the pass physically cleaned the study — its day is done"
         )
 
-        # the study's own booking opens now — it still gets its robot
+        # the study's booking opens the same day — the robot stays
         hass.states.async_set("calendar.study_cleaning", "on")
         await coord.force_recompute()
-        assert start and set(tasks._runs) == {"study"}, (
-            "a booking that comes after the pass is not swallowed by it"
+        assert not start, "one clean a day — the swept room keeps its day"
+
+        # tomorrow the booking opens a fresh day, as ever
+        hass.states.async_set("calendar.cellar_cleaning", "off")
+        clock.tick(timedelta(days=1))
+        await coord.force_recompute()
+        assert start and set(tasks._runs) == {"study"}, "a new day earns a new pass"
+
+
+async def test_a_silent_robot_is_never_dispatched_into(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-146: an order into silence waits — it never burns.
+
+    The household queued rooms while the robot was powered off; every
+    such dispatch used to end as a failed attempt: day mark stamped,
+    attempt spent, ``clean_failed`` lit. Now the order simply waits —
+    queue place kept, nothing failed — until the robot answers again."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        # the robot sits unpowered — its entity answers nothing
+        hass.states.async_set("vacuum.roomba", "unavailable")
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
         )
+        await coord.force_recompute()
+        assert not start, "no order is shouted into a silent robot"
+        assert "cellar" in tasks._forced, "the queue place is kept"
+        assert not tasks._runs and not tasks._retry_due.get("cellar")
+        assert not tasks.is_clean_failed("cellar"), "nothing failed"
+        assert tasks._last_sent.get("cellar") is None, "no day mark was stamped"
+
+        # an hour of silence changes nothing — then the robot comes back
+        clock.tick(timedelta(hours=1))
+        await coord.force_recompute()
+        assert not start and "cellar" in tasks._forced
+        hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        assert start, "the waiting order goes out the moment it can"
+        assert tasks._runs.get("cellar")
+
+
+async def test_a_queued_room_that_fails_is_owed_its_retries(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-146: the hand's retry outlives the closed booking window.
+
+    A failed attempt always scheduled a retry — which the booking
+    window rule then killed a tick later, because the hand had queued
+    the room outside any booking. Now the floor's attempts and retry
+    wait are honoured for hand cycles too; and when they do run out,
+    the failed hand hands the day back: the room's own booking must
+    still get its robot."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id, retry_min=15, attempts=2))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
+        )
+        assert start, "the queued room is dispatched"
+        start.clear()
+
+        # the robot answers — but never starts cleaning: the attempt
+        # dies at the grace deadline and the hand stays owed its retry
+        clock.tick(timedelta(minutes=11))
+        await coord.force_recompute()
+        assert not tasks._runs
+        assert tasks.next_attempt_for("cellar") == dt_util.now() + timedelta(
+            minutes=15
+        ), "the retry is owed even with no booking open (D-2026-146)"
+
+        # the retry goes out past the closed calendar — attempt two of two
+        clock.tick(timedelta(minutes=15))
+        await coord.force_recompute()
+        assert start, "the hand's retry outranks the closed window"
+        assert tasks._runs["cellar"]["attempt"] == 2
+        start.clear()
+
+        # the last attempt fails too: given up — and the day is handed
+        # back, so the room's own booking still gets its robot today
+        clock.tick(timedelta(minutes=11))
+        await coord.force_recompute()
+        assert not tasks._runs
+        assert not tasks.next_attempt_for("cellar"), "attempts are spent"
+        assert tasks._last_sent.get("cellar") is None, (
+            "a failed hand must not cost the room its own booking"
+        )
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        start.clear()
+        await coord.force_recompute()
+        assert start, "the booking still gets its robot the same day"
+
+
+async def test_unscheduling_a_carried_room_stops_its_pass(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-146: unscheduling a room that is being cleaned as part of
+    a whole-house pass ends that pass — one robot is one body, and the
+    household named the cleaning it wanted off. A merely queued room
+    only loses its place (pinned by the unschedule test of D-2026-97)."""
+    start = async_mock_service(hass, "vacuum", "start")
+    returning = async_mock_service(hass, "vacuum", "return_to_base")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id, rooms={"study": _STUDY}))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    hass.states.async_set("binary_sensor.presence_study", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00"):
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the cellar's pass leaves"
+        hass.states.async_set("vacuum.roomba", "cleaning")
+        await coord.force_recompute()
+        assert tasks._runs.get("cellar")
+
+        # the study is being swept along — unscheduling it ends the pass
+        await hass.services.async_call(
+            DOMAIN, "unschedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert returning, "the pass that carried the study came home"
+        assert tasks._runs == {}, "the run is over — a decision, not a failure"
+        assert not tasks.next_attempt_for("cellar"), "no retry rides a hand's end"
+
+
+async def test_a_retry_from_yesterday_is_stale(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-146: an attempt cycle does not outlive its day's right.
+
+    The persisted retry rehydrated raw — yesterday's spent attempts
+    could send a fresh booking straight into "attempt 3 of 3". A retry
+    that slept far past its due time dissolves; the booking starts its
+    own cycle."""
+    start = async_mock_service(hass, "vacuum", "start")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    area_registry.async_create("Study", floor_id=floor.floor_id)
+    await setup_de(hass, _raw_cellar_floor(floor.floor_id, attempts=3))
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.roomba", "docked")
+    hass.states.async_set("binary_sensor.presence_cellar", "off")
+    await coord.force_recompute()
+
+    with frozen_clock("2026-06-22 10:00:00"):
+        # the cellar comes back with yesterday's half-spent cycle
+        yesterday = dt_util.now() - timedelta(hours=30)
+        tasks._attempts.pop("cellar", None)
+        tasks._retry_due.pop("cellar", None)
+        coord.config.areas["cellar"].learned["clean_try"] = 2.0
+        coord.config.areas["cellar"].learned["clean_retry_at"] = yesterday.timestamp()
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the booking is dispatched, not frozen by an old cycle"
+        assert tasks._runs["cellar"]["attempt"] == 1, "a fresh cycle, not 3 of 3"
 
 
 async def test_a_hand_stopped_run_is_given_up_not_retried(
@@ -5435,8 +5611,10 @@ async def test_a_booking_that_never_got_in_passes_quietly(
 async def test_dashboard_dispatches_keep_their_order(
     hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
 ) -> None:
-    """D-2026-96: schedule_clean queues rooms in the order they
-    were sent — ahead of the calendar's bookings."""
+    """D-2026-96: schedule_clean queues rooms in the order they were
+    sent — ahead of the calendar's bookings. D-2026-146 adds: a room
+    the plan already holds — driving or queued — is never planned
+    twice; naming it again changes nothing."""
     start = async_mock_service(hass, "vacuum", "start")
     floor = floor_registry.async_create("Ground")
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
@@ -5456,21 +5634,27 @@ async def test_dashboard_dispatches_keep_their_order(
         assert tasks._runs.get("study"), "the study runs"
         assert not tasks._runs.get("cellar"), "the booked room waits its turn"
 
-        # two presses while the robot is out queue in press order
+        # the robot is out and a room whose run is driving is not
+        # planned a second time — while a fresh name queues, and a
+        # second press of a queued room neither doubles nor reorders it
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
+        await hass.services.async_call(
+            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+        )
+        assert not tasks._forced, "the driving room already IS the plan (D-2026-146)"
         await hass.services.async_call(
             DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
         )
         await hass.services.async_call(
-            DOMAIN, "schedule_clean", {"area_id": ["study"]}, blocking=True
+            DOMAIN, "schedule_clean", {"area_id": ["cellar"]}, blocking=True
         )
-        assert list(tasks._forced) == ["cellar", "study"], "press order is queue order"
+        assert list(tasks._forced) == ["cellar"], "a queued room is not doubled"
 
-        # the study's run ends — the first press goes first
+        # the study's run ends — the queued cellar takes the lane
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
-        assert tasks._runs.get("cellar"), "cellar was pressed first"
+        assert tasks._runs.get("cellar"), "the queue drives on"
         assert not tasks._runs.get("study")
 
 

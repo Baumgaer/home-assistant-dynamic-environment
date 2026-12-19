@@ -4771,3 +4771,57 @@ which is the calmer wrong. The `…_cleaning` sensor now says `paused`
 for such a standstill too. A paused run holds its room's lane until
 the household ends the plan or the robot goes home by itself — the
 household stays the only one who can overrule the hand.
+
+## D-2026-146 · One clean a day — and no order into silence
+
+**Context.** One afternoon laid five defects bare at once. The
+household queued three rooms while the robot stood powered off: every
+dispatch into that silence created a run that failed on the next tick,
+burning an attempt and stamping the day mark; and the retry it
+scheduled died in the *same* tick, because the "booking window ended"
+rule (D-2026-94) reads every room with a calendar as booked — a
+hand-queued room, whose booking is by definition closed, was given up
+instantly and lit `clean_failed`. The rooms stood dirty, their day
+marks stolen by dispatches that never moved a wheel, and their own
+evening bookings read "cleaned today". Meanwhile a whole-house pass
+dispatched for one room swept the kitchen at five — and the kitchen's
+seven o'clock booking dutifully sent the robot through a second time:
+D-2026-116 had kept the later booking's turn precisely because the
+pass was not *meant* for it, though the robot had physically been
+there. Unscheduling the kitchen meanwhile did nothing at all — the
+run was keyed under the room it was dispatched to, and the carried
+room "had no run". Finally a persisted retry turned out to rehydrate
+raw across days: yesterday's half-spent cycle could greet a fresh
+booking as "attempt 3 of 3".
+
+**Decision.** What the robot physically did is what the household
+knows: a whole-house pass that cleaned has swept every room its robot
+serves, and each room's day is done — one clean a day, later bookings
+included (D-2026-146 amends D-2026-116; a pass that did not clean
+still hands every mark back, D-2026-114). A hand's dispatch always
+runs, but the plan never holds the same cleaning twice: a driving or
+queued room is not re-planned by a second press. Orders are only ever
+spoken to a robot that answers — against `unavailable`/`unknown` the
+order waits, queue place kept, day mark untouched, nothing burns
+(D-2026-146 extends D-2026-97's patience to before the dispatch). A
+cycle the hand started is owed its floor's full retries regardless of
+any calendar, and when those attempts run out the failed hand hands
+the day mark back — the room's own booking must still get its robot.
+Unscheduling a room that a whole-house pass is carrying ends that
+pass (one robot is one body, the household said stop); a merely
+queued room still only loses its place. And a persisted retry that
+slept six hours past its due time is stale: it dissolves, attempts
+and all, and the next booking starts a fresh cycle.
+
+**Consequences.** The incident's three queued rooms would have simply
+waited for the robot to come back and then run in order. The kitchen
+cleaned at five sleeps through seven — the household's explicit wish;
+a room genuinely dirty again is one button press away, and a hand's
+press never bows to a mark. `clean_failed` now lights only for cycles
+that actually ran and failed or were stopped by hand. The hand's
+retry flag persists alongside the attempt counters (`clean_hand`), so
+a restart does not orphan a hand's queued wish. Tests: the silent
+robot is never dispatched into; a queued room gets every retry its
+floor promises and hands the day back afterwards; a swept pass closes
+the day for the carried rooms; unscheduling a carried room ends the
+pass; yesterday's retry is stale.
