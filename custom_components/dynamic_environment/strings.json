@@ -676,7 +676,7 @@
     "night_rest": "Night rest",
     "night_rest_help": "The time frame the house counts as night: within it rooms fall asleep automatically, blinds close for the night and speakers and messages turn quiet.",
     "house_night": "Collective night",
-    "house_night_help": "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. Transit rooms never wake the house, and a room that is normally only passed through wakes it only while it is genuinely lived in.",
+    "house_night_help": "Switches the entire house to Sleep when its bedrooms have gone to sleep: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. The house sleeps until the last sleeper gets up — and whoever is up elsewhere never wakes the household: their own room wakes, living the hour, while the rest of the house keeps sleeping.",
     "sleep_gate": "Conditions that delay Sleep mode",
     "sleep_gate_help": "Conditions that delay the automatic switch to Sleep mode — for example \"bedroom speaker = playing\" postpones Sleep until the playback ends. Conditions are combined with And, Or and Not; a manually chosen Sleep starts immediately.",
     "sleep_gate_add": "Add condition",

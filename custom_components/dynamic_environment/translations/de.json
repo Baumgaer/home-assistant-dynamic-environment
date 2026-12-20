@@ -676,7 +676,7 @@
     "night_rest": "Nachtruhe",
     "night_rest_help": "Das Zeitfenster, in dem das Haus als Nacht gilt: Innerhalb dieses Zeitraums schlafen Räume automatisch ein, Rollläden schließen nachts und Lautsprecher sowie Meldungen werden leise.",
     "house_night": "Gemeinsame Nacht",
-    "house_night_help": "Versetzt das ganze Haus in Schlaf, wenn alle Schlafzimmer eingeschlafen sind und sonst niemand wach ist: Abdunkelung, Temperatursenkung und Ruhe. Ein laufender Player zählt als Person im Raum; Einschlafhilfen wie White Noise nicht. Durchgangsräume wecken das Haus nie, und ein Raum, der sonst nur durchquert wird, weckt es erst, wenn er wirklich benutzt wird.",
+    "house_night_help": "Versetzt das ganze Haus in Schlaf, wenn seine Schlafzimmer eingeschlafen sind: Abdunkelung, Temperatursenkung und Ruhe. Ein laufender Player zählt als Person im Raum; Einschlafhilfen wie White Noise nicht. Das Haus schläft, bis der letzte Schläfer aufsteht – und wer woanders wach ist, weckt nie das Haus: Sein eigener Raum wacht auf und lebt die Stunde, während der Rest des Hauses weiterschläft.",
     "sleep_gate": "Bedingungen zur Schlafmodusverzögerung",
     "sleep_gate_help": "Bedingungen, die den automatischen Wechsel in den Schlafmodus verzögern – zum Beispiel verzögert „Lautsprecher Schlafzimmer = spielt“ den Schlaf bis zum Ende der Wiedergabe. Bedingungen werden mit Und, Oder und Nicht verknüpft; manuell gewählter Schlaf beginnt sofort.",
     "sleep_gate_add": "Bedingung hinzufügen",

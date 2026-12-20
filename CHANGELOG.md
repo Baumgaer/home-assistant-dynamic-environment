@@ -7,11 +7,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ### Changed
 - **The house calms down at night.** Two settings retired, and the
-  house answers both their questions itself. Who may wake the
-  household's sleep is now the rooms' classes alone: a passage through
-  the hallway never wakes it, however long someone lingers, and a room
-  that is normally only crossed wakes it only while it is genuinely
-  lived in — the grace-minute stopwatch (*House wakes after*) is gone.
+  house answers both their questions itself. Whether a room counts
+  as lived in — rather than only crossed — is now the rooms' classes
+  alone; the grace-minute stopwatch (*House wakes after*) is gone.
   And a hand-operated device never returns alone through the night:
   when its return falls due while the household sleeps, the device
   does not move — it waits and rides along with the automation's next
@@ -19,6 +17,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   awake house. The *Return during the night* checkboxes retired with
   it: lamps, radiators and blinds all obey the same calm rule
   (D-2026-149).
+- **Whoever is up lives their own room.** A watcher outside the
+  bedrooms no longer wakes the whole house — the kitchen light at
+  midnight did not have to mean blackout lifted everywhere. The
+  house sleeps with its bedrooms and gets up with them, and a room
+  that is genuinely lived in during the night wakes *itself*: it
+  lives the hour — lights, warmth, calm — while the rest of the
+  house keeps sleeping, and follows the house back into the night
+  when it empties (D-2026-150).
 
 ### Fixed
 - **An alarm that cannot ring is understood.** The phone or Echo alarm

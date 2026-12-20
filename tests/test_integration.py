@@ -8141,13 +8141,13 @@ async def test_retired_night_settings_load_and_vanish(
 async def test_the_hypothetical_quotes_the_latched_night(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-120/143: the theory lives the night the house lives.
+    """D-2026-120/143/150: the theory lives the night the house lives.
 
     The hypothetical mode is what Auto would decide — and Auto's
-    collective night is the latched one. A watcher crossing the kitchen
-    at midnight may not make the theory answer "Ambiente" to a
-    debugging human while the house sleeps on around them; only the
-    watcher who *stays* ends both, night and theory, together."""
+    collective night is the latched one. Whoever is up in the kitchen
+    at midnight lives their own room, not a new house day: the theory
+    keeps answering "Sleep" for the house while the kitchen's own
+    theory wakes with them."""
     raw = raw_for_test_house()
     _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
@@ -8168,15 +8168,17 @@ async def test_the_hypothetical_quotes_the_latched_night(
         )
         assert hypo.attributes["source"] == "night"
 
-        # the watcher who stays wins the night — and the theory lets go
-        # with the house, not one raw fact before it
+        # the watcher who stays wins only their own room — the house's
+        # theory keeps the night, the kitchen's own theory lets go
         clock.tick(timedelta(minutes=11))
         await coord.force_recompute()
-        assert coord.house.mode == "Auto"
+        assert coord.house.mode == "Sleep", "the watcher never wakes the house"
         assert (
             hass.states.get("sensor.dynamic_environment_house_mode_hypothetical").state
-            != "Sleep"
+            == "Sleep"
         )
+        assert coord.areas["kitchen"].mode != "Sleep"
+        assert coord.areas["kitchen"].hypothetical_mode != "Sleep"
 
 
 async def test_an_armed_alarm_gets_its_morning_overlap(
@@ -8377,10 +8379,10 @@ async def test_the_house_goes_to_bed_with_its_bedroom(
         assert coord.house.mode == "Auto"
 
 
-async def test_a_watcher_keeps_the_house_awake(hass: HomeAssistant) -> None:
-    """D-2026-134/149: a kitchen genuinely lived in keeps the whole
-    house up - lived in means *promoted*, and the night comes when the
-    watcher finally gives up."""
+async def test_a_watcher_lives_their_own_room(hass: HomeAssistant) -> None:
+    """D-2026-134/150: a kitchen genuinely lived in never wakes the
+    house - it wakes *itself*. The house sleeps with its bedrooms; the
+    watcher lives their own room until they give up."""
     raw = raw_for_test_house()
     _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
@@ -8394,23 +8396,32 @@ async def test_a_watcher_keeps_the_house_awake(hass: HomeAssistant) -> None:
         assert coord.areas["kitchen"].promoted
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
-        assert coord.house.mode != "Sleep", "the kitchen is still lived in"
+        assert coord.house.mode == "Sleep" and coord.house.source == "night", (
+            "the watcher does not wake the household"
+        )
+        kitchen = coord.areas["kitchen"]
+        assert kitchen.mode != "Sleep", "the watcher lives their own room"
+        assert kitchen.hypothetical_mode != "Sleep", (
+            "and the room's own theory wakes with it"
+        )
         # 23:31 - the watcher gives up and follows into the bedroom
         clock.tick(timedelta(minutes=20))
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         await coord.force_recompute()
         clock.tick(timedelta(minutes=16))  # absence must age out the room
         await coord.force_recompute()
-        assert not coord.areas["kitchen"].promoted
+        assert not kitchen.promoted
+        assert kitchen.mode == "Sleep", "the room follows the house back"
         assert coord.house.mode == "Sleep" and coord.house.source == "night"
 
 
 async def test_a_playing_player_is_a_watcher_without_sensors(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-134/149: a room without any presence witness reads unknown -
-    but a player running in it is a person, and one that *stays* keeps
-    the house up. A radio that just started is not yet a witness."""
+    """D-2026-134/150: a room without any presence witness reads unknown -
+    but a player running in it is a person, and one that *stays* wakes
+    the room itself - never the house. A radio that just started is not
+    yet a witness."""
     raw = raw_for_test_house()
     _house_night(raw)
     kitchen = raw["areas"]["kitchen"]
@@ -8424,22 +8435,26 @@ async def test_a_playing_player_is_a_watcher_without_sensors(
         await coord.force_recompute()
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
-        assert coord.house.mode == "Sleep", (
+        assert coord.house.mode == "Sleep"
+        assert coord.areas["kitchen"].mode == "Sleep", (
             "a player that only just started is a doorbell, not a watcher"
         )
         clock.tick(timedelta(minutes=11))  # the radio has stayed on
         await coord.force_recompute()
-        assert coord.house.mode != "Sleep", "someone listens - someone stays"
+        assert coord.areas["kitchen"].mode != "Sleep", (
+            "someone listens - their room wakes"
+        )
+        assert coord.house.mode == "Sleep", "and the household sleeps on"
         hass.states.async_set("media_player.kitchen_radio", "idle")
         await coord.force_recompute()
-        assert coord.house.mode == "Sleep"
+        assert coord.areas["kitchen"].mode == "Sleep"
 
 
 async def test_a_sleep_aid_never_keeps_the_house_up(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-134 x D-2026-131: white noise plays for sleep - even in
-    a mixed room it never counts as a watcher."""
+    """D-2026-134 x D-2026-131/150: white noise plays for sleep - even
+    in a mixed room it never wakes the room itself."""
     raw = raw_for_test_house()
     _house_night(raw)
     kitchen = raw["areas"]["kitchen"]
@@ -8454,15 +8469,16 @@ async def test_a_sleep_aid_never_keeps_the_house_up(
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
         assert coord.house.mode == "Sleep", "white noise sleeps, it does not watch"
+        assert coord.areas["kitchen"].mode == "Sleep", "not even its own room"
 
 
-async def test_a_passing_watcher_does_not_wake_the_night(
+async def test_a_passing_watcher_does_not_wake_the_room(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-134/149: the house asleep, someone crosses the kitchen - the
-    night stands. Only a watcher who *stays* - the room's promotion is
-    that proof - gives the house back, and the night returns when they
-    finally go to bed."""
+    """D-2026-134/150: the house asleep, someone crosses the kitchen -
+    the room sleeps on. Only a watcher who *stays* - the room's
+    promotion is that proof - wakes the room itself, and the house was
+    never awake at all."""
     raw = raw_for_test_house()
     _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
@@ -8477,16 +8493,23 @@ async def test_a_passing_watcher_does_not_wake_the_night(
         await coord.force_recompute()
         clock.tick(timedelta(minutes=6))  # six minutes are a passage
         await coord.force_recompute()
-        assert coord.house.mode == "Sleep", "a walk does not wake the house"
+        assert coord.house.mode == "Sleep"
+        assert coord.areas["kitchen"].mode == "Sleep", (
+            "a walk does not wake even the room"
+        )
         clock.tick(timedelta(minutes=5))  # 00:11 - someone settled in
         await coord.force_recompute()
-        assert coord.house.mode == "Auto", "the couch has won the night"
-        # and back to bed: the room ages out of its promotion, the
-        # invariant holds again, the night returns
+        assert coord.areas["kitchen"].mode != "Sleep", (
+            "the couch has won the night - for the kitchen alone"
+        )
+        assert coord.house.mode == "Sleep", "while the house sleeps on"
+        # and back to bed: the room ages out of its promotion and
+        # follows the house into the night
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         await coord.force_recompute()
         clock.tick(timedelta(minutes=16))
         await coord.force_recompute()
+        assert coord.areas["kitchen"].mode == "Sleep"
         assert coord.house.mode == "Sleep" and coord.house.source == "night"
 
 

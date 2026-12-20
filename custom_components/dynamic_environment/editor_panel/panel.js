@@ -1361,7 +1361,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-fieldHelp",
         text: this._t(
           "editor.house_night_help",
-          "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. Transit rooms never wake the house, and a room that is normally only passed through wakes it only while it is genuinely lived in."
+          "Switches the entire house to Sleep when its bedrooms have gone to sleep: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. The house sleeps until the last sleeper gets up — and whoever is up elsewhere never wakes the household: their own room wakes, living the hour, while the rest of the house keeps sleeping."
         ),
       })
     );

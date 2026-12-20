@@ -316,8 +316,8 @@ class DynamicEnvironmentCoordinator:
         #: which kinds of device the automation itself commanded during
         #: the current tick (D-2026-149) — pending releases ride these
         self._wave: set[str] = set()
-        #: mixed rooms' player streaks (D-2026-149): area → since — a
-        #: radio may watch the house, but only a player that stays
+        #: mixed rooms' player streaks (D-2026-149/150): area → since — a
+        #: radio may watch over its own room, but only a player that stays
         self._watch_since: dict[str, datetime] = {}
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
@@ -1444,24 +1444,30 @@ class DynamicEnvironmentCoordinator:
         s = st.get(entity)
         return s is not None and s.state == "playing"
 
-    def _collective_night_facts(self, now: datetime) -> tuple[int, bool]:
-        """Who sleeps and who stays up, for the collective night
-        (D-2026-134/149).
+    def _collective_night_facts(self, now: datetime) -> tuple[int, set[str]]:
+        """Who sleeps and who is up, for the collective night
+        (D-2026-134/150).
 
         A *sleeper* is an inhabited room living its Sleep - mixed and
-        transit rooms are never bedrooms. A *watcher* answers to the
-        room's class alone: an inhabited room wakes the house with
-        measured presence **or** a player running in it; a mixed room
-        only while it is genuinely lived in - promoted presence, or a
-        player that has carried the room for as long as presence would
-        need (where no presence witness exists, the radio is the
+        transit rooms are never bedrooms. An *awake* room (the returned
+        set) lives its own moment while the house sleeps, and wakes its
+        room alone - never the household (D-2026-150). Whether a room
+        is up answers the room's class alone: an inhabited room is up
+        with measured presence **or** a player running in it; a mixed
+        room only while it is genuinely lived in - promoted presence,
+        or a player that has carried the room for as long as presence
+        would need (where no presence witness exists, the radio is the
         witness - but a witness who stays, not a doorbell); a transit
-        room never wakes the house, a passage is a passage however
-        long it takes. Unknown is never occupied (D-2026-128).
+        room is never up beyond its own derived glow, a passage is a
+        passage however long it takes. A room that sleeps with a reason
+        of its own, one with someone measured in bed and one whose
+        morning the wake logic still holds shut are never *up* - the
+        sleeping do not wake themselves. Unknown is never occupied
+        (D-2026-128).
         """
         st = self.hass.states
         sleepers = 0
-        watchers = False
+        awake: set[str] = set()
         for area_id, area in self.config.live_areas().items():
             rt = self.areas.get(area_id)
             if rt is None:
@@ -1473,8 +1479,14 @@ class DynamicEnvironmentCoordinator:
             own_sleep = rt.select_value == MODE_SLEEP or rt.auto_night
             if area.area_class == CLASS_INHABITED and own_sleep:
                 sleepers += 1
+                self._watch_since.pop(area_id, None)
                 continue
-            if area.area_class == CLASS_TRANSIT:
+            if (
+                area.area_class == CLASS_TRANSIT
+                or own_sleep
+                or rt.sleeping
+                or rt.wake_held
+            ):
                 self._watch_since.pop(area_id, None)
                 continue
             players = area.role(ROLE_SPEAKER)
@@ -1483,7 +1495,7 @@ class DynamicEnvironmentCoordinator:
                 self._watch_since.pop(area_id, None)
                 continue
             if area.area_class == CLASS_INHABITED:
-                watchers = True
+                awake.add(area_id)
                 continue
             # mixed: lived in counts, passing does not (D-2026-149)
             if playing:
@@ -1493,24 +1505,23 @@ class DynamicEnvironmentCoordinator:
                 self._watch_since.pop(area_id, None)
                 stayed = False
             if rt.promoted or stayed:
-                watchers = True
-        return sleepers, watchers
+                awake.add(area_id)
+        return sleepers, awake
 
-    def _night_latch_update(self, now: datetime, sleepers: int, watchers: bool) -> None:
-        """The collective night's latch (D-2026-134/149).
+    def _night_latch_update(self, sleepers: int) -> None:
+        """The collective night's latch (D-2026-134/150).
 
-        Entry is the bare invariant: bedrooms sleep and nobody is up
-        anywhere that counts. Once the house sleeps with them, only a
-        watcher — a lived-in room by class, never a passage (D-2026-149)
-        — or the last sleeper getting up hands the house back to its
-        day. The old grace-minute timer retired with that rule: who may
-        wake the house answers itself from the room classes, so the
-        latch is now a genuine latch — one honest witness and it opens.
+        Entry: bedrooms sleep, and the house goes to bed with them.
+        Release: the last sleeper gets up - and nobody else (D-2026-150).
+        Whoever is up elsewhere no longer hands the house back; they
+        live their own room (the area pass reads the *awake* set), and
+        the household's sleep is the bedrooms' affair alone. The latch
+        is thus a genuine latch: it opens with the night it latched on.
         """
         if self._house_night:
-            if sleepers == 0 or watchers:
+            if sleepers == 0:
                 self._house_night = False
-        elif sleepers and not watchers:
+        elif sleepers:
             self._house_night = True
 
     def _resolve_modes(self, now: datetime) -> None:
@@ -1524,19 +1535,20 @@ class DynamicEnvironmentCoordinator:
         self.house.mode, self.house.source = modes_engine.resolve_house_mode(
             source, now
         )
-        # collective night (D-2026-134): the house goes to bed with its
-        # bedrooms - once only sleeping bedrooms are still occupied, the
-        # evening is over and Auto says Sleep. A bedroom counts with a
-        # reason of its own (its pick, its auto night - both fresh this
-        # pass). A higher source (a hand, the alarm, a profile, an
-        # empty house) stands above the night and unwinds the latch.
-        sleepers, watchers = self._collective_night_facts(now)
+        # collective night (D-2026-134/150): the house goes to bed with
+        # its bedrooms and gets up with them - whoever is up elsewhere
+        # lives their own room (the awake set, applied below). A bedroom
+        # counts with a reason of its own (its pick, its auto night -
+        # both fresh this pass). A higher source (a hand, the alarm, a
+        # profile, an empty house) stands above the night and unwinds
+        # the latch.
+        sleepers, awake = self._collective_night_facts(now)
         if (
             cfg.global_.house_night
             and self.house.source == "presence"
             and self.house.mode == MODE_AUTO
         ):
-            self._night_latch_update(now, sleepers, watchers)
+            self._night_latch_update(sleepers)
         else:
             self._house_night = False
         if self._house_night:
@@ -1559,17 +1571,17 @@ class DynamicEnvironmentCoordinator:
             )
         )
         # the hypothetical theory knows the collective night too — and
-        # it knows it as Auto knows it: latched (D-2026-120/143). A
-        # sound sleeper is not measurable at 04:45 and a watcher
-        # crossing the kitchen is a passage, not a morning — a theory
+        # it knows it as Auto knows it: latched (D-2026-120/143/150). A
+        # sound sleeper is not measurable at 04:45, and whoever is up
+        # elsewhere lives their own room, not a new house day — a theory
         # that denied the night the house is still living in would
-        # answer exactly the debugging question wrong. The raw moment
-        # may open the night, only the latch decides when it ends
+        # answer exactly the debugging question wrong. Bedrooms sleep,
+        # the theory sleeps with them
         if (
             cfg.global_.house_night
             and self.house.hypothetical_source == "presence"
             and self.house.hypothetical_mode == MODE_AUTO
-            and (self._house_night or (sleepers and not watchers))
+            and (self._house_night or sleepers > 0)
         ):
             self.house.hypothetical_mode = MODE_SLEEP
             self.house.hypothetical_source = "night"
@@ -1648,6 +1660,18 @@ class DynamicEnvironmentCoordinator:
                 and self.house.mode not in (modes_engine.MODE_MANUAL, MODE_AWAY)
             ):
                 rt.mode = MODE_SLEEP
+            # the watcher lives their own room (D-2026-150): the house's
+            # night is the bedrooms' affair - whoever is up elsewhere
+            # does not wake the household, they wake *their* room. It
+            # lives Auto's own face of the moment - lights, warmth, the
+            # hour's calm - until it gives up and follows the house back
+            # into the night
+            if (
+                self._house_night
+                and st.area_id in awake
+                and rt.select_value in (MODE_FOLLOW, MODE_DERIVE)
+            ):
+                rt.mode = self._day_invariant(now)
             # the room's face of the moment (D-2026-121): the house
             # theory — except a room that is still living its night
             # simply *is* Schlafen: somebody measured in bed, or a
@@ -1658,7 +1682,10 @@ class DynamicEnvironmentCoordinator:
             # actually reads empty (D-2026-128: away_min stays None in
             # ignorance)
             rt.hypothetical_mode = self.house.hypothetical_mode
-            if rt.sleeping or rt.wake_held or rt.auto_night:
+            if self._house_night and st.area_id in awake:
+                # the room's theory is the moment it is living (D-2026-150)
+                rt.hypothetical_mode = self._day_invariant(now)
+            elif rt.sleeping or rt.wake_held or rt.auto_night:
                 rt.hypothetical_mode = MODE_SLEEP
             elif (
                 self.house.hypothetical_base == MODE_AUTO

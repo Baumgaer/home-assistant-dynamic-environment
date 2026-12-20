@@ -4936,3 +4936,41 @@ without a lone move; transit never wakes, a mixed room wakes the
 house only promoted and a player only when it stayed; agreement still
 hands back through the night without a single move; retired keys load
 and vanish from the save.
+
+## D-2026-150 · Whoever is up lives their own room — the house sleeps on
+
+**Context.** The collective night asked every watcher outside the
+bedrooms to answer for the whole household: whoever stayed up in the
+kitchen — even honestly lived-in, as D-2026-149 had just refined —
+handed the entire house back to its day, and the bedrooms' blackout,
+setback and quiet were torn open for one person's water glass. The
+household's question was never "may the house wake?" but "may *this
+room* be awake?" — and the answer to that one does not concern the
+sleeping rooms at all.
+
+**Decision.** A watcher never wakes the house; the watcher wakes
+their own room. The night latches with the bedrooms and unlatches
+with them — release is the last sleeper getting up, nothing else.
+While the house sleeps, a room that is genuinely up (inhabited with
+presence or a player; mixed only while lived in, exactly D-2026-149's
+class rule; transit never; a room with someone measured in bed
+sleeps, it does not watch) lives Auto's own face of the moment —
+lights, warmth, the hour's calm — instead of the house's Sleep, and
+follows the house back into the night the moment it gives up. The
+room's hypothetical theory wakes with it, the house's theory keeps
+the night it is living. Entry loosens with the same insight: the
+house goes to bed with its bedrooms whether or not somebody is still
+up downstairs — that somebody simply lives their room.
+
+**Consequences.** One question fewer at the settings and one drama
+less at night: a night kitchen no longer means a bright whole house,
+and the morning stays the bedrooms' affair. Self-wake speaks the
+mode, so every domain obeys it without new plumbing — and the calm
+release (D-2026-149) carries over untouched: a woken room still
+never hands its held devices back alone through the house's night.
+The D-2026-149 class rule survives whole, it only lost the power to
+wake the household. Tests: a promoted kitchen keeps the house asleep
+while its own mode and theory wake, and follows back into the night
+after demotion; a player's radio wakes its room, not the house, and
+a sleep aid's never; a passage wakes not even the room; the house's
+hypothetical theory quotes the night while the kitchen's wakes.

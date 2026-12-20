@@ -109,26 +109,28 @@ and an empty house (`Away`) always stand above the auto night.
 
 ## Collective night — the house turns in with its bedrooms
 
-Off by default, and it needs no sensor luxury (D-2026-134): once
-**only sleeping bedrooms are still occupied**, Auto says Sleep for the
-whole house — source `night`. Bedrooms are the rooms of class
-*inhabited*; mixed and transit rooms are never bedrooms, so whoever
-still sits in the kitchen keeps the evening alive. Occupied means
-*measured* presence **or a player running in the room** — where no
-presence witness exists, the radio is the witness; a declared sleep
-aid plays for sleep and never counts (D-2026-131), and unknown is
-never occupied (D-2026-128).
+Off by default (D-2026-134): once **a bedroom has gone to sleep**,
+Auto says Sleep for the whole house — source `night`. Bedrooms are
+the rooms of class *inhabited*; mixed and transit rooms are never
+bedrooms. The house gets up with its bedrooms again — when the last
+sleeper rises, the night is over (D-2026-150).
+
+Whoever is up elsewhere **never wakes the household; they wake their
+own room** (D-2026-150): it lives Auto's own face of the moment —
+lights, warmth, the hour's calm — until it gives up and follows the
+house back into the night. Whether a room is up answers the room's
+class alone: an *inhabited* room is up with measured presence **or** a
+player running in it; a *mixed* room only while it is genuinely lived
+in — promoted presence, or a player that has stayed as long as
+presence would need (where no presence witness exists, the radio is
+the witness — but a witness who stays, not a doorbell); a *transit*
+room is never up beyond its own derived glow. A declared sleep aid
+plays for sleep and never counts (D-2026-131), a room with someone
+measured in bed sleeps, it does not watch, and unknown is never
+occupied (D-2026-128).
 
 A bedroom counts with a reason of its own to sleep: its auto night
 (D above) or a hand's pick on its select. The house night never feeds
-on rooms it put to sleep itself — when the last sleeper gets up, the
-night is over and the house wakes with them. While the house sleeps,
-who may wake it is the room's class alone (D-2026-149): a *transit*
-room never watches — a passage is a passage however long it takes —
-and a *mixed* room only while it is genuinely lived in, which is
-exactly what its promotion says; the grace-minute timer that used to
-settle this retired with that rule. A player counts the same way: it
-watches where no presence witness exists, but only once it has stayed
-as long as presence would need. The global sleep gate (D-2026-42)
+on rooms it put to sleep itself. The global sleep gate (D-2026-42)
 defers the collective night at the door like time and alarm, and any
 hand's pick, the alarm or an empty house stand above it throughout.
