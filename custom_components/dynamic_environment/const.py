@@ -166,10 +166,6 @@ CONF_SLEEP_RELEASE_MIN: Final = "sleep_release_min"
 #: the house goes to bed with its bedrooms (D-2026-134): when only
 #: sleeping inhabited rooms stay occupied, Auto says Sleep. Opt-in.
 CONF_HOUSE_NIGHT: Final = "house_night"
-#: minutes a watcher outside the bedrooms must *stay* up (measured
-#: presence or a player) before the collective night gives the house
-#: back — a passage through the hall never wakes it.
-CONF_HOUSE_NIGHT_WAKE_MIN: Final = "house_night_wake_min"
 
 # ---------------------------------------------------------------------------
 # Area classes
@@ -620,13 +616,7 @@ CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 #: or when the room's mode turns a page (D-2026-115). 0 disables the
 #: window (holds until agreement, a mode turn or ``release_override``).
 DEFAULT_MANUAL_RELEASE_H: Final = 8
-#: lamps going dark and radiators re-setting disturb nobody asleep —
-#: blinds move and wake the house (D-2026-144)
-DEFAULT_NIGHT_RELEASE_CONTROLLERS: Final = ("lighting", "heating")
 CONF_MANUAL_RELEASE_H: Final = "manual_release_h"
-#: controllers whose hand-held devices may return while the household
-#: sleeps — the rest wait for the morning (D-2026-144)
-CONF_NIGHT_RELEASE_CONTROLLERS: Final = "night_release_controllers"
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.
@@ -662,9 +652,6 @@ DEFAULT_NIGHT_REST: Final = ("22:30", "06:30")
 DEFAULT_SLEEP_CONFIRM_MIN: Final = 5
 DEFAULT_SLEEP_FALLBACK_MIN: Final = 30
 DEFAULT_SLEEP_RELEASE_MIN: Final = 25
-#: collective night (D-2026-134): how long a watcher outside the
-#: bedrooms must stay up before the house wakes from its night
-DEFAULT_HOUSE_NIGHT_WAKE_MIN: Final = 10
 CONF_NIGHT_REST: Final = "night_rest"
 
 #: entities the user opted out of the framework although their HA area

@@ -4884,3 +4884,55 @@ never seen ringing, and then the band ends the morning the ordinary
 way. Tests: a silent timestamp sensor whose minute passed holds the
 night through its snooze and releases after it; yesterday's dismissed
 alarm stays silent and the band rules as ever.
+
+## D-2026-149 · The night's watchers are classes, and waiting hands ride the wave
+
+**Context.** Two settings had crept in around the household's sleep,
+and neither spoke the household's language: `house_night_wake_min`
+kept a grace-minute stopwatch for who may wake the sleeping house —
+it judged a passage and an all-nighter by the same ruler and still
+asked a human to tune a minute count — and `night_release_controllers`
+answered "will this disturb anybody?" with a per-controller list while
+a hand-held blind could still be handed back alone at four in the
+morning, only *quietly*. Both tried to say one thing the house can say
+itself, and both were settings nobody wanted to own.
+
+**Decision.** Who may wake the house is the room's class alone. A
+*transit* room never watches — a passage is a passage however long it
+takes. A *mixed* room watches only while it is genuinely lived in,
+and its promotion is exactly that proof; a player where no presence
+witness exists counts the same way, and only once it has stayed as
+long as presence would need. An *inhabited* room always watches. The
+latch becomes a genuine latch: one honest witness and it opens; the
+stopwatch is gone. And the second half — the calm release: while the
+house sleeps, a room considers its night, or the house has just woken,
+a due return never moves a device. The hold stands (the pin remains
+visible) and the return marks itself *waiting*: it rides the next
+"wave" of its kind — any command the automation itself issues to that
+controller, day or night, for then the house is moving that kind
+anyway and the device merely joins the movement — and where no wave
+comes, the next mode page of the awake house hands it back, the wake
+tick's own page excluded: the moment of waking belongs to the quiet.
+The controller list dies with this rule; no kind may ride alone, so
+none needs a night exemption. Silent agreement (D-2026-115, it moves
+nothing), a human's `release_override` and a mode pick stay immediate
+at every hour.
+
+**Consequences.** Both settings leave the config, the editor and the
+strings; a store that still carries them loads and buries them on the
+next save. The Manual Override sensor's `held` attribute gains a
+per-entity `waiting` flag, so a dashboard can show a pin that stands
+with a return waiting on it; the wait persists with the hold and
+survives a restart waiting. The auto-release horizon pays a pending
+hold out no more — after the wait is marked, only the wave, a page of
+the awake house, agreement or a human ends it, so a hold can stand
+until morning by design. The player-as-witness now needs a streak
+(where presence has no voice, the streak is the promotion's own
+length) — a radio that merely started is a doorbell, not a watcher.
+Tests: a due release marks waiting at night, the wake tick stays
+quiet, a lamp hold rides a lamp wave in another room while the blind
+waits for the blinds' own wave; a waiting hold survives a restart
+without a lone move; transit never wakes, a mixed room wakes the
+house only promoted and a player only when it stayed; agreement still
+hands back through the night without a single move; retired keys load
+and vanish from the save.

@@ -41,14 +41,12 @@ from .const import (
     CONF_GLOBAL,
     CONF_GRAPH,
     CONF_HOUSE_NIGHT,
-    CONF_HOUSE_NIGHT_WAKE_MIN,
     CONF_LEARNED,
     CONF_MANUAL_RELEASE_H,
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_DOWN_AT,
     CONF_NIGHT_DOWN_TIME,
-    CONF_NIGHT_RELEASE_CONTROLLERS,
     CONF_NIGHT_REST,
     CONF_NIGHT_UP_AT,
     CONF_NIGHT_UP_TIME,
@@ -76,9 +74,7 @@ from .const import (
     DEFAULT_AUTO_GROUPS,
     DEFAULT_CONSIDERATION_MAX_MIN,
     DEFAULT_DEMOTE_AFTER_MIN,
-    DEFAULT_HOUSE_NIGHT_WAKE_MIN,
     DEFAULT_MANUAL_RELEASE_H,
-    DEFAULT_NIGHT_RELEASE_CONTROLLERS,
     DEFAULT_NIGHT_REST,
     DEFAULT_PROMOTE_AFTER_MIN,
     DEFAULT_SLEEP_CONFIRM_MIN,
@@ -681,19 +677,10 @@ class GlobalConfig:
     #: occupied (D-2026-134) - off by default; a player in a room counts
     #: as a person there, so a house without presence witnesses works too
     house_night: bool = False
-    #: minutes a watcher outside the bedrooms must stay up before the
-    #: collective night gives the house back (D-2026-134)
-    house_night_wake_min: int = DEFAULT_HOUSE_NIGHT_WAKE_MIN
     #: hours a manual hold survives without a new hand on the device
     #: before the house takes it back — 0 keeps it until ``release_override``
     #: (D-2026-62)
     manual_release_h: int = DEFAULT_MANUAL_RELEASE_H
-    #: controllers whose hand-held devices may still be handed back
-    #: while the household sleeps; the others wait for the morning
-    #: (D-2026-144)
-    night_release_controllers: list[str] = field(
-        default_factory=lambda: list(DEFAULT_NIGHT_RELEASE_CONTROLLERS)
-    )
     channel_grants: dict[str, dict[str, str]] = field(
         default_factory=lambda: {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
     )
@@ -898,6 +885,15 @@ _MODE_SCRIPT_SCHEMA = vol.Schema(
 )
 
 
+def _legacy_retired(value: Any) -> None:
+    """Accept a retired setting's leftover value and drop it.
+
+    A store written before D-2026-149 may still carry keys the calm
+    release buried; they may neither break loading nor survive the
+    next save, so the validator takes them and answers nothing.
+    """
+
+
 def _one_script_per_mode(rows: list[dict]) -> list[dict]:
     """Collapse the list to one row per mode, last wins (D-2026-118).
 
@@ -1002,18 +998,16 @@ _GLOBAL_SCHEMA = vol.Schema(
         # the house goes to bed with its bedrooms (D-2026-134)
         vol.Optional(CONF_HOUSE_NIGHT, default=False): bool,
         vol.Optional(
-            CONF_HOUSE_NIGHT_WAKE_MIN, default=DEFAULT_HOUSE_NIGHT_WAKE_MIN
-        ): vol.Range(min=1, max=120),
-        vol.Optional(
             CONF_CONSIDERATION_MAX_MIN, default=DEFAULT_CONSIDERATION_MAX_MIN
         ): vol.Range(min=5, max=720),
         vol.Optional(
             CONF_MANUAL_RELEASE_H, default=DEFAULT_MANUAL_RELEASE_H
         ): vol.Range(min=0, max=720),
-        vol.Optional(
-            CONF_NIGHT_RELEASE_CONTROLLERS,
-            default=list(DEFAULT_NIGHT_RELEASE_CONTROLLERS),
-        ): vol.All([vol.In(("lighting", "heating", "shading"))], lambda v: list(v)),
+        # the wake timer and the night's hand-back list retired with the
+        # calm release (D-2026-149): a saved store may still carry them,
+        # and they are stripped from it silently on the next save
+        vol.Optional("house_night_wake_min"): _legacy_retired,
+        vol.Optional("night_release_controllers"): _legacy_retired,
         vol.Optional(CONF_CHANNEL_GRANTS, default=dict): {
             str: {vol.In(("push", "speaker")): vol.In(URGENCY_LEVELS)},
         },
@@ -1296,10 +1290,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         sleep_gate=[dict(s) for s in g[CONF_SLEEP_GATE]],
         night_rest=(g[CONF_NIGHT_REST][0], g[CONF_NIGHT_REST][1]),
         house_night=bool(g[CONF_HOUSE_NIGHT]),
-        house_night_wake_min=g[CONF_HOUSE_NIGHT_WAKE_MIN],
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
         manual_release_h=g[CONF_MANUAL_RELEASE_H],
-        night_release_controllers=list(g[CONF_NIGHT_RELEASE_CONTROLLERS]),
         channel_grants=(
             {k: dict(v) for k, v in g[CONF_CHANNEL_GRANTS].items()}
             or {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
@@ -1454,12 +1446,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_SLEEP_GATE: [dict(s) for s in config.global_.sleep_gate],
             CONF_NIGHT_REST: list(config.global_.night_rest),
             CONF_HOUSE_NIGHT: config.global_.house_night,
-            CONF_HOUSE_NIGHT_WAKE_MIN: config.global_.house_night_wake_min,
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
             CONF_MANUAL_RELEASE_H: config.global_.manual_release_h,
-            CONF_NIGHT_RELEASE_CONTROLLERS: list(
-                config.global_.night_release_controllers
-            ),
             CONF_CHANNEL_GRANTS: {
                 k: dict(v) for k, v in config.global_.channel_grants.items()
             },

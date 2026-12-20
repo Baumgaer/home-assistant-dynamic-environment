@@ -60,6 +60,15 @@ is deliberately the least of them (D-2026-115):
 - **The window, as backstop.** `manual_release_h` (default 8 h,
   0 = off) still catches every hold none of the above released, so even
   a sensor-less room's device comes back someday.
+- **Calmly, when the house sleeps.** None of the due returns above
+  ever moves a device alone through the night: while the house sleeps
+  (or a room considers its night, or the house has just this moment
+  woken), the hold stands and the return only *waits* — it rides the
+  automation's next movement of its kind, or comes back at the next
+  mode page of the awake house; the page of the wake tick itself still
+  counts as quiet (D-2026-149). A release that moves nothing
+  (agreement) and your own hand (`release_override`, a mode pick) are
+  never held back.
 
 And there is one thing none of these touch: the timed override window
 (`set_override`) is your stated "hands off for N minutes" — only you,

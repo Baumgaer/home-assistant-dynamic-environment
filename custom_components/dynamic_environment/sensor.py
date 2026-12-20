@@ -746,6 +746,9 @@ class AreaDiagnosticsSensor(DEEntityBase, SensorEntity):
                 "releases_at": (
                     release_at.isoformat(timespec="seconds") if release_at else None
                 ),
+                # the calm release (D-2026-149): the return is due but
+                # waits for the automation's next movement of its kind
+                "waiting": entity_id in rt.held_pending,
             }
         # target and actual per device, side by side (D-2026-68): ``want`` is
         # the last command on the wire, ``closing`` reads it in the

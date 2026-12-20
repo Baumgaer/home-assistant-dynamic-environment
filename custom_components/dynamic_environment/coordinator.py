@@ -306,10 +306,19 @@ class DynamicEnvironmentCoordinator:
         self._flip_times: dict[str, datetime] = {}  # area → last presence flip
         # auto night streak clocks (D-2026-131): area → streak start times
         self._sleep_clocks: dict[str, dict[str, datetime]] = {}
-        # collective night (D-2026-134): the latch and the streak clock
-        # of the watcher who stays outside the bedrooms
+        # collective night (D-2026-134): the latch; who may wake the house
+        # is the room classes' word alone since D-2026-149 — no timer
         self._house_night: bool = False
-        self._night_clocks: dict[str, datetime] = {}
+        #: the calm release (D-2026-149): whether the house was asleep
+        #: on the previous tick — the very tick it woke is still quiet,
+        #: so a hold never moves alone in the moment of waking
+        self._slept_last: bool = False
+        #: which kinds of device the automation itself commanded during
+        #: the current tick (D-2026-149) — pending releases ride these
+        self._wave: set[str] = set()
+        #: mixed rooms' player streaks (D-2026-149): area → since — a
+        #: radio may watch the house, but only a player that stays
+        self._watch_since: dict[str, datetime] = {}
         self._learned_flush: dict[str, float] = {}
         #: holds + manually selected modes survive restarts (D-2026-53):
         #: a hand on a device stays a hand, a hand on a mode stays put
@@ -924,6 +933,7 @@ class DynamicEnvironmentCoordinator:
             while True:
                 self._dirty = False
                 now = dt_util.now()
+                self._wave = set()  # what the automation moves this tick (D-2026-149)
                 self._refresh_house_facts(now)
                 for area_rt in self.areas.values():
                     self._refresh_area_facts(area_rt, now)
@@ -946,9 +956,13 @@ class DynamicEnvironmentCoordinator:
                         if d["domain"] in area_rt.noted_last
                     }
                 await self._dispatch(now, intents, releases)
+                self._ride_wave()  # waiting holds join the wave (D-2026-149)
                 self._flush_learned()
                 if not self._dirty:
                     break
+            # the calm release reads this on the next tick: the tick a
+            # house wakes on is still a quiet one (D-2026-149)
+            self._slept_last = self._house_night or self.house.mode == MODE_SLEEP
         finally:
             for controller in self.controllers:
                 controller.tick_finished()
@@ -1000,11 +1014,12 @@ class DynamicEnvironmentCoordinator:
 
     @staticmethod
     def _held_controller(entity_id: str) -> str:
-        """Which controller a held device belongs to (D-2026-144).
+        """Which kind of device a held entity is (D-2026-144/149).
 
-        The night's hand-back list speaks controller names; the entity
-        says which one it is. An unclaimed device type waits out the
-        night — unknown may not mean careless.
+        The calm release speaks in kinds: a waiting hold rides along
+        when the automation moves this kind anyway. An unclaimed device
+        type belongs to no kind and only ever goes back at a mode page
+        of the awake house — unknown may not mean careless.
         """
         return {
             "light": "lighting",
@@ -1012,53 +1027,91 @@ class DynamicEnvironmentCoordinator:
             "climate": "heating",
         }.get(entity_id.split(".", 1)[0], "")
 
+    def _holds_quiet(self, rt: AreaRuntime) -> bool:
+        """Would a release-move be heard right now (D-2026-149)?
+
+        The night itself, a room tucked into its own night and — by
+        the house's own word — the very tick it woke on are all quiet:
+        a device given back in one of these moments moves alone, and
+        the household is better off letting it ride along later.
+        """
+        return self._slept_last or self.house.mode == MODE_SLEEP or rt.consideration
+
     def _release_holds(self, now: datetime) -> None:
         """Auto-release: after ``manual_release_h`` hours without a hand
         on it the device goes back to the house — for a room without
         presence sensorry this is the only release it ever sees
-        (D-2026-62). During the night the deadline waits for controllers
-        whose return moves something loud (D-2026-143/144) — which ones
-        those are is the household's global call; lamps and radiators
-        hand back as ever unless the household names them differently.
+        (D-2026-62). What a due release never does is move a device
+        alone (D-2026-149): while the house is quiet the hold only
+        marks itself *waiting*, and the device goes back at the next
+        moment the automation moves its kind anyway, or at the next
+        mode page of the awake house. The night's controller list
+        (D-2026-143/144) retired with this rule — no domain may ride
+        alone any more, so none needs an exemption.
 
         A decision the mode rules over, not a fact feeding them (D-2026-147):
         this pass runs *after* :meth:`_resolve_modes`, so the night it
-        honours is the one of this very tick. It used to sit inside the
-        fact pass and read yesterday's mode — the tick the household
-        fell asleep, a loud hold was released a tick before the night
-        noticed.
+        honours is the one of this very tick.
         """
         cfg = self.config
         hours = cfg.global_.manual_release_h
         if not hours:
             return
-        night = self.house.mode == MODE_SLEEP
+        horizon = now - timedelta(hours=hours)
         for rt in self.areas.values():
             if not rt.held:
                 continue
-            dark = night or rt.consideration
-            horizon = now - timedelta(hours=hours)
-            stale = sorted(
+            due = sorted(
                 e
                 for e, since in rt.held.items()
-                if since <= horizon
-                and not (
-                    dark
-                    and self._held_controller(e)
-                    not in cfg.global_.night_release_controllers
-                )
+                if since <= horizon and e not in rt.held_pending
             )
-            for ent in stale:
+            if not due:
+                continue
+            if self._holds_quiet(rt):
+                rt.held_pending.update(due)  # the pin stands, the hour waits
+                self._persist_manual()  # a wait must outlive a restart
+                continue
+            for ent in due:
                 rt.held.pop(ent, None)
                 rt.held_seen.discard(ent)
-            if stale:
-                self._release_memory(rt.area_id, stale)
+            self._release_memory(rt.area_id, due)
+            self._persist_manual()
+            _LOGGER.debug(
+                "auto-released holds in %s after %s h: %s",
+                rt.area_id,
+                hours,
+                due,
+            )
+
+    def _ride_wave(self) -> None:
+        """Waiting releases join the automation's own movement (D-2026-149).
+
+        A hold that fell due while the house was quiet goes back the
+        moment the automation commands devices of its kind anyway —
+        then its move is part of the household's, not a lone errand
+        through a sleeping (or freshly woken) house.
+        """
+        if not self._wave:
+            return
+        for rt in self.areas.values():
+            if not rt.held_pending:
+                continue
+            riding = sorted(
+                e for e in rt.held_pending if self._held_controller(e) in self._wave
+            )
+            for ent in riding:
+                rt.held.pop(ent, None)
+                rt.held_pending.discard(ent)
+                rt.held_seen.discard(ent)
+            if riding:
+                self._release_memory(rt.area_id, riding)
                 self._persist_manual()
                 _LOGGER.debug(
-                    "auto-released holds in %s after %s h: %s",
+                    "released %d waiting holds with the house's own wave in %s: %s",
+                    len(riding),
                     rt.area_id,
-                    hours,
-                    stale,
+                    riding,
                 )
 
     def _refresh_area_facts(self, rt: AreaRuntime, now: datetime) -> None:
@@ -1120,14 +1173,23 @@ class DynamicEnvironmentCoordinator:
         # and one whose sensors have not reported yet (restart warm-up)
         # must not discard a freshly restored hold either (D-2026-53)
         if not occupied and (on_values or zone_seen) and rt.held:
-            released = sorted(e for e in rt.held if e in rt.held_seen)
+            released = sorted(
+                e for e in rt.held if e in rt.held_seen and e not in rt.held_pending
+            )
             if released:
-                for ent in released:
-                    rt.held.pop(ent, None)
-                    rt.held_seen.discard(ent)
-                self._release_memory(rt.area_id, released)
-                self._persist_manual()
-                _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
+                if self._holds_quiet(rt):
+                    # the calm release (D-2026-149): a room emptying in
+                    # the quiet hands its holds to the waiting list —
+                    # they go back with the next wave, not alone
+                    rt.held_pending.update(released)
+                    self._persist_manual()
+                else:
+                    for ent in released:
+                        rt.held.pop(ent, None)
+                        rt.held_seen.discard(ent)
+                    self._release_memory(rt.area_id, released)
+                    self._persist_manual()
+                    _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
         rt.away_min = (
@@ -1382,15 +1444,20 @@ class DynamicEnvironmentCoordinator:
         s = st.get(entity)
         return s is not None and s.state == "playing"
 
-    def _collective_night_facts(self) -> tuple[int, bool]:
+    def _collective_night_facts(self, now: datetime) -> tuple[int, bool]:
         """Who sleeps and who stays up, for the collective night
-        (D-2026-134).
+        (D-2026-134/149).
 
         A *sleeper* is an inhabited room living its Sleep - mixed and
-        transit rooms are never bedrooms. Occupied means measured
-        presence **or** a player running in the room: where no presence
-        witness exists, the radio is the witness. Unknown is never
-        occupied (D-2026-128).
+        transit rooms are never bedrooms. A *watcher* answers to the
+        room's class alone: an inhabited room wakes the house with
+        measured presence **or** a player running in it; a mixed room
+        only while it is genuinely lived in - promoted presence, or a
+        player that has carried the room for as long as presence would
+        need (where no presence witness exists, the radio is the
+        witness - but a witness who stays, not a doorbell); a transit
+        room never wakes the house, a passage is a passage however
+        long it takes. Unknown is never occupied (D-2026-128).
         """
         st = self.hass.states
         sleepers = 0
@@ -1406,32 +1473,42 @@ class DynamicEnvironmentCoordinator:
             own_sleep = rt.select_value == MODE_SLEEP or rt.auto_night
             if area.area_class == CLASS_INHABITED and own_sleep:
                 sleepers += 1
-            elif rt.occupied or any(
-                self._player_watches(area, st, e) for e in area.role(ROLE_SPEAKER)
-            ):
+                continue
+            if area.area_class == CLASS_TRANSIT:
+                self._watch_since.pop(area_id, None)
+                continue
+            players = area.role(ROLE_SPEAKER)
+            playing = any(self._player_watches(area, st, e) for e in players)
+            if not (rt.occupied or playing):
+                self._watch_since.pop(area_id, None)
+                continue
+            if area.area_class == CLASS_INHABITED:
+                watchers = True
+                continue
+            # mixed: lived in counts, passing does not (D-2026-149)
+            if playing:
+                since = self._watch_since.setdefault(area_id, now)
+                stayed = (now - since).total_seconds() / 60 >= area.promote_after_min
+            else:
+                self._watch_since.pop(area_id, None)
+                stayed = False
+            if rt.promoted or stayed:
                 watchers = True
         return sleepers, watchers
 
     def _night_latch_update(self, now: datetime, sleepers: int, watchers: bool) -> None:
-        """The collective night's latch (D-2026-134).
+        """The collective night's latch (D-2026-134/149).
 
         Entry is the bare invariant: bedrooms sleep and nobody is up
-        anywhere else. Once the house sleeps with them, a passage
-        through the hall may not wake the night - only a watcher who
-        *stays* (``house_night_wake_min``) or the last sleeper getting
-        up hands the house back to its day.
+        anywhere that counts. Once the house sleeps with them, only a
+        watcher — a lived-in room by class, never a passage (D-2026-149)
+        — or the last sleeper getting up hands the house back to its
+        day. The old grace-minute timer retired with that rule: who may
+        wake the house answers itself from the room classes, so the
+        latch is now a genuine latch — one honest witness and it opens.
         """
-        if watchers:
-            ts = self._night_clocks.setdefault("block", now)
-        else:
-            ts = self._night_clocks.pop("block", None)
         if self._house_night:
-            aged = (
-                ts is not None
-                and (now - ts).total_seconds() / 60
-                >= self.config.global_.house_night_wake_min
-            )
-            if sleepers == 0 or aged:
+            if sleepers == 0 or watchers:
                 self._house_night = False
         elif sleepers and not watchers:
             self._house_night = True
@@ -1453,7 +1530,7 @@ class DynamicEnvironmentCoordinator:
         # reason of its own (its pick, its auto night - both fresh this
         # pass). A higher source (a hand, the alarm, a profile, an
         # empty house) stands above the night and unwinds the latch.
-        sleepers, watchers = self._collective_night_facts()
+        sleepers, watchers = self._collective_night_facts(now)
         if (
             cfg.global_.house_night
             and self.house.source == "presence"
@@ -1462,7 +1539,6 @@ class DynamicEnvironmentCoordinator:
             self._night_latch_update(now, sleepers, watchers)
         else:
             self._house_night = False
-            self._night_clocks.pop("block", None)
         if self._house_night:
             self.house.mode, self.house.source = MODE_SLEEP, "night"
         # hypothetical mode (D-2026-120): what Auto would decide right
@@ -1611,9 +1687,18 @@ class DynamicEnvironmentCoordinator:
                 # resolved mode only changes by its own pick, which
                 # already released — this arm just never fires there.
                 if rt.held and rt.mode != modes_engine.MODE_MANUAL:
-                    self._hand_back(
-                        rt, sorted(rt.held), f"mode {before} → {rt.mode} (D-2026-115)"
-                    )
+                    overdue = sorted(rt.held)
+                    if self._holds_quiet(rt):
+                        # the calm page (D-2026-149): a mode turning
+                        # toward sleep, or the very tick the house woke
+                        # on, must not move held devices alone — they
+                        # wait for their kind's next wave or a later
+                        # page of the awake house
+                        rt.held_pending.update(overdue)
+                    else:
+                        self._hand_back(
+                            rt, overdue, f"mode {before} → {rt.mode} (D-2026-115)"
+                        )
                 self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
             self._area_mode_before[st.area_id] = rt.mode
 
@@ -2284,6 +2369,7 @@ class DynamicEnvironmentCoordinator:
         if rt is not None:
             rt.override_until = None
             rt.held.clear()
+            rt.held_pending.clear()
             self._persist_manual()
 
     def clear_mode_override(self, area_id: str) -> None:
@@ -2314,6 +2400,7 @@ class DynamicEnvironmentCoordinator:
                 released_by_area[aid] = sorted(rt.held)
                 rt.held.clear()
                 rt.held_seen.clear()
+                rt.held_pending.clear()  # a human's word needs no wave
                 if area_id is not None:
                     rt.override_until = None
             else:
@@ -2321,6 +2408,7 @@ class DynamicEnvironmentCoordinator:
                     if ent in rt.held:
                         rt.held.pop(ent)
                         rt.held_seen.discard(ent)
+                        rt.held_pending.discard(ent)
                         released_by_area.setdefault(aid, []).append(ent)
         if released_by_area:
             for aid, entity_ids in released_by_area.items():
@@ -2335,11 +2423,14 @@ class DynamicEnvironmentCoordinator:
         The devices re-assert from scratch (``_release_memory``); an
         explicit ``set_override`` window stands though — that window is
         the human's stated time fence, and only a human (or a mode
-        *pick*, which is one) takes it down.
+        *pick*, which is one) takes it down. A waiting hold
+        (D-2026-149) that agrees to be handed back leaves the waiting
+        list with the hold itself.
         """
         for ent in entity_ids:
             rt.held.pop(ent, None)
             rt.held_seen.discard(ent)
+            rt.held_pending.discard(ent)
         self._release_memory(rt.area_id, entity_ids)
         self._persist_manual()
         _LOGGER.debug("handed back in %s — %s: %s", rt.area_id, why, entity_ids)
@@ -2397,6 +2488,14 @@ class DynamicEnvironmentCoordinator:
                 aid: {ent: since.isoformat() for ent, since in sorted(rt.held.items())}
                 for aid, rt in self.areas.items()
                 if rt.held
+            },
+            # a release that fell due in the quiet survives the restart
+            # waiting (D-2026-149) — it must not be paid back with a
+            # solo move the moment the integration wakes up
+            "pending": {
+                aid: sorted(rt.held_pending)
+                for aid, rt in self.areas.items()
+                if rt.held_pending
             },
             "house_mode": self.house.select_value,
             "area_modes": {aid: rt.select_value for aid, rt in self.areas.items()},
@@ -2496,6 +2595,14 @@ class DynamicEnvironmentCoordinator:
                         # stores written before the dt_util fix were naive
                         since = since.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
                     rt.held[ent] = since
+        # waiting releases (D-2026-149) come back with their holds:
+        # a release that fell due before the restart keeps waiting —
+        # it never turns into a lone first move after boot
+        for aid, ents in (data.get("pending") or {}).items():
+            rt = self.areas.get(aid)
+            if rt is None or not isinstance(ents, list):
+                continue
+            rt.held_pending.update(e for e in ents if e in rt.held)
         for aid, val in (data.get("area_modes") or {}).items():
             area = cfg.areas.get(aid)
             rt = self.areas.get(aid)
@@ -2528,6 +2635,13 @@ class DynamicEnvironmentCoordinator:
         """
         ctx = Context()
         self._our_contexts.append(ctx.id)
+        # what this tick's automation moves (D-2026-149): waiting holds
+        # of these kinds ride along instead of erranding alone
+        target = payload.get("entity_id")
+        for one in [target] if isinstance(target, str) else (target or []):
+            kind = self._held_controller(str(one))
+            if kind:
+                self._wave.add(kind)
         try:
             await self.hass.services.async_call(
                 domain, service, payload, context=ctx, blocking=False

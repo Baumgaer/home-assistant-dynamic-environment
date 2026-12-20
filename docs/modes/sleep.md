@@ -123,9 +123,12 @@ A bedroom counts with a reason of its own to sleep: its auto night
 (D above) or a hand's pick on its select. The house night never feeds
 on rooms it put to sleep itself — when the last sleeper gets up, the
 night is over and the house wakes with them. While the house sleeps,
-a walk through the hall may not wake it: only a watcher who *stays*
-outside the bedrooms over `house_night_wake_min` (10) gives the house
-back — and when they finally go to bed, the night returns. The global
-sleep gate (D-2026-42) defers the collective night at the door like
-time and alarm, and any hand's pick, the alarm or an empty house
-stand above it throughout.
+who may wake it is the room's class alone (D-2026-149): a *transit*
+room never watches — a passage is a passage however long it takes —
+and a *mixed* room only while it is genuinely lived in, which is
+exactly what its promotion says; the grace-minute timer that used to
+settle this retired with that rule. A player counts the same way: it
+watches where no presence witness exists, but only once it has stayed
+as long as presence would need. The global sleep gate (D-2026-42)
+defers the collective night at the door like time and alarm, and any
+hand's pick, the alarm or an empty house stand above it throughout.

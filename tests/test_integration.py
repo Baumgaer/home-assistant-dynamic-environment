@@ -7849,17 +7849,19 @@ async def test_the_house_never_reads_its_own_reports(
 async def test_a_sleeping_house_defers_the_auto_release(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-143: the release window sleeps while the household sleeps.
+    """D-2026-143/149: the release window sleeps while the household sleeps.
 
     The kitchen blind was pulled down by hand; hours later the global
     window runs out — in the middle of the collective night. Handing
-    the device back then moves it around sleeping people, so the
-    deadline waits for the morning and runs as ever from there."""
+    the device back then would move it alone around sleeping people,
+    so the release only marks the hold *waiting*: the pin stands,
+    nothing moves. The morning does not errand for it either — the
+    hold rides the automation's own wave and rises with the others."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     raw["global"]["manual_release_h"] = 6
     _house_night(raw)
-    with frozen_clock("2026-06-15 23:00:00"):
+    with frozen_clock("2026-06-15 23:00:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
         hass.states.async_set("person.rene", "home")
@@ -7869,53 +7871,61 @@ async def test_a_sleeping_house_defers_the_auto_release(
         await hass.async_block_till_done()
         hass.states.async_set("cover.kitchen_west", "closed", {"current_position": 100})
         await hass.async_block_till_done()
-        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}
+        kitchen = coord.areas["kitchen"]
+        assert kitchen.held.keys() == {"cover.kitchen_west"}
         # the bedroom turns in and the house sleeps with it
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
         assert coord.house.mode == "Sleep"
 
-        # the window runs out during the night — nothing goes back now
-        coord.areas["kitchen"].held["cover.kitchen_west"] = dt_util.now() - timedelta(
-            hours=7
-        )
+        # the window runs out during the night — the pin stands, waiting
+        kitchen.held["cover.kitchen_west"] = dt_util.now() - timedelta(hours=7)
         moves.clear()
         await coord.force_recompute()
-        assert coord.areas["kitchen"].held.keys() == {"cover.kitchen_west"}, (
+        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
             "no device is handed back while the household sleeps"
+        )
+        assert kitchen.held_pending == {"cover.kitchen_west"}, (
+            "the due release waits for a moment that moves it unobtrusively"
         )
         assert not moves, "and no cover moves around the sleepers"
 
-        # the bedroom gets up — the deferred release runs at once
+        # the bedroom gets up — but the very tick the house wakes on is
+        # still a quiet one: no solo errand in the waking moment either
         coord.async_set_select("living_room", "Follow house")
         await coord.force_recompute()
         assert coord.house.mode != "Sleep"
-        assert coord.areas["kitchen"].held.keys() == set()
+        assert kitchen.held.keys() == {"cover.kitchen_west"}
+        assert not moves, "the waking house sends no lone blind on its way"
+
+        # the morning wave: first light opens the blinds by themselves —
+        # and the waiting hold rides along with all the others
+        clock.tick(timedelta(hours=8))  # 07:00, June dawn
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": -5.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        assert moves, "the automation opens the blinds of its own accord"
+        assert kitchen.held.keys() == set(), "the waiting hold rode along"
+        assert kitchen.held_pending == set()
 
 
-async def test_the_night_handback_is_per_controller(
-    hass: HomeAssistant,
-) -> None:
-    """D-2026-144: which device returns by night is the household's call.
+async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
+    """D-2026-149: the wave decides, kind by kind.
 
-    A thermostat handed back at four quietly re-set its setpoint, and a
-    lamp that went dark harmed nobody — but a blind moves and wakes the
-    house. So the night's wait-out is per controller: by default
-    lighting and heating still hand back during the night, blinds wait
-    for the morning — and the list is a global setting."""
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    calls = async_mock_service(hass, "climate", "set_temperature")
+    A waiting lamp goes back with the next lamp the automation
+    commands, a waiting blind keeps waiting until blinds move —
+    riding along means being part of the movement, and the household's
+    night list (D-2026-144) retired into exactly this rule."""
+    on = async_mock_service(hass, "light", "turn_on")
+    moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     raw["global"]["manual_release_h"] = 6
     _house_night(raw)
-    with frozen_clock("2026-06-15 23:00:00"):
+    with frozen_clock("2026-06-15 23:00:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
-        assert coord.config.global_.night_release_controllers == [
-            "lighting",
-            "heating",
-        ], "lamps and radiators disturb nobody at night (D-2026-144)"
         hass.states.async_set("person.rene", "home")
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
@@ -7923,29 +7933,127 @@ async def test_the_night_handback_is_per_controller(
         stale = dt_util.now() - timedelta(hours=7)
         kitchen = coord.areas["kitchen"]
         kitchen.held["cover.kitchen_west"] = stale
-        kitchen.held_seen.add("cover.kitchen_west")
-        living = coord.areas["living_room"]
-        living.held["light.lr_lamp"] = stale
-        living.held_seen.add("light.lr_lamp")
-        living.held["climate.lr_thermostat"] = stale
-        living.held_seen.add("climate.lr_thermostat")
-        calls.clear()
+        kitchen.held["light.kitchen_ceiling"] = stale
         await coord.force_recompute()
-        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
-            "the blind waits out the night"
-        )
-        assert living.held.keys() == set(), (
-            "light and heating hand back as ever — their night value disturbs nobody"
-        )
+        assert kitchen.held_pending == {"cover.kitchen_west", "light.kitchen_ceiling"}
+        assert coord.house.mode == "Sleep", "waiting holds never wake the house"
 
-        # the household may extend the night's wait to heating too
-        coord.config.global_.night_release_controllers = ["lighting"]
-        living.held["climate.lr_thermostat"] = stale
-        living.held_seen.add("climate.lr_thermostat")
+        # the bedroom gets up at dawn — but the wake tick itself stays
+        # quiet: no page turn of this tick may hand a device back alone
+        clock.tick(timedelta(hours=8, minutes=15))  # 07:15, a work morning
+        coord.async_set_select("living_room", "Follow house")
         await coord.force_recompute()
-        assert living.held.keys() == {"climate.lr_thermostat"}, (
-            "the switch is honoured the moment it is set"
+        assert coord.house.mode != "Sleep"
+        assert kitchen.held_pending == {"cover.kitchen_west", "light.kitchen_ceiling"}
+
+        # someone walks into the dark living room: its lamps go on — a
+        # lamp wave — and the waiting kitchen lamp rides along with it,
+        # because waves are the automation's, not one room's
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        hass.states.async_set("sensor.lux_lr", "5", {"unit_of_measurement": "lx"})
+        coord.areas["living_room"].smoother.value = 5.0  # skip the slow EMA
+        on.clear()
+        moves.clear()
+        await coord.force_recompute()
+        assert any(
+            "lr_ceiling" in str(c.data) or "lr_floor_lamp" in str(c.data) for c in on
+        ), "the automation lights the living room by itself"
+        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
+            "the waiting lamp went back with the lamp wave"
         )
+        assert kitchen.held_pending == {"cover.kitchen_west"}, (
+            "blinds moved in no such wave — the blind keeps waiting"
+        )
+        assert not moves, "and nobody fetched it on its own account"
+
+        # the blinds' own wave: the rising sun opens them — the hold rides
+        clock.tick(timedelta(hours=1))  # 08:15
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": -5.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        assert moves, "the automation opens the blinds of its own accord"
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set()
+
+
+async def test_a_waiting_hold_survives_the_restart(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-149: a wait that outlives Home Assistant keeps waiting.
+
+    A release that fell due during the night is stored with the hold
+    itself — after the restart it must not turn into the first lone
+    device move of the boot, however eager the automation is."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        entry = coord.entry
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kitchen = coord.areas["kitchen"]
+        kitchen.held["cover.kitchen_west"] = dt_util.now() - timedelta(hours=7)
+        kitchen.held_seen.add("cover.kitchen_west")
+        await coord.force_recompute()
+        assert kitchen.held_pending == {"cover.kitchen_west"}
+
+        # "restart": fresh coordinators, same entry data
+        await hass.async_block_till_done()  # let the manual store flush
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coord2 = coord_of(hass)
+        moves.clear()
+        await coord2.force_recompute()
+        kitchen2 = coord2.areas["kitchen"]
+        assert kitchen2.held.keys() == {"cover.kitchen_west"}
+        assert kitchen2.held_pending == {"cover.kitchen_west"}, (
+            "the wait survives the boot with the hold"
+        )
+        assert not moves, "and the awakened integration sends no lone blind"
+
+
+async def test_agreement_still_hands_back_through_the_night(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-149 x D-2026-115: a release that moves nothing is quiet.
+
+    The calm release hushes every *move* — but where the house wants
+    exactly what the held device already reports, the hand is over
+    regardless of the hour: nothing moves, nobody is woken."""
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        living = coord.areas["living_room"]
+        living.held["light.lr_ceiling"] = dt_util.now() - timedelta(hours=7)
+        living.held_seen.add("light.lr_ceiling")
+        await coord.force_recompute()
+        assert living.held_pending == {"light.lr_ceiling"}
+        # the sleeping house wants the lamp dark — and it is dark
+        hass.states.async_set("light.lr_ceiling", "off")
+        on.clear()
+        off.clear()
+        await coord.force_recompute()
+        assert living.held.keys() == set() and living.held_pending == set(), (
+            "agreement ends the hand without a single move"
+        )
+        assert not on and not off
 
 
 async def test_the_tick_the_house_falls_asleep_is_already_night(
@@ -7986,27 +8094,48 @@ async def test_the_tick_the_house_falls_asleep_is_already_night(
         assert kitchen.held.keys() == {"cover.kitchen_west"}, (
             "the night stands guard in its own first tick, not one late"
         )
+        assert kitchen.held_pending == {"cover.kitchen_west"}, (
+            "the due release only marks itself waiting (D-2026-149)"
+        )
         assert not moves, "and no cover moves around the walk to bed"
 
-        # the disarmed morning — the deferred release runs at once
+        # the disarmed morning — but the very tick the house wakes on
+        # is still a quiet one: the hold keeps waiting, it never errands
+        # alone into the waking moment (D-2026-149)
         hass.states.async_set("input_text.alarm", "disarmed")
         await coord.force_recompute()
         assert coord.house.mode != "Sleep"
-        assert kitchen.held.keys() == set()
+        assert kitchen.held.keys() == {"cover.kitchen_west"}
+        assert kitchen.held_pending == {"cover.kitchen_west"}
+        assert not moves, "the waking house sends no lone blind on its way"
+
+        # the hand that set the kitchen's word gives it back too — a
+        # human's pick needs no wave
+        coord.async_set_select("kitchen", "Follow house")
+        await coord.force_recompute()
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set()
 
 
-async def test_the_night_release_setting_roundtrips(
+async def test_retired_night_settings_load_and_vanish(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-144: the configured list survives the config cycle."""
+    """D-2026-149: a store written before the calm release still loads.
+
+    The wake timer and the night's hand-back list are gone — but an
+    upgraded household's saved config may still carry them. They may
+    neither break the load nor survive the next save."""
+    from custom_components.dynamic_environment import models
+
     raw = raw_for_test_house()
+    raw["global"]["house_night_wake_min"] = 7
     raw["global"]["night_release_controllers"] = ["shading"]
     await setup_de(hass, raw)
     coord = coord_of(hass)
-    assert coord.config.global_.night_release_controllers == ["shading"]
-    assert coord.entry.data["global"]["night_release_controllers"] == ["shading"], (
-        "the stored config keeps the household's choice"
-    )
+    assert not hasattr(coord.config.global_, "house_night_wake_min")
+    assert not hasattr(coord.config.global_, "night_release_controllers")
+    stored = models.dump(coord.config)["global"]
+    assert "house_night_wake_min" not in stored, "the save buries the timer"
+    assert "night_release_controllers" not in stored, "and the night's list"
 
 
 async def test_the_hypothetical_quotes_the_latched_night(
@@ -8020,7 +8149,7 @@ async def test_the_hypothetical_quotes_the_latched_night(
     debugging human while the house sleeps on around them; only the
     watcher who *stays* ends both, night and theory, together."""
     raw = raw_for_test_house()
-    _house_night(raw, house_night_wake_min=10)
+    _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
@@ -8212,10 +8341,9 @@ async def test_a_stale_timestamp_belongs_to_a_finished_night(
 # ------------------------------------------- collective night (D-2026-134)
 
 
-def _house_night(raw: dict, **minutes: int) -> None:
+def _house_night(raw: dict) -> None:
     """Let the test house go to bed with its bedroom."""
     raw["global"]["house_night"] = True
-    raw["global"].update(minutes)
 
 
 async def test_the_house_goes_to_bed_with_its_bedroom(
@@ -8250,8 +8378,9 @@ async def test_the_house_goes_to_bed_with_its_bedroom(
 
 
 async def test_a_watcher_keeps_the_house_awake(hass: HomeAssistant) -> None:
-    """D-2026-134: whoever still sits in a mixed room keeps the whole
-    house up - and the night comes the moment they give up."""
+    """D-2026-134/149: a kitchen genuinely lived in keeps the whole
+    house up - lived in means *promoted*, and the night comes when the
+    watcher finally gives up."""
     raw = raw_for_test_house()
     _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
@@ -8259,32 +8388,46 @@ async def test_a_watcher_keeps_the_house_awake(hass: HomeAssistant) -> None:
         coord = coord_of(hass)
         hass.states.async_set("person.rene", "home")
         hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=11))  # the couch is won, not crossed
+        await coord.force_recompute()
+        assert coord.areas["kitchen"].promoted
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
         assert coord.house.mode != "Sleep", "the kitchen is still lived in"
-        # 23:20 - the watcher gives up and follows into the bedroom
+        # 23:31 - the watcher gives up and follows into the bedroom
         clock.tick(timedelta(minutes=20))
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         await coord.force_recompute()
+        clock.tick(timedelta(minutes=16))  # absence must age out the room
+        await coord.force_recompute()
+        assert not coord.areas["kitchen"].promoted
         assert coord.house.mode == "Sleep" and coord.house.source == "night"
 
 
 async def test_a_playing_player_is_a_watcher_without_sensors(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-134: a room without any presence witness reads unknown -
-    but a player running in it is a person, and it keeps the house up."""
+    """D-2026-134/149: a room without any presence witness reads unknown -
+    but a player running in it is a person, and one that *stays* keeps
+    the house up. A radio that just started is not yet a witness."""
     raw = raw_for_test_house()
     _house_night(raw)
     kitchen = raw["areas"]["kitchen"]
     kitchen["roles"].pop("presence", None)  # no witness at all
     kitchen["roles"]["speaker"] = ["media_player.kitchen_radio"]
-    with frozen_clock("2026-06-15 23:00:00"):
+    with frozen_clock("2026-06-15 23:00:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
         hass.states.async_set("person.rene", "home")
         hass.states.async_set("media_player.kitchen_radio", "playing")
+        await coord.force_recompute()
         coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", (
+            "a player that only just started is a doorbell, not a watcher"
+        )
+        clock.tick(timedelta(minutes=11))  # the radio has stayed on
         await coord.force_recompute()
         assert coord.house.mode != "Sleep", "someone listens - someone stays"
         hass.states.async_set("media_player.kitchen_radio", "idle")
@@ -8316,12 +8459,12 @@ async def test_a_sleep_aid_never_keeps_the_house_up(
 async def test_a_passing_watcher_does_not_wake_the_night(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-134: the house asleep, someone crosses the kitchen - the
-    night stands. Only a watcher who *stays* over
-    ``house_night_wake_min`` gives the house back, and the night
-    returns when they finally go to bed."""
+    """D-2026-134/149: the house asleep, someone crosses the kitchen - the
+    night stands. Only a watcher who *stays* - the room's promotion is
+    that proof - gives the house back, and the night returns when they
+    finally go to bed."""
     raw = raw_for_test_house()
-    _house_night(raw, house_night_wake_min=10)
+    _house_night(raw)
     with frozen_clock("2026-06-15 23:00:00") as clock:
         await setup_de(hass, raw)
         coord = coord_of(hass)
@@ -8338,10 +8481,40 @@ async def test_a_passing_watcher_does_not_wake_the_night(
         clock.tick(timedelta(minutes=5))  # 00:11 - someone settled in
         await coord.force_recompute()
         assert coord.house.mode == "Auto", "the couch has won the night"
-        # and back to bed: the invariant holds again, the night returns
+        # and back to bed: the room ages out of its promotion, the
+        # invariant holds again, the night returns
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         await coord.force_recompute()
+        clock.tick(timedelta(minutes=16))
+        await coord.force_recompute()
         assert coord.house.mode == "Sleep" and coord.house.source == "night"
+
+
+async def test_a_transit_room_never_wakes_the_house(hass: HomeAssistant) -> None:
+    """D-2026-149: a passage is a passage however long it takes.
+
+    The old grace minute said a watcher must *stay* ten minutes; the
+    calm release makes the room's class answer alone - transit rooms
+    never watch, not even after half the night with motion in the hall."""
+    raw = raw_for_test_house()
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        clock.tick(timedelta(hours=1))  # 00:00 - the night's water glass
+        hass.states.async_set("binary_sensor.hallway_motion", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=30))  # half an hour of pacing
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", (
+            "the hallway is transit - no watcher, no matter how long"
+        )
+        hass.states.async_set("binary_sensor.hallway_motion", "off")
+        await coord.force_recompute()
 
 
 async def test_the_collective_night_stays_off_when_switched_off(

@@ -80,6 +80,12 @@ class AreaRuntime:
     #: auto-release horizon or release_override, never by a mere
     #: "empty" reading seconds after the touch.
     held_seen: set[str] = field(default_factory=set)
+    #: holds whose return fell due while the house was quiet
+    #: (D-2026-149): still held — the pin stands — but the release is
+    #: only waiting for a moment that moves it unobtrusively: the next
+    #: automatic movement of its kind (it rides along with the others)
+    #: or the next mode page of the awake house.
+    held_pending: set[str] = field(default_factory=set)
     last_command: dict[str, Any] = field(default_factory=dict)  # dedup per controller
     #: latest decision per domain for the diagnostics sensors (D-2026-65) —
     #: domain → {verdict, at, …facts}; rebuilt from scratch on every tick

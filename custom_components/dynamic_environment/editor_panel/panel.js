@@ -1361,26 +1361,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
         class: "de-fieldHelp",
         text: this._t(
           "editor.house_night_help",
-          "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. The house wakes again when the last sleeper gets up."
+          "Switches the entire house to Sleep when all bedrooms have gone to sleep and no one is awake in another room: blackout, temperature setback and quiet. A running player counts as a person in its room; sleep aids such as white noise do not. Transit rooms never wake the house, and a room that is normally only passed through wakes it only while it is genuinely lived in."
         ),
       })
     );
-    body.appendChild(
-      numberField(
-        this._t("editor.house_night_wake", "House wakes after (min)"),
-        this._t(
-          "editor.house_night_wake_help",
-          "How long someone must stay up outside the bedrooms before the house leaves Sleep again — long enough that a short walk through the hallway does not wake the house."
-        ),
-        g.house_night_wake_min ?? 10,
-        (v) => {
-          if (v === 10) delete g.house_night_wake_min;
-          else g.house_night_wake_min = v;
-          this._cfgEdited();
-        },
-        { min: 1, max: 120, step: 1 }
-      )
-    );
+    // the wake timer (D-2026-134) retired with D-2026-149: the room
+    // classes say who may wake the house - transit never, mixed only
+    // while promoted - so no grace minute is needed any more
     // the consideration cap setting died with D-2026-136: consideration
     // is derived from the wake logic now - no knob, no clock
     // sleep gate (D-2026-42): conditions that must clear before Sleep —
@@ -1445,50 +1432,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
         { min: 0, max: 720, step: 1 }
       )
     );
-    // D-2026-144: which controllers may still hand back by night is the
-    // household's call — the list speaks controller names, absent means
-    // the device waits for the morning
-    card.body.appendChild(
-      el("p", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.night_release_title",
-          "Return during the night"
-        ),
-      })
-    );
-    card.body.appendChild(
-      el("p", {
-        class: "de-sectionHelp",
-        text: this._t(
-          "editor.night_release_help",
-          "Hand-held devices whose return time passes while the household sleeps normally wait until the night is over. The controllers listed here return their devices during the night as ever — their automatic values disturb nobody in bed."
-        ),
-      })
-    );
-    const nightList = () =>
-      Array.isArray(g.night_release_controllers)
-        ? g.night_release_controllers
-        : ["lighting", "heating"];
-    for (const [dom, key, fallback] of [
-      ["lighting", "editor.night_release_lighting", "Lighting"],
-      ["heating", "editor.night_release_heating", "Heating"],
-      ["shading", "editor.night_release_blinds", "Blinds"],
-    ]) {
-      const row = el("label", { class: "de-neg" });
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = nightList().includes(dom);
-      box.addEventListener("change", () => {
-        const cur = new Set(nightList());
-        if (box.checked) cur.add(dom);
-        else cur.delete(dom);
-        g.night_release_controllers = [...cur];
-        this._cfgEdited();
-      });
-      row.append(box, el("span", { text: this._t(key, fallback) }));
-      card.body.appendChild(row);
-    }
+    // the night's hand-back list (D-2026-144) retired with D-2026-149:
+    // no hand-held device ever returns alone any more - it rides the
+    // automation's next movement of its kind, so no controller needs
+    // a night exemption
     return card;
   }
 
