@@ -4975,37 +4975,39 @@ after demotion; a player's radio wakes its room, not the house, and
 a sleep aid's never; a passage wakes not even the room; the house's
 hypothetical theory quotes the night while the kitchen's wakes.
 
-## D-2026-151 · A closing demand never lifts the blind
+## D-2026-151 · The waiting release hands back — it does not fetch
 
-**Context.** D-2026-84 made `pos_min`/`pos_max` hard bounds on every
-commanded position — and that quietly turned a closing ceiling into a
-commanded *target*. The living-room fireplace shutter carries
-`pos_max: 50`; whenever a hand had closed it fully, every re-asserted
-closing demand (the dusk tick, a config reload, a boot straight out of
-an HA update) computed "position 50" and **raised** the shutter from
-fully shut to half open — and it stayed there, because the clamp made
-50 the night's target and the at-target check then considered the world
-satisfied. The household closed the shutter by hand every night and the
-integration kept undoing exactly that in the dark, indistinguishable
-from a rogue device timer. On the unlimited siblings the very same
-demand reads "already shut — nothing to do", which is how one window's
-limit became the only moving blind.
+**Context.** The calm release (D-2026-149) keeps a due hand-back waiting
+while the household sleeps, then lets it ride the automation's next
+wave of the same kind. Riding along, however, had been implemented as
+*re-assert on release* (D-2026-82 carried over): the moment the hold
+was gone, the house pushed its currently computed target onto the
+device. A shutter the mother had closed by hand below its closing
+ceiling (`pos_max: 50`) came home from every ride lifted to half open
+— the closing demand reads as a position command, and against a fully
+closed cover a position of 50 is an opening. Living-room fireplace,
+07:06 in the dark, and again at every reload: the hand-back itself was
+the lone errand the wait existed to prevent, dressed up as riding
+along.
 
-**Decision.** The travel limits stay exactly what D-2026-84 made them —
-bounds on every commanded position — but a bound is never a motive to
-travel the opposite way. A closing demand (the night rhythm, the sun
-path, film, the release re-assert) treats a cover reported deeper than
-its own clamped target as at the target: the closing ceiling never
-lifts a blind a hand closed. Demands that genuinely travel up are
-untouched — the morning opening, the vent pin and a rule's explicit
-position open a shut cover as always.
+**Decision.** Travel limits stay hard bounds on every commanded
+position (D-2026-84 unchallenged) — closing is a policy and the policy
+keeps its full voice: the dusk tick closes a clamped window to its
+ceiling even where a hand left the cover deeper. What changes is the
+hand-back: a *quiet* release — the calm release finally riding a wave —
+dissolves the hold and arms nothing. The device returns to the
+automation exactly where the hand left it; the next plan moves it. A
+re-assert at release would be the release's own movement, not the
+household's.
 
-**Consequences.** A clamped window now behaves like its unlimited
-siblings under a hand: closed stays closed, no matter how often the
-world restarts. A room may stand darker than the shading ceiling asked
-for — exactly as a hand already answers the sun (D-2026-115's wish
-keeps existing unseen, and the agreement probe learns the same "deeper
-counts as satisfied"). Tests: a closed shutter with `pos_max: 50`
-stays at zero through the dusk closing and a re-assert; an open one
-still travels down to its ceiling; a demand without the closing flag
-still lifts the closed cover. The editor help says so.
+**Consequences.** The daytime hand-back (awake house: due auto-release,
+empty room, a clear-override word) keeps D-2026-82's eager re-assert —
+in daylight the return into the flow is seen and wanted; only the
+night's quiet version is silent. A hand that left a cover open under a
+closing demand keeps it open until the next decision change — the wait
+trades that one inconsistency for the household's sleep, exactly as
+D-2026-149 always intended; the morning finds every room where the
+plan puts it. Tests: a waiting shutter below its ceiling rides the
+blinds wave home without a sound and stays at zero through the rest of
+the night; the risen sun — the next plan — opens it again; the waiting
+lamp and the restart-surviving wait keep their D-2026-149 verdicts.

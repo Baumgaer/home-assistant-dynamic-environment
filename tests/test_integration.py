@@ -4365,59 +4365,74 @@ async def test_travel_limits_hold_every_shading_command(hass: HomeAssistant) -> 
     ] == [10]
 
 
-async def test_a_close_demand_never_opens_a_cover(hass: HomeAssistant) -> None:
-    """D-2026-151: the clamp caps closings, it never lifts a blind.
+async def test_a_quiet_release_hands_the_cover_back_as_it_stands(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-151: the waiting release moves nothing — it hands back.
 
-    Kamin, 2026-12-21: a shutter the mother had closed by hand (pos_max
-    50) rose to half open in the dark of the morning — every re-asserted
-    closing demand read "command position 50" and physically opened the
-    cover past where it stood. A closing demand that finds the cover
-    closed deeper than its own clamped ceiling accepts the world.
+    Kamin, 2026-12-21: a hand closed a pos_max 50 shutter fully, the
+    due release waited through the sleeping night, and every hand-back
+    rode home with a re-assert — commanding the clamped 50 against the
+    closed cover, which reads as an opening and lifts the blind into
+    the dark. Riding along with the household's wave means the
+    hand-back makes no sound of its own: the device returns where the
+    hand left it and only the next plan moves it.
     """
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
     south = next(w for w in raw["areas"]["kitchen"]["windows"] if w["id"] == "south")
     south["pos_max"] = 50.0
-    # the shutter stands fully closed before DE even wakes up
-    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kitchen = coord.areas["kitchen"]
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        # a hand closes the shutter deep below the closing ceiling
+        hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+        kitchen.held["cover.kitchen_south"] = dt_util.now() - timedelta(hours=7)
+        await coord.force_recompute()
+        assert kitchen.held_pending == {"cover.kitchen_south"}
 
-    def south_moves() -> list[int]:
-        return [
-            c.data["position"]
-            for c in moves
-            if "cover.kitchen_south" in _cover_targets(c)
-        ]
+        # a window opens in the sleeping kitchen: the room's other blinds
+        # travel to their vent pin — a blinds wave — and the waiting
+        # cover rides home with it
+        moves.clear()
+        hass.states.async_set("binary_sensor.kitchen_window", "on")
+        await coord.force_recompute()
+        assert any("kitchen_blind" in str(c.data) for c in moves), "the wave moved"
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set(), (
+            "the waiting cover went back with the blinds wave"
+        )
+        assert all("cover.kitchen_south" not in _cover_targets(c) for c in moves), (
+            "the hand-back itself commands nothing"
+        )
 
-    # deep dusk — the closing demand's clamp says 50, but the cover
-    # already sits deeper: it stays exactly where the hand left it
-    hass.states.async_set(
-        "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": -10.0}
-    )
-    await coord.force_recompute()
-    assert south_moves() == []
+        # the window closes and the rest of the night stays quiet: the
+        # hand-back armed nothing, so nothing sneaks it up to the ceiling
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        clock.tick(timedelta(minutes=20))
+        moves.clear()
+        await coord.force_recompute()
+        assert all("cover.kitchen_south" not in _cover_targets(c) for c in moves)
 
-    # and a re-assert — the boot or reload pass — must not lift it either
-    shading = coord._controller_for(DOMAIN_SHADING)
-    assert shading is not None
-    await shading._positions(["cover.kitchen_south"], 100, never_open=True)
-    assert south_moves() == []
-
-    # a cover standing more open than the ceiling still travels down to
-    # it (D-2026-84 keeps its word)
-    hass.states.async_set("cover.kitchen_south", "open", {"current_position": 100})
-    moves.clear()
-    await shading._positions(["cover.kitchen_south"], 100, never_open=True)
-    assert south_moves() == [50]
-
-    # a demand without the closing flag — the vent pin, a rule position —
-    # still travels up: the rule only silences closings, never openings
-    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
-    moves.clear()
-    await shading._positions(["cover.kitchen_south"], 20)
-    assert south_moves() == [80]
+        # the morning is the plan that moves it: the risen sun opens
+        clock.tick(timedelta(hours=8, minutes=30))
+        coord.async_set_select("living_room", "Follow house")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 10.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        assert any("cover.kitchen_south" in _cover_targets(c) for c in moves), (
+            "the next plan — the morning — takes the cover back"
+        )
 
 
 async def test_vent_position_per_opening(hass: HomeAssistant) -> None:

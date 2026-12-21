@@ -10,10 +10,7 @@ the closing scales with room brightness between ``shade_lux_min`` (no
 shading needed → open) and ``shade_lux_max`` (full target). The window's
 ``pos_min``..``pos_max`` are hard travel limits: every position this
 integration commands — sun, night rest, vent pin, rules, releases — is
-clamped into them (D-2026-84), yet a closing demand never commands a
-cover to travel *open* to reach its clamped target: a cover standing
-deeper already satisfies the demand (D-2026-151). Without an
-illuminance sensor only a
+clamped into them (D-2026-84). Without an illuminance sensor only a
 plain ``sunny`` sky may shade on the sun alone — "partlycloudy" is not
 evidence of need when nothing measures the room — and then at half
 demand, so an unmeasured room is shaded moderately, never fully closed
@@ -294,8 +291,8 @@ class ShadingController(DomainController):
                 if c not in view.held and not self._blackout_owns(view, c)
             ]
             if covers:
-                # fully shut (D-2026-84 clamps, D-2026-151 never lifts)
-                await self._positions(covers, 100, never_open=True)
+                # fully shut (D-2026-84 clamps)
+                await self._positions(covers, 100)
             self.note(view.area_id, "film — the room stays dark")
             return
         if self._film.pop(view.area_id, False):
@@ -325,9 +322,11 @@ class ShadingController(DomainController):
         self.purge_entity_cache(covers)
         for cover in covers:
             self._shade.pop(cover, None)
-        await self._positions(covers, position, never_open=True)
+        await self._positions(covers, position)
 
-    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
+    def release_entities(
+        self, entity_ids: list[str], area_id: str, quietly: bool = False
+    ) -> None:
         """Devices came back from a manual hold (D-2026-32, D-2026-81/82).
 
         Giving a device back means *back into the automatic flow*
@@ -338,8 +337,19 @@ class ShadingController(DomainController):
         re-arms its latch instead, so the blackout — not the sun path —
         takes the device back: the down trigger that is still true
         closes it again on the next schedule/baseline pass (D-2026-81).
+
+        A *quiet* hand-back (D-2026-151) is the calm release's version:
+        the device goes back exactly where the hand left it, armed with
+        nothing. A re-assert would be the release's own travel — the
+        very lone errand through the sleeping house the wait existed to
+        prevent — and against a closing ceiling it even reads as an
+        opening. The next plan moves the device, the hand-back never.
         """
-        super().release_entities(entity_ids, area_id)
+        super().release_entities(entity_ids, area_id, quietly=quietly)
+        if quietly:
+            for cover in entity_ids:
+                self._shade.pop(cover, None)  # forget the dedup, arm nothing
+            return
         blinds = set(self.role(area_id, ROLE_BLINDS))
         for cover in entity_ids:
             if self.remember(area_id, f"nacht:{cover}") is True or (
@@ -431,7 +441,7 @@ class ShadingController(DomainController):
                 continue
             limited = self._hard_limit(cover, want[cover])
             device = limited if self._counts_from_open(cover) else 100 - limited
-            if self._at_target(cover, device, or_more_closed=want[cover] > 0):
+            if self._at_target(cover, device):
                 out.append(cover)
         return out
 
@@ -581,7 +591,7 @@ class ShadingController(DomainController):
         elif abs(value - current) < SHADE_DEADBAND and not mem.assert_next:
             gate(f"dead band — {value} vs current {current}")
             return  # wiggle inside the dead band — hardware stays put
-        if await self._positions([cover], value, never_open=True):
+        if await self._positions([cover], value):
             gate(f"→ position {value}")
             mem.target = value
             mem.dark_since = None
@@ -768,7 +778,7 @@ class ShadingController(DomainController):
         if closed is want and not self._reassert_once:
             self.note(view.area_id, f"{why} — unchanged, idle", **facts)
             return
-        if await self._positions(covers, position if want else 0, never_open=True):
+        if await self._positions(covers, position if want else 0):
             self.note(view.area_id, f"{why} → {position if want else 0}", **facts)
             self.mark(view.area_id, "nacht", want)
             for cover in covers:
@@ -838,7 +848,7 @@ class ShadingController(DomainController):
             if closed is want and not self._reassert_once:
                 entry["idle"] = "unchanged"
                 continue  # the latch already knows this decision
-            if await self._positions([cover], position if want else 0, never_open=True):
+            if await self._positions([cover], position if want else 0):
                 entry["acted"] = position if want else 0
                 self.note(
                     view.area_id,
@@ -1049,9 +1059,7 @@ class ShadingController(DomainController):
                 return True
         return False
 
-    async def _positions(
-        self, covers: list[str], position: int, never_open: bool = False
-    ) -> bool:
+    async def _positions(self, covers: list[str], position: int) -> bool:
         """One closing demand, each cover addressed in its own counting
         direction (D-2026-66) and inside its own travel limits (D-2026-84).
 
@@ -1064,19 +1072,12 @@ class ShadingController(DomainController):
         cover is gets resolved per command: explicit setting first, then
         the end stop the cover itself reports, then the documented
         Home Assistant convention.
-
-        ``never_open`` marks a genuine closing demand (night rhythm, sun
-        path, film, release re-assert): a cover reported deeper than the
-        clamped target already satisfies it, and the command stays home
-        (D-2026-151). A travel-limit clamp is a ceiling on the way down,
-        never a reason to lift a blind a hand had closed.
         """
         groups: dict[int, list[str]] = {}
         for cover in covers:
             limited = self._hard_limit(cover, position)
             device = limited if self._counts_from_open(cover) else 100 - limited
-            closing = never_open and limited > 0
-            if self._at_target(cover, device, or_more_closed=closing):
+            if self._at_target(cover, device):
                 continue  # the world already stands where the house wants it
             groups.setdefault(device, []).append(cover)
         delivered = True
@@ -1090,7 +1091,7 @@ class ShadingController(DomainController):
                 delivered = False
         return delivered
 
-    def _at_target(self, cover: str, device: int, or_more_closed: bool = False) -> bool:
+    def _at_target(self, cover: str, device: int) -> bool:
         """Does the device's own report already sit at the target (D-2026-107)?
 
         Re-asserts — a manual hold releasing at dawn or twelve hours, a
@@ -1100,8 +1101,7 @@ class ShadingController(DomainController):
         end stop needs no second push; the push is an audible travel in
         a room where nobody wanted anything changed. Only the device's
         own report counts: where nothing observed the position, the
-        command still goes out. ``or_more_closed`` widens the verdict for
-        closing demands to "at the target or deeper" (D-2026-151).
+        command still goes out.
         """
         state = self.coord.hass.states.get(cover)
         if state is None or state.state in ("unknown", "unavailable"):
@@ -1125,17 +1125,7 @@ class ShadingController(DomainController):
         if self._direction_declared(cover):
             return False
         if reported:
-            if float(pos) == float(device):
-                return True
-            if or_more_closed:
-                # a closing demand (D-2026-151): standing deeper than it
-                # asks already satisfies the demand — a clamp on the way
-                # down must never become a lift into the night
-                from_open = self._counts_from_open(cover)
-                closing_now = float(pos) if from_open else 100.0 - float(pos)
-                closing_want = float(device) if from_open else 100.0 - float(device)
-                return closing_now >= closing_want
-            return False
+            return float(pos) == float(device)
         return False
 
     def _direction_declared(self, cover: str) -> bool:

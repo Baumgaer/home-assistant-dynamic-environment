@@ -648,7 +648,7 @@
     "shade_min": "Never more open than (%)",
     "shade_min_help": "The blind never opens beyond this value — applies to sun shading, night rest and rules alike.",
     "shade_max": "Never more closed than (%)",
-    "shade_max_help": "The blind never closes beyond this value — applies to sun shading, night rest and rules alike. It never reopens a blind a hand closed deeper.",
+    "shade_max_help": "The blind never closes beyond this value — applies to sun shading, night rest and rules alike.",
     "pct_open_hint": "Displayed like the dashboard card (100 % = fully open).",
     "pct_mirror_hint": "This device counts from the open side — the value is shown as on the dashboard.",
     "shade_id": "Window id",

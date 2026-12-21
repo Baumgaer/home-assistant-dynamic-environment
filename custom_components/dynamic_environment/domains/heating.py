@@ -204,8 +204,10 @@ class HeatingController(DomainController):
         self._last_write_at.pop(area_id, None)
         self.purge_entity_cache(thermostats)
 
-    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
-        super().release_entities(entity_ids, area_id)
+    def release_entities(
+        self, entity_ids: list[str], area_id: str, quietly: bool = False
+    ) -> None:
+        super().release_entities(entity_ids, area_id, quietly=quietly)
         # the anti-thrash memory must not swallow the post-release write —
         # neither the preset stamp nor an applied rule intent
         self._last_write_at.pop(area_id, None)

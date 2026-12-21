@@ -5097,9 +5097,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         this._t("editor.shade_max", "Never more closed than (%)"),
         this._t(
           "editor.shade_max_help",
-          "The blind never closes beyond this value — applies to sun "
-            + "shading, night rest and rules alike. It never reopens a "
-            + "blind a hand closed deeper."
+          "The blind never closes beyond this value — applies to sun shading, night rest and rules alike."
         ) +
           wHint,
         optionalNumber(

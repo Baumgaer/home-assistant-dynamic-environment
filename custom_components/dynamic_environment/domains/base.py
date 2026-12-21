@@ -253,11 +253,17 @@ class DomainController(ABC):
         ]:
             del self._last_commands[key]
 
-    def release_entities(self, entity_ids: list[str], area_id: str) -> None:
+    def release_entities(
+        self, entity_ids: list[str], area_id: str, quietly: bool = False
+    ) -> None:
         """Devices came back from a manual hold (D-2026-32).
 
         The base job is forgetting the dedup; controllers with extra
-        anti-thrash memory override to clear that as well.
+        anti-thrash memory override to clear that as well. ``quietly``
+        marks the calm hand-back of a release that waited for the
+        household (D-2026-149): the device goes back exactly where the
+        hand left it, and nothing may be armed that would move it to
+        re-join (D-2026-151) — the next plan takes care of that.
         """
         self.purge_entity_cache(entity_ids)
 

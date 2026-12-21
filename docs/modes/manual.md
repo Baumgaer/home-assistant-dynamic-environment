@@ -66,7 +66,10 @@ is deliberately the least of them (D-2026-115):
   woken), the hold stands and the return only *waits* — it rides the
   automation's next movement of its kind, or comes back at the next
   mode page of the awake house; the page of the wake tick itself still
-  counts as quiet (D-2026-149). A release that moves nothing
+  counts as quiet (D-2026-149). Riding home is silent (D-2026-151):
+  the device goes back exactly where the hand left it — the hand-back
+  never commands it to its standing target; the next plan moves it.
+  A release that moves nothing
   (agreement) and your own hand (`release_override`, a mode pick) are
   never held back.
 

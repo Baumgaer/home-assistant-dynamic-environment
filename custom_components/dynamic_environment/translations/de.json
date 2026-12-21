@@ -648,7 +648,7 @@
     "shade_min": "Nie offener als (%)",
     "shade_min_help": "Über diesen Wert fährt der Rollladen nie weiter auf – gilt für Sonnenschutz, Nachtruhe und Regeln gleichermaßen.",
     "shade_max": "Nie geschlossener als (%)",
-    "shade_max_help": "Über diesen Wert fährt der Rollladen nie weiter zu – gilt für Sonnenschutz, Nachtruhe und Regeln gleichermaßen. Einen tiefer geschlossenen Rollladen öffnet er nie wieder auf.",
+    "shade_max_help": "Über diesen Wert fährt der Rollladen nie weiter zu – gilt für Sonnenschutz, Nachtruhe und Regeln gleichermaßen.",
     "pct_open_hint": "Anzeige wie auf der Dashboard-Karte (100 % = vollständig offen).",
     "pct_mirror_hint": "Dieses Gerät zählt von der offenen Seite – der Wert wird wie auf dem Dashboard angezeigt.",
     "shade_id": "Fenster-ID",

@@ -1088,9 +1088,12 @@ class DynamicEnvironmentCoordinator:
         """Waiting releases join the automation's own movement (D-2026-149).
 
         A hold that fell due while the house was quiet goes back the
-        moment the automation commands devices of its kind anyway —
-        then its move is part of the household's, not a lone errand
-        through a sleeping (or freshly woken) house.
+        moment the automation commands devices of its kind anyway — the
+        hand-back itself however is *silent* (D-2026-151): the device
+        returns to the automation where the hand left it, and only the
+        next plan — the morning, the next dusk, the next demand — moves
+        it. A re-assert at release would be a lone errand of its own,
+        dressed up as riding along.
         """
         if not self._wave:
             return
@@ -1105,7 +1108,7 @@ class DynamicEnvironmentCoordinator:
                 rt.held_pending.discard(ent)
                 rt.held_seen.discard(ent)
             if riding:
-                self._release_memory(rt.area_id, riding)
+                self._release_memory(rt.area_id, riding, quietly=True)
                 self._persist_manual()
                 _LOGGER.debug(
                     "released %d waiting holds with the house's own wave in %s: %s",
@@ -2495,10 +2498,16 @@ class DynamicEnvironmentCoordinator:
                     "the house wants what the device reports (D-2026-115)",
                 )
 
-    def _release_memory(self, area_id: str, entity_ids: list[str]) -> None:
-        """Controllers must forget dedup/anti-thrash for given devices."""
+    def _release_memory(
+        self, area_id: str, entity_ids: list[str], quietly: bool = False
+    ) -> None:
+        """Controllers must forget dedup/anti-thrash for given devices.
+
+        ``quietly`` asks for the calm hand-back (D-2026-151): forget the
+        caches but arm nothing that would move a device on its way back.
+        """
         for controller in self.controllers:
-            controller.release_entities(entity_ids, area_id)
+            controller.release_entities(entity_ids, area_id, quietly=quietly)
 
     # --------------------------------------------------- manual-state store
     def _persist_manual(self) -> None:
