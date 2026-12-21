@@ -6,6 +6,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Groups now follow the house live.** A group is created the moment
+  its first device appears in a room and retired the moment its last
+  one leaves — no reload, no controller switch to flip first. A lamp
+  whose integration joins late (the usual boot order) or a device you
+  move into a room now blooms its group on the spot, and the group
+  disappears again when the device is gone (D-2026-156).
 - **A configured device is the room's — and floors group too.** The
   groups now also count what the owner configured for a room in the
   editor, not only what Home Assistant placed in its area: the lamps

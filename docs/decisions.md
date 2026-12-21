@@ -5194,3 +5194,41 @@ cover with no registry area join their room's groups while the
 opt-out cover stays out; two storeys group their rooms' lamps and
 blinds under the floors' names while the floorless and the empty stay
 unmentioned and the house aggregates keep their exact set.
+
+## D-2026-156 · A group arrives with its device, not on the next reload
+
+**Context.** D-2026-154/155 let a room's group follow whatever devices
+the room holds, and the tests set the devices up before the house — a
+luxury the real house never grants. Boot is a race: Home Assistant
+brings up its integrations in no promised order, and MQTT lamps report
+their first state only after Dynamic Environment has already set up.
+Auto-discovery is built for exactly this (D-2026-75 listens for a
+first state and re-shapes its views on the next tick), but the group
+sync ran once, at entry setup, before the lamps existed. The rooms
+whose lamps the owner had *configured* grouped fine; the rooms whose
+lamps live in a device area — the whole rest of the house — stayed
+groupless until the next reload, and the editor, which reads the
+registries live, cheerfully listed three lamps the group builder had
+never seen. The owner's verdict: turning the controller on to make a
+group appear is backwards.
+
+**Decision.** The group sync follows the house on the same heartbeat
+as discovery. Whenever the registries move — an entity added, an
+entity placed, a **device** moved into a room (device-area membership
+now wakes discovery too, closing the blind spot for the common case),
+an area or floor changed — the debounced tick re-shapes the auto views
+and then re-runs the group sync beside them. The sync is idempotent:
+unchanged groups are left untouched, a group is created the moment its
+first member appears and retired the moment its last leaves, and every
+failure is swallowed as befits dashboard sugar. No new setting; a
+group that tracks its room is never a surprise the owner has to arm.
+
+**Consequences.** A lamp that joins late gets its group seconds after
+it joins, and one moved out of the room retires its group seconds
+later — no reload, no controller switch, matching what the editor
+shows in the same breath. The device-registry listener means the usual
+housekeeping (assigning a lamp's device to its room) is enough on its
+own. Group churn is bounded: the extra sync rides an already-debounced
+tick and only the registries changing can start it. Tests: a lamp
+whose state and room appear only after setup blooms its room's group
+on the next tick, and is swept away again when it leaves the room.

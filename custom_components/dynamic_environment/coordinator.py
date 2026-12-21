@@ -103,6 +103,7 @@ from .engine.persons import BedInfo, PersonAwakeState
 from .engine.rules import DictFacts
 from .engine.smoothing import median
 from .engine.timeutil import in_window, minutes_of, minutes_until, wake_band
+from .groups import async_sync_groups
 from .models import AreaConfig as AreaConfigT
 from .models import (
     HouseConfig,
@@ -758,6 +759,11 @@ class DynamicEnvironmentCoordinator:
         )
         self._removals.append(
             self.hass.bus.async_listen(
+                dr.EVENT_DEVICE_REGISTRY_UPDATED, self._on_registry_event
+            )
+        )
+        self._removals.append(
+            self.hass.bus.async_listen(
                 area_registry.EVENT_AREA_REGISTRY_UPDATED, self._on_registry_event
             )
         )
@@ -964,6 +970,12 @@ class DynamicEnvironmentCoordinator:
                 self._apply_auto()
                 if self._compute_watched() != self._watched:
                     await self._async_subscribe()
+                # and the groups follow the house live (D-2026-156): a
+                # lamp whose integration joins late, or a device the
+                # owner placed into a room after this setup, must not
+                # make its group wait for the next reload — the sync is
+                # idempotent and swallows its own failures
+                await async_sync_groups(self.hass, self)
             while True:
                 self._dirty = False
                 now = dt_util.now()

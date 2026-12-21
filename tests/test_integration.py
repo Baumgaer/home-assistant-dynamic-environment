@@ -6798,6 +6798,51 @@ async def test_floors_group_their_rooms_too(
     )
 
 
+async def test_groups_arrive_with_their_devices(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-156: groups follow the house live, not per reload.
+
+    A lamp whose integration brings its first state only after setup —
+    the normal boot order whenever MQTT is slower than the house —
+    reshapes the auto views on the next tick, and since D-2026-156 the
+    groups reshape with them: the group arrives with the lamp, no
+    reload needed. And when the device leaves the room again, its
+    group retires just as live."""
+    raw = raw_for_test_house()
+    raw["areas"]["attic"] = {"class": "mixed", "domains": {DOMAIN_TASKS: True}}
+    area = area_registry.async_create("Attic")
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    assert hass.states.get("light.attic_lights") is None, "nothing to group yet"
+
+    # the late integration: entity born, placed into the room, first
+    # state — the very boot case the live house lived through
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    registry = entity_registry.async_get(hass)
+    entry = registry.async_get_or_create(
+        "light", "mqtt", "late-lamp", suggested_object_id="late_lamp"
+    )
+    registry.async_update_entity(entry.entity_id, area_id=area.id)
+    hass.states.async_set(entry.entity_id, "off")
+    await hass.async_block_till_done()
+    await coord.force_recompute()
+    group = hass.states.get("light.attic_lights")
+    assert group is not None, "the group arrives with the lamp"
+    assert entry.entity_id in group.attributes["entity_id"]
+
+    # and away again: the device leaves the room, the group follows
+    registry.async_update_entity(entry.entity_id, area_id=None)
+    await hass.async_block_till_done()
+    await coord.force_recompute()
+    assert hass.states.get("light.attic_lights") is None
+    assert not any(
+        (e.unique_id or "").endswith("group:attic|light")
+        for e in hass.config_entries.async_entries("group")
+    ), "the retired helper is swept away, not orphaned"
+
+
 # ------------------------------------------- the facts the house knows (D-2026-126)
 
 
