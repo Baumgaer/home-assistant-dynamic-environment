@@ -6,6 +6,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **A configured device is the room's — and floors group too.** The
+  groups now also count what the owner configured for a room in the
+  editor, not only what Home Assistant placed in its area: the lamps
+  and blinds you assigned to a room get their group even before they
+  are clamped and even if Home Assistant never put them in an area
+  (opt-outs and *no role* facts still stay out). Groups are built for
+  activated rooms only — a room you switched off builds nothing. And
+  floors get their own aggregates above the rooms — one *Lights* and
+  one *Rollos* group per storey, the union of its rooms — so the
+  dashboard can grab a whole floor (D-2026-155).
 - **Groups follow the room, not the armament.** The dashboard helper
   groups (D-2026-125) now form for every room whatever its controllers
   are armed for: a room that switched lighting off still gathers its

@@ -6705,7 +6705,15 @@ async def test_groups_outlive_their_controllers(
     raw["areas"]["attic"] = {
         "class": "mixed",
         "domains": {DOMAIN_TASKS: True},
-        "entities": {"light.attic_retired": {"role": "none"}},
+        # two devices the owner named for the room by hand — no registry
+        # entry, no state, Home Assistant never placed them anywhere.
+        # Configured is configured: the dashboard may still reach them
+        # (D-2026-155)
+        "entities": {
+            "light.attic_retired": {"role": "none"},
+            "light.attic_stored": {"role": "ambient_light"},
+            "cover.attic_stored": {},
+        },
         "opt_out": ["cover.attic_blind"],
     }
     await setup_de(hass, raw)
@@ -6713,10 +6721,24 @@ async def test_groups_outlive_their_controllers(
         e.options["name"] for e in hass.config_entries.async_entries("group")
     )
     assert "Attic Lights" in titles, "a room with no lighting still owns its lamps"
-    assert "Attic Blinds" not in titles, "the room's only cover was opted out"
     members = hass.states.get("light.attic_lights").attributes["entity_id"]
-    assert sorted(members) == ["light.attic_lamp_a", "light.attic_lamp_b"]
+    assert sorted(members) == [
+        "light.attic_lamp_a",
+        "light.attic_lamp_b",
+        "light.attic_stored",
+    ]
     assert "light.attic_retired" not in members, "retired to a fact — stays out"
+    # membership is authoritative on the helper entry (a configured
+    # device that is not yet clamped leaves the cover group unavailable,
+    # so the live state is not the place to read membership)
+    cover_entry = next(
+        e
+        for e in hass.config_entries.async_entries("group")
+        if (e.unique_id or "").endswith("group:attic|cover")
+    )
+    assert cover_entry.options["entities"] == ["cover.attic_stored"], (
+        "configured, only the opt-out stays out"
+    )
     # the aggregates count the unarmed rooms along
     house = next(
         e
@@ -6724,10 +6746,56 @@ async def test_groups_outlive_their_controllers(
         if (e.unique_id or "").endswith("group:house|light")
     )
     assert "light.attic_lamp_a" in house.options["entities"]
+    assert "light.attic_stored" in house.options["entities"]
     # and no controller snuck in with the group: the house drives nothing here
     coord = coord_of(hass)
     assert not coord.config.areas["attic"].auto.get("main_light")
     assert not coord.config.areas["attic"].controlled_by("light.attic_lamp_a")
+
+
+async def test_floors_group_their_rooms_too(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-155: floors get their own aggregates above the rooms.
+
+    Every floor carrying live rooms with devices of a kind gets one
+    group of that kind — the whole storey at one grip — and the
+    house-wide aggregates stay what they were. A room without a floor
+    belongs to no floor group; a disabled room (D-2026-77) groups
+    nothing anywhere."""
+    ground = floor_registry.async_create("Erdgeschoss")
+    upper = floor_registry.async_create("Obergeschoss")
+    area_registry.async_create("Kitchen", floor_id=ground.floor_id)
+    area_registry.async_create("Hallway", floor_id=ground.floor_id)
+    area_registry.async_create("Living Room", floor_id=upper.floor_id)
+    await setup_de(hass)
+    entries = {
+        e.options["name"]: e.options["entities"]
+        for e in hass.config_entries.async_entries("group")
+    }
+    assert entries["Erdgeschoss Lights"] == ["light.kitchen_ceiling"]
+    assert sorted(entries["Erdgeschoss Blinds"]) == [
+        "cover.kitchen_blind",
+        "cover.kitchen_south",
+        "cover.kitchen_west",
+    ]
+    assert sorted(entries["Obergeschoss Lights"]) == [
+        "light.lr_ceiling",
+        "light.lr_floor_lamp",
+    ]
+    assert "Obergeschoss Blinds" not in entries, "the floor has no cover to group"
+    # the floor rides the house, it does not replace it
+    assert sorted(entries["All Lights"]) == [
+        "light.kitchen_ceiling",
+        "light.lr_ceiling",
+        "light.lr_floor_lamp",
+    ]
+    # the groups carry our mark — the next sync keeps or retires them
+    assert all(
+        (e.unique_id or "").startswith(f"{DOMAIN}:")
+        for e in hass.config_entries.async_entries("group")
+        if (e.options["name"] or "").startswith(("Erdgeschoss", "Obergeschoss"))
+    )
 
 
 # ------------------------------------------- the facts the house knows (D-2026-126)

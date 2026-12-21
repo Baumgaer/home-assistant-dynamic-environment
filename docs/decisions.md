@@ -5153,3 +5153,44 @@ exactly where it was. Tests: a room armed with nothing but cleaning
 blooms its lamp group around two unclaimed lamps while its opted-out
 cover and its retired lamp stay out, and the house still controls
 nothing in that room.
+
+## D-2026-155 · A configured device is the room's, and floors group too
+
+**Context.** D-2026-154 opened the groups to unarmed domains, and the
+live house immediately showed the remaining half of the seam: the
+lamps were configured for their rooms in the editor — four wall and
+ceiling lamps under Hallway alone — yet no group bloomed, because the
+dashboard view reads Home Assistant's *registry areas* and those lamp
+entities were never placed into one (bought, configured, awaiting the
+day they get clamped). The owner's picture of a room is the editor,
+not the registry; if the editor says a lamp belongs to a room, the
+room's group must show it. Meanwhile the house spans storeys, and the
+dashboard's natural grip between "room" and "whole house" was missing:
+floors had cleaning (D-2026-94) but no group.
+
+**Decision.** Group membership gains a third source beside the role
+view and the registry-found dashboard view: whatever the **owner
+configured for the room** — entity-sheet decisions and zone lamps —
+counts as the room's device, even when Home Assistant knows no area
+for it and the entity has no state yet (D-2026-155). The named
+withholdings still filter it: opt-outs, *no role* facts and devices
+moved to another role stay out; a configured device that is not yet
+clamped honestly renders its group unavailable until it appears.
+Membership is for **activated rooms only** — a room whose master
+switch is off (D-2026-77) builds nothing anywhere, and its groups
+retire. Above the rooms, **floors get their own aggregates**: every
+floor carrying live rooms contributes one group per kind, union of its
+rooms' members, titled by the floor's registry name ("Erdgeschoss
+Rollos"). A floor group is skipped when its title would duplicate a
+room's — attribution elsewhere rides titles (D-2026-125), so one name
+is spoken once.
+
+**Consequences.** The Hallway's four configured lamps bloom a group
+today, before a single one is clamped, and the planned card finds
+storey handles beside the room ones. Nothing about action moved: the
+floor group drives no more than the room group did, and the master
+switch stays the room's full silence. Tests: a configured lamp and
+cover with no registry area join their room's groups while the
+opt-out cover stays out; two storeys group their rooms' lamps and
+blinds under the floors' names while the floorless and the empty stay
+unmentioned and the house aggregates keep their exact set.

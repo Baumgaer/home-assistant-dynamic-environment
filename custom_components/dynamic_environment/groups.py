@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ENTITIES
 from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import area_registry
+from homeassistant.helpers import area_registry, floor_registry
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
@@ -41,6 +41,7 @@ from .const import (
 
 if TYPE_CHECKING:
     from .coordinator import DynamicEnvironmentCoordinator
+    from .models import AreaConfig
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -93,6 +94,40 @@ def _owned(
     return owned
 
 
+def _configured_members(area: AreaConfig) -> dict[str, list[str]]:
+    """Devices the owner named for this room by hand (D-2026-155).
+
+    A configured lamp or cover is the room's device even when Home
+    Assistant never placed it inside the area — a lamp that waits to be
+    clamped is configured, real and wanted on the dashboard, and only
+    invisible to registry-based discovery. Decisions by name still
+    outrank presence: opt-outs, retired facts and devices the owner
+    moved to another role stay out of the group.
+    """
+    found: dict[str, list[str]] = {"light": [], "cover": []}
+
+    def offer(entity_id: str) -> None:
+        kind = entity_id.split(".", 1)[0]
+        if kind not in found or not area.participates(entity_id):
+            return
+        if area.retired(entity_id):
+            return
+        conf = area.entities.get(entity_id)
+        role = conf.role if conf is not None else ""
+        if role and (
+            role not in _LIGHT_ROLES if kind == "light" else role != ROLE_BLINDS
+        ):
+            return  # the owner moved this device somewhere else
+        found[kind].append(entity_id)
+
+    for entity_id in area.entities:
+        offer(entity_id)
+    for zone in area.zones.values():
+        for zone_light in zone.lights:
+            offer(zone_light.entity)
+    return found
+
+
 def _room_members(
     coord: DynamicEnvironmentCoordinator, area_id: str
 ) -> dict[str, list[str]]:
@@ -102,9 +137,11 @@ def _room_members(
     D-2026-154 a switched-off domain contributes its devices too — the
     group is a dashboard handle, not a controller (D-2026-125 was
     always about giving cards a grip), so a room that armed no lighting
-    still groups its lamps. What a room withholds it withholds by
-    name: opt-outs, retired facts and the room master switch (D-2026-77)
-    still leave a group unbuilt or empty.
+    still groups its lamps: whatever auto-discovery found in the area
+    and whatever the owner configured for the room (D-2026-155). What
+    a room withholds it withholds by name: opt-outs, retired facts and
+    the room master switch (D-2026-77) still leave a group unbuilt or
+    empty.
     """
     area = coord.config.areas[area_id]
     lights: list[str] = []
@@ -118,6 +155,9 @@ def _room_members(
         if w.cover is not None and area.participates(w.cover)
     )
     covers.extend(area.dashboard.get("cover", []))
+    configured = _configured_members(area)
+    lights.extend(configured["light"])
+    covers.extend(configured["cover"])
     return {"light": sorted(set(lights)), "cover": sorted(set(covers))}
 
 
@@ -130,15 +170,19 @@ def desired_groups(
     group too, because the dashboard references groups by entity id:
     the group is the handle a card survives the second lamp with.
     Only a room without a single member of a kind goes without; an
-    empty aggregate has nothing to aggregate.
+    empty aggregate has nothing to aggregate. Above the rooms stand the
+    floors (D-2026-155) and above them the house aggregates ("All
+    Lights", "All Blinds").
     """
     language = (hass.config.language or "en").split("-")[0]
     titles = _TITLES.get(language, _TITLES["en"])
     aggregates = _AGGREGATE_TITLES.get(language, _AGGREGATE_TITLES["en"])
     areas = area_registry.async_get(hass)
+    floors_reg = floor_registry.async_get(hass)
     plans: list[GroupPlan] = []
     house: dict[str, set[str]] = {"light": set(), "cover": set()}
-    for area_id in sorted(coord.config.live_areas()):
+    by_floor: dict[str, dict[str, set[str]]] = {}
+    for area_id, area in sorted(coord.config.live_areas().items()):
         members = _room_members(coord, area_id)
         ha_area = areas.async_get_area(area_id)
         display = (
@@ -149,6 +193,10 @@ def desired_groups(
         for kind in ("light", "cover"):
             found = members[kind]
             house[kind].update(found)
+            if area.floor:
+                by_floor.setdefault(area.floor, {}).setdefault(kind, set()).update(
+                    found
+                )
             if not found:
                 continue
             plans.append(
@@ -156,6 +204,31 @@ def desired_groups(
                     key=f"{area_id}|{kind}",
                     group_type=kind,
                     name=f"{display} {titles[kind]}",
+                    members=tuple(found),
+                )
+            )
+    # floors aggregate their rooms' groups (D-2026-155) — one title may
+    # be spoken once: a floor sharing its room's name yields no second
+    # group, attribution elsewhere rides titles (D-2026-125)
+    taken = {plan.name for plan in plans}
+    for floor_id in sorted(by_floor):
+        floor = floors_reg.async_get_floor(floor_id)
+        floor_name = (
+            floor.name
+            if floor is not None and floor.name
+            else floor_id.replace("_", " ").title()
+        )
+        for kind in ("light", "cover"):
+            found = sorted(by_floor[floor_id].get(kind, set()))
+            name = f"{floor_name} {titles[kind]}"
+            if not found or name in taken:
+                continue
+            taken.add(name)
+            plans.append(
+                GroupPlan(
+                    key=f"floor|{floor_id}|{kind}",
+                    group_type=kind,
+                    name=name,
                     members=tuple(found),
                 )
             )
