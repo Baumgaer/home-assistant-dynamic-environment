@@ -27,5 +27,9 @@ jobs:
           cache: pip
       # PHCC pins its own Home Assistant (D-2026-01); the suite runs headless,
       # the live smoke test needs a real instance and stays a local step.
-      - run: pip install pytest pytest-homeassistant-custom-component==0.13.375
+      # The install comes from requirements-test.txt — the whole tree pinned:
+      # transitive deps float without a lockfile, and habluetooth 10 dropping
+      # util.recover_adapter (PHCC's bluetooth fixture patches it) once sent
+      # every HA fixture into a setup error on a green push.
+      - run: pip install -r requirements-test.txt
       - run: pytest -q
