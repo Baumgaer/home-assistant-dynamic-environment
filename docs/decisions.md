@@ -4974,3 +4974,38 @@ while its own mode and theory wake, and follows back into the night
 after demotion; a player's radio wakes its room, not the house, and
 a sleep aid's never; a passage wakes not even the room; the house's
 hypothetical theory quotes the night while the kitchen's wakes.
+
+## D-2026-151 · A closing demand never lifts the blind
+
+**Context.** D-2026-84 made `pos_min`/`pos_max` hard bounds on every
+commanded position — and that quietly turned a closing ceiling into a
+commanded *target*. The living-room fireplace shutter carries
+`pos_max: 50`; whenever a hand had closed it fully, every re-asserted
+closing demand (the dusk tick, a config reload, a boot straight out of
+an HA update) computed "position 50" and **raised** the shutter from
+fully shut to half open — and it stayed there, because the clamp made
+50 the night's target and the at-target check then considered the world
+satisfied. The household closed the shutter by hand every night and the
+integration kept undoing exactly that in the dark, indistinguishable
+from a rogue device timer. On the unlimited siblings the very same
+demand reads "already shut — nothing to do", which is how one window's
+limit became the only moving blind.
+
+**Decision.** The travel limits stay exactly what D-2026-84 made them —
+bounds on every commanded position — but a bound is never a motive to
+travel the opposite way. A closing demand (the night rhythm, the sun
+path, film, the release re-assert) treats a cover reported deeper than
+its own clamped target as at the target: the closing ceiling never
+lifts a blind a hand closed. Demands that genuinely travel up are
+untouched — the morning opening, the vent pin and a rule's explicit
+position open a shut cover as always.
+
+**Consequences.** A clamped window now behaves like its unlimited
+siblings under a hand: closed stays closed, no matter how often the
+world restarts. A room may stand darker than the shading ceiling asked
+for — exactly as a hand already answers the sun (D-2026-115's wish
+keeps existing unseen, and the agreement probe learns the same "deeper
+counts as satisfied"). Tests: a closed shutter with `pos_max: 50`
+stays at zero through the dusk closing and a re-assert; an open one
+still travels down to its ceiling; a demand without the closing flag
+still lifts the closed cover. The editor help says so.

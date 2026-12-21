@@ -27,6 +27,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Closed stays closed, even under a closing ceiling.** A window whose
+  "never more closed than" limit sits above a cover a hand had closed
+  deeper is now left exactly where the hand left it. Every re-asserted
+  closing demand — the dusk tick, a reload, a boot mid-update — used to
+  command the ceiling value itself, lifting a hand-closed shutter to
+  half open in the dark and leaving it there, indistinguishable from a
+  rogue timer. A closing demand never opens a cover; the morning
+  opening, the vent pin and a rule's position still travel up
+  (D-2026-151).
 - **An alarm that cannot ring is understood.** The phone or Echo alarm
   reports the next alarm as a moment in time and never appears as
   *on* in Home Assistant — a configured alarm of that kind silently

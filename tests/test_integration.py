@@ -4365,6 +4365,61 @@ async def test_travel_limits_hold_every_shading_command(hass: HomeAssistant) -> 
     ] == [10]
 
 
+async def test_a_close_demand_never_opens_a_cover(hass: HomeAssistant) -> None:
+    """D-2026-151: the clamp caps closings, it never lifts a blind.
+
+    Kamin, 2026-12-21: a shutter the mother had closed by hand (pos_max
+    50) rose to half open in the dark of the morning — every re-asserted
+    closing demand read "command position 50" and physically opened the
+    cover past where it stood. A closing demand that finds the cover
+    closed deeper than its own clamped ceiling accepts the world.
+    """
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    south = next(w for w in raw["areas"]["kitchen"]["windows"] if w["id"] == "south")
+    south["pos_max"] = 50.0
+    # the shutter stands fully closed before DE even wakes up
+    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+
+    def south_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_south" in _cover_targets(c)
+        ]
+
+    # deep dusk — the closing demand's clamp says 50, but the cover
+    # already sits deeper: it stays exactly where the hand left it
+    hass.states.async_set(
+        "sun.sun", "below_horizon", {"azimuth": 180.0, "elevation": -10.0}
+    )
+    await coord.force_recompute()
+    assert south_moves() == []
+
+    # and a re-assert — the boot or reload pass — must not lift it either
+    shading = coord._controller_for(DOMAIN_SHADING)
+    assert shading is not None
+    await shading._positions(["cover.kitchen_south"], 100, never_open=True)
+    assert south_moves() == []
+
+    # a cover standing more open than the ceiling still travels down to
+    # it (D-2026-84 keeps its word)
+    hass.states.async_set("cover.kitchen_south", "open", {"current_position": 100})
+    moves.clear()
+    await shading._positions(["cover.kitchen_south"], 100, never_open=True)
+    assert south_moves() == [50]
+
+    # a demand without the closing flag — the vent pin, a rule position —
+    # still travels up: the rule only silences closings, never openings
+    hass.states.async_set("cover.kitchen_south", "closed", {"current_position": 0})
+    moves.clear()
+    await shading._positions(["cover.kitchen_south"], 20)
+    assert south_moves() == [80]
+
+
 async def test_vent_position_per_opening(hass: HomeAssistant) -> None:
     """D-2026-88: one window may ventilate on its own pin; the room's
     ``vent_position`` stays the fallback for all the others."""
