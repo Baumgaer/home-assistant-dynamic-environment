@@ -32,8 +32,6 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     DOMAIN,
-    DOMAIN_LIGHTING,
-    DOMAIN_SHADING,
     ROLE_AMBIENT_LIGHT,
     ROLE_BLINDS,
     ROLE_MAIN_LIGHT,
@@ -100,23 +98,26 @@ def _room_members(
 ) -> dict[str, list[str]]:
     """The room's lamps and blinds, opt-outs and retired entities gone.
 
-    ``area.role`` already filters exclusions and opt-outs; switched-off
-    domains contribute nothing — a room that left the lighting domain
-    is not lit by the house and should not group its lamps for it.
+    ``area.role`` already filters exclusions and opt-outs; and since
+    D-2026-154 a switched-off domain contributes its devices too — the
+    group is a dashboard handle, not a controller (D-2026-125 was
+    always about giving cards a grip), so a room that armed no lighting
+    still groups its lamps. What a room withholds it withholds by
+    name: opt-outs, retired facts and the room master switch (D-2026-77)
+    still leave a group unbuilt or empty.
     """
     area = coord.config.areas[area_id]
     lights: list[str] = []
-    if area.domain_enabled(DOMAIN_LIGHTING):
-        for role in _LIGHT_ROLES:
-            lights.extend(area.role(role))
-    covers: list[str] = []
-    if area.domain_enabled(DOMAIN_SHADING):
-        covers.extend(area.role(ROLE_BLINDS))
-        covers.extend(
-            w.cover
-            for w in area.all_windows()
-            if w.cover is not None and area.participates(w.cover)
-        )
+    for role in _LIGHT_ROLES:
+        lights.extend(area.role(role))
+    lights.extend(area.dashboard.get("light", []))
+    covers: list[str] = list(area.role(ROLE_BLINDS))
+    covers.extend(
+        w.cover
+        for w in area.all_windows()
+        if w.cover is not None and area.participates(w.cover)
+    )
+    covers.extend(area.dashboard.get("cover", []))
     return {"light": sorted(set(lights)), "cover": sorted(set(covers))}
 
 

@@ -6671,6 +6671,65 @@ async def test_groups_never_touch_someones_own_group(hass: HomeAssistant) -> Non
     assert hass.config_entries.async_get_entry(foreign) is not None
 
 
+async def test_groups_outlive_their_controllers(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-154: groups follow the room, not the armament.
+
+    A room whose owner armed no lighting and no shading still shows its
+    devices — the group is the dashboard's handle for cards, not a
+    controller, and perception of the room is unconditional since
+    D-2026-153. What the room withholds by name stays withheld: an
+    opted-out cover and a lamp retired to a fact join no group — and
+    nothing here is lit by the house: no controller was armed, and none
+    arrived with the group."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    area = area_registry.async_create("Attic")
+    registry = entity_registry.async_get(hass)
+    for domain, uid in [
+        ("light", "attic-lamp-a"),
+        ("light", "attic-lamp-b"),
+        ("light", "attic-retired"),
+        ("cover", "attic-blind"),
+    ]:
+        entry = registry.async_get_or_create(
+            domain, "demo", uid, suggested_object_id=uid.replace("-", "_")
+        )
+        registry.async_update_entity(entry.entity_id, area_id=area.id)
+    hass.states.async_set("light.attic_lamp_a", "off")
+    hass.states.async_set("light.attic_lamp_b", "off")
+    hass.states.async_set("light.attic_retired", "off")
+    hass.states.async_set("cover.attic_blind", "closed", {"current_position": 100})
+    raw = raw_for_test_house()
+    raw["areas"]["attic"] = {
+        "class": "mixed",
+        "domains": {DOMAIN_TASKS: True},
+        "entities": {"light.attic_retired": {"role": "none"}},
+        "opt_out": ["cover.attic_blind"],
+    }
+    await setup_de(hass, raw)
+    titles = sorted(
+        e.options["name"] for e in hass.config_entries.async_entries("group")
+    )
+    assert "Attic Lights" in titles, "a room with no lighting still owns its lamps"
+    assert "Attic Blinds" not in titles, "the room's only cover was opted out"
+    members = hass.states.get("light.attic_lights").attributes["entity_id"]
+    assert sorted(members) == ["light.attic_lamp_a", "light.attic_lamp_b"]
+    assert "light.attic_retired" not in members, "retired to a fact — stays out"
+    # the aggregates count the unarmed rooms along
+    house = next(
+        e
+        for e in hass.config_entries.async_entries("group")
+        if (e.unique_id or "").endswith("group:house|light")
+    )
+    assert "light.attic_lamp_a" in house.options["entities"]
+    # and no controller snuck in with the group: the house drives nothing here
+    coord = coord_of(hass)
+    assert not coord.config.areas["attic"].auto.get("main_light")
+    assert not coord.config.areas["attic"].controlled_by("light.attic_lamp_a")
+
+
 # ------------------------------------------- the facts the house knows (D-2026-126)
 
 

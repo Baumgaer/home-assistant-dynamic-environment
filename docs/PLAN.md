@@ -253,7 +253,9 @@ Entry "Dynamic Environment"
 │  ├─ auto_groups: bool (default true — the house maintains its own
 │  │   dashboard group helpers: rooms' lamps and blinds, plus the
 │  │   house-wide aggregates; helper entries walked through the core
-│  │   group config flow, marked with our unique id, D-2026-125)
+│  │   group config flow, marked with our unique id, D-2026-125;
+│  │   groups follow the room, not the armament — a room with a
+│  │   switched-off domain still groups its devices, D-2026-154)
 │  ├─ night_rest: [start, end]   (consideration_max_min deprecated, D-2026-136)
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
 │  ├─ calm_release: bool (default true — the night's quiet return,

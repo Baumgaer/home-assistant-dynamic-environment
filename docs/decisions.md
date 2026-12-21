@@ -5116,3 +5116,40 @@ with nothing but its blinds perceives motion, brightness and a bare
 thermometer; the categorised chip reading and a *no role* thermometer
 stay out; where a valve reports, the valve's number outranks the
 wall's.
+
+## D-2026-154 · Groups follow the room, not the armament
+
+**Context.** D-2026-125 said a room's groups follow its configuration,
+and the code read that as *following its controllers*: lamps counted
+only in rooms with lighting armed, covers only with shading armed. Once
+perception became unconditional (D-2026-153) and room dashboards began
+to build on the fact entities, the seam showed: a room whose lighting
+waits to be clamped — or whose owner never armed one — shows its
+presence, brightness and temperature on the dashboard, yet offers no
+grip on the lamps that are physically there, because a domain switch
+was off. But a group was never a controller. It is an ordinary helper
+whose whole job is to give cards a handle — the same report side that
+facts live on.
+
+**Decision.** Group membership follows the room, not the armament.
+Auto-discovery now records the devices its controllers left unclaimed
+— the room's lamps and covers, minus opt-outs, retired facts, entities
+the owner moved to another role, and hardware self-reports — in a
+**dashboard view** beside the role view, and the group sync merges both
+views into one membership. The domain switches stay the line for
+*action*: a room without lighting gets a lamp group and no lighting
+controller, so nothing there is driven and a hand on one of its lamps
+starts no hold. Withholding by name still outranks everything: an
+opt-out or a *no role* fact joins no group, and a room whose master
+switch is off (D-2026-77) still retires its groups entirely.
+
+**Consequences.** Every room presents whatever lamps and blinds it
+physically has — the aggregates count them too — and room dashboards
+(D-2026-125, planned card) can start from the groups today, before a
+single controller is armed. The new view is read by the group sync and
+by nothing else: controllers keep reading the role view, so the old
+boundary between knowing a lamp and driving one survives the merge
+exactly where it was. Tests: a room armed with nothing but cleaning
+blooms its lamp group around two unclaimed lamps while its opted-out
+cover and its retired lamp stay out, and the house still controls
+nothing in that room.

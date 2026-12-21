@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Groups follow the room, not the armament.** The dashboard helper
+  groups (D-2026-125) now form for every room whatever its controllers
+  are armed for: a room that switched lighting off still gathers its
+  lamps into a *Lights* group with a real slider — the group is a
+  handle for cards, not a controller — so room dashboards can start
+  from the groups today. Opted-out and *no role* devices stay out, and
+  a room without lighting stays unlit: no hand on its lamps starts a
+  hold (D-2026-154).
 - **Perception is unconditional; action stays a choice.** Roles that
   only *report* — presence, illuminance and the new **room
   temperature** — are now discovered in every room, whatever

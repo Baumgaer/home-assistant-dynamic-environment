@@ -540,6 +540,7 @@ class DynamicEnvironmentCoordinator:
             entity_ids = members.get(area_id, {})
             enabled = set(cfg.enabled_domains(area_id))
             buckets: dict[str, list[str]] = {}
+            dash: dict[str, list[str]] = {}
             windows: list[WindowConfig] = []
             owned = {w.cover for w in area.windows if w.cover}
             for entity_id, (devclass, junk) in sorted(entity_ids.items()):
@@ -561,6 +562,11 @@ class DynamicEnvironmentCoordinator:
                         buckets.setdefault(
                             _LIGHT_TYPE_ROLE.get(light_type, ROLE_MAIN_LIGHT), []
                         ).append(entity_id)
+                    else:
+                        # an unarmed controller leaves the lamp to the
+                        # dashboard: the group is a handle for cards,
+                        # not a controller (D-2026-154)
+                        dash.setdefault("light", []).append(entity_id)
                 elif domain == "climate":
                     if DOMAIN_HEATING in enabled:
                         buckets.setdefault(ROLE_THERMOSTATS, []).append(entity_id)
@@ -579,6 +585,14 @@ class DynamicEnvironmentCoordinator:
                                 kind=forced.kind if forced else "window",
                             )
                         )
+                    elif (
+                        DOMAIN_SHADING not in enabled
+                        and devclass not in _AUTO_COVER_EXCLUDED
+                    ):
+                        # the same dashboard hand as for lamps: a room
+                        # without shading still shows its covers
+                        # (D-2026-154)
+                        dash.setdefault("cover", []).append(entity_id)
                 elif domain == "media_player":
                     if DOMAIN_NOTIFICATIONS in enabled:
                         buckets.setdefault(ROLE_SPEAKER, []).append(entity_id)
@@ -657,6 +671,7 @@ class DynamicEnvironmentCoordinator:
                     sleep=gz.sleep,
                 )
             area.auto = buckets
+            area.dashboard = dash
             area.auto_windows = windows
             area.floor = floor_of.get(area_id) or ""
             area.zones = zones

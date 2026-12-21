@@ -517,6 +517,15 @@ class AreaConfig:
     auto_windows: list[WindowConfig] = field(
         default_factory=list, repr=False, compare=False
     )
+    #: devices no controller claimed but the dashboard may still
+    #: aggregate (D-2026-154) — kind ("light" | "cover") → entities.
+    #: Grouping is report-side like perception itself (D-2026-153): a
+    #: room that armed no lighting still owns its lamps on the
+    #: dashboard. Filled by auto-discovery only; controllers never
+    #: read it — an unarmed controller drives nothing.
+    dashboard: dict[str, list[str]] = field(
+        default_factory=dict, repr=False, compare=False
+    )
     #: the HA floor this area lives on, "" when it has none (D-2026-94) —
     #: that floor's cleaning settings steer the room
     floor: str = field(default="", repr=False, compare=False)
