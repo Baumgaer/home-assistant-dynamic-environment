@@ -1435,7 +1435,56 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // the night's hand-back list (D-2026-144) retired with D-2026-149:
     // no hand-held device ever returns alone any more - it rides the
     // automation's next movement of its kind, so no controller needs
-    // a night exemption
+    // a night exemption. The noise classes (D-2026-152) know every
+    // kind, and the device sheet can name a louder or quieter one.
+    // the calm release (D-2026-149/152): while the house sleeps, a due
+    // return waits as quietly as its class allows - off hands every
+    // device back at its due moment
+    const calmRow = document.createElement("label");
+    calmRow.className = "de-neg";
+    const calmBox = document.createElement("input");
+    calmBox.type = "checkbox";
+    calmBox.checked = g.calm_release !== false;
+    calmBox.addEventListener("change", () => {
+      if (calmBox.checked) delete g.calm_release;
+      else g.calm_release = false;
+      this._cfgEdited();
+    });
+    calmRow.append(
+      calmBox,
+      document.createTextNode(
+        " " + this._t("editor.calm_release", "Quiet return by night")
+      )
+    );
+    card.body.appendChild(calmRow);
+    card.body.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.calm_release_help",
+          "While the household sleeps, a device that becomes free does not move alone: lamps return at once (a lamp that is already off makes no noise), heating valves return in rooms where nobody sleeps, and anything that can be heard — blinds, the cleaner — waits until the automatic control moves its kind anyway or the awake house turns the page. Switch this off to return every device at the moment it becomes free, day and night."
+        ),
+      })
+    );
+    // the room-health floor (D-2026-152): below it a cold room
+    // outranks the night's quiet and a waiting valve comes back on its
+    // own - how cold a house may fall is the building's nature, so the
+    // house may name its own floor
+    card.body.appendChild(
+      numberField(
+        this._t("editor.night_floor", "Night floor (°C)"),
+        this._t(
+          "editor.night_floor_help",
+          "How warm a room must stay through the night. Below this temperature the house fetches a waiting heating valve back by itself — the risk of mould in a cold room outweighs the soft click of a valve; the automatic control only heats when its own target is above the measured temperature. Old buildings may want a warmer floor than 16 °C."
+        ),
+        g.night_floor ?? 16,
+        (v) => {
+          g.night_floor = v;
+          this._cfgEdited();
+        },
+        { min: 5, max: 25, step: 0.5 }
+      )
+    );
     return card;
   }
 
@@ -4269,6 +4318,45 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The thermostats of this room follow the room's heating settings. The temperatures themselves are set under Heating of the room."
         ),
         })
+      );
+    }
+    // the noise class (D-2026-152): how loud this device's return from
+    // a hand is where people sleep - by default its kind decides
+    if (
+      ["light", "cover", "climate", "fan", "vacuum", "media_player"].includes(
+        ent.domain
+      ) &&
+      conf.role !== "none"
+    ) {
+      body.appendChild(
+        this._fieldRow(
+          this._t("editor.entity_noise", "Noise class"),
+          this._t(
+            "editor.entity_noise_help",
+            "How loudly this device moves when it returns from manual operation while the household sleeps. By default its kind decides: lamps are silent and always return, heating valves are quiet and return wherever nobody sleeps, blinds and cleaners are loud and wait until the automatic control moves their kind anyway. Override this for a single device — a blind with a silent motor may be quieter than its kind, a clicking valve louder."
+          ),
+          selectBox(
+            [
+              {
+                id: "",
+                label: this._t(
+                  "editor.entity_noise_auto",
+                  "auto (lamp: silent · valve: quiet · blind: loud)"
+                ),
+              },
+              ...["silent", "quiet", "loud"].map((lv) => ({
+                id: lv,
+                label: this._t(`editor.entity_noise_levels.${lv}`, lv),
+              })),
+            ],
+            conf.noise || "",
+            (v) => {
+              if (v === "") delete conf.noise;
+              else conf.noise = v;
+              this._cfgDirty();
+            }
+          )
+        )
       );
     }
     // closing the sheet keeps everything (it edits live); the head's

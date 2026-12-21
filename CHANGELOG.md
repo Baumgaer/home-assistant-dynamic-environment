@@ -6,6 +6,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **A return makes no more noise than it must.** The calm release
+  (D-2026-149) now knows device classes: lamps are *silent* and
+  always return at night — a lamp at its target is no noise. Heating
+  valves are *quiet* and return wherever the room keeps no night;
+  blinds, the cleaner and media stay *loud* and wait for a movement
+  of their kind. The device sheet can name another **noise class**
+  per device (a silent-blind motor, a clicking valve). And room
+  health never sleeps: below the new global **night floor** (default
+  16 °C — old buildings may want it warmer) a room fetches its
+  waiting heating valve back on its own, as long as the automation
+  would truly heat. One switch — *Quiet return by night* — turns the
+  waiting itself off (D-2026-152).
 - **The house calms down at night.** Two settings retired, and the
   house answers both their questions itself. Whether a room counts
   as lived in — rather than only crossed — is now the rooms' classes
@@ -27,6 +39,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Releasing a heating valve now speaks again.** The heating
+  controller remembered the last preset it had applied across the
+  hand's turn — and when a released valve still stood under the same
+  preset word, the anti-thrash gate swallowed the write the release
+  exists for: the device came back to the automation on paper and
+  stayed hand-set in the wall. The release now forgets the stamp, so
+  the automation re-asserts its target at once; the silent night
+  hand-back (D-2026-151) keeps its quiet by design (D-2026-152).
 - **The waiting release hands back — it no longer fetches.** A
   hand-operated device that had waited through the household's sleep
   went back with the automation's next wave — but on its arrival the

@@ -617,6 +617,33 @@ CONF_CONSIDERATION_MAX_MIN: Final = "consideration_max_min"
 #: window (holds until agreement, a mode turn or ``release_override``).
 DEFAULT_MANUAL_RELEASE_H: Final = 8
 CONF_MANUAL_RELEASE_H: Final = "manual_release_h"
+#: the calm release switch (D-2026-149/152): a due return waits through
+#: the household's sleep as quietly as its class allows; off returns
+#: every device at its due moment
+CONF_CALM_RELEASE: Final = "calm_release"
+#: the room-health floor (D-2026-152): below it the mould risk of a
+#: cold room outweighs the night's quiet and a waiting valve is fetched
+#: back; house-wide on purpose — how much a building cools is its own
+#: nature, and 16 is the mould line from the energy consultations
+CONF_NIGHT_FLOOR: Final = "night_floor"
+DEFAULT_NIGHT_FLOOR: Final = 16.0
+
+# Noise classes (D-2026-152): how loud a held device's return-move is
+# where people sleep. Silent never waits, quiet waits only where night
+# is being kept, loud always waits for its kind's wave.
+NOISE_SILENT: Final = "silent"
+NOISE_QUIET: Final = "quiet"
+NOISE_LOUD: Final = "loud"
+NOISE_LEVELS: Final[tuple[str, ...]] = (NOISE_SILENT, NOISE_QUIET, NOISE_LOUD)
+NOISE_DEFAULT: Final = NOISE_LOUD
+#: the classes the house knows itself — a lamp at its target is silence,
+#: a valve clicks softly, a blind grinds; anything the house does not
+#: know (cleaners, media) defaults to loud: unknown may not mean careless
+NOISE_BY_KIND: Final[dict[str, str]] = {
+    "lighting": NOISE_SILENT,
+    "heating": NOISE_QUIET,
+    "shading": NOISE_LOUD,
+}
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.

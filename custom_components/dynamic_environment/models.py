@@ -28,6 +28,7 @@ from .const import (
     CONF_AUTO_SLEEP,
     CONF_BLOCKED_MESSAGE,
     CONF_BOUNDS,
+    CONF_CALM_RELEASE,
     CONF_CHANNEL_GRANTS,
     CONF_CLASS,
     CONF_CONSIDERATION_MAX_MIN,
@@ -47,6 +48,7 @@ from .const import (
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_DOWN_AT,
     CONF_NIGHT_DOWN_TIME,
+    CONF_NIGHT_FLOOR,
     CONF_NIGHT_REST,
     CONF_NIGHT_UP_AT,
     CONF_NIGHT_UP_TIME,
@@ -75,6 +77,7 @@ from .const import (
     DEFAULT_CONSIDERATION_MAX_MIN,
     DEFAULT_DEMOTE_AFTER_MIN,
     DEFAULT_MANUAL_RELEASE_H,
+    DEFAULT_NIGHT_FLOOR,
     DEFAULT_NIGHT_REST,
     DEFAULT_PROMOTE_AFTER_MIN,
     DEFAULT_SLEEP_CONFIRM_MIN,
@@ -86,6 +89,7 @@ from .const import (
     MODE_REGISTRY,
     NIGHT_DOWN_TRIGGERS,
     NIGHT_UP_TRIGGERS,
+    NOISE_LEVELS,
     PERSON_CONF_ALARM,
     PERSON_CONF_ALARM_SNOOZE,
     PERSON_CONF_BED_SIDES,
@@ -244,6 +248,11 @@ class EntityConfig:
     #: this speaker is a sleep aid (D-2026-131): white noise plays
     #: *for* sleep — while it plays, it never vetoes the auto night
     sleep_aid: bool = False
+    #: how loud this device's return-move is where people sleep
+    #: (D-2026-152): "" lets its kind decide (lamp silent, valve quiet,
+    #: blind loud), otherwise one of const.NOISE_LEVELS — a silent-blind
+    #: motor earns *silent*, a relay-clicking valve *loud*
+    noise: str = ""
 
     def __post_init__(self) -> None:
         if (
@@ -256,6 +265,8 @@ class EntityConfig:
             raise ConfigError(f"entity setting: unknown light type '{self.light_type}'")
         if self.kind not in ("window", "door"):
             raise ConfigError(f"entity setting: unknown opening kind '{self.kind}'")
+        if self.noise and self.noise not in NOISE_LEVELS:
+            raise ConfigError(f"entity setting: unknown noise class '{self.noise}'")
 
 
 @dataclass(slots=True)
@@ -681,6 +692,14 @@ class GlobalConfig:
     #: before the house takes it back — 0 keeps it until ``release_override``
     #: (D-2026-62)
     manual_release_h: int = DEFAULT_MANUAL_RELEASE_H
+    #: the calm release switch (D-2026-149/152): while the house sleeps,
+    #: a due return waits as quietly as its noise class allows; off
+    #: returns every device at its due moment, wave logic and all
+    calm_release: bool = True
+    #: the room-health floor (D-2026-152): a waiting valve in a room
+    #: that keeps the night comes back on its own below this temperature,
+    #: provided the automation would actually heat — mould beats quiet
+    night_floor: float = DEFAULT_NIGHT_FLOOR
     channel_grants: dict[str, dict[str, str]] = field(
         default_factory=lambda: {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
     )
@@ -813,6 +832,8 @@ _ENTITY_CONF_SCHEMA = vol.Schema(
         vol.Optional("zone", default=""): str,
         vol.Optional("kind", default="window"): vol.In(("window", "door")),
         vol.Optional("sleep_aid", default=False): bool,
+        # the noise class of D-2026-152: "" = the kind decides
+        vol.Optional("noise", default=""): vol.Any("", vol.In(NOISE_LEVELS)),
     }
 )
 
@@ -1003,6 +1024,11 @@ _GLOBAL_SCHEMA = vol.Schema(
         vol.Optional(
             CONF_MANUAL_RELEASE_H, default=DEFAULT_MANUAL_RELEASE_H
         ): vol.Range(min=0, max=720),
+        # the calm release and its room-health floor (D-2026-149/152)
+        vol.Optional(CONF_CALM_RELEASE, default=True): bool,
+        vol.Optional(CONF_NIGHT_FLOOR, default=DEFAULT_NIGHT_FLOOR): vol.Range(
+            min=5, max=25
+        ),
         # the wake timer and the night's hand-back list retired with the
         # calm release (D-2026-149): a saved store may still carry them,
         # and they are stripped from it silently on the next save
@@ -1292,6 +1318,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         house_night=bool(g[CONF_HOUSE_NIGHT]),
         consideration_max_min=g[CONF_CONSIDERATION_MAX_MIN],
         manual_release_h=g[CONF_MANUAL_RELEASE_H],
+        calm_release=bool(g[CONF_CALM_RELEASE]),
+        night_floor=float(g[CONF_NIGHT_FLOOR]),
         channel_grants=(
             {k: dict(v) for k, v in g[CONF_CHANNEL_GRANTS].items()}
             or {k: dict(v) for k, v in CHANNEL_GRANTS_DEFAULT.items()}
@@ -1363,6 +1391,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     zone=c["zone"],
                     kind=c["kind"],
                     sleep_aid=bool(c["sleep_aid"]),
+                    noise=c["noise"],
                 )
                 for eid, c in a[CONF_ENTITIES].items()
             },
@@ -1448,6 +1477,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
             CONF_HOUSE_NIGHT: config.global_.house_night,
             CONF_CONSIDERATION_MAX_MIN: config.global_.consideration_max_min,
             CONF_MANUAL_RELEASE_H: config.global_.manual_release_h,
+            CONF_CALM_RELEASE: config.global_.calm_release,
+            CONF_NIGHT_FLOOR: config.global_.night_floor,
             CONF_CHANNEL_GRANTS: {
                 k: dict(v) for k, v in config.global_.channel_grants.items()
             },
@@ -1515,6 +1546,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "zone": c.zone,
                         "kind": c.kind,
                         "sleep_aid": c.sleep_aid,
+                        "noise": c.noise,
                     }
                     for eid, c in a.entities.items()
                 },

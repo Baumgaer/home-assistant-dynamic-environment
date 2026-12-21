@@ -61,15 +61,29 @@ is deliberately the least of them (D-2026-115):
   0 = off) still catches every hold none of the above released, so even
   a sensor-less room's device comes back someday.
 - **Calmly, when the house sleeps.** None of the due returns above
-  ever moves a device alone through the night: while the house sleeps
-  (or a room considers its night, or the house has just this moment
-  woken), the hold stands and the return only *waits* — it rides the
-  automation's next movement of its kind, or comes back at the next
-  mode page of the awake house; the page of the wake tick itself still
-  counts as quiet (D-2026-149). Riding home is silent (D-2026-151):
-  the device goes back exactly where the hand left it — the hand-back
-  never commands it to its standing target; the next plan moves it.
-  A release that moves nothing
+  ever moves a device alone through the night — but how much a
+  return must wait is decided by how loud it is, not by the clock
+  (D-2026-152). While the house sleeps (or a room considers its
+  night, or the house has just this moment woken): *silent* devices —
+  lamps — go back at once, a lamp at its target makes no noise.
+  *Quiet* devices — heating valves — go back wherever the room keeps
+  no night; a room that keeps its night (someone measured in bed, a
+  room tucked in, an inhabited room in the sleeping house) only
+  forfeits its valve to the **night floor**: below the house's global
+  floor (default 16 °C) the valve comes back on its own, as long as
+  the automation would truly heat — a cold room outweighs one click.
+  *Loud* devices — blinds, the cleaner, media, anything unknown —
+  keep waiting: the hold stands and the return only *waits*, riding
+  the automation's next movement of its kind or coming back at the
+  next mode page of the awake house; the page of the wake tick itself
+  still counts as quiet (D-2026-149). Riding home is silent
+  (D-2026-151): the device goes back exactly where the hand left it —
+  the hand-back never commands it to its standing target; the next
+  plan moves it. Every kind carries a default class, and the device
+  sheet may name another one per device (a silent blind motor, a
+  clicking valve). The whole rule is one choice too: with *Quiet
+  return by night* switched off, every device returns at its due
+  moment, day and night. A release that moves nothing
   (agreement) and your own hand (`release_override`, a mode pick) are
   never held back.
 

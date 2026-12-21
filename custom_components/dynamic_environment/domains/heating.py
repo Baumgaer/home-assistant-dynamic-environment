@@ -212,6 +212,14 @@ class HeatingController(DomainController):
         # neither the preset stamp nor an applied rule intent
         self._last_write_at.pop(area_id, None)
         self._intent_sig.pop(area_id, None)
+        # (D-2026-152) the preset stamp belonged here too: a valve the
+        # hand turned must be rewritten even when the ladder still
+        # wants the very word it applied before the hand — otherwise
+        # the release re-asserts nothing and the hand's setting survives
+        # the release silently. The quiet hand-back (D-2026-151) keeps
+        # the stamp: its device waits for the next plan anyway
+        if not quietly:
+            self._last_applied.pop(area_id, None)
 
     # ----------------------------------------------------------- stufenleiter
     # ------------------------------------------------------------ agreement
@@ -249,6 +257,29 @@ class HeatingController(DomainController):
             if agree:
                 out.append(ent)
         return out
+
+    def would_warm(self, view: AreaView) -> bool:
+        """Would the ladder send heat into this room right now (D-2026-152)?
+
+        The night-floor fetch asks the ladder without writing anything:
+        only when the wanted preset's target sits above the measured
+        temperature does handing a held valve back actually warm the
+        room instead of merely letting it click. Like
+        :meth:`held_agreements` the probe deliberately ignores the
+        hold — the held valve *is* the question — and stays quiet
+        while Manual, an override window, a rule intent or a venting
+        episode owns the room.
+        """
+        if (
+            not self.role(view.area_id, ROLE_THERMOSTATS)
+            or view.manual
+            or view.override
+            or view.temperature is None
+        ):
+            return False
+        if self._intent_sig.get(view.area_id) or self._vent_states.get(view.area_id):
+            return False
+        return self._target(view, self._ladder(view)) > view.temperature
 
     def _ladder(self, view: AreaView) -> str:
         """The plan §6 ladder, gate chain house → class → presence.

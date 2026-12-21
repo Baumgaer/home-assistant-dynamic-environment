@@ -256,6 +256,11 @@ Entry "Dynamic Environment"
 │  │   group config flow, marked with our unique id, D-2026-125)
 │  ├─ night_rest: [start, end]   (consideration_max_min deprecated, D-2026-136)
 │  ├─ manual_release_h (global hand-control window, D-2026-62)
+│  ├─ calm_release: bool (default true — the night's quiet return,
+│  │   off hands every device back at its due moment, D-2026-149/152)
+│  ├─ night_floor: °C (default 16 — room-health floor: below it a
+│  │   waiting heating valve is fetched back if the ladder would
+│  │   heat, D-2026-152)
 │  ├─ time_profiles: [{ start, end, mode, when?, unless? }]
 │  ├─ mode_scripts: [{ mode, entity }]         # D-2026-41/118
 │  │          (scripts/scenes fired when the house *enters* a mode;
@@ -293,7 +298,8 @@ Entry "Dynamic Environment"
 │        │          presence[], illuminance[], thermostats[], speaker[] …
 │        │          (explicit overrides — every entity in the HA area takes
 │        │          part automatically, D-2026-75)
-│        ├─ entities: { entity_id: { role, light_type, zone, kind } }
+│        ├─ entities: { entity_id: { role, light_type, zone, kind,
+│        │            sleep_aid?, noise? } }   # noise: silent|quiet|loud, D-2026-152
 │        ├─ opt_out: [entity_id]  (the room's only "never touch" switch)
 │        ├─ windows: [{ id, cover, kind, shading, night, contact, azimuth,
 │        │              sector, position, pos_min/max (hard travel limits,

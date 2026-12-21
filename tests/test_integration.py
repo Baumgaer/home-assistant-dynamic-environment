@@ -4435,6 +4435,177 @@ async def test_a_quiet_release_hands_the_cover_back_as_it_stands(
         )
 
 
+async def test_a_quiet_valve_returns_where_nobody_sleeps(hass: HomeAssistant) -> None:
+    """D-2026-152: valves are quiet — they go back through the night in
+    rooms that keep no night.
+
+    The kitchen is mixed, nobody lives there: the valve the hand froze
+    in the evening returns at its due moment even while the house
+    sleeps, and the automation takes it over — a valve click in an
+    empty kitchen belongs to nobody's sleep."""
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    from custom_components.dynamic_environment.const import DOMAIN_HEATING
+
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_HEATING] = True
+    kitchen["membership"].append("climate.kitchen_valve")
+    kitchen["roles"]["thermostats"] = ["climate.kitchen_valve"]
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set(
+            "climate.kitchen_valve",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 20.2},
+        )
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kit = coord.areas["kitchen"]
+        kit.held["climate.kitchen_valve"] = dt_util.now() - timedelta(hours=7)
+        temps.clear()
+        await coord.force_recompute()
+        assert kit.held.keys() == set() and kit.held_pending == set(), (
+            "nobody sleeps here — the valve went back without a wave"
+        )
+        assert temps, "and the automation heats the room by its rule again"
+
+
+async def test_a_cold_sleeping_room_fetches_its_valve_back(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-152: room health outranks the night's quiet.
+
+    The inhabited room keeps the night, so its waiting valve would
+    normally hold until a wave or the morning. But 15 °C lies under
+    the house's night floor while the ladder wants 18.5 — the mould
+    risk of a cold room is the one noise the household outranks, and
+    the hold comes back on its own."""
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set(
+            "climate.lr_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 15.0},
+        )
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        living = coord.areas["living_room"]
+        living.held["climate.lr_thermostat"] = dt_util.now() - timedelta(hours=7)
+        temps.clear()
+        await coord.force_recompute()
+        assert living.held.keys() == set() and living.held_pending == set(), (
+            "cold, and the ladder would heat — the house fetched its valve back"
+        )
+        assert temps, "and the room is heated again"
+
+
+async def test_a_cold_room_the_ladder_would_not_heat_stays_in_hand(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-152: the fetch must warm the room, not merely wake a valve.
+
+    With the night floor raised to 19.5 °C the room lies below it —
+    but the automation's own word is 18.5, below the measured 19.2:
+    handing the valve back would let it click for nothing, so the
+    night stays the hand's."""
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    raw["global"]["night_floor"] = 19.5
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set(
+            "climate.lr_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 19.2},
+        )
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        living = coord.areas["living_room"]
+        living.held["climate.lr_thermostat"] = dt_util.now() - timedelta(hours=7)
+        temps.clear()
+        await coord.force_recompute()
+        assert living.held_pending == {"climate.lr_thermostat"}, (
+            "below the floor, yet the automation would not heat — it waits"
+        )
+        assert not temps
+
+
+async def test_calm_release_off_returns_everything_at_its_due_moment(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-152: the switch is the household's — off, nothing waits.
+
+    Without the calm release even the loudest blind goes back the
+    moment its window ran out, day and night: the quiet of
+    D-2026-149 was always a choice, never a trap."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    raw["global"]["calm_release"] = False
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("cover.kitchen_west", "open", {"current_position": 50})
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kit = coord.areas["kitchen"]
+        kit.held["cover.kitchen_west"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord.force_recompute()
+        assert kit.held.keys() == set() and kit.held_pending == set(), (
+            "with the calm release off even a blind returns alone at night"
+        )
+
+
+async def test_a_silent_blind_motor_goes_back_without_the_wave(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-152: the sheet's word outranks the kind — a blind on a
+    silent motor earns the lamp's rule.
+
+    Kind defaults are a guess about hardware; the household knows its
+    own devices. Declared silent, the blind goes straight back through
+    the sleeping house — where its kind would have waited (the ride
+    test above)."""
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    raw["areas"]["kitchen"]["entities"] = {"cover.kitchen_west": {"noise": "silent"}}
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kit = coord.areas["kitchen"]
+        kit.held["cover.kitchen_west"] = dt_util.now() - timedelta(hours=7)
+        await coord.force_recompute()
+        assert kit.held.keys() == set() and kit.held_pending == set(), (
+            "silent is silent — no wave needed, night or not"
+        )
+
+
 async def test_vent_position_per_opening(hass: HomeAssistant) -> None:
     """D-2026-88: one window may ventilate on its own pin; the room's
     ``vent_position`` stays the fallback for all the others."""
@@ -7982,11 +8153,13 @@ async def test_a_sleeping_house_defers_the_auto_release(
 
 
 async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
-    """D-2026-149: the wave decides, kind by kind.
+    """D-2026-149 x D-2026-152: the wave decides, kind by kind — and
+    only for kinds that can be heard.
 
-    A waiting lamp goes back with the next lamp the automation
-    commands, a waiting blind keeps waiting until blinds move —
-    riding along means being part of the movement, and the household's
+    A silent lamp never waits at all: it goes straight back through
+    the sleeping house, for a lamp at its target makes no noise. What
+    can be heard waits — a blind keeps waiting until blinds move.
+    Riding along means being part of the movement, and the household's
     night list (D-2026-144) retired into exactly this rule."""
     on = async_mock_service(hass, "light", "turn_on")
     moves = async_mock_service(hass, "cover", "set_cover_position")
@@ -8005,7 +8178,12 @@ async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
         kitchen.held["cover.kitchen_west"] = stale
         kitchen.held["light.kitchen_ceiling"] = stale
         await coord.force_recompute()
-        assert kitchen.held_pending == {"cover.kitchen_west", "light.kitchen_ceiling"}
+        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
+            "lamps are silent — the lamp went back at once, through the night"
+        )
+        assert kitchen.held_pending == {"cover.kitchen_west"}, (
+            "only what can be heard waits for a movement of its kind"
+        )
         assert coord.house.mode == "Sleep", "waiting holds never wake the house"
 
         # the bedroom gets up at dawn — but the wake tick itself stays
@@ -8014,11 +8192,11 @@ async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
         coord.async_set_select("living_room", "Follow house")
         await coord.force_recompute()
         assert coord.house.mode != "Sleep"
-        assert kitchen.held_pending == {"cover.kitchen_west", "light.kitchen_ceiling"}
+        assert kitchen.held_pending == {"cover.kitchen_west"}
 
         # someone walks into the dark living room: its lamps go on — a
-        # lamp wave — and the waiting kitchen lamp rides along with it,
-        # because waves are the automation's, not one room's
+        # lamp wave — and the waiting blind lets it pass, because it
+        # waits for blinds, not for lamps
         hass.states.async_set("binary_sensor.presence_lr", "on")
         hass.states.async_set("sensor.lux_lr", "5", {"unit_of_measurement": "lx"})
         coord.areas["living_room"].smoother.value = 5.0  # skip the slow EMA
@@ -8028,9 +8206,7 @@ async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
         assert any(
             "lr_ceiling" in str(c.data) or "lr_floor_lamp" in str(c.data) for c in on
         ), "the automation lights the living room by itself"
-        assert kitchen.held.keys() == {"cover.kitchen_west"}, (
-            "the waiting lamp went back with the lamp wave"
-        )
+        assert kitchen.held.keys() == {"cover.kitchen_west"}
         assert kitchen.held_pending == {"cover.kitchen_west"}, (
             "blinds moved in no such wave — the blind keeps waiting"
         )
@@ -8093,16 +8269,20 @@ async def test_a_waiting_hold_survives_the_restart(
 async def test_agreement_still_hands_back_through_the_night(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-149 x D-2026-115: a release that moves nothing is quiet.
+    """D-2026-149 x D-2026-115 x D-2026-152: a release that moves nothing
+    is quiet.
 
-    The calm release hushes every *move* — but where the house wants
-    exactly what the held device already reports, the hand is over
-    regardless of the hour: nothing moves, nobody is woken."""
+    The calm release hushes every *move* — and since D-2026-152 even a
+    lamp waits when the sheet has declared it loud (a clattering relay
+    is no silent class). But where the house wants exactly what the
+    held device already reports, the hand is over regardless of the
+    hour: nothing moves, nobody is woken."""
     on = async_mock_service(hass, "light", "turn_on")
     off = async_mock_service(hass, "light", "turn_off")
     raw = raw_for_test_house()
     raw["global"]["manual_release_h"] = 6
     _house_night(raw)
+    raw["areas"]["living_room"]["entities"] = {"light.lr_ceiling": {"noise": "loud"}}
     with frozen_clock("2026-06-15 23:00:00"):
         await setup_de(hass, raw)
         coord = coord_of(hass)
@@ -8114,7 +8294,9 @@ async def test_agreement_still_hands_back_through_the_night(
         living.held["light.lr_ceiling"] = dt_util.now() - timedelta(hours=7)
         living.held_seen.add("light.lr_ceiling")
         await coord.force_recompute()
-        assert living.held_pending == {"light.lr_ceiling"}
+        assert living.held_pending == {"light.lr_ceiling"}, (
+            "a lamp declared loud waits like a blind (D-2026-152)"
+        )
         # the sleeping house wants the lamp dark — and it is dark
         hass.states.async_set("light.lr_ceiling", "off")
         on.clear()

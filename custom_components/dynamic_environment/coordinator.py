@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -71,6 +71,10 @@ from .const import (
     MODE_MORNING,
     MODE_SLEEP,
     MORNING_TAIL_MIN,
+    NOISE_BY_KIND,
+    NOISE_DEFAULT,
+    NOISE_QUIET,
+    NOISE_SILENT,
     PERIODIC_TICK_MIN,
     ROLE_AMBIENT_LIGHT,
     ROLE_BLINDS,
@@ -1034,8 +1038,88 @@ class DynamicEnvironmentCoordinator:
         the house's own word — the very tick it woke on are all quiet:
         a device given back in one of these moments moves alone, and
         the household is better off letting it ride along later.
+        The whole rule is the calm release's own (D-2026-149/152): with
+        ``calm_release`` off the house never hushes a due return.
         """
+        if not self.config.global_.calm_release:
+            return False
         return self._slept_last or self.house.mode == MODE_SLEEP or rt.consideration
+
+    def _entity_noise(self, area_id: str, entity_id: str) -> str:
+        """How loud one device's return-move is (D-2026-152).
+
+        The device sheet may name a class for a single device; without
+        it the kind decides — a lamp is silent, a valve quiet, a blind
+        loud — and an unknown kind defaults to loud: unknown may not
+        mean careless.
+        """
+        area = self.config.areas.get(area_id)
+        if area is not None:
+            conf = area.entities.get(entity_id)
+            if conf is not None and conf.noise:
+                return conf.noise
+        return NOISE_BY_KIND.get(self._held_controller(entity_id), NOISE_DEFAULT)
+
+    def _room_keeps_night(self, rt: AreaRuntime) -> bool:
+        """Is the night being kept *in this room* (D-2026-152)?
+
+        A measured sleeper, a room tucked into its own night, someone
+        still sleeping there — and the house's own word for a room
+        where people live: an inhabited room in a sleeping house is a
+        bedroom, sensors or not. Transit and mixed rooms let the night
+        pass; nobody's sleep answers for them.
+        """
+        if rt.sleeping or rt.auto_night or rt.consideration:
+            return True
+        area = self.config.areas.get(rt.area_id)
+        return area is not None and area.area_class == CLASS_INHABITED
+
+    def _may_speak(self, rt: AreaRuntime, entity_id: str, now: datetime) -> bool:
+        """May this device's return be heard right now (D-2026-152)?
+
+        The classes of the night: *silent* devices (lamps) always go
+        back — a lamp at its target makes no noise. *Quiet* ones
+        (valves) go back wherever no night is kept; a room that keeps
+        its night only forfeits them to the night floor, and the
+        heating probe decides whether fetching them would actually
+        warm the room. *Loud* ones (blinds, cleaners) wait for their
+        kind's wave (D-2026-149). Callers ask inside
+        :meth:`_holds_quiet`, where something is quiet by definition.
+        """
+        noise = self._entity_noise(rt.area_id, entity_id)
+        if noise == NOISE_SILENT:
+            return True
+        if noise == NOISE_QUIET:
+            if not self._room_keeps_night(rt):
+                return True
+            if self._held_controller(entity_id) != "heating":
+                return False
+            floor = self.config.global_.night_floor
+            if rt.temperature is not None and rt.temperature < floor:
+                # room health outranks the quiet: the mould line from
+                # the energy consultations is the one noise the
+                # household outranks — but only if the automation
+                # would truly heat, not merely let a valve click
+                heating = self._controller_for(DOMAIN_HEATING)
+                return bool(heating) and heating.would_warm(
+                    self.area_view(rt.area_id, now)
+                )
+        return False
+
+    def _split_release(
+        self, rt: AreaRuntime, entities: Iterable[str], now: datetime
+    ) -> tuple[list[str], list[str]]:
+        """Sort a due return into (speak, wait) — D-2026-152's table.
+
+        With nothing quiet about the moment, everything speaks (the
+        eager hand-back of D-2026-82); otherwise each device is asked
+        what its return would cost the household.
+        """
+        ents = sorted(entities)
+        if not self._holds_quiet(rt):
+            return ents, []
+        speak = [e for e in ents if self._may_speak(rt, e, now)]
+        return speak, [e for e in ents if e not in set(speak)]
 
     def _release_holds(self, now: datetime) -> None:
         """Auto-release: after ``manual_release_h`` hours without a hand
@@ -1045,44 +1129,73 @@ class DynamicEnvironmentCoordinator:
         alone (D-2026-149): while the house is quiet the hold only
         marks itself *waiting*, and the device goes back at the next
         moment the automation moves its kind anyway, or at the next
-        mode page of the awake house. The night's controller list
-        (D-2026-143/144) retired with this rule — no domain may ride
-        alone any more, so none needs an exemption.
+        mode page of the awake house. The noise classes (D-2026-152)
+        refine which returns that spares: a lamp goes back at once, a
+        valve wherever nobody sleeps — and below the night floor even
+        a waiting valve in a sleeping room comes back on its own,
+        because a cold room outweighs one click. The night's
+        controller list (D-2026-143/144) retired long ago — the class
+        table knows every kind, so no list is needed.
 
         A decision the mode rules over, not a fact feeding them (D-2026-147):
         this pass runs *after* :meth:`_resolve_modes`, so the night it
-        honours is the one of this very tick.
+        honours is the one of this very tick. The waiting list is
+        re-asked every tick *the night lasts*: a room that stops
+        keeping its night (or cools under the floor) collects its
+        valves back without waiting for a wave — an awake house still
+        fetches waits by wave and page alone (D-2026-149).
         """
         cfg = self.config
         hours = cfg.global_.manual_release_h
-        if not hours:
-            return
-        horizon = now - timedelta(hours=hours)
+        horizon = now - timedelta(hours=hours) if hours else None
+        calm = cfg.global_.calm_release
         for rt in self.areas.values():
             if not rt.held:
                 continue
             due = sorted(
-                e
-                for e, since in rt.held.items()
-                if since <= horizon and e not in rt.held_pending
+                {
+                    e
+                    for e, since in rt.held.items()
+                    if horizon is not None and since <= horizon
+                }
+                | set(rt.held_pending)  # re-asked, see below
             )
             if not due:
                 continue
-            if self._holds_quiet(rt):
-                rt.held_pending.update(due)  # the pin stands, the hour waits
-                self._persist_manual()  # a wait must outlive a restart
-                continue
+            quiet = self._holds_quiet(rt)
+            speak, wait = [], []
             for ent in due:
-                rt.held.pop(ent, None)
-                rt.held_seen.discard(ent)
-            self._release_memory(rt.area_id, due)
-            self._persist_manual()
-            _LOGGER.debug(
-                "auto-released holds in %s after %s h: %s",
-                rt.area_id,
-                hours,
-                due,
-            )
+                if ent in rt.held_pending:
+                    # a waiting hold is re-asked only while the night
+                    # lasts (D-2026-152): a room that stops keeping its
+                    # night, or cools under the floor, collects its
+                    # valves — but an awake house still fetches waiting
+                    # holds by wave or page alone (D-2026-149). With the
+                    # calm release off, nothing keeps anything waiting
+                    if not calm or (quiet and self._may_speak(rt, ent, now)):
+                        speak.append(ent)
+                    else:
+                        wait.append(ent)
+                elif not quiet or self._may_speak(rt, ent, now):
+                    speak.append(ent)
+                else:
+                    wait.append(ent)
+            if wait:
+                rt.held_pending.update(wait)  # the pin stands, the hour waits
+            if speak:
+                for ent in speak:
+                    rt.held.pop(ent, None)
+                    rt.held_seen.discard(ent)
+                    rt.held_pending.discard(ent)
+                self._release_memory(rt.area_id, speak)
+                _LOGGER.debug(
+                    "auto-released holds in %s after %s h: %s",
+                    rt.area_id,
+                    hours,
+                    speak,
+                )
+            if speak or wait:
+                self._persist_manual()  # a wait must outlive a restart
 
     def _ride_wave(self) -> None:
         """Waiting releases join the automation's own movement (D-2026-149).
@@ -1180,19 +1293,21 @@ class DynamicEnvironmentCoordinator:
                 e for e in rt.held if e in rt.held_seen and e not in rt.held_pending
             )
             if released:
-                if self._holds_quiet(rt):
+                speak, wait = self._split_release(rt, released, now)
+                if wait:
                     # the calm release (D-2026-149): a room emptying in
                     # the quiet hands its holds to the waiting list —
-                    # they go back with the next wave, not alone
-                    rt.held_pending.update(released)
+                    # what the class table spares goes back with the
+                    # next wave, not alone
+                    rt.held_pending.update(wait)
                     self._persist_manual()
-                else:
-                    for ent in released:
+                if speak:
+                    for ent in speak:
                         rt.held.pop(ent, None)
                         rt.held_seen.discard(ent)
-                    self._release_memory(rt.area_id, released)
+                    self._release_memory(rt.area_id, speak)
                     self._persist_manual()
-                    _LOGGER.debug("released holds in %s: %s", rt.area_id, released)
+                    _LOGGER.debug("released holds in %s: %s", rt.area_id, speak)
         duration = (now - last_flip).total_seconds() / 60
         rt.presence_min = duration if occupied else None
         rt.away_min = (
@@ -1718,16 +1833,17 @@ class DynamicEnvironmentCoordinator:
                 # already released — this arm just never fires there.
                 if rt.held and rt.mode != modes_engine.MODE_MANUAL:
                     overdue = sorted(rt.held)
-                    if self._holds_quiet(rt):
+                    speak, wait = self._split_release(rt, overdue, now)
+                    if wait:
                         # the calm page (D-2026-149): a mode turning
                         # toward sleep, or the very tick the house woke
-                        # on, must not move held devices alone — they
+                        # on, must not move spared devices alone — they
                         # wait for their kind's next wave or a later
                         # page of the awake house
-                        rt.held_pending.update(overdue)
-                    else:
+                        rt.held_pending.update(wait)
+                    if speak:
                         self._hand_back(
-                            rt, overdue, f"mode {before} → {rt.mode} (D-2026-115)"
+                            rt, speak, f"mode {before} → {rt.mode} (D-2026-115)"
                         )
                 self._fire_mode_scripts(rt.mode, area.mode_scripts, st.area_id)
             self._area_mode_before[st.area_id] = rt.mode

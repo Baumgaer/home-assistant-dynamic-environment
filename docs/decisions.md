@@ -5011,3 +5011,59 @@ plan puts it. Tests: a waiting shutter below its ceiling rides the
 blinds wave home without a sound and stays at zero through the rest of
 the night; the risen sun — the next plan — opens it again; the waiting
 lamp and the restart-surviving wait keep their D-2026-149 verdicts.
+
+## D-2026-152 · A return may make no more noise than it must
+
+**Context.** The calm release (D-2026-149) hushed every return at
+night — and hushed it across the board. A valve hand-turned down for
+a fireplace evening left the living room freezing the whole night:
+the return waited for a wave that a mild night never sends, and the
+room cooled until morning, because the valve's soft click had been
+treated like a blind's grind. A lamp switched off by hand waited for
+the morning too, though a lamp at *off* makes no sound at four
+o'clock. Meanwhile the retired per-controller night list
+(D-2026-144) had at least let the valve go — the hush had traded a
+real ability away. The household's actual rule, spoken by its owner:
+*as little noise as possible — unless something matters more, like a
+warm bedroom.*
+
+**Decision.** The hush is classified per device, not per domain.
+Every kind knows its class: lamps are **silent** — they always go
+back, a lamp at its target makes no noise; valves are **quiet** —
+they go back wherever the room keeps no night (a measured sleeper, a
+room tucked in, an inhabited room in the sleeping house *keeps* the
+night); blinds, cleaners, media and any unknown kind are **loud** —
+they wait for their kind's wave or an awake page exactly as
+D-2026-149 says. The device sheet may name another class per device —
+a silent-blind motor, a relay-clicking valve. And room health never
+sleeps: a room under the global **night floor** (default 16 °C — the
+mould line from the energy consultations; old buildings may raise it)
+fetches its waiting valve back on its own, *provided* the heat ladder
+truly wants to warm it — a fetch that only lets a valve click
+without warming is not worth a fetch. The whole rule is one switch:
+*Quiet return by night* off returns every device at its due moment,
+day and night — D-2026-149's quiet is a choice, never a trap. A
+waiting hold is re-asked every tick while the night lasts (a room
+that stops keeping its night, or cools under the floor, collects its
+valves without a wave); an awake house still fetches waiting holds by
+wave and page alone (D-2026-149 intact).
+
+**Consequences.** The fireplace evening warms up again: the due valve
+returns through the night in lived rooms at once, and in the
+bedroom as soon as the room turns cold — mild nights hear nothing.
+The health exception is a heating one, and it only ever touches holds
+already due (empty, page, hour): a hand that has not yet forfeited
+the device keeps it (D-2026-32 stands), and whoever turns the heat
+down while going to bed in that same room is not woken by a valve —
+morning hands it back. The fetch exposed a real bug: heating's
+release forgot its applied-preset stamp, and the anti-thrash gate
+then swallowed the very re-assert the release exists for — a
+released valve whose preset word had not changed stayed hand-set.
+The stamp now belongs to the release; only the quiet hand-back
+(D-2026-151) keeps it, its device waits for the next plan anyway.
+Tests: the lamp and a declared-silent blind go back through the
+night without a wave, a declared-loud lamp waits like a blind yet
+agreement still ends its hand; the valve returns at night in a mixed
+room and not in a bedroom whose ladder would not heat above a raised
+night floor; the cold bedroom fetches its valve and heats; with the
+switch off even a blind comes back alone at night.
