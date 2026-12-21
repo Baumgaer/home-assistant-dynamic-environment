@@ -238,6 +238,7 @@ ROLE_TASK_LIGHT: Final = "task_light"
 ROLE_NIGHT_LIGHT: Final = "night_light"
 ROLE_PRESENCE: Final = "presence"
 ROLE_ILLUMINANCE: Final = "illuminance"
+ROLE_TEMPERATURE: Final = "temperature"
 ROLE_BLINDS: Final = "blinds"
 ROLE_WINDOW_CONTACT: Final = "window_contact"
 ROLE_DOOR_CONTACT: Final = "door_contact"
@@ -293,6 +294,12 @@ class RoleSpec:
     #: group's first-class UI (zones, openings) already owns the decision;
     #: the role survives only as a hidden override (D-2026-46).
     ui: bool = True
+    #: Perception, not action (D-2026-153): a fact role is discovered
+    #: wherever its sensor lives, no matter which controllers the room
+    #: switched on — what *is* a room interests the world model and the
+    #: dashboards even while no controller acts on it. Actor roles stay
+    #: domain-gated: the house only moves what the owner armed.
+    fact: bool = False
 
 
 ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
@@ -308,6 +315,7 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
             ("binary_sensor", "sensor"),
             ("motion", "occupancy", "presence"),
             ui=False,
+            fact=True,
         ),
         RoleSpec(
             ROLE_ILLUMINANCE,
@@ -315,6 +323,22 @@ ROLE_REGISTRY: Final[dict[str, RoleSpec]] = {
             ("sensor",),
             ("illuminance",),
             ui=False,
+            fact=True,
+        ),
+        # a room's temperature is a fact long before any valve answers
+        # for it (D-2026-153): it lights the diagnostics sensor, feeds
+        # the night floor's probe and any later heat demand — and it
+        # ignores the device-class impostors, because discovery skips
+        # entities the registry filed under a settings or diagnostic
+        # category (a motion sensor's self-reported chip temperature
+        # reports about itself, never about the room)
+        RoleSpec(
+            ROLE_TEMPERATURE,
+            (DOMAIN_HEATING,),
+            ("sensor",),
+            ("temperature",),
+            ui=False,
+            fact=True,
         ),
         RoleSpec(ROLE_BLINDS, (DOMAIN_SHADING,), ("cover",), ui=False),
         RoleSpec(

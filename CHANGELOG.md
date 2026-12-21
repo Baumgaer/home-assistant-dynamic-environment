@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Perception is unconditional; action stays a choice.** Roles that
+  only *report* — presence, illuminance and the new **room
+  temperature** — are now discovered in every room, whatever
+  controllers there are armed: every configured room reports its full
+  set of facts wherever sensors live, and the room's fact entities
+  become a dashboard- and rules-grade picture of the house. Rooms
+  without a radiator valve no longer stay silent about their own
+  temperature: the median of the room's thermometers becomes the room
+  temperature (a valve that reports keeps the lead). Hardware that
+  reports about itself — a motion sensor's chip temperature — and
+  anything filed under *no role* stay out (D-2026-153).
 - **A return makes no more noise than it must.** The calm release
   (D-2026-149) now knows device classes: lamps are *silent* and
   always return at night — a lamp at its target is no noise. Heating

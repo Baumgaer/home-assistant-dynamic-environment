@@ -295,9 +295,11 @@ Entry "Dynamic Environment"
 │        ├─ domains: { lighting: ✓, shading: ✓, heating: ✗, … }
 │        ├─ membership: discovered − excluded (multi-select)
 │        ├─ roles: main_light[], ambient_light[], task_light[], night_light[],
-│        │          presence[], illuminance[], thermostats[], speaker[] …
+│        │          presence[], illuminance[], temperature[], thermostats[], speaker[] …
 │        │          (explicit overrides — every entity in the HA area takes
-│        │          part automatically, D-2026-75)
+│        │          part automatically, D-2026-75; roles that only *report*
+│        │          — presence, illuminance, temperature — are perceived
+│        │          whatever the room's domain switches armed, D-2026-153)
 │        ├─ entities: { entity_id: { role, light_type, zone, kind,
 │        │            sleep_aid?, noise? } }   # noise: silent|quiet|loud, D-2026-152
 │        ├─ opt_out: [entity_id]  (the room's only "never touch" switch)
@@ -470,3 +472,9 @@ green from a fresh instance boot, docs examples compile against the real DSL.
 6. **Non-metric instances**: temperature semantics are °C without
     `UnitSystem` conversion — documented v1 boundary (D-2026-17); a v2
     polish item converts at the fact-ingress/intent-egress edges.
+7. **dynamic-environment-card**: a Lovelace card that builds room
+   dashboards from the world model itself — facts on top, controllers
+   below, rooms and layout managed through the Environment editor.
+   The unconditional fact perception of D-2026-153 is its foundation
+   (every room reports whatever sensors live in it); the card itself
+   is not started.

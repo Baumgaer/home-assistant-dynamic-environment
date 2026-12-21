@@ -5234,6 +5234,112 @@ async def test_auto_entities_take_part_without_any_config(
     assert occupied is not None and occupied.state == "on"
 
 
+async def test_facts_are_perceived_wherever_a_sensor_lives(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-153: perception is unconditional, action is a choice.
+
+    A room that armed only its blinds still perceives everything that
+    reports from it: motion becomes occupied, a bare thermometer
+    becomes the room temperature, the light level lands on the room's
+    fact — dashboards and rules get the whole room. The impostors stay
+    out twice over: a motion sensor's self-reported chip temperature
+    sits in the settings category, and a thermometer the owner filed
+    under “no role” keeps its reading for itself."""
+    async_mock_service(hass, "cover", "set_cover_position")
+    from homeassistant.helpers import entity_registry as entity_registry
+    from homeassistant.helpers.entity import EntityCategory
+
+    area = area_registry.async_create("Garage")
+    registry = entity_registry.async_get(hass)
+    for domain, uid, devclass, category in [
+        ("binary_sensor", "garage-motion", "motion", None),
+        ("sensor", "garage-lux", "illuminance", None),
+        ("sensor", "garage-temp", "temperature", None),
+        ("sensor", "garage-temp-2", "temperature", None),
+        ("sensor", "garage-chip-temp", "temperature", EntityCategory.CONFIG),
+        ("cover", "garage-blind", None, None),
+    ]:
+        entry = registry.async_get_or_create(
+            domain, "demo", uid, suggested_object_id=uid.replace("-", "_")
+        )
+        registry.async_update_entity(
+            entry.entity_id,
+            area_id=area.id,
+            device_class=devclass,
+            entity_category=category,
+        )
+    hass.states.async_set("binary_sensor.garage_motion", "on")
+    hass.states.async_set("sensor.garage_lux", "220")
+    hass.states.async_set("sensor.garage_temp", "19.3")
+    hass.states.async_set("sensor.garage_temp_2", "25.0")
+    hass.states.async_set("sensor.garage_chip_temp", "44.0")
+    hass.states.async_set("cover.garage_blind", "closed", {"current_position": 0})
+    raw = raw_for_test_house()
+    # presence, illuminance and temperature are consumed by none of
+    # what this room switched on — that is the whole point
+    raw["areas"]["garage"] = {
+        "class": "mixed",
+        "domains": {DOMAIN_SHADING: True},
+        # “no role” outranks even unconditional perception (D-2026-132
+        # carries over: what the owner excluded stays excluded)
+        "entities": {"sensor.garage_temp_2": {"role": "none"}},
+    }
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    garage = coord.areas["garage"]
+    await coord.force_recompute()
+    assert "binary_sensor.garage_motion" in coord.config.areas["garage"].role(
+        "presence"
+    ), "presence joins a room no light or task serves"
+    assert garage.occupied
+    assert garage.lux == 220.0
+    assert "sensor.garage_temp" in coord.config.areas["garage"].role("temperature")
+    assert "sensor.garage_temp_2" not in coord.config.areas["garage"].role(
+        "temperature"
+    )
+    assert garage.temperature == 19.3, "the chip and the excluded stay out"
+    fact = hass.states.get("sensor.dynamic_environment_garage_temperature")
+    assert fact is not None and fact.state == "19.3"
+
+
+async def test_the_valve_out_ranks_the_thermometer(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-153: where a valve answers for the room, it says the number.
+
+    The thermometer fallback only speaks when no thermostat reports —
+    the value the heating ladder throttles by must stay the one the
+    valve itself measures, sensors may decorate but not contradict."""
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    area = area_registry.async_create("living room")
+    registry = entity_registry.async_get(hass)
+    entry = registry.async_get_or_create(
+        "sensor", "demo", "lr-wall-temp", suggested_object_id="lr_wall_temp"
+    )
+    registry.async_update_entity(
+        entry.entity_id, area_id=area.id, device_class="temperature"
+    )
+    hass.states.async_set("sensor.lr_wall_temp", "17.0")
+    async_mock_service(hass, "climate", "set_temperature")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    hass.states.async_set("person.rene", "home")
+    hass.states.async_set(
+        "climate.lr_thermostat",
+        "heat",
+        {"temperature": 21.0, "current_temperature": 20.2},
+    )
+    await coord.force_recompute()
+    assert "sensor.lr_wall_temp" in coord.config.areas["living_room"].role(
+        "temperature"
+    )
+    assert coord.areas["living_room"].temperature == 20.2, (
+        "the valve the heating answers for outranks the wall's wish"
+    )
+
+
 async def test_opt_out_keeps_the_house_hands_off(
     hass: HomeAssistant, area_registry: ar.AreaRegistry
 ) -> None:

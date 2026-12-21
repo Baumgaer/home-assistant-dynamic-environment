@@ -5067,3 +5067,52 @@ agreement still ends its hand; the valve returns at night in a mixed
 room and not in a bedroom whose ladder would not heat above a raised
 night floor; the cold bedroom fetches its valve and heats; with the
 switch off even a blind comes back alone at night.
+
+## D-2026-153 · Perception is unconditional, action is a choice
+
+**Context.** The opt-out world (D-2026-74) hands every entity in a
+room to that room — but only into the roles its armed domains consume.
+A hallway running cleaning and notifications therefore knew when it
+was walked through, yet its motion sensor's brightness channel stayed
+invisible to the house, because no lamp or blind was armed there; a
+shading-only room perceived nothing at all. Temperature was worse: a
+room's temperature came from a thermostat's reported reading alone, so
+a house without radiator valves — no lamps clamped yet, no TRVs bought,
+only the Alexa thermometers standing about — kept every room's
+temperature fact `unknown`, and the night floor (D-2026-152) could
+never have anything to probe. The owner's question while planning
+room dashboards from the fact entities: pure sensor readings are
+always interesting — what *is* in a room should reach the world model
+and its reports wherever a controller was armed for it.
+
+**Decision.** Roles divide into perception and action. Fact roles —
+presence, illuminance, and the new **temperature** — join their room
+wherever the sensor lives, whatever the room's domain switches say;
+actor roles (lamps, blinds, valves, speakers, the robot) stay
+domain-gated, because what the house may *move* remains a decision the
+owner armed. A room's temperature now has two sources in a clear rank:
+a thermostat the heating answers for outranks everything, else the
+median of the room's own temperature sensors becomes the fact — the
+same number the diagnostics sensor, the rules and the night floor's
+probe read. The impostors stay out twice over: entities the registry
+filed under a settings or diagnostic category (a motion sensor's
+self-reported chip temperature, a router's CPU) never pose as the
+room's facts, and *no role* on the device sheet still outranks even
+unconditional perception (D-2026-132 carries over — what the owner
+excluded stays excluded).
+
+**Consequences.** Every configured room reports its full set of facts
+wherever sensors exist: dashboards and rules speak the integration's
+own facts instead of bare sensor ids, and the planned
+dynamic-environment-card finds its whole foundation there. Perception
+is not inert, and the decision says so openly: a shading-only room
+that now perceives presence hands back held devices when it empties —
+the behaviour the docs always promised for empty rooms; the household
+accepted it as what should already happen, and the calm release
+(D-2026-149/152) keeps any resulting movement out of the night. A
+valveless house finally knows its room temperatures — thermometers
+feed the facts today and any later heat demand. Tests: a room armed
+with nothing but its blinds perceives motion, brightness and a bare
+thermometer; the categorised chip reading and a *no role* thermometer
+stay out; where a valve reports, the valve's number outranks the
+wall's.

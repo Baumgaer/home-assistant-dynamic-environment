@@ -89,6 +89,7 @@ from .const import (
     ROLE_REGISTRY,
     ROLE_SPEAKER,
     ROLE_TASK_LIGHT,
+    ROLE_TEMPERATURE,
     ROLE_THERMOSTATS,
     TICK_DEBOUNCE_S,
     V1_DOMAINS,
@@ -479,7 +480,7 @@ class DynamicEnvironmentCoordinator:
 
         # bucket every entity whose area is a configured room, device
         # class read from the live state (the registry is only the fallback)
-        members: dict[str, dict[str, str | None]] = {}
+        members: dict[str, dict[str, tuple[str | None, bool]]] = {}
         for state in self.hass.states.async_all():
             entity_id = state.entity_id
             if entity_id.split(".", 1)[0] not in _AUTO_DOMAINS:
@@ -505,7 +506,12 @@ class DynamicEnvironmentCoordinator:
             devclass = state.attributes.get("device_class")
             if not devclass and reg_entry is not None:
                 devclass = reg_entry.device_class or reg_entry.original_device_class
-            members.setdefault(area_id, {})[entity_id] = devclass
+            # entities the registry filed under a settings or diagnostic
+            # category report about their own hardware — a motion
+            # sensor's chip temperature, a router's CPU — they may
+            # never pose as the room's facts (D-2026-153)
+            junk = reg_entry is not None and reg_entry.entity_category is not None
+            members.setdefault(area_id, {})[entity_id] = (devclass, junk)
 
         # one robot per floor (D-2026-76): the declared one wins, else the
         # first vacuum found on that floor serves it
@@ -536,7 +542,7 @@ class DynamicEnvironmentCoordinator:
             buckets: dict[str, list[str]] = {}
             windows: list[WindowConfig] = []
             owned = {w.cover for w in area.windows if w.cover}
-            for entity_id, devclass in sorted(entity_ids.items()):
+            for entity_id, (devclass, junk) in sorted(entity_ids.items()):
                 if not area.participates(entity_id):
                     continue
                 forced = area.entities.get(entity_id)
@@ -578,13 +584,22 @@ class DynamicEnvironmentCoordinator:
                         buckets.setdefault(ROLE_SPEAKER, []).append(entity_id)
                 else:
                     for role, spec in ROLE_REGISTRY.items():
-                        if (
+                        if not (
                             devclass
                             and devclass in spec.device_classes
                             and domain in spec.entity_prefixes
-                            and any(d in enabled for d in spec.domains)
                         ):
-                            buckets.setdefault(role, []).append(entity_id)
+                            continue
+                        if spec.fact:
+                            # perception is unconditional (D-2026-153):
+                            # a fact role joins its room whatever the
+                            # room's controllers were armed for — only
+                            # hardware self-reports stay out
+                            if junk:
+                                continue
+                        elif not any(d in enabled for d in spec.domains):
+                            continue  # actor roles stay a domain's choice
+                        buckets.setdefault(role, []).append(entity_id)
             # the robot belongs to the floor (D-2026-94): the floor's
             # declared robot wins, then a vacuum found in the room, then
             # the house's only robot — a one-robot home needs no floors.
@@ -1335,6 +1350,21 @@ class DynamicEnvironmentCoordinator:
             ):
                 rt.comfort_temp = target
                 self.note_learned(rt.area_id, "comfort_temp", target)
+        if rt.temperature is None:
+            # no valve answers for this room — plain thermometers still
+            # say what is (D-2026-153): the median of the room's own
+            # temperature sensors feeds the fact, the diagnostics
+            # sensor and the night floor's probe alike
+            temps = [
+                v
+                for v in (
+                    _state_float(st.get(e).state if st.get(e) else None)
+                    for e in area.role(ROLE_TEMPERATURE)
+                )
+                if v is not None
+            ]
+            if temps:
+                rt.temperature = round(median(temps), 1)
 
         rt.people_in_room = min(self.house.people_home, 2) if rt.occupied else 0
 
