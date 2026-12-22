@@ -80,6 +80,11 @@ class AreaRuntime:
     #: auto-release horizon or release_override, never by a mere
     #: "empty" reading seconds after the touch.
     held_seen: set[str] = field(default_factory=set)
+    #: holds the last hand moved *toward closed* (D-2026-157): a cover
+    #: whose hand was seen closing it. Only direction from the device's
+    #: own reports counts — an unseen or upward hand is simply absent,
+    #: and the night leaves it standing.
+    held_down: set[str] = field(default_factory=set)
     #: holds whose return fell due while the house was quiet
     #: (D-2026-149): still held — the pin stands — but the release is
     #: only waiting for a moment that moves it unobtrusively: the next

@@ -8430,6 +8430,346 @@ async def test_a_sleeping_house_defers_the_auto_release(
         assert kitchen.held_pending == set()
 
 
+async def test_an_emptied_room_gives_its_blinds_back_aloud(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-157: the hush protects sleep, not empty rooms.
+
+    Someone closes a blind halfway in the sleeping household's kitchen
+    and leaves: the room keeps no night, its emptiness is presence's
+    own proof that nobody is there to be woken — so the release speaks
+    like any ordinary hour and the night's own pass takes the cover
+    down with the others. Whoever left it could have closed it fully
+    by hand and trusted the house instead."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        kitchen = coord.areas["kitchen"]
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        await coord.force_recompute()
+        # a hand pulls the blind halfway down and the person leaves
+        hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+        hass.states.async_set(
+            "cover.kitchen_blind", "closing", {"current_position": 40}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}
+        assert kitchen.held_down == {"cover.kitchen_blind"}
+        moves.clear()
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set(), (
+            "an emptied room that keeps no night gives its blinds back at once"
+        )
+        assert any("cover.kitchen_blind" in _cover_targets(c) for c in moves), (
+            "the night's own pass closes the cover with the others"
+        )
+
+
+async def test_the_sleeping_room_keeps_quiet_when_it_empties(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-157's border: a room that keeps its night stays silent.
+
+    The bedroom may empty at dawn while the household still sleeps —
+    whoever slept there might be asleep in the next room. The night's
+    calm (D-2026-149/151) stands untouched there: the emptying hand
+    only marks itself waiting, and no cover travels."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["membership"].append("cover.lr_blind")
+    lr["roles"]["blinds"] = ["cover.lr_blind"]
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        living = coord.areas["living_room"]
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        await coord.force_recompute()
+        hass.states.async_set("cover.lr_blind", "open", {"current_position": 100})
+        hass.states.async_set("cover.lr_blind", "closing", {"current_position": 40})
+        await hass.async_block_till_done()
+        assert living.held.keys() == {"cover.lr_blind"}
+        assert living.held_down == {"cover.lr_blind"}
+        moves.clear()
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert living.held.keys() == {"cover.lr_blind"}, (
+            "the room that keeps its night hands nothing back aloud"
+        )
+        assert living.held_pending == {"cover.lr_blind"}, (
+            "the release only marks itself waiting, as the calm release knows it"
+        )
+        assert all("cover.lr_blind" not in _cover_targets(c) for c in moves), (
+            "and no blind travels around the sleepers"
+        )
+
+
+async def test_the_night_finishes_a_downward_hand(hass: HomeAssistant) -> None:
+    """D-2026-157: where emptiness is never measured, the night finishes
+    what the hand began.
+
+    A room without presence sensorry is never seen empty — its holds
+    fall due at the timer alone, and the calm release would leave a
+    half-closed blind standing open until the morning plan. The
+    household's verdict: the night may *complete* a hand that was seen
+    closing — the cover is insulation, and the completion travels with
+    the night's own pass, so it is the one loud return worth hearing."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    raw["areas"]["kitchen"]["membership"].remove("binary_sensor.kitchen_motion")
+    raw["areas"]["kitchen"]["roles"].pop("presence")
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        await coord.force_recompute()
+        kitchen = coord.areas["kitchen"]
+        # a hand pulls the blind halfway down — and nobody sees it
+        hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+        hass.states.async_set(
+            "cover.kitchen_blind", "closing", {"current_position": 40}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}
+        assert kitchen.held_down == {"cover.kitchen_blind"}, (
+            "the hand was seen closing this cover"
+        )
+        # the release window runs out during the night
+        kitchen.held["cover.kitchen_blind"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord.force_recompute()
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set(), (
+            "the night finished the hand instead of leaving it waiting"
+        )
+        assert kitchen.held_down == set()
+        closing = [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+        assert closing == [0], "and it travelled down to the night position, never up"
+
+
+async def test_an_upward_hand_outlives_the_night(hass: HomeAssistant) -> None:
+    """D-2026-157's direction: the night completes a closing hand and
+    never turns an opening one.
+
+    Whoever pulled the blind *up* at night wanted exactly that — the
+    night may not answer with the opposite travel. The hand stays
+    standing through its due moment, waits, and the house only speaks
+    again with the next plan."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    raw["areas"]["kitchen"]["membership"].remove("binary_sensor.kitchen_motion")
+    raw["areas"]["kitchen"]["roles"].pop("presence")
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        await coord.force_recompute()
+        kitchen = coord.areas["kitchen"]
+        # a hand lifts the blind up — the opposite direction
+        hass.states.async_set("cover.kitchen_blind", "closed", {"current_position": 0})
+        hass.states.async_set(
+            "cover.kitchen_blind", "opening", {"current_position": 70}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}
+        assert kitchen.held_down == set(), "an upward hand is no one's permission"
+        kitchen.held["cover.kitchen_blind"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord.force_recompute()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}, (
+            "the upward hand stands through its due moment"
+        )
+        assert kitchen.held_pending == {"cover.kitchen_blind"}
+        assert all("cover.kitchen_blind" not in _cover_targets(c) for c in moves)
+        # the night re-asks its waits — and keeps sparing this one
+        moves.clear()
+        await coord.force_recompute()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}
+
+
+async def test_the_night_never_opens_a_cover(hass: HomeAssistant) -> None:
+    """D-2026-157's invariant: the completion only travels down.
+
+    A hand that closed the blind *deeper* than the night's own position
+    left the cover beyond what the night wants — completing the hand
+    now would mean opening it. The probe stays false, the release
+    waits, and the cover stands where the hand left it."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    raw["areas"]["kitchen"]["bounds"] = {"night_blind_position": 40.0}
+    raw["areas"]["kitchen"]["membership"].remove("binary_sensor.kitchen_motion")
+    raw["areas"]["kitchen"]["roles"].pop("presence")
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        await coord.force_recompute()
+        kitchen = coord.areas["kitchen"]
+        # a hand closes the blind to 80 degrees — deeper than the
+        # kitchen's night position of 40
+        hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+        hass.states.async_set(
+            "cover.kitchen_blind", "closing", {"current_position": 20}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held_down == {"cover.kitchen_blind"}
+        kitchen.held["cover.kitchen_blind"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord.force_recompute()
+        assert kitchen.held.keys() == {"cover.kitchen_blind"}, (
+            "completing this hand would open — the night spares it"
+        )
+        assert kitchen.held_pending == {"cover.kitchen_blind"}
+        assert all("cover.kitchen_blind" not in _cover_targets(c) for c in moves)
+
+
+async def test_a_venting_window_keeps_the_hand(hass: HomeAssistant) -> None:
+    """D-2026-157 x D-2026-37: over an open window no blind falls.
+
+    The night's completion is economy, not a command of its own —
+    while the vent owns the room's covers, the probe says no and the
+    night never closes the held cover. What the vent's own pin wave
+    does afterwards is the existing calm hand-back (D-2026-151): the
+    cover goes back where the hand left it, and the vent takes it from
+    there — a falling blind would fight the ventilation the contacts
+    asked for."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    raw["areas"]["kitchen"]["membership"].remove("binary_sensor.kitchen_motion")
+    raw["areas"]["kitchen"]["roles"].pop("presence")
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        hass.states.async_set("binary_sensor.kitchen_window", "on")
+        await coord.force_recompute()
+        kitchen = coord.areas["kitchen"]
+        hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+        hass.states.async_set(
+            "cover.kitchen_blind", "closing", {"current_position": 40}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held_down == {"cover.kitchen_blind"}
+        kitchen.held["cover.kitchen_blind"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord.force_recompute()
+        closing = [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+        assert closing == [], "the night commanded nothing to fall over the open window"
+        assert kitchen.held.keys() == set() and kitchen.held_pending == set(), (
+            "the vent's own pin wave carries the hand home quietly (D-2026-151)"
+        )
+
+
+async def test_the_hand_direction_survives_the_restart(hass: HomeAssistant) -> None:
+    """D-2026-157 x D-2026-53: a wait outlives the boot, its direction
+    with it.
+
+    The night that finishes a downward hand must know which way the
+    hand turned even after Home Assistant slept through it — the
+    direction rides in the manual store beside its hold, and a restored
+    closing hand is still completed, not spared."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["manual_release_h"] = 6
+    _house_night(raw)
+    raw["areas"]["kitchen"]["membership"].remove("binary_sensor.kitchen_motion")
+    raw["areas"]["kitchen"]["roles"].pop("presence")
+    with frozen_clock("2026-06-15 23:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        entry = coord.entry
+        hass.states.async_set("person.rene", "home")
+        coord.async_set_select("living_room", "Sleep")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "sun.sun", "below_horizon", {"azimuth": 320.0, "elevation": -20.0}
+        )
+        await coord.force_recompute()
+        kitchen = coord.areas["kitchen"]
+        hass.states.async_set("cover.kitchen_blind", "open", {"current_position": 100})
+        hass.states.async_set(
+            "cover.kitchen_blind", "closing", {"current_position": 40}
+        )
+        await hass.async_block_till_done()
+        assert kitchen.held_down == {"cover.kitchen_blind"}
+        await hass.async_block_till_done()  # let the manual store flush
+
+        # "restart": fresh coordinators, same entry data
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coord2 = coord_of(hass)
+        kitchen2 = coord2.areas["kitchen"]
+        assert kitchen2.held.keys() == {"cover.kitchen_blind"}
+        assert kitchen2.held_down == {"cover.kitchen_blind"}, (
+            "the direction of the hand survives the boot with its hold"
+        )
+        await coord2.force_recompute()
+        kitchen2.held["cover.kitchen_blind"] = dt_util.now() - timedelta(hours=7)
+        moves.clear()
+        await coord2.force_recompute()
+        assert kitchen2.held.keys() == set() and kitchen2.held_pending == set(), (
+            "and the woken night still finishes the hand it was told about"
+        )
+        assert any("cover.kitchen_blind" in _cover_targets(c) for c in moves)
+
+
 async def test_a_waiting_hold_rides_its_own_kind(hass: HomeAssistant) -> None:
     """D-2026-149 x D-2026-152: the wave decides, kind by kind — and
     only for kinds that can be heard.

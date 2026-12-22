@@ -5232,3 +5232,60 @@ own. Group churn is bounded: the extra sync rides an already-debounced
 tick and only the registries changing can start it. Tests: a lamp
 whose state and room appear only after setup blooms its room's group
 on the next tick, and is swept away again when it leaves the room.
+
+## D-2026-157 · The emptied room speaks; the night finishes a downward hand
+
+**Context.** The calm release (D-2026-149/151/152) kept a due return
+from moving a device alone — for blinds that made it fully silent: a
+hand that stopped a blind halfway down in the sleeping house was handed
+back unheard, the cover stood open all night, and the household
+noticed it could not trust the house with its own economy. A closed
+blind is insulation, and the night is the cold hour. The household's
+verdict came in three parts: the bedrooms keep the calm exactly as it
+is — the hush exists for their sleep. Everywhere else, the moment the
+room *empties*, the release should still happen — whoever left a blind
+half-closed could have closed it by hand and trusted the house
+instead. And a room without presence sensorry, whose emptiness is
+never seen, should be trusted to the house too: there the night may
+finish what the hand began.
+
+**Decision.** Two exceptions to the night's hush, and the gate they
+pass through is the existing one — a room that *keeps its night*
+(measured sleepers, its own night, an inhabited room in a sleeping
+house, D-2026-152) keeps the calm untouched. *The emptied room
+speaks:* presence having seen the room empty releases its confirmed
+shading holds as an ordinary hour does — no silence, no waiting —
+the room's emptiness is presence's own proof that nobody there is to
+be woken. *The night finishes a downward hand:* where a hold falls
+due in a room whose emptiness nobody measures, and the hand was seen
+closing its cover, the house asks the night's own oracle — the verdict
+the blackout pass and the agreement probe already share (D-2026-115) —
+and when the night wants the cover closed and the cover stands more
+open than the night position, the release speaks: the cover returns
+to the house and the night's own pass closes it together with all the
+others, so the completion is never a lone errand. The hand's direction
+comes from the cover's own reports (number first, direction word
+while travelling) and is stored beside the hold (D-2026-53's store
+carries it across restarts). Three rules bind both exceptions: the
+night **never opens** — a finishing hand travels down only, and a hand
+that closed deeper than the night's own position stands untouched;
+**never over an open window** — the vent owns the covers (D-2026-37);
+**never on an unseen or upward hand** — a hand pulled up wanted
+exactly that, and a restored hand without a saved direction is nobody's
+permission (unknown may not mean careless). No new setting: a closed
+blind is never colder than an open one, so no sensor gates the rule.
+
+**Consequences.** Daylight behaviour is untouched — an awake release
+already re-asserted in both directions (D-2026-82). The upward hand
+survives the night until the morning plan, exactly as before, and the
+quiet wave-riding hand-back (D-2026-151) stays the lot for everything
+the two rules do not release. Direction is one set stored beside the
+holds; stores written before this decision name no direction, and old
+stores simply leave hands standing. The living-room blind that someone
+"just pulled down a bit" now closes itself with the night it was left
+for, while the bedroom's careful position stays precisely where the
+hand put it. Tests: an emptied room closes its blind with the night;
+an emptied bedroom keeps quiet; the night finishes a downward hand in
+a sensorless room and travels to the night position, never beyond it;
+an upward hand outlives the night; a deeper hand is never opened; an
+open window stops the completion; the direction survives the restart.

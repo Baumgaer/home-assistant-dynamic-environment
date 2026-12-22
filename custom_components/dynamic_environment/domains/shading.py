@@ -367,6 +367,69 @@ class ShadingController(DomainController):
                 mem = self._shade[cover] = _ShadeMove()
             mem.assert_next = True
 
+    # ------------------------------------------------- the night's completing hand
+    def hand_down(self, old_state: Any, new_state: Any) -> bool:
+        """Did this cover's own reports move it *toward closed*?
+
+        A hand on a cover arrives as the cover's own state change, and
+        whether it closed the cover depends on how the device counts
+        (D-2026-66) — the same table every command is addressed in.
+        Where positions speak they decide; while a cover is still
+        travelling its direction word does. Nothing to compare, nothing
+        seen: that hand is no one's direction, and the night will not
+        act in its name (D-2026-157).
+        """
+        if old_state is None or new_state is None:
+            return False
+        from_open = self._counts_from_open(new_state.entity_id)
+        old_p = (getattr(old_state, "attributes", None) or {}).get("current_position")
+        new_p = (getattr(new_state, "attributes", None) or {}).get("current_position")
+
+        def reported(value: Any) -> bool:
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+        if reported(old_p) and reported(new_p) and new_p != old_p:
+            # the number is the travel: it decides in the device's
+            # own counting direction
+            return new_p > old_p if from_open else new_p < old_p
+        # equal numbers (or none): the direction word is the travel —
+        # a cover reporting *closing* under a hand was closed by it
+        return new_state.state == "closing"
+
+    def night_pulls(self, view: AreaView, entity_id: str) -> bool:
+        """May the night complete a downward hand on this cover (D-2026-157)?
+
+        The question is the night's own, asked with the night's own
+        oracle: the room's rhythm must currently *want closed* (the same
+        verdict the blackout pass and the agreement probe share,
+        D-2026-115), the cover must stand more open than that closing
+        position — so the completion can only travel down, never open
+        a thing — and no vent may own the cover (D-2026-37: over an
+        open window no blind falls). A cover that reports no position
+        is not moved on a guess: unknown may not mean careless.
+        """
+        house = self._house
+        if house is None or house.elevation is None or view.manual or view.override:
+            return False
+        if self._vent.get(view.area_id):
+            return False
+        if entity_id not in self.role(view.area_id, ROLE_BLINDS):
+            return False
+        target = self._hard_limit(entity_id, int(view.bound("night_blind_position")))
+        if target <= 0:
+            return False  # blackout disabled — the night wants nothing
+        want, _ = self._night_decision(view, house)
+        if want is not True:
+            return False
+        state = self.coord.hass.states.get(entity_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return False
+        pos = (getattr(state, "attributes", None) or {}).get("current_position")
+        if not isinstance(pos, (int, float)) or isinstance(pos, bool):
+            return False
+        closing = pos if self._counts_from_open(entity_id) else 100 - pos
+        return closing < target
+
     # ------------------------------------------------------------ agreement
     def held_agreements(self, view: AreaView) -> list[str]:
         """Held covers the house currently wants exactly as they stand go

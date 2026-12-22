@@ -6,6 +6,17 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **The night may finish a half-closed blind.** When a room empties,
+  its blinds now go back to the automation *aloud* and the night's own
+  pass closes them — even in a house that is already asleep: an empty
+  room wakes nobody, and whoever left the blind half down trusted the
+  house to finish it. Rooms whose emptiness no sensor can see get the
+  same trust at their release hour: a blind last seen travelling *down*
+  is finished downward when the night wants it closed anyway. Three
+  bounds: the night never opens a blind, never closes one over an open
+  window, and never turns a hand that pulled the blind up — and rooms
+  that keep their night (bedrooms) stay exactly as quiet as before
+  (D-2026-157).
 - **Groups now follow the house live.** A group is created the moment
   its first device appears in a room and retired the moment its last
   one leaves — no reload, no controller switch to flip first. A lamp

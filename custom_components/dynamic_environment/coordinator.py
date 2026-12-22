@@ -73,6 +73,7 @@ from .const import (
     MORNING_TAIL_MIN,
     NOISE_BY_KIND,
     NOISE_DEFAULT,
+    NOISE_LOUD,
     NOISE_QUIET,
     NOISE_SILENT,
     PERIODIC_TICK_MIN,
@@ -908,6 +909,16 @@ class DynamicEnvironmentCoordinator:
             ):
                 rt = self.areas[area_id]
                 is_new = entity_id not in rt.held
+                if self._held_controller(entity_id) == "shading":
+                    # which way did this hand turn the cover (D-2026-157)?
+                    # only the device's own reports decide — the last
+                    # hand on it names the direction, repeated fiddling
+                    # re-names it like the timer restarts
+                    shading = self._controller_for(DOMAIN_SHADING)
+                    if shading and shading.hand_down(old, event.data.get("new_state")):
+                        rt.held_down.add(entity_id)
+                    else:
+                        rt.held_down.discard(entity_id)
                 # a hand on the device voids whatever the house wanted
                 # from it (D-2026-68) — the ledger stays silent until the
                 # next command re-stamps it
@@ -1116,7 +1127,9 @@ class DynamicEnvironmentCoordinator:
         area = self.config.areas.get(rt.area_id)
         return area is not None and area.area_class == CLASS_INHABITED
 
-    def _may_speak(self, rt: AreaRuntime, entity_id: str, now: datetime) -> bool:
+    def _may_speak(
+        self, rt: AreaRuntime, entity_id: str, now: datetime, *, left: bool = False
+    ) -> bool:
         """May this device's return be heard right now (D-2026-152)?
 
         The classes of the night: *silent* devices (lamps) always go
@@ -1125,8 +1138,16 @@ class DynamicEnvironmentCoordinator:
         its night only forfeits them to the night floor, and the
         heating probe decides whether fetching them would actually
         warm the room. *Loud* ones (blinds, cleaners) wait for their
-        kind's wave (D-2026-149). Callers ask inside
-        :meth:`_holds_quiet`, where something is quiet by definition.
+        kind's wave (D-2026-149) — with two exceptions the household
+        named (D-2026-157): a cover of a room that just proved itself
+        **empty** and keeps no night returns like any ordinary hour
+        (whoever left it could have closed it by hand and trusted the
+        house instead), and a hand *seen closing* a cover of a room
+        whose emptiness nobody measures may be **finished** by the
+        night itself — down only, together with the night's own pass,
+        never opening, never in a room that keeps its night.
+        Callers ask inside :meth:`_holds_quiet`, where something is
+        quiet by definition.
         """
         noise = self._entity_noise(rt.area_id, entity_id)
         if noise == NOISE_SILENT:
@@ -1146,21 +1167,45 @@ class DynamicEnvironmentCoordinator:
                 return bool(heating) and heating.would_warm(
                     self.area_view(rt.area_id, now)
                 )
+        elif (
+            noise == NOISE_LOUD
+            and self._held_controller(entity_id) == "shading"
+            and not self._room_keeps_night(rt)
+        ):
+            # the hush of the night protects sleep, not empty rooms
+            # and not the house's own economy (D-2026-157) — rooms
+            # that keep their night keep this calm untouched
+            if left:
+                return True  # the room just proved itself empty
+            if entity_id in rt.held_down:
+                # the night may finish a hand that was already
+                # closing this cover — if the night truly pulls
+                shading = self._controller_for(DOMAIN_SHADING)
+                return bool(shading) and shading.night_pulls(
+                    self.area_view(rt.area_id, now), entity_id
+                )
         return False
 
     def _split_release(
-        self, rt: AreaRuntime, entities: Iterable[str], now: datetime
+        self,
+        rt: AreaRuntime,
+        entities: Iterable[str],
+        now: datetime,
+        *,
+        left: bool = False,
     ) -> tuple[list[str], list[str]]:
         """Sort a due return into (speak, wait) — D-2026-152's table.
 
         With nothing quiet about the moment, everything speaks (the
         eager hand-back of D-2026-82); otherwise each device is asked
-        what its return would cost the household.
+        what its return would cost the household. ``left`` says the
+        room just emptied itself — presence's own proof that nobody
+        is there to be woken (D-2026-157).
         """
         ents = sorted(entities)
         if not self._holds_quiet(rt):
             return ents, []
-        speak = [e for e in ents if self._may_speak(rt, e, now)]
+        speak = [e for e in ents if self._may_speak(rt, e, now, left=left)]
         return speak, [e for e in ents if e not in set(speak)]
 
     def _release_holds(self, now: datetime) -> None:
@@ -1229,6 +1274,7 @@ class DynamicEnvironmentCoordinator:
                     rt.held.pop(ent, None)
                     rt.held_seen.discard(ent)
                     rt.held_pending.discard(ent)
+                    rt.held_down.discard(ent)
                 self._release_memory(rt.area_id, speak)
                 _LOGGER.debug(
                     "auto-released holds in %s after %s h: %s",
@@ -1262,6 +1308,7 @@ class DynamicEnvironmentCoordinator:
                 rt.held.pop(ent, None)
                 rt.held_pending.discard(ent)
                 rt.held_seen.discard(ent)
+                rt.held_down.discard(ent)
             if riding:
                 self._release_memory(rt.area_id, riding, quietly=True)
                 self._persist_manual()
@@ -1335,18 +1382,21 @@ class DynamicEnvironmentCoordinator:
                 e for e in rt.held if e in rt.held_seen and e not in rt.held_pending
             )
             if released:
-                speak, wait = self._split_release(rt, released, now)
+                speak, wait = self._split_release(rt, released, now, left=True)
                 if wait:
                     # the calm release (D-2026-149): a room emptying in
                     # the quiet hands its holds to the waiting list —
                     # what the class table spares goes back with the
-                    # next wave, not alone
+                    # next wave, not alone; a room that keeps no night
+                    # however speaks here (D-2026-157), its emptiness
+                    # is the proof the hush exists to protect nobody
                     rt.held_pending.update(wait)
                     self._persist_manual()
                 if speak:
                     for ent in speak:
                         rt.held.pop(ent, None)
                         rt.held_seen.discard(ent)
+                        rt.held_down.discard(ent)
                     self._release_memory(rt.area_id, speak)
                     self._persist_manual()
                     _LOGGER.debug("released holds in %s: %s", rt.area_id, speak)
@@ -2572,6 +2622,7 @@ class DynamicEnvironmentCoordinator:
         if rt is not None:
             rt.override_until = None
             rt.held.clear()
+            rt.held_down.clear()
             rt.held_pending.clear()
             self._persist_manual()
 
@@ -2603,6 +2654,7 @@ class DynamicEnvironmentCoordinator:
                 released_by_area[aid] = sorted(rt.held)
                 rt.held.clear()
                 rt.held_seen.clear()
+                rt.held_down.clear()
                 rt.held_pending.clear()  # a human's word needs no wave
                 if area_id is not None:
                     rt.override_until = None
@@ -2612,6 +2664,7 @@ class DynamicEnvironmentCoordinator:
                         rt.held.pop(ent)
                         rt.held_seen.discard(ent)
                         rt.held_pending.discard(ent)
+                        rt.held_down.discard(ent)
                         released_by_area.setdefault(aid, []).append(ent)
         if released_by_area:
             for aid, entity_ids in released_by_area.items():
@@ -2634,6 +2687,7 @@ class DynamicEnvironmentCoordinator:
             rt.held.pop(ent, None)
             rt.held_seen.discard(ent)
             rt.held_pending.discard(ent)
+            rt.held_down.discard(ent)
         self._release_memory(rt.area_id, entity_ids)
         self._persist_manual()
         _LOGGER.debug("handed back in %s — %s: %s", rt.area_id, why, entity_ids)
@@ -2705,6 +2759,14 @@ class DynamicEnvironmentCoordinator:
                 aid: sorted(rt.held_pending)
                 for aid, rt in self.areas.items()
                 if rt.held_pending
+            },
+            # which held cover the last hand was seen closing
+            # (D-2026-157) — the night finishes those hands across a
+            # restart too, so a wait outlives the boot that ends it
+            "holds_down": {
+                aid: sorted(rt.held_down & set(rt.held))
+                for aid, rt in self.areas.items()
+                if rt.held_down
             },
             "house_mode": self.house.select_value,
             "area_modes": {aid: rt.select_value for aid, rt in self.areas.items()},
@@ -2812,6 +2874,14 @@ class DynamicEnvironmentCoordinator:
             if rt is None or not isinstance(ents, list):
                 continue
             rt.held_pending.update(e for e in ents if e in rt.held)
+        # the direction of a saved hand (D-2026-157) survives with its
+        # hold — but only for holds that themselves survived the
+        # staleness rules above; a restored hold without a saved
+        # direction is no one's direction, and the night spares it
+        for aid, ents in (data.get("holds_down") or {}).items():
+            rt = self.areas.get(aid)
+            if rt is not None and isinstance(ents, list):
+                rt.held_down = {e for e in ents if isinstance(e, str) and e in rt.held}
         for aid, val in (data.get("area_modes") or {}).items():
             area = cfg.areas.get(aid)
             rt = self.areas.get(aid)
