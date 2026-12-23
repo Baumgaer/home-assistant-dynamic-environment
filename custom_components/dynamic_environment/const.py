@@ -669,6 +669,20 @@ NOISE_BY_KIND: Final[dict[str, str]] = {
     "shading": NOISE_LOUD,
 }
 
+# Winter sun economy (D-2026-158): a heated room is paid by the sun in
+# winter and robbed by it in summer — the shading path answers to the
+# heat. The weather entity's outdoor temperature is the season sensor
+# (no calendar), and the sun's elevation tells glare (low, at eye
+# level) from mere brightness (high, floods without blinding).
+#: below this outdoor temperature the house counts as heating season
+HEAT_SEASON_OUTDOOR_C: Final = 15.0
+#: a room at least this far above its ladder's target has no use for
+#: free sun heat anymore — the shading path may close against the sun
+OVERHEAT_MARGIN_K: Final = 0.5
+#: at this elevation or lower the sun sits at eye level — for an
+#: occupied room it blinds, and blinding outranks the heating economy
+GLARE_MAX_ELEVATION: Final = 30.0
+
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.
 #: Urgency ladder. ``nie`` sits above every urgency so a closed channel can

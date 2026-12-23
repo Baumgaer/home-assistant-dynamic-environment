@@ -41,7 +41,10 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from ..const import (
+    DOMAIN_HEATING,
     DOMAIN_SHADING,
+    GLARE_MAX_ELEVATION,
+    HEAT_SEASON_OUTDOOR_C,
     MODE_ACTIVE,
     MODE_FILM,
     MODE_MORNING,
@@ -509,6 +512,30 @@ class ShadingController(DomainController):
         return out
 
     # ------------------------------------------------------------ auto path
+    def _sun_is_money(self, view: AreaView, house: HouseView) -> bool:
+        """Does the sun earn more as heat than as shade right now
+        (D-2026-158)?
+
+        Three facts decide. The room heats itself — a room without
+        the heating domain wants no heat and shades as ever. The
+        outdoor temperature says heating season — the weather entity
+        is the season sensor, and a house without one knows no winter
+        and shades as today. And the room itself has not overheated:
+        the heating ladder knows its target, and a room that has
+        climbed past the margin needs no free heat — that is the
+        summer path returning inside a winter day.
+        """
+        area = self.coord.config.areas[view.area_id]
+        if not area.domain_enabled(DOMAIN_HEATING):
+            return False
+        if (
+            house.outdoor_temperature is None
+            or house.outdoor_temperature >= HEAT_SEASON_OUTDOOR_C
+        ):
+            return False
+        heating = self.coord._controller_for(DOMAIN_HEATING)
+        return not (heating is not None and heating.too_warm(view))
+
     def _sun_targets(
         self, view: AreaView, house: HouseView
     ) -> dict[str, tuple[int, bool, bool]]:
@@ -516,11 +543,27 @@ class ShadingController(DomainController):
         window, held covers included (D-2026-115: the house's wish does
         not stop existing because a hand is answering it).
 
+        The winter economy (D-2026-158) rides along: where the room
+        wants the sun as heat, every hit's demand is zeroed — the
+        flags keep reporting the sun honestly, only the wish goes
+        silent — unless the low sun blinds an occupied room (the
+        sector the sun hits is the sector that blinds) or the room
+        has overheated.
+
         cover → (most-closed wanted position, sun hits, could hit
         weather-permitting, was sunlit via any window).
         """
         area = self.coord.config.areas[view.area_id]
         factor = self._brightness_factor(view, house)
+        # the winter economy (D-2026-158): where the room wants the sun
+        # as heat, the sun path stands down — unless the low sun blinds
+        # a person or the room has simply overheated
+        winter = self._sun_is_money(view, house)
+        glare = (
+            view.occupied
+            and house.elevation is not None
+            and house.elevation <= GLARE_MAX_ELEVATION
+        )
         targets: dict[str, tuple[int, bool, bool]] = {}
         for window in area.all_windows():
             if window.cover is None:
@@ -541,6 +584,8 @@ class ShadingController(DomainController):
                     window.pos_min, min(float(round(factor * base)), window.pos_max)
                 )
                 value = int(value)
+                if winter and not glare:
+                    value = 0  # the sun is heating this room, not shading it
             else:
                 value = 0
             # one cover behind several windows → the most closed wins
@@ -563,7 +608,8 @@ class ShadingController(DomainController):
         targets = self._sun_targets(view, house)
         self.note(
             view.area_id,
-            f"sun: closing demand {factor:.2f} (sky {house.weather_state})",
+            f"sun: closing demand {factor:.2f} (sky {house.weather_state})"
+            + (" — winter: the sun heats" if self._sun_is_money(view, house) else ""),
             sun={
                 cover: {"want": value, "hit": hit, "geo": geo}
                 for cover, (value, hit, geo) in targets.items()

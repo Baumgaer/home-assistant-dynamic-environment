@@ -5289,3 +5289,59 @@ an emptied bedroom keeps quiet; the night finishes a downward hand in
 a sensorless room and travels to the night position, never beyond it;
 an upward hand outlives the night; a deeper hand is never opened; an
 open window stops the completion; the direction survives the restart.
+
+## D-2026-158 · The winter sun heats — the shade path answers to the heat
+
+**Context.** The sun path shaded whatever the sector and the lux
+demanded, all year round. In winter that is economically backwards:
+a room that is heating pays for every closed blind, because the sun
+through the glass is free warmth and the shading stands right in
+front of it. The household named both sides: in summer shading is
+right, in winter the light should come in — and it also named the
+human side, the low winter sun that floods a bright cold room and
+blinds the person standing in it. Warmth, comfort and sight must not
+be argued with a calendar, and no new setting may be needed for any
+of it.
+
+**Decision.** One economy gate in the sun path's demand, decided by
+three facts the house already measures. *The room must want heat* —
+only rooms with the heating domain have an economy to protect; a room
+without it shades as ever. *The weather entity's outdoor temperature
+is the season sensor* — below the heating-season line the house counts
+as winter, and a house without the witness knows no winter and shades
+as today (unknown may not mean carelessly baking a summer room). *The
+room itself must not have overheated* — the heating ladder knows its
+target, and a room that has climbed past the overheat margin earns
+nothing more from sun: the summer path returns inside the winter day,
+and this is also the self-regulation — shade, room cools, valve opens,
+shading stands down again. When the gate says *the sun is money*, the
+closing demand is zeroed: the sun path's own anti-thrash memory
+releases what it closed itself, so the blinds rise for the free heat.
+Two exceptions outrank the economy. **Glare:** low sun (at eye level
+by elevation, not by lux — the sun's own height separates blinding
+from mere brightness) on a sunny hit into an *occupied* room shades
+normally, and it is sector-local for free: the window the sun hits is
+the window that blinds, the rest of the house keeps heating; when the
+person leaves, the economy lets the blind rise again — blinding needs
+a witness. **Overheat** (above) simply lets the ordinary path run.
+Daylight falls out as a byproduct: the bright winter living room stops
+turning into a cave at the first 900 lx. Untouched stand the night
+rhythm and blackout, the vent guard, Manual, rules and holds — and
+D-2026-157 still closes the room's blinds when the night itself comes:
+*let it in by day, shut it in by night* is one doctrine in two
+decisions.
+
+**Consequences.** Three code constants (season line 15 °C, overheat
+margin 0.5 K, glare line 30°), no settings, no new sensors, no
+calendar. The weather entity becomes load-bearing for shading economy
+— a house without one keeps exactly yesterday's behaviour. Rooms with
+blinds but no window sectors cannot localise glare and therefore never
+get the glare exception — economy alone applies there, honest rather
+than guessed. The agreement probe shares the gate through the shared
+target computation, so a hand that left a winter blind shaded stands
+(want 0 disagrees), and one that left it open agrees unseen. Tests:
+the same low sun shades at 22 °C outdoors and heats at 5 °C; an
+occupied room is shielded from the blinding winter sun and releases it
+when the person leaves; an overheated room shades in January; a sky
+without a temperature shades as ever; the diagnostics keep reporting
+the hit honestly with the winter wish zeroed.

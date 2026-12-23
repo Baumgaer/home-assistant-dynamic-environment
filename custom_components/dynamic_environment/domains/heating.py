@@ -25,6 +25,7 @@ from ..const import (
     MODE_HOLIDAY,
     MODE_MORNING,
     MODE_SLEEP,
+    OVERHEAT_MARGIN_K,
     ROLE_DOOR_CONTACT,
     ROLE_THERMOSTATS,
     ROLE_WINDOW_CONTACT,
@@ -280,6 +281,23 @@ class HeatingController(DomainController):
         if self._intent_sig.get(view.area_id) or self._vent_states.get(view.area_id):
             return False
         return self._target(view, self._ladder(view)) > view.temperature
+
+    def too_warm(self, view: AreaView) -> bool:
+        """Does the room sit clearly above the temperature it wants
+        (D-2026-158)?
+
+        The overheat side of the winter-sun economy: a room that has
+        climbed past its ladder's target by the margin earns nothing
+        more from sun coming in, and the shading path may close
+        against the sun again. A room that cannot prove its own
+        temperature has not overheated — there the winter sun keeps
+        its claim. Like :meth:`would_warm` the probe ignores holds.
+        """
+        if not self.role(view.area_id, ROLE_THERMOSTATS) or view.temperature is None:
+            return False
+        return view.temperature >= self._target(view, self._ladder(view)) + (
+            OVERHEAT_MARGIN_K
+        )
 
     def _ladder(self, view: AreaView) -> str:
         """The plan §6 ladder, gate chain house → class → presence.

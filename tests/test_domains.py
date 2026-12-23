@@ -60,8 +60,9 @@ def view(**kwargs) -> AreaView:
 
 
 class FakeArea:
-    def __init__(self, roles: dict[str, list[str]]) -> None:
+    def __init__(self, roles: dict[str, list[str]], domains=()) -> None:
         self._roles = roles
+        self._domains = set(domains)
         self.bounds: dict[str, float] = {}
         self.zones = {}
         self.windows = []
@@ -89,6 +90,9 @@ class FakeArea:
 
     def participates(self, entity_id: str) -> bool:
         return True
+
+    def domain_enabled(self, domain: str) -> bool:
+        return domain in self._domains
 
 
 class FakeCoord:

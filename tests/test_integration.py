@@ -30,6 +30,7 @@ from custom_components.dynamic_environment.const import (
     BOUNDS,
     DEFAULT_MANUAL_RELEASE_H,
     DOMAIN,
+    DOMAIN_HEATING,
     DOMAIN_LIGHTING,
     DOMAIN_NOTIFICATIONS,
     DOMAIN_SHADING,
@@ -3908,6 +3909,215 @@ async def test_editor_save_reapplies_the_saved_positions(hass: HomeAssistant) ->
     moves.clear()
     await coord.force_recompute()
     assert lr_moves() == []
+
+
+def _winter_kitchen(raw: dict) -> None:
+    """Kitchen with the heating domain and a weather witness (D-2026-158)."""
+    kit = raw["areas"]["kitchen"]
+    kit["domains"][DOMAIN_HEATING] = True
+    kit["membership"].append("climate.kitchen_thermostat")
+    kit["roles"]["thermostats"] = ["climate.kitchen_thermostat"]
+    raw["global"]["weather_entity"] = "weather.test_sky"
+
+
+async def test_the_winter_sun_heats_instead_of_shading(hass: HomeAssistant) -> None:
+    """D-2026-158: a heated room spends the sun, it does not hide from it.
+
+    The same bright low sun that makes a summer room shade would rob a
+    heating one of free warmth — the outdoor temperature is the season
+    witness and the heating ladder knows what the room wants. When the
+    weather turns mild the very same scene shades again: the valve, not
+    the calendar, decides the season."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _winter_kitchen(raw)
+
+    def moved_map() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                out[eid] = c.data["position"]
+        return out
+
+    with frozen_clock("2026-01-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set("sensor.lux_kitchen", "30000")
+        coord.areas["kitchen"].smoother.value = 30000.0
+        hass.states.async_set(
+            "climate.kitchen_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 18.0},
+        )
+        hass.states.async_set(
+            "weather.test_sky", "sunny", {"temperature": 5.0}
+        )  # heating season
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 15.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west", 100) == 100, (
+            "the cold room gets the sun through its west window — no shading"
+        )
+        facts = coord.areas["kitchen"].debug["shading"]["sun"]["cover.kitchen_west"]
+        assert facts == {"want": 0, "hit": True, "geo": True}, (
+            "the sun honestly hits — only the winter wish is silent"
+        )
+
+        # mild outdoors — the same low sun is a burden again: summer path
+        hass.states.async_set("weather.test_sky", "sunny", {"temperature": 22.0})
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west") == 60, (
+            "no heating season, no mercy: the sun path shades as ever"
+        )
+
+
+async def test_a_blinding_winter_sun_shades_anyway(hass: HomeAssistant) -> None:
+    """D-2026-158: a person beats the economy — where the sun hits is
+    where it blinds.
+
+    Low sun on a sunny winter noon sits at eye level. While someone
+    stands in the room, the hit sector shades despite the heating
+    economy — sector-local, because only the window the sun enters
+    blinds; through the rest of the house the sun keeps heating. When
+    the person leaves, nobody is blinded anymore and the economy takes
+    the blind back open."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _winter_kitchen(raw)
+
+    def moved_map() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                out[eid] = c.data["position"]
+        return out
+
+    with frozen_clock("2026-01-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set("sensor.lux_kitchen", "30000")
+        coord.areas["kitchen"].smoother.value = 30000.0
+        hass.states.async_set(
+            "climate.kitchen_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 18.0},
+        )
+        hass.states.async_set("weather.test_sky", "sunny", {"temperature": 5.0})
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 15.0}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        moves.clear()
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west") == 60, (
+            "the occupied room is blinded — the hit sector shades in winter"
+        )
+        # the person leaves — nobody to blind, the heat wins again
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        moves.clear()
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west") == 100, (
+            "an empty room heats itself — the blind goes back up"
+        )
+
+
+async def test_an_overheated_room_shades_in_winter(hass: HomeAssistant) -> None:
+    """D-2026-158's self-regulation: past the target by the margin the
+    sun is a burden even in January.
+
+    The winter economy reads the room, not the season alone — a room
+    that has climbed clearly above what its heating ladder wants earns
+    nothing from more sun, and the shading path returns inside the
+    winter day."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _winter_kitchen(raw)
+
+    def moved_map() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                out[eid] = c.data["position"]
+        return out
+
+    with frozen_clock("2026-01-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set("sensor.lux_kitchen", "30000")
+        coord.areas["kitchen"].smoother.value = 30000.0
+        # the room radiates 24° against a 21° comfort target
+        hass.states.async_set(
+            "climate.kitchen_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 24.0},
+        )
+        hass.states.async_set("weather.test_sky", "sunny", {"temperature": 5.0})
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 15.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west") == 60, (
+            "overheated — the winter sun is a burden here and gets shaded"
+        )
+
+
+async def test_winter_economy_needs_the_weather_witness(hass: HomeAssistant) -> None:
+    """D-2026-158 stays honest without proof: a sky that reports no
+    outdoor temperature knows no winter.
+
+    Without the season witness the house shades as it always did —
+    unknown may not mean carelessly letting a hot summer room bake."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    _winter_kitchen(raw)
+
+    def moved_map() -> dict[str, int]:
+        out: dict[str, int] = {}
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                out[eid] = c.data["position"]
+        return out
+
+    with frozen_clock("2026-01-15 12:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set("sensor.lux_kitchen", "30000")
+        coord.areas["kitchen"].smoother.value = 30000.0
+        hass.states.async_set(
+            "climate.kitchen_thermostat",
+            "heat",
+            {"temperature": 21.0, "current_temperature": 18.0},
+        )
+        hass.states.async_set("weather.test_sky", "sunny")  # no temperature
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 15.0}
+        )
+        moves.clear()
+        await coord.force_recompute()
+        moved = moved_map()
+        assert moved.get("cover.kitchen_west") == 60, (
+            "no season witness — the shading path keeps its old habits"
+        )
 
 
 async def test_shading_bounds_mirror_the_dashboard_count(hass: HomeAssistant) -> None:

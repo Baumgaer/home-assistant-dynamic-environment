@@ -6,6 +6,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **In winter the sun heats — the shading stops hiding from it.** A
+  room that is heating now gets the low winter sun through the window
+  instead of a closing blind: the free warmth is worth more than the
+  shade, and the blinds rise for it on their own. The weather entity's
+  outdoor temperature is the season (no calendar), and the room itself
+  decides: once it sits clearly above its wanted temperature, or the
+  low sun blinds someone standing in the room, shading returns —
+  sector-local, only the blinded window closes, the rest keeps heating
+  — and when the room empties or mild weather arrives, everything
+  behaves as it always did. Nights are untouched: the night still
+  closes the blinds (D-2026-157). Let it in by day, shut it in by
+  night (D-2026-158).
 - **The night may finish a half-closed blind.** When a room empties,
   its blinds now go back to the automation *aloud* and the night's own
   pass closes them — even in a house that is already asleep: an empty
