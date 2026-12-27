@@ -120,15 +120,16 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
-- **Saving settings stopped fighting the blinds.** A plain *Save
-  changes* click moved the blinds although nothing had been edited:
-  fully open they came down a bit, shading ones flew fully up and back
-  again. The save's show-the-configuration pass (D-2026-99) let the
-  night rhythm re-travel its daytime *open* over a shade the sun was
-  holding right then — and the sun path answered in the same tick.
-  During a save the shade belongs to the sun: the night never re-
-  travels its idle open over it, while genuine decision changes still
-  show their effect at once (D-2026-162).
+- **Saving settings no longer re-travels the night's open.** A plain
+  *Save changes* click moved the blinds although nothing had been
+  edited: fully open they came down a bit, shading ones flew fully up
+  and back, and a blind let down by hand rose on its own. The save's
+  show-the-configuration pass (D-2026-99) had the night rhythm re-
+  travel its open latch over whatever stood under it — the sun path
+  answered a shade in the same tick, and a hand position simply went
+  up. A save now re-travels closes (a freshly saved night position
+  shows at once, as ever); open positions belong to the sun and to the
+  hand (D-2026-162).
 - **The partly cloudy switch moved under the room's blinds.** It now
   sits right below the list of covers whose shading it softens, not
   above it (follow-up to D-2026-160).

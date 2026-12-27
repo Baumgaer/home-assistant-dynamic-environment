@@ -9799,18 +9799,20 @@ async def test_the_collective_night_stays_off_when_switched_off(
         assert coord.house.mode != "Sleep"
 
 
-async def test_editor_save_never_refights_the_sun_shade(
+async def test_editor_save_never_retravels_the_nights_open(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-162: saving must not re-open the shade the sun is holding.
+    """D-2026-162: saving never re-travels the blackout's idle open.
 
     The user could toggle the living room blinds with every plain
     ``Save changes`` click: fully open they came down a bit, half down
     they flew fully up — although nothing had been edited. The save's
-    re-assert pass (D-2026-99) made the blackout re-travel its morning
-    opening over the sun path's live shade; a plain HA restart, which
-    never arms that pass, set everything correctly. Saving re-asserts
-    the sun's shade — it never re-travels the blackout's open over it."""
+    re-assert pass (D-2026-99) made the blackout re-travel its open
+    latch over whatever stood under it: the sun path's live shade
+    answered in the same tick, and a position the hand left simply
+    went up. A plain HA restart, which never arms that pass, set
+    everything correctly. Saving re-asserts closes — opens belong to
+    the sun path's own line and to the hand's respect."""
     from sample_config import raw_for_test_house
 
     from custom_components.dynamic_environment import editor
@@ -9837,7 +9839,14 @@ async def test_editor_save_never_refights_the_sun_shade(
     assert 80 in west_positions(), "the hedged sky shades the opted-in room"
     # the blind physically arrives at its shade
     hass.states.async_set(cover, "open", {"current_position": 80})
+    # and the room's blinds-role blind sits half down by hand — no sun
+    # demand anywhere, only the night's open latch under it
+    hand = "cover.kitchen_blind"
+    hass.states.async_set(hand, "open", {"current_position": 45})
     await hass.async_block_till_done()
+
+    def hand_positions() -> list[int]:
+        return [c.data["position"] for c in moves if c.data["entity_id"] == [hand]]
 
     for rnd in (1, 2):
         # exactly what the editor's ``Save changes`` does — reload plus
@@ -9852,4 +9861,8 @@ async def test_editor_save_never_refights_the_sun_shade(
         assert 0 not in west_positions() and 100 not in west_positions(), (
             f"save round {rnd} re-travelled the blackout's open over the "
             "sun's shade — the toggle of the live house"
+        )
+        assert hand_positions() == [], (
+            f"save round {rnd} re-travelled the blackout's open over a "
+            "position the hand left"
         )

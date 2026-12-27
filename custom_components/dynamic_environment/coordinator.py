@@ -808,10 +808,14 @@ class DynamicEnvironmentCoordinator:
     def request_reapply(self) -> None:
         """Show the household what its saved configuration means now
         (D-2026-99): every controller forgets what it last sent and the
-        shading blackout re-positions even latched decisions — the next
-        tick then re-asserts the current targets instead of waiting for
-        the next event to notice the change. Manual holds and venting
-        keep their say; only the automation's own re-assertion is armed.
+        shading blackout re-travels its latched *closes* — a freshly
+        saved night position shows at once. Latched opens never
+        re-travel (D-2026-162): by day the cover's place is no longer
+        the night's business, and the sun path re-asserts its own
+        target on its line. The next tick then re-asserts the current
+        targets instead of waiting for the next event to notice the
+        change. Manual holds and venting keep their say; only the
+        automation's own re-assertion is armed.
         """
         for controller in self.controllers:
             controller.reassert()
