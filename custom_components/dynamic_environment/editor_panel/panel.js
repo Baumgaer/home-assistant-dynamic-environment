@@ -4604,6 +4604,40 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
       }
+      // the shading's sky witness (D-2026-160): a daytime comfort value,
+      // so it sits with the shading itself — a room without a lux sensor
+      // trusts a clear sky alone to lower its blinds; this lets
+      // "partly cloudy" bear witness too
+      const pcRow = document.createElement("label");
+      pcRow.className = "de-neg";
+      const pcBox = document.createElement("input");
+      pcBox.type = "checkbox";
+      pcBox.checked = area.shade_partlycloudy === true;
+      pcBox.addEventListener("change", () => {
+        if (pcBox.checked) area.shade_partlycloudy = true;
+        else delete area.shade_partlycloudy;
+        this._cfgDirty();
+      });
+      pcRow.append(
+        pcBox,
+        document.createTextNode(
+          " " +
+            this._t(
+              "editor.shade_partlycloudy",
+              "Shade under a partly cloudy sky too"
+            )
+        )
+      );
+      box.appendChild(pcRow);
+      box.appendChild(
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(
+            "editor.shade_partlycloudy_help",
+            "Without a brightness sensor measuring this room, the sky alone decides whether the sun counts as strong enough to lower the blinds. By default only a clear sky is trusted; this lets partly cloudy count as well, so blinds also lower when the sun keeps breaking through the clouds."
+          ),
+        })
+      );
       return box;
     }
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
@@ -4692,39 +4726,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       el("p", {
         class: "de-sectionHelp",
         text: this._t("editor.shade_rest_note", "At night, every blind enabled for Night rest follows its own schedule; sun shading is not required for that. In bedrooms, the morning opening waits for sleepers to wake."),
-      })
-    );
-    // the shading's sky witness (D-2026-160): a room without a lux
-    // sensor trusts a clear sky alone to lower its blinds; this lets
-    // "partly cloudy" bear witness too
-    const pcRow = document.createElement("label");
-    pcRow.className = "de-neg";
-    const pcBox = document.createElement("input");
-    pcBox.type = "checkbox";
-    pcBox.checked = area.shade_partlycloudy === true;
-    pcBox.addEventListener("change", () => {
-      if (pcBox.checked) area.shade_partlycloudy = true;
-      else delete area.shade_partlycloudy;
-      this._cfgDirty();
-    });
-    pcRow.append(
-      pcBox,
-      document.createTextNode(
-        " " +
-          this._t(
-            "editor.shade_partlycloudy",
-            "Shade under a partly cloudy sky too"
-          )
-      )
-    );
-    box.appendChild(pcRow);
-    box.appendChild(
-      el("div", {
-        class: "de-fieldHelp",
-        text: this._t(
-          "editor.shade_partlycloudy_help",
-          "Without a brightness sensor measuring this room, the sky alone decides whether the sun counts as strong enough to lower the blinds. By default only a clear sky is trusted; this lets partly cloudy count as well, so blinds also lower when the sun keeps breaking through the clouds."
-        ),
       })
     );
     return box;
@@ -5026,7 +5027,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         dirRead,
         button(this._t("editor.shade_change", "Change"), {
           class: "de-text",
-          onclick: () => this._azimuthDialog(w, dirRead),
+          onclick: () => this._azimuthDialog(w, dirRead, mini),
         })
       )
     );
@@ -5044,19 +5045,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }, 60000);
       compassCol.append(sunNow);
     }
-    parts.push(
-      el(
-        "div",
-        { class: "de-openCompass" },
-        miniCompass(this._hass, {
-          azimuth: w.azimuth,
-          sector: w.sector ?? 90,
-          t: (key, fb) => this._t(key, fb),
-          onclick: () => this._azimuthDialog(w, dirRead),
-        }),
-        compassCol
-      )
-    );
+    // the mini dial is a live reading of the same face — the dialog
+    // keeps it in step (it lives in the device sheet, whose DOM the
+    // page render below never rebuilds)
+    const mini = this._miniCompass(w, dirRead);
+    parts.push(el("div", { class: "de-openCompass" }, mini, compassCol));
 
     if (shades) {
       // sun-height band — only while shading is on (item 9)
@@ -5250,8 +5243,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return parts;
   }
 
+  // the row's small dial: a live reading of the opening's face. It is
+  // built in one place so the dialog can hand it a fresh one whenever
+  // the big dial moved the face it shows
+  _miniCompass(w, dirRead) {
+    const mini = miniCompass(this._hass, {
+      azimuth: w.azimuth,
+      sector: w.sector ?? 90,
+      t: (key, fb) => this._t(key, fb),
+      onclick: () => this._azimuthDialog(w, dirRead, mini),
+    });
+    return mini;
+  }
+
   // compass dialog shared by the inline dial and the Change button
-  _azimuthDialog(w, dirRead) {
+  _azimuthDialog(w, dirRead, mini) {
     sunDialog(this._hass, {
       kind: "azimuth",
       current: [w.azimuth - w.sector / 2, w.azimuth + w.sector / 2],
@@ -5262,6 +5268,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
         w.azimuth = az.azimuth;
         w.sector = az.sector;
         if (dirRead) dirRead.textContent = this._dirReading(w.azimuth, w.sector);
+        if (mini) {
+          // the little dial shows the very face the big one just set —
+          // build it anew and hand it the old one's place; it used to
+          // keep pointing at the previous direction, because the sheet
+          // that carries it is no part of the page render below
+          mini.replaceWith(this._miniCompass(w, dirRead));
+        }
         this._cfgDirty();
         this._render(); // redraw the inline wedge around the new reading
       },

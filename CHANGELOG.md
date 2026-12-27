@@ -120,6 +120,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **The little compass in a blind's details now follows the big one.**
+  Changing a window's direction on the big dial (say 90° → 45°) left
+  the small dial in the row pointing at the old direction until the
+  page was reopened; it is re-drawn with every change now. And the
+  *"Shade under a partly cloudy sky too"* checkbox moved out from
+  under *Night rhythm* into the sun-shading section, where a daytime
+  comfort value belongs.
 - **Releasing a heating valve now speaks again.** The heating
   controller remembered the last preset it had applied across the
   hand's turn — and when a released valve still stood under the same

@@ -37,28 +37,47 @@ class El {
     return this._text ?? this.children.map((c) => c.textContent).join("");
   }
   append(...kids) {
+    for (const k of kids) k.parentNode = this;
     this.children.push(...kids);
   }
   appendChild(kid) {
+    kid.parentNode = this;
     this.children.push(kid);
     return kid;
   }
   prepend(kid) {
+    kid.parentNode = this;
     this.children.unshift(kid);
   }
   replaceChildren(...kids) {
+    for (const k of this.children) if (k) k.parentNode = null;
+    for (const k of kids) k.parentNode = this;
     this.children = kids;
   }
   removeChild(kid) {
     this.children = this.children.filter((c) => c !== kid);
+    if (kid) kid.parentNode = null;
   }
   insertBefore(kid, ref) {
+    kid.parentNode = this;
     const i = ref ? this.children.indexOf(ref) : -1;
     if (i < 0) this.children.push(kid);
     else this.children.splice(i, 0, kid);
     return kid;
   }
-  remove() {}
+  replaceWith(...nodes) {
+    const p = this.parentNode;
+    if (!p) return;
+    const i = p.children.indexOf(this);
+    this.parentNode = null;
+    for (const n of nodes) n.parentNode = p;
+    p.children.splice(i, 1, ...nodes);
+  }
+  remove() {
+    const p = this.parentNode;
+    if (p) p.children = p.children.filter((c) => c !== this);
+    this.parentNode = null;
+  }
   addEventListener() {}
   removeEventListener() {}
   setAttribute(k, v) {
@@ -255,6 +274,42 @@ console.log(
   `PANEL RENDER OK: cover row with ${selects.length} selects, direction options ` +
     JSON.stringify((dirSelect.children || []).map((o) => o.value))
 );
+
+// the row's mini compass is a live reading of the same face: applying a
+// new face on the big dial must hand the old dial's place to a fresh one
+// (it used to keep pointing at the previous direction inside the sheet)
+function wedgePath(node) {
+  let found = null;
+  (function walkDial(n) {
+    for (const c of n.children || []) {
+      const cls = String((c.attrs && c.attrs.class) || "") + " " + c.className;
+      if (/(^|\s)de-wedge(\s|$)/.test(cls.trim())) {
+        found = c;
+        return;
+      }
+      walkDial(c);
+      if (found) return;
+    }
+  })(node);
+  return found ? String(found.attrs.d || "") : null;
+}
+const dialWin = { ...window_, azimuth: 90, sector: 90 };
+const oldDial = view._miniCompass(dialWin, null);
+const sheet = new El("div");
+sheet.appendChild(oldDial);
+const wedgeBefore = wedgePath(oldDial);
+if (!oldDial || !wedgeBefore) {
+  console.error("FAIL: _miniCompass rendered no wedge to compare");
+  process.exit(1);
+}
+dialWin.azimuth = 45; // what the dialog's apply does before replacing
+oldDial.replaceWith(view._miniCompass(dialWin, null));
+const newDial = sheet.children[0];
+if (newDial === oldDial || !newDial || wedgePath(newDial) === wedgeBefore) {
+  console.error("FAIL: mini compass kept pointing at the old face");
+  process.exit(1);
+}
+console.log("PANEL RENDER OK: mini compass follows the big dial (90° → 45°)");
 
 // ---------------------------------------------------------------------------
 // Full page render (round 24): the floors redesign is exactly the class of
