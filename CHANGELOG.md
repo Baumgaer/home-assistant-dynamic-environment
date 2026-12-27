@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **The robot now cleans the booked rooms in one journey.** Rooms whose
+  calendars open at the same time used to send the vacuum back to its
+  dock after *every* room — dust bin, mop wash, the whole ceremony,
+  several times per evening. A queue is one journey now: every booked
+  room that is ready travels in the same order, one after the other,
+  and the dock chore happens once at the end. Rooms with a promised
+  preparation announcement keep their own announced journey; a room
+  the household sent by hand always rides along (D-2026-159).
 - **In winter the sun heats — the shading stops hiding from it.** A
   room that is heating now gets the low winter sun through the window
   instead of a closing blind: the free warmth is worth more than the

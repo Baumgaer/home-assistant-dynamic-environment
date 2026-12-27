@@ -110,6 +110,13 @@ One house-wide scheduler, single lane (only one run at a time):
   whole-house ``vacuum.start`` (D-2026-70). How hard or with which
   accessories the robot then works is the robot's own decision — the
   scheduler never touches fan speeds or mopping (D-2026-94).
+  When several rooms of the same robot are ready at once they ride one
+  single ``clean_area`` order (D-2026-159): the robot walks them one
+  after the other and does its dock chore once, at the end of the
+  journey, instead of fetching dust between every two rooms — a queue
+  is one journey. A room whose household was promised a preparation
+  announcement waits for its own announced turn; a hand's room, which
+  needs no ceremony, always rides along.
 - A run started elsewhere — the custom_map dashboard button, a hand on the
   robot — is never fought: while a cleaner reports ``cleaning`` without
   being in our bookkeeping, new starts are deferred (D-2026-49).
@@ -250,6 +257,11 @@ class TasksController(DomainController):
         #: window, so its retry survives a closed calendar; persisted
         #: as the learned value ``clean_hand``
         self._hand_retry: set[str] = set()
+        #: the ranked ready list of the current tick (D-2026-159) — the
+        #: dispatch reads it to send every queued sibling with the same
+        #: order, so a queue becomes one journey instead of one dock
+        #: chore per room
+        self._ready_now: list[tuple[datetime, str, int]] = []
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -424,6 +436,7 @@ class TasksController(DomainController):
         """The next area to send the robot to, and which attempt it is."""
         now = view.now
         ready: list[tuple[datetime, str, int]] = []
+        self._ready_now = []
         for area_id, rt in self.coord.areas.items():
             if not self.coord.config.areas[area_id].domain_enabled(self.domain):
                 continue
@@ -515,6 +528,9 @@ class TasksController(DomainController):
             ready.append((rank, area_id, attempt))
         if not ready:
             return None
+        # the dispatch reads this list to ride queued siblings along with
+        # the order (D-2026-159) — the whole ready set, ranked
+        self._ready_now = sorted(ready)
         _, area_id, attempt = min(ready)
         return area_id, attempt
 
@@ -619,6 +635,11 @@ class TasksController(DomainController):
                 held = True
                 continue
             self._preparations.pop(area_id, None)
+            # an announced room travels alone (D-2026-159): its
+            # announcement promised this room's journey, and the ready
+            # list of the current tick was never drawn for this path —
+            # siblings wait for their own announced turn
+            self._ready_now = []
             await self._dispatch(area_id, view.now, prep["attempt"])
             held = True
         return held
@@ -768,20 +789,34 @@ class TasksController(DomainController):
         self.coord.note_learned(area_id, "clean_hand", float(hand))
         self._clear_unresolved(area_id)  # a new attempt reopens hope (D-2026-96)
         per_room = self._room_capable(cleaner, area_id)
+        # a queue is one journey (D-2026-159): rooms of this very robot
+        # that are ready right now ride this order as a list — the robot
+        # walks them one after the other and docks once at the end,
+        # instead of fetching dust between every two rooms
+        batch = [area_id]
+        if per_room:
+            batch += self._batch_peers(cleaner, area_id)
         # say it before sending — the action log quotes this verdict as
         # the why of the command (D-2026-86)
+        scope = (
+            f"rooms {', '.join(batch)}"
+            if per_room and len(batch) > 1
+            else ("this room" if per_room else "whole house")
+        )
         self.note(
             area_id,
-            f"sending {cleaner} — attempt {attempt}, "
-            + ("this room" if per_room else "whole house"),
+            f"sending {cleaner} — attempt {attempt}, {scope}",
             status="starting",
         )
+        for peer in batch[1:]:
+            self.note(peer, f"riding {cleaner}'s order with {area_id} (D-2026-159)")
         if per_room:
             # steer the robot to this one room — the legacy central
             # control did exactly this; ``vacuum.start`` would let it
-            # clean whatever its own map feels like (D-2026-70)
+            # clean whatever its own map feels like (D-2026-70). The
+            # queued siblings ride along in the same order (D-2026-159).
             started = await self.issue(
-                "vacuum", "clean_area", entity_id=[cleaner], cleaning_area_id=[area_id]
+                "vacuum", "clean_area", entity_id=[cleaner], cleaning_area_id=batch
             )
         else:
             started = False
@@ -792,19 +827,29 @@ class TasksController(DomainController):
             started = await self.issue("vacuum", "start", entity_id=[cleaner])
             per_room = False
         if started:
+            for peer in batch[1:]:
+                # the order went out — their own turn is taken with it
+                peer_hand = peer in self._forced or self._hand_owed(peer)
+                self._forced.pop(peer, None)
+                self._blocked_asks.discard(peer)
+                if peer_hand:
+                    self._hand_retry.add(peer)
+                else:
+                    self._hand_retry.discard(peer)
+                self.coord.note_learned(peer, "clean_hand", float(peer_hand))
+                self._clear_unresolved(peer)
             # a whole-house pass sweeps every room this robot serves —
             # whether or not a calendar had named them (D-2026-146):
             # the robot physically cleans them, one clean a day counts
             # for all of them; the run remembers the marks it overwrites
             # so a pass that fails can hand them back (D-2026-114)
-            target_areas = (
-                [area_id] if per_room else self._shared_rooms(cleaner, area_id)
-            )
+            target_areas = batch if per_room else self._shared_rooms(cleaner, area_id)
             self._runs[area_id] = {
                 "start": now,
                 "cleaned": False,
                 "cleaner": cleaner,
                 "per_room": per_room,
+                "rooms": batch,  # the rooms this order carries (D-2026-159)
                 "attempt": attempt,
                 # a whole-house pass marks the rooms it sweeps along the
                 # way — a pass that never cleaned has to give them back
@@ -830,6 +875,33 @@ class TasksController(DomainController):
             # so this only moves the mark across restarts, not its meaning.
             for target in target_areas:
                 self._mark_day(target, now)
+
+    def _batch_peers(self, cleaner: str, area_id: str) -> list[str]:
+        """The ready rooms that ride this room's order (D-2026-159).
+
+        Only true siblings join: this very robot's rooms, ready at their
+        first attempt (a retry keeps its own bookkeeping), whose
+        preparation ceremony is already satisfied — a room whose
+        household was promised an announcement waits for its own
+        announced turn, while a hand's room needs no ceremony at all
+        (D-2026-70). A room this robot cannot be steered to per-room
+        stays in the queue for its own lane.
+        """
+        peers: list[str] = []
+        for _rank, peer, attempt in self._ready_now:
+            if peer == area_id or attempt != 1:
+                continue
+            hand = peer in self._forced
+            if peer in self._preparations or peer in self._forced_held:
+                continue
+            if not hand and self.coord.config.areas[peer].prep_message:
+                continue  # its household was promised an announcement
+            if next(iter(self.role(peer, ROLE_CLEANER)), None) != cleaner:
+                continue  # another robot's room — another journey
+            if not self._room_capable(cleaner, peer):
+                continue  # no per-room mapping — its order would be rejected
+            peers.append(peer)
+        return peers
 
     def _room_capable(self, cleaner: str, area_id: str) -> bool:
         """Does this robot take per-room orders (``vacuum.clean_area``)?
@@ -881,6 +953,10 @@ class TasksController(DomainController):
             if state is None:
                 continue
             if target == area_id:
+                return run, self._effective_status(run, state)
+            if run.get("per_room") and area_id in (run.get("rooms") or []):
+                # a batched room of this order (D-2026-159) — its turn is
+                # inside this very run
                 return run, self._effective_status(run, state)
             if not run.get("per_room") and cleaner in self.role(area_id, ROLE_CLEANER):
                 return run, self._effective_status(run, state)
@@ -967,7 +1043,9 @@ class TasksController(DomainController):
         # room the robot serves, so parallel calendars cannot multiply
         # passes (D-2026-59)
         if run and run.get("per_room"):
-            mark = [area_id]
+            # the order carried every batched room (D-2026-159) — they
+            # were physically cleaned, one after the other
+            mark = list(run.get("rooms") or [area_id])
         else:
             # the whole house was physically cleaned — every room this
             # robot serves has its day done (D-2026-146), booked or not

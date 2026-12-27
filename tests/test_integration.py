@@ -2316,6 +2316,105 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     assert clean_area[-1].data["cleaning_area_id"] == ["living_room"]
 
 
+async def test_cleaning_sends_a_queued_batch_as_one_journey(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-159: rooms waiting in the queue ride one order together.
+
+    The user's robot fetched its dust bin between every two rooms: one
+    booking, one dispatch, one dock chore each — the household heard the
+    robot come home after every room. A queue is one journey now: every
+    ready room of this very robot travels in the same ``clean_area``
+    order, and the chore happens once, at the end.
+    """
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    clean_area = async_mock_service(hass, "vacuum", "clean_area")
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    lr = raw["areas"]["living_room"]
+    lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
+    lr["membership"].append("calendar.lr_reinigung")
+
+    # the robot speaks its progress (D-2026-140) — the journey must end
+    # honestly, or the batch's marks would be handed back by design
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "cleaner-bot")}
+    )
+    registry = entity_registry.async_get(hass)
+    registry.async_get_or_create(
+        "vacuum",
+        "demo",
+        "cleaner-bot",
+        suggested_object_id="cleaner",
+        device_id=device.id,
+    )
+    registry.async_get_or_create(
+        "sensor",
+        "demo",
+        "cleaner-progress",
+        suggested_object_id="cleaner_cleaning_progress",
+        device_id=device.id,
+    )
+    registry.async_update_entity_options(
+        "vacuum.cleaner",
+        "vacuum",
+        {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
+    )
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
+    hass.states.async_set(
+        "sensor.cleaner_cleaning_progress", "0", {"device_class": "progress"}
+    )
+    hass.states.async_set("binary_sensor.kitchen_motion", "off")
+    hass.states.async_set("binary_sensor.presence_lr", "off")
+    # both bookings are open at once — a queue, not two errands
+    hass.states.async_set("calendar.kueche_reinigung", "on")
+    hass.states.async_set("calendar.lr_reinigung", "on")
+    await coord.force_recompute()
+
+    assert clean_area, "a booked queue must send the robot out"
+    assert not start, "vacuum.start would let the robot clean at whim"
+    assert len(clean_area) == 1, "one order for the whole queue (D-2026-159)"
+    assert set(clean_area[-1].data["cleaning_area_id"]) == {
+        "kitchen",
+        "living_room",
+    }
+    assert tasks._runs.keys() == {"kitchen"}, "one run carries both rooms"
+
+    # cleaning, then the robot's own word that the journey is done
+    hass.states.async_set("vacuum.cleaner", "cleaning", {"supported_features": 1 << 14})
+    hass.states.async_set(
+        "sensor.cleaner_cleaning_progress", "40", {"device_class": "progress"}
+    )
+    await coord.force_recompute()
+    hass.states.async_set(
+        "sensor.cleaner_cleaning_progress", "100", {"device_class": "progress"}
+    )
+    await coord.force_recompute()
+    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
+    await coord.force_recompute()
+    assert tasks._runs == {}
+
+    # neither room may earn a second pass today: the batch marked them
+    # both, so the robot does not crawl back out room by room
+    clean_area.clear()
+    tasks._ready_at.clear()
+    await coord.force_recompute()
+    assert not clean_area, "a batched journey marks every room it carried"
+
+
 async def test_explicit_dispatch_outranks_calendar_and_day(
     hass: HomeAssistant,
 ) -> None:

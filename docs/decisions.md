@@ -5345,3 +5345,42 @@ occupied room is shielded from the blinding winter sun and releases it
 when the person leaves; an overheated room shades in January; a sky
 without a temperature shades as ever; the diagnostics keep reporting
 the hit honestly with the winter wish zeroed.
+
+## D-2026-159 · A queue is one journey
+
+**Context.** The household heard the robot come home after every
+single room. The scheduler's lane is strict — one room, one order, one
+run — and every per-room `clean_area` order is a *mission* to the
+robot: it drives back, empties the dust bin, washes the mop, and only
+then hears the next order. Several bookings open at the same time thus
+became several errands with a dock chore between every two rooms, each
+one noise the doctrine (D-2026-152) counts and nobody asked for. The
+robot itself offers the answer: `vacuum.clean_area` accepts a *list*
+of areas and walks them one after the other, docking once at the end.
+
+**Decision.** Every room of this very robot that is ready on the
+current tick rides the dispatching order. Ready means what it always
+meant — booked (or hand-sent), unoccupied, reachable, its day not
+done — and riding changes nothing about it: the batched rooms are
+marked for the day at the dispatch like the primary (D-2026-85), they
+are restored from their collateral together with it when the journey
+fails (D-2026-114), their sensors report `cleaning` while the journey
+runs, and a stopped journey hands the not-yet-cleaned rooms their turn
+back. Two conditions guard the ceremony: a room whose household was
+promised a preparation announcement travels on its own announced turn
+— the announcement promised *this room's* journey — while a hand's
+room, which needs no ceremony (D-2026-70), always rides along. Only
+first attempts join, so a retry keeps its own bookkeeping, and only
+rooms with a per-room mapping, so no order is ever rejected. A
+whole-house robot keeps whole-house runs — the batching is precisely
+the per-room mode learning that a queue is not a row of errands.
+
+**Consequences.** A booked evening is one journey with one dock chore,
+not one per room; the lane, the rest windows and the day marks are
+untouched. The `…_cleaning_queue` sensor keeps ranking rooms
+individually — the plan is honest even though the robot travels once.
+The action log says *rooms kitchen, living_room*, and each riding room
+notes that it rides. Tests: two open bookings produce one
+`clean_area` carrying both areas and one run; the honest end (the
+robot's own 100 %) marks both rooms and no second journey starts; the
+old per-room tests stand, so an alone-ready room still travels alone.
