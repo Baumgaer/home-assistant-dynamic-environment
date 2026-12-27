@@ -53,6 +53,7 @@ from ..const import (
     ROLE_BLINDS,
     ROLE_DOOR_CONTACT,
     ROLE_WINDOW_CONTACT,
+    WINTER_SHADE_FACTOR,
 )
 from ..engine.timeutil import in_window, minutes_of
 from ..models import cover_counts_from_open
@@ -545,12 +546,13 @@ class ShadingController(DomainController):
         window, held covers included (D-2026-115: the house's wish does
         not stop existing because a hand is answering it).
 
-        The winter economy (D-2026-158) rides along: where the room
-        wants the sun as heat, every hit's demand is zeroed — the
-        flags keep reporting the sun honestly, only the wish goes
-        silent — unless the low sun blinds an occupied room (the
-        sector the sun hits is the sector that blinds) or the room
-        has overheated.
+        The winter economy (D-2026-158, softened by D-2026-161) rides
+        along: where the room wants the sun as heat, every hit's demand
+        stands attenuated to half — the flags keep reporting the sun
+        honestly and a winter noon still earns a softened shade —
+        unless the low sun blinds an occupied room (the sector the sun
+        hits is the sector that blinds) or the room has overheated,
+        which both shade at full summer demand.
 
         cover → (most-closed wanted position, sun hits, could hit
         weather-permitting, was sunlit via any window).
@@ -587,7 +589,11 @@ class ShadingController(DomainController):
                 )
                 value = int(value)
                 if winter and not glare:
-                    value = 0  # the sun is heating this room, not shading it
+                    # the sun is heating this room (D-2026-161): the
+                    # demand does not go silent, it stands attenuated —
+                    # a winter noon still earns a softened shade, only
+                    # half as eager as the summer one
+                    value = round(value * WINTER_SHADE_FACTOR)
             else:
                 value = 0
             # one cover behind several windows → the most closed wins
@@ -611,7 +617,11 @@ class ShadingController(DomainController):
         self.note(
             view.area_id,
             f"sun: closing demand {factor:.2f} (sky {house.weather_state})"
-            + (" — winter: the sun heats" if self._sun_is_money(view, house) else ""),
+            + (
+                " — winter: shade softened for the heat"
+                if self._sun_is_money(view, house)
+                else ""
+            ),
             sun={
                 cover: {"want": value, "hit": hit, "geo": geo}
                 for cover, (value, hit, geo) in targets.items()

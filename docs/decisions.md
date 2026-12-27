@@ -5420,3 +5420,38 @@ tests included. Tests: an opted-in room with no lux shades on
 `partlycloudy` at the hedged position, holds through a passing cloud,
 and opens again under a grey sky that stays; the D-2026-50 test still
 proves the hedge stands for every other room.
+
+## D-2026-161 · Winter softens the shade, it does not cancel it
+
+**Context.** D-2026-158 sent the sun path entirely out of the winter
+day: where the room wanted heat, every hit's demand was zeroed — the
+free warmth stood right in front of the blind. The first live winter
+days showed the choice was drawn too black: yes, the blinds stayed up
+and the sun warmed the room — and no, nobody had asked for a bright
+February noon to be *fully* open. The household asked for the middle
+path: shading in winter again, just not as eagerly as in summer.
+
+**Decision.** The winter gate stays exactly as it is — same three
+facts (heating domain, outdoor temperature under the season line, room
+under its target plus margin), same two exceptions (blinding low sun
+in an occupied room and an overheated room shade at full summer
+strength). What changes is what the gate *does*: instead of silencing
+the demand it **attenuates** it — a hit's closing demand keeps half
+its summer value (one constant, no new setting). The room still earns
+its warmth, most of the glass still lets it in, and a glaring winter
+noon gets its shade — half as deep. The softened demand rides every
+path the full demand rode: the anti-thrash memory releases toward the
+softened position rather than fully open, the agreement probe compares
+hands against it, and the diagnostics report the softened wish
+honestly (`want: 20` where the summer scene wants 40).
+
+**Consequences.** Rooms in heating season now shade mildly where
+D-2026-158 left them open — the warmth given up is half a blind, not
+a whole one; houses without the weather witness and rooms without the
+heating domain are untouched, as before. The glare exception is
+unchanged and remains the full-strength shade it always was: blinding
+is never softened, only the economy's share is. Tests: the same bright
+low sun closes a summer room to full demand and a winter one to half;
+the blinded occupied room still shades fully and, when the person
+leaves, settles to the softened half instead of flying open; the
+overheated room and the witnessless house keep their full shading.

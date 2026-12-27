@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Winter shades again — just half as eagerly.** A room that is
+  heating no longer throws sun shading overboard completely: against a
+  bright winter noon the blinds now come down to half the summer
+  demand instead of staying fully open. The free warmth still largely
+  gets in, the glaring noon gets its shade, and a person sitting in
+  the low sun is still shielded at full strength (refines D-2026-158,
+  D-2026-161).
 - **The robot now cleans the booked rooms in one journey.** Rooms whose
   calendars open at the same time used to send the vacuum back to its
   dock after *every* room — dust bin, mop wash, the whole ceremony,

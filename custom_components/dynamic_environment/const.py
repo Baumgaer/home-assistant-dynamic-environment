@@ -685,6 +685,11 @@ OVERHEAT_MARGIN_K: Final = 0.5
 #: at this elevation or lower the sun sits at eye level — for an
 #: occupied room it blinds, and blinding outranks the heating economy
 GLARE_MAX_ELEVATION: Final = 30.0
+#: how much of the summer closing demand a heating-season room keeps
+#: (D-2026-161): winter does not cancel shading, it softens it — the
+#: room still gets a shade against a glaring noon, only half as eager,
+#: so the free warmth keeps flowing
+WINTER_SHADE_FACTOR: Final = 0.5
 
 #: Notification channel grants per mode (plan §7): minimum urgency per channel,
 #: ``nie`` blocks the channel entirely. Missing modes fall back to _FALLBACK.

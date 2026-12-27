@@ -4077,14 +4077,17 @@ def _winter_kitchen(raw: dict) -> None:
     raw["global"]["weather_entity"] = "weather.test_sky"
 
 
-async def test_the_winter_sun_heats_instead_of_shading(hass: HomeAssistant) -> None:
-    """D-2026-158: a heated room spends the sun, it does not hide from it.
+async def test_the_winter_sun_softens_the_shade_instead_of_canceling_it(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-161: winter shades, only half as eager as summer.
 
-    The same bright low sun that makes a summer room shade would rob a
-    heating one of free warmth — the outdoor temperature is the season
-    witness and the heating ladder knows what the room wants. When the
-    weather turns mild the very same scene shades again: the valve, not
-    the calendar, decides the season."""
+    D-2026-158 had the heating room stand down from shading entirely —
+    in practice the household wanted its shade against a bright winter
+    noon too, just a softer one. The same bright low sun that closes a
+    summer room halfway now closes a heating one to half the demand;
+    when the weather turns mild the very same scene shades at full
+    strength again: the valve, not the calendar, decides the season."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     _winter_kitchen(raw)
@@ -4118,12 +4121,13 @@ async def test_the_winter_sun_heats_instead_of_shading(hass: HomeAssistant) -> N
         moves.clear()
         await coord.force_recompute()
         moved = moved_map()
-        assert moved.get("cover.kitchen_west", 100) == 100, (
-            "the cold room gets the sun through its west window — no shading"
+        assert moved.get("cover.kitchen_west") == 80, (
+            "the cold room keeps half the shade — winter softens, it does "
+            "not cancel (D-2026-161)"
         )
         facts = coord.areas["kitchen"].debug["shading"]["sun"]["cover.kitchen_west"]
-        assert facts == {"want": 0, "hit": True, "geo": True}, (
-            "the sun honestly hits — only the winter wish is silent"
+        assert facts == {"want": 20, "hit": True, "geo": True}, (
+            "the sun honestly hits — the winter wish speaks softly"
         )
 
         # mild outdoors — the same low sun is a burden again: summer path
@@ -4143,8 +4147,9 @@ async def test_a_blinding_winter_sun_shades_anyway(hass: HomeAssistant) -> None:
     stands in the room, the hit sector shades despite the heating
     economy — sector-local, because only the window the sun enters
     blinds; through the rest of the house the sun keeps heating. When
-    the person leaves, nobody is blinded anymore and the economy takes
-    the blind back open."""
+    the person leaves, nobody is blinded anymore and the economy
+    stands the shade back down to its softened winter half
+    (D-2026-161)."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     _winter_kitchen(raw)
@@ -4180,13 +4185,14 @@ async def test_a_blinding_winter_sun_shades_anyway(hass: HomeAssistant) -> None:
         assert moved.get("cover.kitchen_west") == 60, (
             "the occupied room is blinded — the hit sector shades in winter"
         )
-        # the person leaves — nobody to blind, the heat wins again
+        # the person leaves — nobody to blind, the heat wins again:
+        # the shade stands attenuated, not cancelled (D-2026-161)
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         moves.clear()
         await coord.force_recompute()
         moved = moved_map()
-        assert moved.get("cover.kitchen_west") == 100, (
-            "an empty room heats itself — the blind goes back up"
+        assert moved.get("cover.kitchen_west") == 80, (
+            "an empty room heats itself — the shade softens back to half"
         )
 
 
