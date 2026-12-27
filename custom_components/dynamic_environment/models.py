@@ -62,6 +62,7 @@ from .const import (
     CONF_ROLES,
     CONF_SECURITY_ARMED_STATE,
     CONF_SECURITY_ENTITY,
+    CONF_SHADE_PARTLYCLOUDY,
     CONF_SLEEP_CONFIRM_MIN,
     CONF_SLEEP_FALLBACK_MIN,
     CONF_SLEEP_GATE,
@@ -464,6 +465,10 @@ class AreaConfig:
     #: up at ``night_up_time``; equal times never fire (D-2026-92)
     night_down_time: str = "22:00"
     night_up_time: str = "07:00"
+    #: the sun shading's sky witness (D-2026-160): a room without an
+    #: illuminance sensor normally shades on a outright ``sunny`` sky only
+    #: (D-2026-50) — with this on, ``partlycloudy`` bears witness too
+    shade_partlycloudy: bool = False
     #: Holiday presence simulation (D-2026-123): while the house lives
     #: in ``Holiday``, this room lights its ambient lamps through the
     #: evening — from 18:00 until the night rest begins — and goes dark
@@ -965,6 +970,8 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_NIGHT_UP_TIME, default="07:00"): _HHMM,
         # the Holiday presence simulation (D-2026-123)
         vol.Optional(CONF_PRESENCE_SIM, default=False): bool,
+        # the sun shading's sky witness without a lux sensor (D-2026-160)
+        vol.Optional(CONF_SHADE_PARTLYCLOUDY, default=False): bool,
         # the cleaning announcement of this room (D-2026-94)
         vol.Optional(CONF_PREP_MESSAGE, default=""): str,
         vol.Optional(CONF_PREP_URGENCY, default="info"): vol.In(
@@ -1414,6 +1421,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             night_down_time=str(a[CONF_NIGHT_DOWN_TIME]),
             night_up_time=str(a[CONF_NIGHT_UP_TIME]),
             presence_sim=bool(a[CONF_PRESENCE_SIM]),
+            shade_partlycloudy=bool(a[CONF_SHADE_PARTLYCLOUDY]),
             prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
@@ -1569,6 +1577,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_NIGHT_DOWN_TIME: a.night_down_time,
                 CONF_NIGHT_UP_TIME: a.night_up_time,
                 CONF_PRESENCE_SIM: a.presence_sim,
+                CONF_SHADE_PARTLYCLOUDY: a.shade_partlycloudy,
                 CONF_PREP_MESSAGE: a.prep_message,
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,

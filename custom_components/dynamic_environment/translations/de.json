@@ -656,6 +656,8 @@
     "shade_id": "Fenster-ID",
     "shade_id_help": "Der technische Name dieses Fensters (zum Beispiel für Automationen). Normalerweise wird hier nichts geändert.",
     "shade_rest_note": "Nachts folgt jeder Rollladen mit aktiver Nachtruhe seinem eigenen Zeitplan; Sonnenschutz ist dafür nicht nötig. In Schlafzimmern wartet die Morgenöffnung auf das Aufwachen.",
+    "shade_partlycloudy": "Auch bei teilweiser Bewölkung verschatten",
+    "shade_partlycloudy_help": "Ohne einen Helligkeitssensor in diesem Raum entscheidet allein der Himmel, ob die Sonne stark genug zum Verschatten ist. Standardmäßig wird nur ein klarer Himmel vertraut; hiermit zählt auch „teilweise bewölkt“, damit die Rollläden sich auch schließen, wenn die Sonne regelmäßig durch die Wolken bricht.",
     "bounds_custom": "{n} angepasst",
     "count_zone_one": "1 Zone",
     "count_zones": "{n} Zonen",

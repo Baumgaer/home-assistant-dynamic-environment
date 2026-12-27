@@ -324,6 +324,11 @@ Entry "Dynamic Environment"
 │        │   (Holiday presence simulation: while the house is in Holiday
 │        │   this room plays its evening — ambient lamps 18:00 until the
 │        │   night rest begins, D-2026-123)
+│        ├─ shade_partlycloudy: bool
+│        │   (without an illuminance sensor the sky alone witnesses sun
+│        │   shading: by default only a plain sunny sky, with this a
+│        │   partly cloudy sky too, at the hedged sun-only strength,
+│        │   D-2026-160)
 │        ├─ sleep_gate: [condition…]
 │        │   (conditions deferring this room's night rest: the room's
 │        │   night is Sleep-mode + free gate, and lying in bed with

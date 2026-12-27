@@ -189,6 +189,9 @@ CONF_NIGHT_UP_TIME: Final = "night_up_time"
 #: a room lights its ambient lamps through the evening while the house
 #: lives in Holiday — the optional presence simulation (D-2026-123)
 CONF_PRESENCE_SIM: Final = "presence_sim"
+#: the room lets a partly cloudy sky witness sun shading even without an
+#: illuminance sensor measuring it (D-2026-160) — D-2026-50's hedge off
+CONF_SHADE_PARTLYCLOUDY: Final = "shade_partlycloudy"
 # the room's cleaning announcement (D-2026-94) — the message the robot
 # sends before an attempt, its urgency and the lead it then waits
 CONF_PREP_MESSAGE: Final = "prep_message"

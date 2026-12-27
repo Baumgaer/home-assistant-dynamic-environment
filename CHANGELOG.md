@@ -14,6 +14,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   and the dock chore happens once at the end. Rooms with a promised
   preparation announcement keep their own announced journey; a room
   the household sent by hand always rides along (D-2026-159).
+- **Blinds can now start shading under a partly cloudy sky.** Without a
+  brightness sensor in the room, only a clear sky used to count as sun
+  — deliberately, so clouds never close a blind by guesswork. Rooms
+  whose sun keeps breaking through the clouds can lift that hedge from
+  now on, per room, under the shading settings: *Shade under a partly
+  cloudy sky too*. It applies at a reduced demand — an unmeasured room
+  shades moderately, never fully — and a truly grey sky still never
+  shades anywhere (D-2026-160).
 - **In winter the sun heats — the shading stops hiding from it.** A
   room that is heating now gets the low winter sun through the window
   instead of a closing blind: the free warmth is worth more than the

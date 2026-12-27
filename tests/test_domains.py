@@ -68,6 +68,7 @@ class FakeArea:
         self.windows = []
         self.auto_windows = []
         self.presence_sim = False
+        self.shade_partlycloudy = False
         # the room's night rhythm (D-2026-89) — the default mirrors the
         # old dusk-close pairing
         self.night_down_at = "dusk"

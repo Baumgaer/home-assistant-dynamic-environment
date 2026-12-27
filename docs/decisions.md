@@ -5384,3 +5384,39 @@ notes that it rides. Tests: two open bookings produce one
 `clean_area` carrying both areas and one run; the honest end (the
 robot's own 100 %) marks both rooms and no second journey starts; the
 old per-room tests stand, so an alone-ready room still travels alone.
+
+## D-2026-160 · A partly cloudy sky is the room's own witness
+
+**Context.** D-2026-50 hedged: a `partlycloudy` sky is the weather's
+maybe, and a maybe plus a room no sensor measures is no evidence of
+sun — such rooms shade on a plain `sunny` report only. The household
+named the everyday case the hedge was drawn too small: a room whose
+sun keeps breaking through the clouds is a sunny room most of the
+day, and its blinds stayed up through it. The lux path never had the
+problem — `partlycloudy` is sun-friendly there — so the complaint
+lands exactly on the rooms without an illuminance sensor, and the fix
+must not quietly re-draw D-2026-50 for the houses that chose the hedge
+knowingly.
+
+**Decision.** The room decides: ``shade_partlycloudy``, an opt-in per
+area, default off — the hedge stands until the room lifts it. A lifted
+room lets the hedged sky bear witness *at the hedged strength*: the
+no-lux pass keeps its half demand (D-2026-54), so an unmeasured room
+still shades moderately, never fully, and an opted-in room with
+measurements changes nothing at all, because its witness was never the
+sky alone. The knob is a room setting, not a house or floor one:
+shading is a window's business (D-2026-78's sectors, D-2026-89's
+rhythm), floors are the robot's, and a house with both measured and
+unmeasured rooms gets exactly the per-room honesty its sensors have —
+one global switch would force the hedge open where a family sleeps.
+A grey sky stays no witness either way, and the anti-thrash settle
+(D-2026-58) keeps a passing cloud from lifting what the hedged sun
+closed.
+
+**Consequences.** One area boolean, one editor checkbox under the
+shading help, no new states in diagnostics beyond the existing sun
+verdicts. Houses that never touch it behave exactly as yesterday,
+tests included. Tests: an opted-in room with no lux shades on
+`partlycloudy` at the hedged position, holds through a passing cloud,
+and opens again under a grey sky that stays; the D-2026-50 test still
+proves the hedge stands for every other room.

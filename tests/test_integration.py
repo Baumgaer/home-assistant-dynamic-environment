@@ -3877,6 +3877,64 @@ async def test_shading_requires_positive_sun_evidence(hass: HomeAssistant) -> No
     assert west_position() == 80, "sunny without lux shades moderately, not fully"
 
 
+async def test_shading_partlycloudy_witness_is_a_room_decision(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-160: the room may trust a partly cloudy sky itself.
+
+    D-2026-50's hedge says a hedged sky without a measuring sensor is no
+    witness. A household whose sun keeps breaking through the clouds can
+    lift that hedge for a room — ``shade_partlycloudy`` — and then the
+    hedged sky bears witness at the same hedged strength a bare sunny
+    report carries without lux. A grey sky stays no witness either way.
+    """
+    from custom_components.dynamic_environment.domains.shading import (
+        SHADE_OPEN_SETTLE,
+    )
+
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    raw["areas"]["kitchen"]["shade_partlycloudy"] = True
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    shading = next(c for c in coord.controllers if c.domain == DOMAIN_SHADING)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("sensor.lux_kitchen", "unavailable")
+    coord.areas["kitchen"].lux = None
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+
+    def west_position() -> int | None:
+        out = None
+        for c in moves:
+            eids = c.data["entity_id"]
+            for eid in eids if isinstance(eids, list) else [eids]:
+                if eid == "cover.kitchen_west":
+                    out = c.data["position"]
+        return out
+
+    # the opt-in room: hedged sky, no lux — witness at hedged strength
+    hass.states.async_set("weather.test_sky", "partlycloudy")
+    await coord.force_recompute()
+    assert west_position() == 80, "the opted-in room shades on a hedged sky"
+
+    # a grey sky is no witness — but the anti-thrash settle (D-2026-58)
+    # keeps a passing cloud from lifting the blind right away
+    moves.clear()
+    hass.states.async_set("weather.test_sky", "cloudy")
+    await coord.force_recompute()
+    assert west_position() is None, "a passing cloud never yanks the blind up"
+
+    # a grey sky that really stays opens it again — the witness is gone
+    moves.clear()
+    mem = shading._shade["cover.kitchen_west"]
+    mem.dark_since -= SHADE_OPEN_SETTLE + timedelta(minutes=1)
+    await coord.force_recompute()
+    assert west_position() == 100, "a grey sky that stays never keeps shading"
+
+
 async def test_sun_path_anti_thrash(hass: HomeAssistant) -> None:
     """D-2026-58: the sun path must never jerk a blind up and down.
 

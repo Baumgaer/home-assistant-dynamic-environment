@@ -14,7 +14,9 @@ clamped into them (D-2026-84). Without an illuminance sensor only a
 plain ``sunny`` sky may shade on the sun alone — "partlycloudy" is not
 evidence of need when nothing measures the room — and then at half
 demand, so an unmeasured room is shaded moderately, never fully closed
-(D-2026-54). Blinds-role covers get
+(D-2026-54). A room may lift that hedge (D-2026-160):
+``shade_partlycloudy`` lets a hedged sky bear witness too, at the same
+hedged strength. Blinds-role covers get
 the config-driven *night rest* (D-2026-21): closed while the room's
 night condition holds unless ``night_blind_position`` is 0. The room
 picks that rhythm itself — down at dusk, dark or the global night rest,
@@ -723,10 +725,17 @@ class ShadingController(DomainController):
 
         No illuminance sensor: the sky report is the only witness left, so
         it must say ``sunny`` outright — a hedged ``partlycloudy`` without
-        a measured room never shades (D-2026-50).
+        a measured room never shades (D-2026-50). The room may lift that
+        hedge (D-2026-160): ``shade_partlycloudy`` lets the hedged sky
+        bear witness too, at the same hedged strength.
         """
         if view.lux is None:
-            return NO_LUX_FACTOR if house.weather_state == NO_LUX_SKY else 0.0
+            witness = (
+                SUNNY_STATES
+                if self.coord.config.areas[view.area_id].shade_partlycloudy
+                else (NO_LUX_SKY,)
+            )
+            return NO_LUX_FACTOR if house.weather_state in witness else 0.0
         low = view.bound("shade_lux_min")
         high = view.bound("shade_lux_max")
         if view.lux <= low or high <= low:
