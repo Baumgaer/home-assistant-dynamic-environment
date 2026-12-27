@@ -120,6 +120,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Saving settings stopped fighting the blinds.** A plain *Save
+  changes* click moved the blinds although nothing had been edited:
+  fully open they came down a bit, shading ones flew fully up and back
+  again. The save's show-the-configuration pass (D-2026-99) let the
+  night rhythm re-travel its daytime *open* over a shade the sun was
+  holding right then — and the sun path answered in the same tick.
+  During a save the shade belongs to the sun: the night never re-
+  travels its idle open over it, while genuine decision changes still
+  show their effect at once (D-2026-162).
 - **The little compass in a blind's details now follows the big one.**
   Changing a window's direction on the big dial (say 90° → 45°) left
   the small dial in the row pointing at the old direction until the

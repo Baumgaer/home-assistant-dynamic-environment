@@ -9797,3 +9797,59 @@ async def test_the_collective_night_stays_off_when_switched_off(
         coord.async_set_select("living_room", "Sleep")
         await coord.force_recompute()
         assert coord.house.mode != "Sleep"
+
+
+async def test_editor_save_never_refights_the_sun_shade(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-162: saving must not re-open the shade the sun is holding.
+
+    The user could toggle the living room blinds with every plain
+    ``Save changes`` click: fully open they came down a bit, half down
+    they flew fully up — although nothing had been edited. The save's
+    re-assert pass (D-2026-99) made the blackout re-travel its morning
+    opening over the sun path's live shade; a plain HA restart, which
+    never arms that pass, set everything correctly. Saving re-asserts
+    the sun's shade — it never re-travels the blackout's open over it."""
+    from sample_config import raw_for_test_house
+
+    from custom_components.dynamic_environment import editor
+
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    kit = raw["areas"]["kitchen"]
+    kit["membership"] = [e for e in kit["membership"] if e != "sensor.lux_kitchen"]
+    kit["shade_partlycloudy"] = True
+    entry = await setup_de(hass, raw)
+    coord = coord_of(hass)
+    cover = "cover.kitchen_west"
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set("weather.test_sky", "partlycloudy")
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+    await coord.force_recompute()
+
+    def west_positions() -> list[int]:
+        return [c.data["position"] for c in moves if c.data["entity_id"] == [cover]]
+
+    assert 80 in west_positions(), "the hedged sky shades the opted-in room"
+    # the blind physically arrives at its shade
+    hass.states.async_set(cover, "open", {"current_position": 80})
+    await hass.async_block_till_done()
+
+    for rnd in (1, 2):
+        # exactly what the editor's ``Save changes`` does — reload plus
+        # the D-2026-99 re-assert pass — without changing a thing
+        moves.clear()
+        editor._PENDING_APPLY.add(entry.entry_id)
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        coord = coord_of(hass)
+        coord.request_reapply()
+        await coord.force_recompute()
+        assert 0 not in west_positions() and 100 not in west_positions(), (
+            f"save round {rnd} re-travelled the blackout's open over the "
+            "sun's shade — the toggle of the live house"
+        )

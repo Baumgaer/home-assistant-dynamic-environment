@@ -5455,3 +5455,46 @@ low sun closes a summer room to full demand and a winter one to half;
 the blinded occupied room still shades fully and, when the person
 leaves, settles to the softened half instead of flying open; the
 overheated room and the witnessless house keep their full shading.
+
+## D-2026-162 · A save re-asserts the sun's shade; it never re-travels the night's open over it
+
+**Context.** Saving in the editor moved the living room blinds although
+nothing had been edited — fully open they came down a bit, half down
+they flew fully up and back; the household could toggle them with
+clicks. A plain Home Assistant restart, which never arms the save's
+re-assert pass, set everything correctly, and neither the sun path's
+nor the night's own decisions were wrong anywhere. The culprit was
+that pass itself (D-2026-99): every save makes the household *show*
+what the configuration wants now, and the blackout re-positions even
+its latched decisions. By day the blackout's latched decision is
+*open* — so the re-assert re-travelled the night's open command over
+the shade the sun path was holding right then, and the sun path
+answered in the same tick by pulling the shade back down: from the
+open position the pair read as "comes down a bit", from a shaded one
+as "flies fully up" (the shutter executed the open, and the sun's
+answer was swallowed by dedup against the position still reported).
+
+**Decision.** The re-assert round remains the blackout's own
+decisions' moment — but its daytime *open* is no decision of the
+night's while the sun is shading the cover: that shade belongs to the
+sun path, which runs right after the blackout in every tick and
+re-asserts the current target on its own. So in a re-assert round the
+blackout's **idle open** — the latch already agrees and the command
+would be a pure re-run — skips the covers the sun currently wants
+shaded; the sun pass owns them. Genuine decision changes are never
+filtered: a morning opening that is actually due, or a freshly saved
+night position, still travels at once, which is exactly what the save
+exists to show. The guard holds in both blackout paths — the room's
+blinds rhythm and the per-opening schedule. A *close* never asks this
+question: darkness outranks the sun either way.
+
+**Consequences.** Saving an unchanged configuration moves nothing that
+already sits where the house wants it (the world-position dedup keeps
+even the sun's re-assert silent); a save over an open-but-due-to-shade
+cover shades it once and stops there; a restart behaves exactly like a
+save now, because both end in the same single shade. No new setting,
+no new state — the check reads the sun path's existing target
+computation. Tests: a room shaded by a hedged sky (D-2026-160)
+survives two unchanged editor saves with no open or fully-open command
+ever reaching the shaded blind; without the guard the same test
+reports the live house's open-then-shade toggle.

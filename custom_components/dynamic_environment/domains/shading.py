@@ -806,6 +806,26 @@ class ShadingController(DomainController):
         await self._blackout_baseline(view, house, position)
         await self._opening_schedule(view, house, position)
 
+    def _sun_shading(self, view: AreaView, house: HouseView | None) -> set[str]:
+        """Covers the sun path wants shaded right now (D-2026-162).
+
+        The save's re-assert round (D-2026-99) re-travels the blackout's
+        own decisions — but an *open* over a cover the sun is shading is
+        no decision of the night's: it yanks the live shade up, and the
+        sun path answers with its shade in the same tick. The save then
+        reads as a toggle — up from the shade, down from the open. A
+        re-assert never re-runs the blackout's idle open over these
+        covers; the sun pass, which runs right after, owns them. A close
+        never asks this question — darkness outranks the sun either way.
+        """
+        if house is None or house.azimuth is None or view.override or view.manual:
+            return set()
+        return {
+            cover
+            for cover, (value, _hit, _geo) in self._sun_targets(view, house).items()
+            if value > 0 and cover not in view.held
+        }
+
     def _night_decision(
         self, view: AreaView, house: HouseView
     ) -> tuple[bool | None, str]:
@@ -906,6 +926,19 @@ class ShadingController(DomainController):
         if closed is want and not self._reassert_once:
             self.note(view.area_id, f"{why} — unchanged, idle", **facts)
             return
+        if closed is want and not want and self._reassert_once:
+            # the save re-runs the blackout's open baseline — never over
+            # a cover the sun is shading (D-2026-162): that shade would
+            # answer in the same tick and the pair reads as a toggle
+            shading = self._sun_shading(view, house)
+            covers = [c for c in covers if c not in shading]
+            if not covers:
+                self.note(
+                    view.area_id,
+                    f"{why} — the sun shades these covers, re-assert idle",
+                    **facts,
+                )
+                return
         if await self._positions(covers, position if want else 0):
             self.note(view.area_id, f"{why} → {position if want else 0}", **facts)
             self.mark(view.area_id, "nacht", want)
@@ -929,6 +962,7 @@ class ShadingController(DomainController):
         rising = self._sun_rising(house)
         report: dict[str, dict] = {}
         verdict = "schedule: holding"
+        shading: set[str] | None = None
         for window in area.all_windows():
             cover = window.cover
             if cover is None or not window.night or not area.participates(cover):
@@ -976,6 +1010,14 @@ class ShadingController(DomainController):
             if closed is want and not self._reassert_once:
                 entry["idle"] = "unchanged"
                 continue  # the latch already knows this decision
+            if closed is want and not want and self._reassert_once:
+                # a save never re-travels the idle open over a shade the
+                # sun is holding (D-2026-162) — the sun pass owns those
+                if shading is None:
+                    shading = self._sun_shading(view, house)
+                if cover in shading:
+                    entry["idle"] = "sun shades this cover"
+                    continue
             if await self._positions([cover], position if want else 0):
                 entry["acted"] = position if want else 0
                 self.note(
