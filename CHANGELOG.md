@@ -129,6 +129,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   During a save the shade belongs to the sun: the night never re-
   travels its idle open over it, while genuine decision changes still
   show their effect at once (D-2026-162).
+- **The partly cloudy switch moved under the room's blinds.** It now
+  sits right below the list of covers whose shading it softens, not
+  above it (follow-up to D-2026-160).
 - **The little compass in a blind's details now follows the big one.**
   Changing a window's direction on the big dial (say 90° → 45°) left
   the small dial in the row pointing at the old direction until the

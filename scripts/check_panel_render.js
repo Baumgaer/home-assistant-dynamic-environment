@@ -466,6 +466,29 @@ try {
   console.error("FAIL: _render threw:", err);
   process.exit(1);
 }
+
+// the sky-witness switch (D-2026-160) sits under the room's covers, not
+// above them: the head stays plain, the tail opens with the switch
+{
+  const head = view._shadingBody("kitchen", area, "head");
+  const tail = view._shadingBody("kitchen", area, "tail");
+  if (head.textContent.includes("partly cloudy")) {
+    console.error("FAIL: the partly cloudy switch still sits above the covers");
+    process.exit(1);
+  }
+  if (!tail.textContent.includes("partly cloudy")) {
+    console.error("FAIL: the partly cloudy switch is not under the covers");
+    process.exit(1);
+  }
+  const firstNeg = (tail.children || []).find((c) =>
+    String(c.className || "").includes("de-neg")
+  );
+  if (!firstNeg || !firstNeg.textContent.includes("partly cloudy")) {
+    console.error("FAIL: the partly cloudy switch does not lead the tail");
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: partly cloudy switch leads the shading tail");
 // sections start folded now — open them all so the dump still reads
 // every body, exactly as a user who expands the page would
 (() => {

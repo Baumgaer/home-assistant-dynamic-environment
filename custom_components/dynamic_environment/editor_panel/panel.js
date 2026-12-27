@@ -4604,42 +4604,42 @@ class DynamicEnvironmentEditor extends HTMLElement {
           })
         );
       }
-      // the shading's sky witness (D-2026-160): a daytime comfort value,
-      // so it sits with the shading itself — a room without a lux sensor
-      // trusts a clear sky alone to lower its blinds; this lets
-      // "partly cloudy" bear witness too
-      const pcRow = document.createElement("label");
-      pcRow.className = "de-neg";
-      const pcBox = document.createElement("input");
-      pcBox.type = "checkbox";
-      pcBox.checked = area.shade_partlycloudy === true;
-      pcBox.addEventListener("change", () => {
-        if (pcBox.checked) area.shade_partlycloudy = true;
-        else delete area.shade_partlycloudy;
-        this._cfgDirty();
-      });
-      pcRow.append(
-        pcBox,
-        document.createTextNode(
-          " " +
-            this._t(
-              "editor.shade_partlycloudy",
-              "Shade under a partly cloudy sky too"
-            )
-        )
-      );
-      box.appendChild(pcRow);
-      box.appendChild(
-        el("div", {
-          class: "de-fieldHelp",
-          text: this._t(
-            "editor.shade_partlycloudy_help",
-            "Without a brightness sensor measuring this room, the sky alone decides whether the sun counts as strong enough to lower the blinds. By default only a clear sky is trusted; this lets partly cloudy count as well, so blinds also lower when the sun keeps breaking through the clouds."
-          ),
-        })
-      );
       return box;
     }
+    // the shading's sky witness (D-2026-160): a daytime comfort value for
+    // a room without a lux sensor — the clear sky alone shades; this lets
+    // "partly cloudy" bear witness too. It sits under the room's covers,
+    // where the shading the switch softens has just been listed.
+    const pcRow = document.createElement("label");
+    pcRow.className = "de-neg";
+    const pcBox = document.createElement("input");
+    pcBox.type = "checkbox";
+    pcBox.checked = area.shade_partlycloudy === true;
+    pcBox.addEventListener("change", () => {
+      if (pcBox.checked) area.shade_partlycloudy = true;
+      else delete area.shade_partlycloudy;
+      this._cfgDirty();
+    });
+    pcRow.append(
+      pcBox,
+      document.createTextNode(
+        " " +
+          this._t(
+            "editor.shade_partlycloudy",
+            "Shade under a partly cloudy sky too"
+          )
+      )
+    );
+    box.appendChild(pcRow);
+    box.appendChild(
+      el("div", {
+        class: "de-fieldHelp",
+        text: this._t(
+          "editor.shade_partlycloudy_help",
+          "Without a brightness sensor measuring this room, the sky alone decides whether the sun counts as strong enough to lower the blinds. By default only a clear sky is trusted; this lets partly cloudy count as well, so blinds also lower when the sun keeps breaking through the clouds."
+        ),
+      })
+    );
     const coverless = this._openingsBody(areaId, area, { onlyCoverless: true });
     if (area.windows.some((w) => !w.cover)) box.appendChild(coverless);
     // the room's own night rhythm (D-2026-89): the pick every blinds-role
