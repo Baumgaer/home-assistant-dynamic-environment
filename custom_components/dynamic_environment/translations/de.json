@@ -867,6 +867,7 @@
     "sun_sensor_help": "Ein Helligkeitsmesser außen an der Wand dieses Fensters, in ihre Richtung weisend. Solange er misst, entscheidet allein sein Wert, ob die Sonne auf dieses Fenster fällt: hell bedeutet volle Beschattung, dunkel keine – unabhängig davon, was der Himmelstext meldet. Ohne Messung entscheidet wie bisher der Himmel.",
     "sun_sensor_ph": "Helligkeit dieser Wand…",
     "grab_value": "Übernehmen, was gerade gemessen wird",
+    "grab_value_none": "Hier wird gerade nichts gemessen",
     "grab_sun": "wo die Sonne gerade steht",
     "opening_cover_ph": "ihr Rollladen…",
     "opening_add": "Öffnung hinzufügen",

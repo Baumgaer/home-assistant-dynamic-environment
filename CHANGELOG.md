@@ -25,9 +25,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   "Oh, this bright?" becomes the shading threshold in a click, and a
   blind left at a position that felt right becomes the proven shading
   depth. Where a room's own sensors are silent, its brightness and
-  temperature fall back to what the integration measures for the room;
-  still nothing readable, no eyedropper (D-2026-164, D-2026-165,
-  D-2026-166).
+  temperature fall back to what the integration measures for the room.
+  And the eyedropper never hides: where there is genuinely nothing to
+  take just now it stays visible but dormant — greyed and disabled,
+  with a tooltip that says so — so the feature is always discoverable
+  (D-2026-164, D-2026-165, D-2026-166, D-2026-167).
 - **Winter shades again — just half as eagerly.** A room that is
   heating no longer throws sun shading overboard completely: against a
   bright winter noon the blinds now come down to half the summer

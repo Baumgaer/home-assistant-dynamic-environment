@@ -515,22 +515,28 @@ function buildElevationDialog(hass, card, current, onApply, close, tt = (k, fb) 
     );
   }
   // eyedroppers beside both limits: "start shading from how high the sun
-  // stands right now" is the question this dialog gets asked at noon
+  // stands right now" is the question this dialog gets asked at noon.
+  // They show even when sun.sun is unreadable, then dormant (D-2026-167)
   const nowEl = sunReading(hass, "elevation");
-  const sunBtn = (input) =>
-    el("button", {
+  const hasSun = Number.isFinite(nowEl);
+  const sunBtn = (input) => {
+    const b = el("button", {
       class: "de-grab",
-      title: tt("editor.grab_value", "Take the value measured just now"),
+      title: hasSun
+        ? tt("editor.grab_value", "Take the value measured just now")
+        : tt("editor.grab_value_none", "Nothing is measured here just now"),
       onclick: () => {
         if (Number.isFinite(nowEl)) input.value = String(Math.round(nowEl));
       },
     }, grabIcon());
-  const hasSun = Number.isFinite(nowEl);
+    b.disabled = !hasSun;
+    return b;
+  };
   const row = el("div", { class: "de-row" },
     el("label", { text: tt("editor.elev_from", "from (°)") }), loInput,
-    hasSun ? sunBtn(loInput) : null,
+    sunBtn(loInput),
     el("label", { text: tt("editor.elev_to", "to (°)") }), hiInput,
-    hasSun ? sunBtn(hiInput) : null);
+    sunBtn(hiInput));
   card.appendChild(el("div", {}, presets, row,
     el("small", { text: tt("editor.elev_tip", ELEV_TIP) })));
   footer(card, () => {
@@ -739,26 +745,28 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
     );
   }
   // an eyedropper among the direction chips: point the wall at where the
-  // sun sits this minute — the honest way to learn a window's direction
+  // sun sits this minute — the honest way to learn a window's direction.
+  // Present even when sun.sun is unreadable, then dormant (D-2026-167)
   const nowAz = sunReading(hass, "azimuth");
-  if (Number.isFinite(nowAz))
-    dirRow.appendChild(
-      el(
-        "button",
-        {
-          class: "de-chip de-grab",
-          title: tt("editor.grab_value", "Take the value measured just now"),
-          onclick: () => {
-            facadeAz = (Math.round(nowAz / 5) * 5) % 360;
-            update();
-          },
-        },
-        grabIcon(),
-        document.createTextNode(
-          " " + tt("editor.grab_sun", "the sun's place")
-        )
-      )
-    );
+  const hasAz = Number.isFinite(nowAz);
+  const azChip = el(
+    "button",
+    {
+      class: "de-chip de-grab",
+      title: hasAz
+        ? tt("editor.grab_value", "Take the value measured just now")
+        : tt("editor.grab_value_none", "Nothing is measured here just now"),
+      onclick: () => {
+        if (!hasAz) return;
+        facadeAz = (Math.round(nowAz / 5) * 5) % 360;
+        update();
+      },
+    },
+    grabIcon(),
+    document.createTextNode(" " + tt("editor.grab_sun", "the sun's place"))
+  );
+  azChip.disabled = !hasAz;
+  dirRow.appendChild(azChip);
   const halfWidthRow = el("div", { class: "de-row" });
   const radioFn = (val, isChecked) =>
     el("label", { class: "de-radio" },

@@ -5649,3 +5649,40 @@ entity id, stable by design (D-2026-06); a renamed room's display
 name never moves it. Tests: the glyph is pinned as the eyedropper
 icon, and a witness-less room gains exactly the two diagnostic
 eyedroppers when its diagnostics begin to speak.
+
+## D-2026-167 · The eyedropper is always shown, dormant when there is nothing to take
+
+**Context.** D-2026-164 and D-2026-166 followed the no-crach doctrine
+(D-2026-152) to its literal end: no readable value right now, no
+adoption button. The household read that as the opposite of its
+intent — a room whose lamp happens to be off, or whose light sensor
+is dark, simply had *no button*, and "the field cannot adopt a value
+at this moment" was indistinguishable from "the editor forgot this
+field". The family had to re-learn, field by field and visit by
+visit, where the feature lives.
+
+**Decision.** Measured fields always render their eyedropper. When
+the getter finds no value at render time the button is only *dormant*
+— native `disabled` (so no click can reach it), greyed, and carrying
+an explanatory tooltip ("Nothing is measured here just now") instead
+of the adoption one. Which fields are measured at all stays the
+existing single decision (the names in `_liveForBound`, plus every
+window position field, every condition value field, and the sun
+dialogs); what changed is only that a measured field never loses its
+button. The enabled state is a snapshot of the moment the editor
+rendered the row — the editor is a configuration surface, not a live
+dashboard — and refreshes on the next render (reopening a sheet,
+saving, navigating). Non-measured fields (durations, counts, deltas,
+fractions) keep no button; that silence is meaningful, not missing.
+
+**Consequences.** Discoverability beats minimalism at this one spot:
+a dormant button is a labelled "nothing to take now", which the
+household read as clearer than an empty gap. The doctrine survives
+where it was aimed — no *enabled* button that does nothing; a
+disabled control that explains itself is information, not noise.
+Because a disabled native button cannot be clicked, the click-time
+null guard stays as a second belt for a value that vanishes between
+render and click. The panel check pins both states: witnessless
+rooms, lamp-less bounds, unreadable condition leaves and sun-less
+dialogs all show a dormant eyedropper, while rooms with a reading
+still adopt.

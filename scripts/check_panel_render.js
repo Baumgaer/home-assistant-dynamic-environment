@@ -1207,10 +1207,17 @@ if (keptScope.length !== 1)
     process.exit(1);
   }
 
-  // and no witness, no blossom: a room without sensors renders plain
+  // and the room without a witness: the eyedropper stays visible so the
+  // feature can be found — dormant, because nothing is measured
+  // right now (D-2026-167)
   const bareRow = view._boundRow("bedroom", tempArea, "comfort_temp", fullCfg.meta.bounds.comfort_temp);
-  if (findCls(bareRow, "de-grab")) {
-    console.error("FAIL: a witnessless room still renders a blossom");
+  const bareBtn = findCls(bareRow, "de-grab");
+  if (!bareBtn) {
+    console.error("FAIL: a witnessless room hides the eyedropper");
+    process.exit(1);
+  }
+  if (!bareBtn.disabled) {
+    console.error("FAIL: a witnessless room's eyedropper is not dormant");
     process.exit(1);
   }
 
@@ -1315,8 +1322,14 @@ if (keptScope.length !== 1)
     process.exit(1);
   }
   const bareLeaf = { entity: "binary_sensor.kitchen_window", op: ">", value: "" };
-  if (findCls(view._condLeafForm(bareLeaf, "attribute"), "de-grab")) {
-    console.error("FAIL: a leaf with no number to read renders a blossom");
+  const bareLeafBtn = findCls(
+    view._condLeafForm(bareLeaf, "attribute"),
+    "de-grab"
+  );
+  if (!bareLeafBtn || !bareLeafBtn.disabled) {
+    console.error(
+      "FAIL: a leaf with no number to read has no dormant eyedropper"
+    );
     process.exit(1);
   }
 
@@ -1499,7 +1512,33 @@ console.log(
     process.exit(1);
   }
 
+  // no sun report — the eyedroppers stay visible but dormant (D-2026-167):
+  // the feature is legible even where the sky entity is silent
   delete view._hass.states["sun.sun"];
+  const closeElev2 = compass.sunDialog(view._hass, {
+    kind: "sun_elevation",
+    current: [10, 45],
+    onApply: () => {},
+  });
+  const offElev = walkCls(topOverlay(), "de-grab");
+  if (offElev.length !== 2 || !offElev.every((b) => b.disabled)) {
+    console.error("FAIL: without the sun, elevation eyedroppers are not dormant");
+    process.exit(1);
+  }
+  closeElev2();
+  const closeAz2 = compass.sunDialog(view._hass, {
+    kind: "azimuth",
+    current: null,
+    onApply: () => {},
+  });
+  const offAz = walkCls(topOverlay(), "de-grab").find((b) =>
+    b.textContent.includes("the sun")
+  );
+  if (!offAz || !offAz.disabled) {
+    console.error("FAIL: without the sun, the azimuth chip is not dormant");
+    process.exit(1);
+  }
+  closeAz2();
 }
 console.log("PANEL RENDER OK: sun dialogs adopt the sun's height and place");
 paletteDrill().then(

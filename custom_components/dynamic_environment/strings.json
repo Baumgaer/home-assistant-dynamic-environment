@@ -867,6 +867,7 @@
     "sun_sensor_help": "An outdoor brightness sensor mounted on this window's wall, facing its direction. While it reports, it alone decides whether the sun shines on this window: bright means full shading, dim means no shading — whatever the sky forecast says. Without a reading the sky report decides as before.",
     "sun_sensor_ph": "this wall's brightness…",
     "grab_value": "Take the value measured just now",
+    "grab_value_none": "Nothing is measured here just now",
     "grab_sun": "the sun's place",
     "opening_cover_ph": "its blind…",
     "opening_add": "Add opening",

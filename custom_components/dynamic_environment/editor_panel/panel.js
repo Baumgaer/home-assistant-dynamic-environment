@@ -340,6 +340,11 @@ button.de-grab:not(.de-chip) {
 }
 button.de-grab:not(.de-chip):hover { background: rgba(var(--primary-color-rgb,3,169,244),.08); }
 button.de-grab.de-iconButton { justify-content:center; }
+/* a dormant adopt button (D-2026-167): shown so the feature is visible,
+   greyed because the house has nothing to give right now — hover stays
+   off, the explaining tooltip stays on */
+button.de-grab:disabled { opacity:.38; cursor:default; box-shadow:none; }
+button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 
 /* collapsible controller groups (comfort ranges) */
 .de-domainGroup { background:var(--secondary-background-color); border-radius:12px;
@@ -2814,7 +2819,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         // the leaf's own eyedropper (D-2026-164): whatever the picked
         // entity reports right now — its state or the named attribute —
         // is the proven number for this very threshold. Only numbers:
-        // state words stay a typed, suggested choice
+        // state words stay a typed, suggested choice. It shows even
+        // before an entity is picked, then dormant (D-2026-167)
         const liveValue = () => {
           const s = this._hass?.states?.[node.entity];
           if (!s) return null;
@@ -2823,8 +2829,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           const n = Number(raw);
           return Number.isFinite(n) ? n : null;
         };
-        if (liveValue() != null)
-          parts.push(this._grabButton(valueCtl.children[0], liveValue));
+        parts.push(this._grabButton(valueCtl.children[0], liveValue));
       }
       return parts;
     };
@@ -5199,8 +5204,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       const c = this._liveClosing(w.cover, w.cover_position_mode);
       return c == null ? null : wMirror ? 100 - c : c;
     };
-    const wGrab = (input) =>
-      w.cover && wLive() != null ? this._grabbed(input, wLive) : input;
+    const wGrab = (input) => this._grabbed(input, wLive);
     extrasBody.append(
       this._fieldRow(
         this._t("editor.shade_pos", "Shading position (%)"),
@@ -5735,6 +5739,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // The value arrives in the field's own counting and goes through the
     // field's own change handler — units, mirroring and dirty-marking
     // stay exactly where a typed number meets them, nothing is doubled.
+    // D-2026-167: the button always shows so the feature is discoverable;
+    // with nothing to take right now it only looks dormant (disabled),
+    // and the click guard keeps it honest should a value vanish anyway.
     const b = button("", {
       class: "de-iconButton de-grab",
       onclick: () => {
@@ -5745,10 +5752,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
       },
     });
     b.replaceChildren(grabIcon());
-    b.title = this._t(
-      "editor.grab_value",
-      "Take the value measured just now"
-    );
+    const v = getDisplay();
+    const live = v != null && Number.isFinite(v);
+    b.disabled = !live;
+    b.title = live
+      ? this._t("editor.grab_value", "Take the value measured just now")
+      : this._t(
+          "editor.grab_value_none",
+          "Nothing is measured here just now"
+        );
     return b;
   }
 
@@ -5850,8 +5862,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
           name
         )
       ) {
-        const src = this._roomCover(area);
-        return src ? () => this._liveClosing(src.cover, src.mode) : null;
+        return () => {
+          const src = this._roomCover(area);
+          return src ? this._liveClosing(src.cover, src.mode) : null;
+        };
       }
       if (
         ["night_dim_cap", "dim_min_pct", "dim_max_pct", "ducking_level"].includes(
@@ -5859,17 +5873,14 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       ) {
         // the lamps as they shine now: their reported brightness is the
-        // proven value for a cap, a floor and a duck alike
-        return this._areaEntities(areaId, "light", null).length
-          ? () => this._liveBrightnessPct(areaId)
-          : null;
+        // proven value for a cap, a floor and a duck alike — and HA
+        // reports it only while a lamp actually shines
+        return () => this._liveBrightnessPct(areaId);
       }
       if (name === "notify_volume_max_pct") {
         // the speaker as it plays now: its reported volume is the
         // proven ceiling for an announcement
-        return this._areaEntities(areaId, "media_player", null).length
-          ? () => this._liveVolumePct(areaId)
-          : null;
+        return () => this._liveVolumePct(areaId);
       }
       if (name === "comfort_temp") {
         const sensors = this._areaEntities(areaId, "sensor", "temperature");
@@ -5894,11 +5905,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
       return null;
     };
-    const get = build();
-    // and only where a value can actually be read right now — an
-    // eyedropper over a silent sensor is the dead button the doctrine
-    // forbids
-    return get && get() != null ? get : null;
+    // a getter for every measured comfort value (null otherwise). The
+    // eyedropper is shown for all of them; D-2026-167 lets it go dormant
+    // (disabled) rather than vanish when the getter finds nothing to take
+    return build();
   }
 
   // ---------------------------------------------------------------- people --
