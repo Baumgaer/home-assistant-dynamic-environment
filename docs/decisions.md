@@ -5499,3 +5499,74 @@ two unchanged editor saves with no open or fully-open command ever
 reaching the shaded blind and no command at all reaching a blinds-role
 blind standing half-down by hand; the existing D-2026-99 test keeps
 pinning that a saved night position re-travels its close.
+
+## D-2026-163 · A window may carry its own sun witness
+
+**Context.** Whether the sun shines *now, on this window* was answered
+by two stand-ins: one sky report for the whole house — a witness with
+a lag, which is why D-2026-50 made an unmeasured room shade only
+hedged and D-2026-160 allowed the hedge to be lifted per room — and
+the room's indoor illuminance, which is a dimmer, not a witness, and
+a fickle one: it darkens *because* the blind lowered, and lamps and
+legacy helpers can feed it whatever they like. What shading actually
+hangs on is whether light falls onto the facade — and that is exactly
+what a vertical outdoor brightness sensor measures: direct sun reads
+over 20 000 lx even low, an overcast day stays under 10 000 even at
+noon, and the sensor on the wall sees its own side of the sky.
+
+**Decision.** An opening may name a ``sun_sensor`` — an outdoor
+illuminance entity mounted facing the window's direction. While it
+reports a readable value, that value alone answers the hit question
+for the window, overruling the sky report in both directions: at or
+above a direct-sun line (one constant, 10 000 lx, no new setting) it
+witnesses the shade at full depth — no sky hedge applies, and the
+room's dimmer does not cap it either, because a measured hit is no
+guess and a witness that fades with what it justifies is no witness;
+below the line the window does not shade, even when the forecast
+claims sun — and such a veto releases through the anti-thrash settle
+like any passing cloud, so no single reading yanks a blind up alone.
+Without a readable value (no sensor, unknown, unavailable) the sky
+path decides exactly as before, D-2026-160's opt-in included. The
+geometry stays the precondition: a sensor never shades a window the
+sun merely passed yesterday.
+
+**Consequences.** Facade sensors become a worthwhile, honest
+investment per house side, and rooms that carry one shade at full
+configured depth under skies the hedged path only half-trusts — the
+opt-in checkbox simply stops mattering there. Diagnostics keep
+speaking per-window ``hit``; the winter economy (D-2026-161) still
+attenuates measured hits, and glare, vent and blackout precedence are
+untouched. Tests: a lit wall shades at full depth under a grey sky
+and vetoes a lying ``sunny`` — with the settle before the release;
+without a value the old hedge path stands; the witness survives the
+config round trip.
+
+## D-2026-164 · A blossom adopts what the house measures just now
+
+**Context.** Tuning comfort ranges works best from live numbers:
+"this bright, and no brighter" is a lux bound that equals what the
+sensor reads at the moment of deciding, and a blind left at a
+position that felt right *is* a proven shading depth. Reading a value
+off another card and typing it in is a chore, and by the time the
+save happens the reading was yesterday's.
+
+**Decision.** Number fields whose value the house measures right now
+grow a small flower beside the input. Clicking it writes the live
+reading into the field — in the field's own counting (mirrored
+percents and unit-converted temperatures stay as they are shown) —
+and lets the field's own change handler store it: units, mirroring
+and dirty-marking run through the very code a typed number takes, so
+no second persistence path exists. Blossoms bloom where there is a
+witness: the lighting and shading brightness bounds read the room's
+illuminance sensors (median), the shading and night position bounds
+and each window's shading depth read a blind's reported position —
+the window's own cover, or the room's first one — in its configured
+counting direction, and the comfort temperature reads the room's
+thermometers and valve reports (median). Where no sensor can be
+read, no flower is rendered: a dead button is noise.
+
+**Consequences.** The editor gains one shared helper and no new
+configuration surface; an adopted value is an ordinary typed value —
+it sits in the field, reviewable before saving, revertible like any
+edit. The panel check pins both blossoms and their stored results,
+and pins that a witness-less room renders plain.

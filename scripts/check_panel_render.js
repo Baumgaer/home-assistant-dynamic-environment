@@ -489,6 +489,7 @@ try {
   }
 }
 console.log("PANEL RENDER OK: partly cloudy switch leads the shading tail");
+
 // sections start folded now — open them all so the dump still reads
 // every body, exactly as a user who expands the page would
 (() => {
@@ -978,6 +979,12 @@ El.prototype.dispatch = function (type, ev) {
   for (const h of (this._handlers || {})[type] || [])
     h({ target: this, stopPropagation: () => {}, touches: [], ...(ev || {}) });
 };
+// the browser's own event seam: panel code dispatches change events like
+// any input does (the blossom of D-2026-164 writes a field and lets the
+// field's own handler store it)
+El.prototype.dispatchEvent = function (ev) {
+  this.dispatch(ev.type, ev);
+};
 const hasCls = (n, cls) =>
   String((n.attrs && n.attrs.class) || "").includes(cls) ||
   !!(n._classes && n._classes.has(cls));
@@ -1111,6 +1118,103 @@ const keptScope = global.window.__dePanel.pruneConds([
 if (keptScope.length !== 1)
   bad(`save prune mishandles scope leaves: ${JSON.stringify(keptScope)}`);
 
+// the cover sheet grew two new things (D-2026-163, D-2026-164): the
+// facade witness picker and the blossoms that adopt measured values
+{
+  const findCls = (node, cls) => {
+    if (String(node.className || "").includes(cls)) return node;
+    for (const c of node.children || []) {
+      const found = findCls(c, cls);
+      if (found) return found;
+    }
+    return null;
+  };
+  const findInput = (node) => {
+    if (node.tagName === "INPUT" && node.type === "number") return node;
+    for (const c of node.children || []) {
+      const found = findInput(c);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  // the direct-sun witness row (D-2026-163)
+  const sheet = document.createElement("div");
+  view._coverControls("kitchen", area, window_).forEach((p) =>
+    sheet.appendChild(p)
+  );
+  if (!sheet.textContent.includes("Direct sun sensor"))
+    {
+      console.error("FAIL: the cover sheet has no direct sun sensor row");
+      process.exit(1);
+    }
+
+  // the depth blossom (D-2026-164): the blind reports 30 % open, the
+  // field adopts the measured closing degree (70) through its own handler
+  view._hass.states["cover.kitchen_west"] = {
+    entity_id: "cover.kitchen_west",
+    state: "open",
+    attributes: { friendly_name: "Kitchen West", current_position: 30 },
+  };
+  delete window_.position;
+  const sheet2 = document.createElement("div");
+  view._coverControls("kitchen", area, window_).forEach((p) =>
+    sheet2.appendChild(p)
+  );
+  const depthFlower = findCls(sheet2, "de-grab");
+  const depthInput = depthFlower ? findInput(depthFlower.parentNode) : null;
+  if (!depthFlower || !depthInput) {
+    console.error("FAIL: the shading depth field has no blossom");
+    process.exit(1);
+  }
+  depthFlower.dispatch("click");
+  if (window_.position !== 70) {
+    console.error(
+      `FAIL: the depth blossom stored ${window_.position}, expected 70`
+    );
+    process.exit(1);
+  }
+
+  // the comfort temperature blossom: the room thermometer reports
+  // 22.4 °C and the bound adopts it
+  view._hass.states["sensor.kitchen_temperature"] = {
+    entity_id: "sensor.kitchen_temperature",
+    state: "22.4",
+    attributes: { device_class: "temperature" },
+  };
+  const tempArea = {
+    class: "living",
+    domains: {},
+    membership: [],
+    roles: {},
+    windows: [],
+    bounds: {},
+    zones: {},
+  };
+  const tempRow = view._boundRow("kitchen", tempArea, "comfort_temp", fullCfg.meta.bounds.comfort_temp);
+  const tempFlower = findCls(tempRow, "de-grab");
+  if (!tempFlower) {
+    console.error("FAIL: the comfort temperature bound has no blossom");
+    process.exit(1);
+  }
+  tempFlower.dispatch("click");
+  if (Number(tempArea.bounds.comfort_temp) !== 22.4) {
+    console.error(
+      `FAIL: the temperature blossom stored ${tempArea.bounds.comfort_temp}`
+    );
+    process.exit(1);
+  }
+
+  // and no witness, no blossom: a room without sensors renders plain
+  const bareRow = view._boundRow("bedroom", tempArea, "comfort_temp", fullCfg.meta.bounds.comfort_temp);
+  if (findCls(bareRow, "de-grab")) {
+    console.error("FAIL: a witnessless room still renders a blossom");
+    process.exit(1);
+  }
+}
+console.log(
+  "PANEL RENDER OK: sun witness row + value blossoms (adopt, respect, absence)"
+);
 paletteDrill().then(
   () => {
     console.log(

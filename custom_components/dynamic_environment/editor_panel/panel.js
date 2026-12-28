@@ -5135,6 +5135,28 @@ class DynamicEnvironmentEditor extends HTMLElement {
       )
     );
 
+    // the opening's own facade witness (D-2026-163): while it reports,
+    // its reading alone decides whether the sun hits this window
+    parts.push(
+      this._fieldRow(
+        this._t("editor.sun_sensor", "Direct sun sensor"),
+        this._t(
+          "editor.sun_sensor_help",
+          "An outdoor brightness sensor mounted on this window's wall, facing its direction. While it reports, it alone decides whether the sun shines on this window: bright means full shading, dim means no shading — whatever the sky forecast says. Without a reading the sky report decides as before."
+        ),
+        this._entityPicker({
+          value: w.sun_sensor || "",
+          domains: ["sensor"],
+          areaId,
+          ph: this._t("editor.sun_sensor_ph", "this wall's brightness…"),
+          onChange: (v) => {
+            w.sun_sensor = v || null;
+            this._cfgDirty();
+          },
+        })
+      )
+    );
+
     // details — the fine numbers, collapsed away
     const extras = document.createElement("details");
     extras.className = "de-extras";
@@ -5149,6 +5171,25 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // dashboard card will show the complement (D-2026-100)
     const wMirror = this._dashOpen(w.cover);
     const wHint = ` — ${this._pctHint(wMirror)}`;
+    // the depth field gets a blossom: this blind's current position is
+    // a proven value for "how deep should it shade" (D-2026-164)
+    const wPos = optionalNumber(
+      w.position,
+      (v) => {
+        w.position = v;
+        this._cfgEdited();
+      },
+      0,
+      100,
+      5,
+      wMirror
+    );
+    const wPosCtl = w.cover
+      ? this._grabbed(wPos, () => {
+          const c = this._liveClosing(w.cover, w.cover_position_mode);
+          return c == null ? null : wMirror ? 100 - c : c;
+        })
+      : wPos;
     extrasBody.append(
       this._fieldRow(
         this._t("editor.shade_pos", "Shading position (%)"),
@@ -5157,17 +5198,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The position this blind takes in full sun. Empty = the room's value."
         ) +
           wHint,
-        optionalNumber(
-          w.position,
-          (v) => {
-            w.position = v;
-            this._cfgEdited();
-          },
-          0,
-          100,
-          5,
-          wMirror
-        )
+        wPosCtl
       ),
       this._fieldRow(
         this._t("editor.shade_vent", "Ventilation position (%)"),
@@ -5532,7 +5563,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
                   )
                 );
                 for (const [name, spec] of specs)
-                  boundsBox.appendChild(this._boundRow(area, name, spec));
+                  boundsBox.appendChild(this._boundRow(areaId, area, name, spec));
                 body.appendChild(boundsBox);
               } else {
                 for (const [g, rows] of groups) {
@@ -5542,7 +5573,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
                     this._t(`editor.bound_group_helps.${g}`, "")
                   );
                   for (const [name, spec] of rows)
-                    boundsBox.appendChild(this._boundRow(area, name, spec));
+                    boundsBox.appendChild(this._boundRow(areaId, area, name, spec));
                   body.appendChild(boundsBox);
                 }
               }
@@ -5613,7 +5644,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         );
   }
 
-  _boundRow(area, name, spec) {
+  _boundRow(areaId, area, name, spec) {
     const row = document.createElement("div");
     row.className = "de-fieldRow";
     // shading percents speak the room's counting (D-2026-100);
@@ -5656,8 +5687,117 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const help = el("div", { class: "de-fieldHelp", text: helpText });
     const cell = el("div", { class: "de-inputCell" }, input);
     if (spec.unit) cell.appendChild(el("span", { class: "de-unit", text: spec.unit }));
+    // the blossom (D-2026-164): fields whose number the house measures
+    // right now may adopt it — brightness, blind position, temperature
+    const live = this._liveForBound(areaId, name, area);
+    if (live)
+      cell.appendChild(
+        this._grabButton(input, () => {
+          const stored = live();
+          return stored == null ? null : shown(stored);
+        })
+      );
     row.append(label, cell, help);
     return row;
+  }
+
+  _grabButton(input, getDisplay) {
+    // the blossom (D-2026-164): adopt what the house measures just now.
+    // The value arrives in the field's own counting and goes through the
+    // field's own change handler — units, mirroring and dirty-marking
+    // stay exactly where a typed number meets them, nothing is doubled.
+    const b = button("mdi:flower", {
+      class: "de-iconButton de-grab",
+      onclick: () => {
+        const v = getDisplay();
+        if (v == null || !Number.isFinite(v)) return;
+        input.value = String(Math.round(v * 100) / 100);
+        input.dispatchEvent(new Event("change"));
+      },
+    });
+    b.title = this._t(
+      "editor.grab_value",
+      "Take the value measured just now"
+    );
+    return b;
+  }
+
+  _grabbed(input, getDisplay) {
+    // a bare number control plus its blossom, lined up like the cells
+    // the field rows otherwise build
+    const cell = el("div", { class: "de-inputCell" });
+    cell.append(input, this._grabButton(input, getDisplay));
+    return cell;
+  }
+
+  _liveNumber(entityId) {
+    const st = this._hass?.states?.[entityId];
+    if (!st) return null;
+    const v = Number(st.state);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  _liveMedian(values) {
+    const vals = values.filter((v) => v != null && Number.isFinite(v)).sort((a, b) => a - b);
+    if (!vals.length) return null;
+    const mid = Math.floor(vals.length / 2);
+    return vals.length % 2 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+  }
+
+  _areaEntities(areaId, domain, deviceClass) {
+    // the catalogue's own words about the room (D-2026-135): only what
+    // it names a real brightness/temperature sensor of this room counts
+    return (this._state.cfg?.area_entities?.[areaId] || []).filter(
+      (e) =>
+        e.domain === domain && (!deviceClass || e.device_class === deviceClass)
+    );
+  }
+
+  _liveClosing(cover, mode) {
+    // the cover's reported position in the config's closing degrees
+    // (D-2026-66 counting; "auto" reads as the standard counts)
+    const raw = this._hass?.states?.[cover]?.attributes?.current_position;
+    if (typeof raw !== "number") return null;
+    return mode === "open_zero" ? raw : 100 - raw;
+  }
+
+  _roomCover(area) {
+    return (
+      (area.roles?.blinds || [])[0] ||
+      (area.windows || []).map((w) => w.cover).find((c) => c) ||
+      null
+    );
+  }
+
+  _liveForBound(areaId, name, area) {
+    // where the flower blooms (D-2026-164): the measured comfort values —
+    // brightness bounds read the room's lux sensors, position bounds the
+    // room's first blind, the comfort temperature its thermometers.
+    // Every getter speaks the config's stored units; null = no live
+    // witness, no blossom.
+    if (["lux_min", "lux_max", "shade_lux_min", "shade_lux_max"].includes(name)) {
+      const ids = this._areaEntities(areaId, "sensor", "illuminance");
+      return ids.length
+        ? () => this._liveMedian(ids.map((e) => this._liveNumber(e.id)))
+        : null;
+    }
+    if (["shade_position", "night_blind_position"].includes(name)) {
+      const cover = this._roomCover(area);
+      return cover ? () => this._liveClosing(cover) : null;
+    }
+    if (name === "comfort_temp") {
+      const sensors = this._areaEntities(areaId, "sensor", "temperature");
+      const climates = this._areaEntities(areaId, "climate", null);
+      if (!sensors.length && !climates.length) return null;
+      return () =>
+        this._liveMedian([
+          ...sensors.map((e) => this._liveNumber(e.id)),
+          ...climates.map(
+            (e) => this._hass?.states?.[e.id]?.attributes?.current_temperature ?? null
+          ),
+        ]);
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- people --

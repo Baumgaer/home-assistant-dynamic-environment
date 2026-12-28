@@ -5321,6 +5321,7 @@ async def test_window_model_roundtrip_and_validation() -> None:
         "up_time": "07:00",
         "cover_position_mode": "auto",
         "contact": None,
+        "sun_sensor": None,
         "azimuth": 270.0,
         "sector": 90.0,
         "position": None,
@@ -9866,3 +9867,78 @@ async def test_editor_save_never_retravels_the_nights_open(
             f"save round {rnd} re-travelled the blackout's open over a "
             "position the hand left"
         )
+
+
+async def test_the_facade_sensor_is_the_windows_own_witness(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-163: an outdoor brightness sensor decides this window's sun.
+
+    The weather entity speaks for one sky above the whole house; a
+    brightness sensor on the window's own wall knows whether that wall
+    is lit. Configured per opening (``sun_sensor``), its reading
+    outranks the sky report both ways: it witnesses a full shading
+    where the sky hedges, and it vetoes a sky that claims a sun the
+    wall cannot see. Without a readable value the sky decides as ever,
+    and a veto releases like a passing cloud — only after the settle."""
+    from custom_components.dynamic_environment.domains.shading import (
+        SHADE_OPEN_SETTLE,
+    )
+
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.test_sky"
+    kit = raw["areas"]["kitchen"]
+    kit["membership"] = [e for e in kit["membership"] if e != "sensor.lux_kitchen"]
+    kit["windows"][0]["sun_sensor"] = "sensor.kitchen_facade"
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    shading = next(c for c in coord.controllers if c.domain == DOMAIN_SHADING)
+    hass.states.async_set("binary_sensor.kitchen_window", "off")
+    hass.states.async_set(
+        "sun.sun", "above_horizon", {"azimuth": 275.0, "elevation": 30.0}
+    )
+
+    def west_moves() -> list[int]:
+        return [
+            c.data["position"]
+            for c in moves
+            if _cover_targets(c) == ["cover.kitchen_west"]
+        ]
+
+    # a grey sky and a lit wall: the wall wins, and it is no hedge —
+    # the measured hit shades at the depth the room is configured to
+    hass.states.async_set("weather.test_sky", "cloudy")
+    hass.states.async_set("sensor.kitchen_facade", "25000")
+    await coord.force_recompute()
+    assert west_moves() == [100, 60], (
+        "the lit wall shades at full depth where the grey sky wants none"
+    )
+
+    # the wall falls into shadow: the release waits its settle like any
+    # passing cloud — no lone errand through the house on one reading
+    moves.clear()
+    hass.states.async_set("sensor.kitchen_facade", "300")
+    await coord.force_recompute()
+    assert west_moves() == [], "a dimming wall never yanks the blind up at once"
+
+    # a wall that stays dim has no shade to keep
+    moves.clear()
+    mem = shading._shade["cover.kitchen_west"]
+    mem.dark_since -= SHADE_OPEN_SETTLE + timedelta(minutes=1)
+    await coord.force_recompute()
+    assert west_moves() == [100], "a wall that stays dim has no shade to keep"
+
+    # and the veto holds even against a sky claiming sun: the forecast
+    # may be right over the town and wrong over this wall
+    moves.clear()
+    hass.states.async_set("weather.test_sky", "sunny")
+    await coord.force_recompute()
+    assert west_moves() == [], "the wall outranks a sky that lied"
+
+    # no readable value at all — the old sky path stands: a hedged
+    # sunny without lux shades half as deep (D-2026-50)
+    moves.clear()
+    hass.states.async_set("sensor.kitchen_facade", "unavailable")
+    await coord.force_recompute()
+    assert west_moves() == [80], "without a reading the old sky path stands"

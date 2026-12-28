@@ -75,6 +75,11 @@ SUN_MIN_ELEVATION = 2.0
 #: immediately. Manual, vent, release and night-rest commands bypass this.
 SHADE_DEADBAND = 10  # percent points a re-target must clear to move
 SHADE_OPEN_SETTLE = timedelta(minutes=15)  # sunless must persist before opening
+#: the direct-sun line for a facade sensor (D-2026-163): a vertical wall
+#: in direct sun reads far above this even at low elevation, an overcast
+#: day stays below it at noon — the mid-point is deliberately generous,
+#: the sensor only ever has to answer "sun on this wall, yes or no"
+SUN_SENSOR_DIRECT_LUX = 10000.0
 #: cover states that mean "a commanded move is still running"
 COVER_MOVING = ("opening", "closing")
 #: night rest (D-2026-21): blinds close once the sun sinks below …
@@ -578,15 +583,25 @@ class ShadingController(DomainController):
             if not window.shading:
                 continue  # this opening opted out of sun shading (D-2026-51)
             geo = self._sun_in_band(window, house)
-            hit = geo and house.weather_state in SUNNY_STATES
+            measured = self._facade_sun(window) if geo else None
+            hit = (
+                measured
+                if measured is not None
+                else geo and house.weather_state in SUNNY_STATES
+            )
             if hit:
                 base = (
                     window.position
                     if window.position is not None
                     else view.bound("shade_position")
                 )
+                # a measured direct hit is full witness (D-2026-163):
+                # neither the sky's hedge nor the room's dimmer caps it
+                # — the room darkens *because* the blind lowered, and a
+                # witness that fades with what it justifies is no witness
+                depth = 1.0 if measured else factor
                 value = max(
-                    window.pos_min, min(float(round(factor * base)), window.pos_max)
+                    window.pos_min, min(float(round(depth * base)), window.pos_max)
                 )
                 value = int(value)
                 if winter and not glare:
@@ -752,6 +767,29 @@ class ShadingController(DomainController):
         if view.lux <= low or high <= low:
             return 0.0 if view.lux <= low else 1.0
         return min(1.0, (view.lux - low) / (high - low))
+
+    def _facade_sun(self, window: WindowConfig) -> bool | None:
+        """Does this opening's own facade sensor report direct sun now?
+        (D-2026-163)
+
+        ``None`` — no sensor configured, or no readable value — leaves the
+        decision to the sky report, the old path. A reading decides on
+        its own: at or above the direct-sun line the wall is lit and the
+        window shades at full witness, below it the window does not —
+        even when the weather entity believes the sky is clear. The
+        value is read raw from the state machine: a witness must be as
+        fresh as the tick that trusts it, not smoothed behind it.
+        """
+        if not window.sun_sensor:
+            return None
+        state = self.coord.hass.states.get(window.sun_sensor)
+        if state is None:
+            return None
+        try:
+            lux = float(state.state)
+        except (TypeError, ValueError):
+            return None
+        return lux >= SUN_SENSOR_DIRECT_LUX
 
     @staticmethod
     def _sun_in_band(window: WindowConfig, house: HouseView) -> bool:

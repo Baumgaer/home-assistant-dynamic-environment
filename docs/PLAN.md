@@ -312,7 +312,9 @@ Entry "Dynamic Environment"
 │        │              D-2026-84), vent_position (D-2026-88),
 │        │              down_at/down_time, up_at/up_time (D-2026-60,
 │        │              default "follow" the room — D-2026-89),
-│        │              cover_position_mode (D-2026-66) }]
+│        │              cover_position_mode (D-2026-66),
+│        │              sun_sensor (the wall's own direct-sun witness,
+│        │              D-2026-163) }]
 │        ├─ night_down_at / night_up_at — the room's night rhythm
 │        │   (dusk|dark|night_rest|time / dawn|morning|night_rest|time,
 │        │   D-2026-89/91/92; time reads night_down_time/night_up_time;

@@ -453,3 +453,22 @@ def test_auto_groups_round_trip() -> None:
     dumped = dump(parse(raw))
     assert dumped["global"]["auto_groups"] is False
     assert parse(dumped).global_.auto_groups is False
+
+
+def test_window_sun_sensor_survives_the_round_trip():
+    """D-2026-163: the facade witness persists like its contact beside it."""
+    raw = sample_raw()
+    raw["areas"]["kitchen"]["windows"] = [
+        {
+            "id": "west",
+            "cover": "cover.kitchen_west",
+            "contact": "binary_sensor.kitchen_window",
+            "sun_sensor": "sensor.kitchen_facade",
+        }
+    ]
+    window = parse(raw).areas["kitchen"].windows[0]
+    assert window.sun_sensor == "sensor.kitchen_facade"
+    dumped = dump(parse(raw))
+    assert dumped["areas"]["kitchen"]["windows"][0]["sun_sensor"] == (
+        "sensor.kitchen_facade"
+    )

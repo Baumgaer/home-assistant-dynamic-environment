@@ -353,6 +353,12 @@ class WindowConfig:
     #: the opening's own contact sensor; assigned per opening so the
     #: integration knows which contact belongs to which cover
     contact: str | None = None
+    #: an outdoor illuminance sensor on this opening's facade (D-2026-163):
+    #: when it reports, its reading alone decides whether the sun hits —
+    #: a measured value at or above the direct-sun line is a full witness
+    #: (no sky hedge, no lux smoothing), below it the window never shades;
+    #: without a reading the sky report bears witness as before
+    sun_sensor: str | None = None
     sector: float = 90.0
     position: float | None = None
     pos_min: float = 0.0
@@ -886,6 +892,9 @@ _WINDOW_SCHEMA = vol.Schema(
         vol.Optional("contact"): vol.Any(
             None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
         ),
+        vol.Optional("sun_sensor"): vol.Any(
+            None, vol.Match(r"^[a-z_][a-z0-9_]*\.[a-z0-9_]+$")
+        ),
         vol.Optional("azimuth", default=180.0): vol.All(
             vol.Coerce(float), vol.Range(min=0, max=359)
         ),
@@ -1387,6 +1396,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
                     up_time=str(w.get("up_time", "07:00")),
                     cover_position_mode=str(w.get("cover_position_mode", "auto")),
                     contact=w.get("contact"),
+                    sun_sensor=w.get("sun_sensor"),
                     azimuth=float(w.get("azimuth", 180.0)),
                     sector=float(w["sector"]),
                     position=(
@@ -1545,6 +1555,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                         "up_time": w.up_time,
                         "cover_position_mode": w.cover_position_mode,
                         "contact": w.contact,
+                        "sun_sensor": w.sun_sensor,
                         "azimuth": w.azimuth,
                         "sector": w.sector,
                         "position": w.position,

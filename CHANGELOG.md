@@ -6,6 +6,22 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **Windows can now witness their own sun.** Whether the sun shines on
+  a window used to be guessed from one sky report for the whole house.
+  A window can now carry a *Direct sun sensor* — an outdoor brightness
+  sensor on its own wall: while it reports, it decides alone, over the
+  wall or not. A lit wall shades at full depth even under a grey sky;
+  a shady wall keeps the blind up even when the forecast claims sun,
+  and lets go only as calmly as a passing cloud does. Without a
+  reading everything stays as it was (D-2026-163).
+- **Measured fields grew a flower.** Where the house measures the
+  number a field asks for — brightness bounds, shading and night
+  positions, the comfort temperature — a small blossom now sits beside
+  the input: one click adopts what is measured just now, in the
+  field's own units. "Oh, this bright?" becomes the shading threshold
+  in a click, and a blind left at a position that felt right becomes
+  the proven shading depth. No sensor in the room, no flower
+  (D-2026-164).
 - **Winter shades again — just half as eagerly.** A room that is
   heating no longer throws sun shading overboard completely: against a
   bright winter noon the blinds now come down to half the summer
