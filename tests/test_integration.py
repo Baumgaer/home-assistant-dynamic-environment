@@ -9942,3 +9942,29 @@ async def test_the_facade_sensor_is_the_windows_own_witness(
     hass.states.async_set("sensor.kitchen_facade", "unavailable")
     await coord.force_recompute()
     assert west_moves() == [80], "without a reading the old sky path stands"
+
+
+async def test_fraction_bounds_speak_percent(hass: HomeAssistant) -> None:
+    """D-2026-168: a factor bound reads and takes percent everywhere.
+
+    The pass-through brightness was the one lighting number a household
+    could not read at a glance — "0.9?". The bound keeps storing the
+    factor the engine multiplies with, but every surface shows percent:
+    the editor field (pinned in the panel check) and the number entity
+    here. No migration: the stored canon and the display are simply
+    two dialects of one number (the D-2026-101 pattern)."""
+    async_mock_service(hass, "light", "turn_off")
+    await setup_de(hass)
+    coord = coord_of(hass)
+    eid = "number.dynamic_environment_living_room_transit_dim_frac"
+    state = hass.states.get(eid)
+    assert state is not None, "the pass-through bound lost its number entity"
+    assert float(state.state) == 90.0, "0.9 must show as 90 percent"
+    assert state.attributes["unit_of_measurement"] == "%"
+    assert float(state.attributes["max"]) == 100.0
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": eid, "value": 35}, blocking=True
+    )
+    stored = coord.config.areas["living_room"].bound("transit_dim_frac")
+    assert stored == 0.35, "a typed 35 % must store the factor 0.35"
+    assert float(hass.states.get(eid).state) == 35.0

@@ -1416,6 +1416,97 @@ if (keptScope.length !== 1)
   }
   delete view._hass.states["sensor.dynamic_environment_bedroom_temperature"];
   delete view._hass.states["sensor.dynamic_environment_bedroom_lux"];
+
+  // the sleeping-room floor adopts the lamps' brightness too (D-2026-168)
+  const consRow = view._boundRow("kitchen", tempArea, "consideration_dim_pct", {
+    domain: "lighting",
+    default: 12,
+    min: 0,
+    max: 100,
+    step: 1,
+    unit: "%",
+    ui: true,
+    group: "night",
+  });
+  const consBtn = findCls(consRow, "de-grab");
+  if (!consBtn || consBtn.disabled) {
+    console.error("FAIL: the sleeping-room floor has no live eyedropper");
+    process.exit(1);
+  }
+  consBtn.dispatch("click");
+  if (Number(tempArea.bounds.consideration_dim_pct) !== 50.2) {
+    console.error(
+      `FAIL: the sleeping-room adopted ${tempArea.bounds.consideration_dim_pct}`
+    );
+    process.exit(1);
+  }
+
+  // and the ambient distance adopts what the room really lives: the
+  // main shines at half power, its indirect light at a quarter — the
+  // field adopts the 25.1 percentage points between them (D-2026-168)
+  tempArea.entities = { "light.kitchen_strip": { light_type: "ambient" } };
+  view._hass.states["light.kitchen_strip"] = {
+    entity_id: "light.kitchen_strip",
+    state: "on",
+    attributes: { friendly_name: "Strip", brightness: 64 },
+  };
+  const dropRow = view._boundRow("kitchen", tempArea, "ambient_drop_pct", {
+    domain: "lighting",
+    default: 45,
+    min: 0,
+    max: 95,
+    step: 5,
+    unit: "%",
+    ui: true,
+    group: "brightness",
+  });
+  const dropBtn = findCls(dropRow, "de-grab");
+  if (!dropBtn || dropBtn.disabled) {
+    console.error("FAIL: the ambient distance has no live eyedropper");
+    process.exit(1);
+  }
+  dropBtn.dispatch("click");
+  if (Number(tempArea.bounds.ambient_drop_pct) !== 25.1) {
+    console.error(
+      `FAIL: the ambient distance adopted ${tempArea.bounds.ambient_drop_pct}`
+    );
+    process.exit(1);
+  }
+  delete tempArea.entities;
+  delete view._hass.states["light.kitchen_strip"];
+
+  // and the pass-through field speaks plain percent (D-2026-168): the
+  // frame arrives in percent, a typed 35 stores the factor 0.35
+  const transitRow = view._boundRow("kitchen", tempArea, "transit_dim_frac", {
+    domain: "lighting",
+    default: 90,
+    min: 10,
+    max: 100,
+    step: 5,
+    unit: "%",
+    ui: true,
+    group: "night",
+    pct: true,
+  });
+  const transitInput = findInput(transitRow);
+  if (!transitInput) {
+    console.error("FAIL: the pass-through field is not a number field");
+    process.exit(1);
+  }
+  if (transitInput.placeholder !== "90") {
+    console.error(
+      `FAIL: the pass-through default shows ${transitInput.placeholder}, expected 90`
+    );
+    process.exit(1);
+  }
+  transitInput.value = "35";
+  transitInput.dispatch("change");
+  if (Math.abs((tempArea.bounds.transit_dim_frac ?? 0) - 0.35) > 1e-9) {
+    console.error(
+      `FAIL: typing 35 % stored ${tempArea.bounds.transit_dim_frac}, expected 0.35`
+    );
+    process.exit(1);
+  }
 }
 console.log(
   "PANEL RENDER OK: sun witness row + value blossoms (adopt, respect, absence)"

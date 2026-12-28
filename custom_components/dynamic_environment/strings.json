@@ -959,8 +959,8 @@
         "help": "Brightness in percent that lamps keep while someone is sleeping in this room."
       },
       "transit_dim_frac": {
-        "label": "Transit light level",
-        "help": "The share of normal hallway brightness when passing through (0.4 = 40 %). Hallways are only lit as much as needed to walk through."
+        "label": "Transit brightness (%)",
+        "help": "How bright the lamps stay when someone is only passing through, in percent of full brightness — hallways stay just bright enough to walk through."
       },
       "shade_position": {
         "label": "Shading position",

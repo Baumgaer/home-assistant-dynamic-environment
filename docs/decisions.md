@@ -5686,3 +5686,41 @@ render and click. The panel check pins both states: witnessless
 rooms, lamp-less bounds, unreadable condition leaves and sun-less
 dialogs all show a dormant eyedropper, while rooms with a reading
 still adopt.
+
+## D-2026-168 · Percent everywhere the house counts in percent
+
+**Context.** Two related rough edges from the household. First, the
+pass-through brightness bound asked for "0.9" — a factor nobody
+reads at a glance and everyone mistypes, while every sibling field
+(dim floor, dim cap, night cap, duck) speaks plain percent: "why not
+just enter a percentage?" Second, the lighting controller still had
+two fields without an adoption eyedropper even though the lamps
+report both numbers right now: the sleeping-room brightness floor is
+an absolute lamp percentage, and the ambient-light distance is
+exactly what separates the room's main lamps from its indirect ones
+at this moment.
+
+**Decision.** A bound spec may declare itself a *fraction bound*
+(``pct``): the stored canon stays the factor 0..1 the engine
+multiplies with — no migration, no rename, existing configurations
+are untouched — but every surface converts at its edge, the
+established D-2026-101 pattern (store one canon, show the household's
+language). The editor's frame (default, range, step, unit) arrives
+converted from the backend and only the typed and stored figures
+travel through the field's display transform; the number entity
+shows, takes and clamps in percent likewise. And the two remaining
+lamp fields get their eyedroppers: the sleeping-room floor adopts
+the room's current lamp brightness like the other lamp bounds, and
+the ambient distance adopts the median main lamp over the median
+indirect lamp — main and indirect being the room's own lamp-type
+assignments. A room whose two lamp groups do not both shine has no
+distance to show: dormant button (D-2026-167).
+
+**Consequences.** One lighting bound now reads 90 % where the config
+file still says 0.9 — the two dialects are documented at both ends
+(spec comment, number entity). Every brightness number the lighting
+controller asks for can be adopted from the lamps, no typed guessing
+left. Tests: the number entity's percent round trip (90 shown, typed
+35 stores 0.35) and panel pins for the adopted sleeping-floor
+brightness, the adopted lamp distance and the percent field's frame
+and storage.

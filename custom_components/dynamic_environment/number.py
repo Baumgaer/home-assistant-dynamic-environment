@@ -54,6 +54,7 @@ class Bound(DEEntityBase, NumberEntity):
         # the stored canon underneath stays Celsius
         self._temp = spec.temp
         self._delta = spec.temp == "delta"
+        self._pct = spec.pct
         if spec.temp:
             self._unit = coord.hass.config.units.temperature_unit
             self._attr_native_unit_of_measurement = self._unit
@@ -62,9 +63,17 @@ class Bound(DEEntityBase, NumberEntity):
             # a step is a difference whatever the bound is
             self._attr_native_step = to_display(spec.step, self._unit, True)
         else:
-            self._attr_native_min_value = spec.min
-            self._attr_native_max_value = spec.max
-            self._attr_native_step = spec.step
+            # a fraction bound speaks percent on the dashboard too
+            # (D-2026-168) — the stored canon underneath stays a factor
+            self._attr_native_min_value = (
+                round(spec.min * 100, 4) if spec.pct else spec.min
+            )
+            self._attr_native_max_value = (
+                round(spec.max * 100, 4) if spec.pct else spec.max
+            )
+            self._attr_native_step = (
+                round(spec.step * 100, 4) if spec.pct else spec.step
+            )
             self._attr_native_unit_of_measurement = spec.unit
 
     @property
@@ -78,6 +87,8 @@ class Bound(DEEntityBase, NumberEntity):
             return 100 - value
         if self._temp:
             return to_display(value, self._unit, self._delta)
+        if self._pct:
+            return round(value * 100, 2)
         return value
 
     async def async_set_native_value(self, value: float) -> None:
@@ -88,6 +99,8 @@ class Bound(DEEntityBase, NumberEntity):
         )
         if self._temp:
             value = to_stored(value, self._unit, self._delta)
+        if self._pct:
+            value = round(value / 100, 6)
 
         def apply(cfg) -> None:  # cfg: HouseConfig
             cfg.areas[self._area_id].bounds[self._bound] = value

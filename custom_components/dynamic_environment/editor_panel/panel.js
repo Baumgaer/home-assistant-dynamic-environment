@@ -5686,12 +5686,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // only the figures themselves travel through these two
     const mirror = spec.dash && this._roomDashOpen(area);
     const kind = spec.temp || null;
+    // a fraction bound speaks percent (D-2026-168): the frame arrives
+    // converted, only the figures travel through shown/stored
+    const pct = !!spec.pct;
     const shown = (v) => {
       if (mirror) return 100 - v;
+      if (pct) return Math.round(v * 10000) / 100;
       return kind ? tempToDisplay(v, kind, spec.unit) : v;
     };
     const stored = (v) => {
       if (mirror) return 100 - v;
+      if (pct) return Math.round(v * 100) / 10000;
       return kind ? tempToStored(v, kind, spec.unit) : v;
     };
     const input = document.createElement("input");
@@ -5813,6 +5818,24 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
   }
 
+  _liveAmbientDropPct(areaId, area) {
+    // the ambient-light distance this very room lives right now: the
+    // median main lamp over the median indirect one — both counted in
+    // percent, both types from the room's own lamp assignments. A room
+    // whose two lamp groups do not both shine has no distance to show
+    const main = [];
+    const ambient = [];
+    for (const e of this._areaEntities(areaId, "light", null)) {
+      const b = this._hass?.states?.[e.id]?.attributes?.brightness;
+      if (typeof b !== "number") continue;
+      const type = area?.entities?.[e.id]?.light_type || "main";
+      if (type === "ambient") ambient.push((b / 255) * 100);
+      else if (type === "main") main.push((b / 255) * 100);
+    }
+    if (!main.length || !ambient.length) return null;
+    return Math.max(0, this._liveMedian(main) - this._liveMedian(ambient));
+  }
+
   _liveVolumePct(areaId) {
     // median volume of the room's speakers, HA's 0..1 spoken as percent
     return this._liveMedian(
@@ -5868,14 +5891,23 @@ class DynamicEnvironmentEditor extends HTMLElement {
         };
       }
       if (
-        ["night_dim_cap", "dim_min_pct", "dim_max_pct", "ducking_level"].includes(
-          name
-        )
+        [
+          "night_dim_cap",
+          "dim_min_pct",
+          "dim_max_pct",
+          "ducking_level",
+          "consideration_dim_pct",
+        ].includes(name)
       ) {
         // the lamps as they shine now: their reported brightness is the
-        // proven value for a cap, a floor and a duck alike — and HA
-        // reports it only while a lamp actually shines
+        // proven value for a cap, a floor, a duck and a sleeping room
+        // alike — and HA reports it only while a lamp actually shines
         return () => this._liveBrightnessPct(areaId);
+      }
+      if (name === "ambient_drop_pct") {
+        // the distance the room actually lives right now: main lamps
+        // minus indirect lamps, as the room's own lamp types tell them
+        return () => this._liveAmbientDropPct(areaId, area);
       }
       if (name === "notify_volume_max_pct") {
         // the speaker as it plays now: its reported volume is the

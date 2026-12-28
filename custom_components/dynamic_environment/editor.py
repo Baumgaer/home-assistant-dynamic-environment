@@ -921,28 +921,35 @@ class ConfigView(_EditorView):
                     # temperature bounds arrive in the instance's unit
                     # system (D-2026-101) — the panel only converts the
                     # typed and stored figures, the frame around them
-                    # (default, range, step, unit) is already converted
+                    # (default, range, step, unit) is already converted;
+                    # fraction bounds arrive as percent the same way
+                    # (D-2026-168)
                     "default": (
                         to_display(spec.default, unit_of, spec.temp == "delta")
                         if spec.temp
-                        else spec.default
+                        else (
+                            round(spec.default * 100, 4) if spec.pct else spec.default
+                        )
                     ),
                     "min": (
                         to_display(spec.min, unit_of, spec.temp == "delta")
                         if spec.temp
-                        else spec.min
+                        else (round(spec.min * 100, 4) if spec.pct else spec.min)
                     ),
                     "max": (
                         to_display(spec.max, unit_of, spec.temp == "delta")
                         if spec.temp
-                        else spec.max
+                        else (round(spec.max * 100, 4) if spec.pct else spec.max)
                     ),
                     # a step is always a difference
                     "step": (
-                        to_display(spec.step, unit_of, True) if spec.temp else spec.step
+                        to_display(spec.step, unit_of, True)
+                        if spec.temp
+                        else (round(spec.step * 100, 4) if spec.pct else spec.step)
                     ),
                     "unit": unit_of if spec.temp else spec.unit,
                     "temp": spec.temp,
+                    "pct": spec.pct,
                     "dash": name in COVER_PERCENT_BOUNDS,
                     "ui": spec.ui,
                     "group": spec.group,

@@ -418,6 +418,11 @@ class BoundSpec:
     #: with many bounds cluster them into titled groups. Empty = the
     #: plain comfort-ranges section, as before.
     group: str = ""
+    #: Fraction bound (D-2026-168): the stored canon is a factor 0..1,
+    #: every surface speaks percent — the editor, the number entity and
+    #: the unit shown. A ratio nobody can read at a glance ("0.9?")
+    #: becomes the percentage the household would type anyway (90 %).
+    pct: bool = False
 
 
 BOUNDS: Final[dict[str, BoundSpec]] = {
@@ -462,8 +467,10 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
             0.1,
             1.0,
             step=0.05,
+            unit="%",
+            pct=True,
             group="night",
-        ),  # D-2026-21
+        ),  # D-2026-21, percent display D-2026-168
         # -- shading ----------------------------------------------------
         BoundSpec("shade_position", DOMAIN_SHADING, 40, 0, 100, unit="%"),
         BoundSpec("shade_lux_min", DOMAIN_SHADING, 2000, 0, 100000, unit="lx"),

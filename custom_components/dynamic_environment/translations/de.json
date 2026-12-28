@@ -959,8 +959,8 @@
         "help": "Helligkeit in Prozent, die Lampen behalten, solange jemand in diesem Raum schläft."
       },
       "transit_dim_frac": {
-        "label": "Helligkeit im Durchgang (Anteil)",
-        "help": "Der Anteil der normalen Flurhelligkeit beim Gehen durch den Raum (0,4 = 40 %). Flure werden nur so hell wie zum Gehen nötig."
+        "label": "Helligkeit im Durchgang (%)",
+        "help": "Wie hell die Lampen beim reinen Durchgehen bleiben, in Prozent der vollen Helligkeit – Flure werden nur so hell wie zum Gehen nötig."
       },
       "shade_position": {
         "label": "Sonnenschutz-Position",

@@ -6,6 +6,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Changed
+- **The pass-through brightness is now a plain percent.** The hallway
+  pass-through brightness used to be typed as a factor — "0.9?" — a
+  number no one reads at a glance while every neighbouring field says
+  percent. It now reads and takes percent everywhere (90 %), while the
+  configuration file keeps storing the factor the engine multiplies
+  with — nothing to migrate (D-2026-168).
+- **The eyedropper is everywhere the lighting asks.** Two lamp fields
+  still lacked it: the sleeping-room brightness floor now adopts the
+  room's current lamp brightness, and the ambient-light distance adopts
+  the gap between the room's main and its indirect lamps as they shine
+  right now. Together with the brightness bounds, every lighting
+  number can be taken from the lamps with one click (D-2026-168).
 - **Windows can now witness their own sun.** Whether the sun shines on
   a window used to be guessed from one sky report for the whole house.
   A window can now carry a *Direct sun sensor* — an outdoor brightness
