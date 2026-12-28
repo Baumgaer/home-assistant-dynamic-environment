@@ -15,7 +15,7 @@
 // integration translations (GET .../strings?lang=) so the editor
 // follows the user's HA language; English is the source language.
 
-import { el, icon, sunDialog, miniCompass, vinca } from "./compass.js";
+import { el, icon, sunDialog, miniCompass, grabIcon } from "./compass.js";
 
 // Native HA chrome wherever the frontend offers it: ha-icon renders every
 // icon set the frontend knows — MDI, the FontAwesome webfonts and installed
@@ -332,7 +332,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-subHead input[type=text] { flex:1 1 150px; max-width:260px; }
 .de-subHead .de-iconButton,
 .de-row > .de-iconButton { margin-left:auto; }
-/* the dialog periwinkles (D-2026-164) sit inline, not as touch tiles;
+/* the dialog adopt buttons (D-2026-164) sit inline, not as touch tiles;
    the direction chip keeps its own pill look */
 button.de-grab:not(.de-chip) {
   display:inline-flex; align-items:center; background:transparent; border:none;
@@ -2811,7 +2811,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "21"
         );
         parts.push(valueCtl);
-        // the leaf's own periwinkle (D-2026-164): whatever the picked
+        // the leaf's own eyedropper (D-2026-164): whatever the picked
         // entity reports right now — its state or the named attribute —
         // is the proven number for this very threshold. Only numbers:
         // state words stay a typed, suggested choice
@@ -5192,7 +5192,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // dashboard card will show the complement (D-2026-100)
     const wMirror = this._dashOpen(w.cover);
     const wHint = ` — ${this._pctHint(wMirror)}`;
-    // a periwinkle on every position field: this blind's current position
+    // an eyedropper on every position field: this blind's current position
     // is a proven value — for its depth, its vent pin and both travel
     // limits alike (D-2026-164)
     const wLive = () => {
@@ -5716,7 +5716,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const help = el("div", { class: "de-fieldHelp", text: helpText });
     const cell = el("div", { class: "de-inputCell" }, input);
     if (spec.unit) cell.appendChild(el("span", { class: "de-unit", text: spec.unit }));
-    // the blossom (D-2026-164): fields whose number the house measures
+    // the eyedropper (D-2026-164): fields whose number the house measures
     // right now may adopt it — brightness, blind position, temperature
     const live = this._liveForBound(areaId, name, area);
     if (live)
@@ -5731,7 +5731,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   _grabButton(input, getDisplay) {
-    // the periwinkle (D-2026-164): adopt what the house measures just now.
+    // the eyedropper (D-2026-164): adopt what the house measures just now.
     // The value arrives in the field's own counting and goes through the
     // field's own change handler — units, mirroring and dirty-marking
     // stay exactly where a typed number meets them, nothing is doubled.
@@ -5744,7 +5744,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         input.dispatchEvent(new Event("change"));
       },
     });
-    b.replaceChildren(vinca());
+    b.replaceChildren(grabIcon());
     b.title = this._t(
       "editor.grab_value",
       "Take the value measured just now"
@@ -5753,7 +5753,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   _grabbed(input, getDisplay) {
-    // a bare number control plus its blossom, lined up like the cells
+    // a bare number control plus its eyedropper, lined up like the cells
     // the field rows otherwise build
     const cell = el("div", { class: "de-inputCell" });
     cell.append(input, this._grabButton(input, getDisplay));
@@ -5825,7 +5825,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   _liveForBound(areaId, name, area) {
-    // where the periwinkle blooms (D-2026-164): the measured comfort
+    // where the eyedropper appears (D-2026-164): the measured comfort
     // values — brightness bounds read the room's lux sensors and lamps,
     // position bounds a blind's reported place, the comfort temperature
     // its thermometers. Every getter speaks the config's stored units.
@@ -5834,9 +5834,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
         ["lux_min", "lux_max", "shade_lux_min", "shade_lux_max"].includes(name)
       ) {
         const ids = this._areaEntities(areaId, "sensor", "illuminance");
-        return ids.length
-          ? () => this._liveMedian(ids.map((e) => this._liveNumber(e.id)))
-          : null;
+        return () => {
+          const m = ids.length
+            ? this._liveMedian(ids.map((e) => this._liveNumber(e.id)))
+            : null;
+          // where the room's own brightness sensors stay silent, the
+          // engine's reading of the room answers (its diagnostic sensor)
+          return m != null
+            ? m
+            : this._liveNumber(`sensor.dynamic_environment_${areaId}_lux`);
+        };
       }
       if (
         ["shade_position", "night_blind_position", "vent_position"].includes(
@@ -5867,9 +5874,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (name === "comfort_temp") {
         const sensors = this._areaEntities(areaId, "sensor", "temperature");
         const climates = this._areaEntities(areaId, "climate", null);
-        if (!sensors.length && !climates.length) return null;
-        return () =>
-          this._liveMedian([
+        return () => {
+          const m = this._liveMedian([
             ...sensors.map((e) => this._liveNumber(e.id)),
             ...climates.map(
               (e) =>
@@ -5877,12 +5883,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
                 null
             ),
           ]);
+          // where the room's thermometers stay silent, the engine's own
+          // reading of the room answers (its diagnostic sensor)
+          return m != null
+            ? m
+            : this._liveNumber(
+                `sensor.dynamic_environment_${areaId}_temperature`
+              );
+        };
       }
       return null;
     };
     const get = build();
-    // and only where a value can actually be read right now — a flower
-    // over a silent sensor is the dead button the doctrine forbids
+    // and only where a value can actually be read right now — an
+    // eyedropper over a silent sensor is the dead button the doctrine
+    // forbids
     return get && get() != null ? get : null;
   }
 

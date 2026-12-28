@@ -1349,6 +1349,60 @@ if (keptScope.length !== 1)
     process.exit(1);
   }
   delete view._hass.states["media_player.kitchen_speaker"];
+
+  // a room that names its sensors to no one may still adopt the
+  // engine's own reading of it: the controller's diagnostic sensors
+  view._hass.states["sensor.dynamic_environment_bedroom_temperature"] = {
+    entity_id: "sensor.dynamic_environment_bedroom_temperature",
+    state: "19.5",
+    attributes: { friendly_name: "Bedroom Temperature" },
+  };
+  const diagRow = view._boundRow(
+    "bedroom",
+    tempArea,
+    "comfort_temp",
+    fullCfg.meta.bounds.comfort_temp
+  );
+  const diagFlower = findCls(diagRow, "de-grab");
+  if (!diagFlower) {
+    console.error("FAIL: the room temperature diagnostic lends no button");
+    process.exit(1);
+  }
+  diagFlower.dispatch("click");
+  if (Number(tempArea.bounds.comfort_temp) !== 19.5) {
+    console.error(
+      `FAIL: the diagnostic button stored ${tempArea.bounds.comfort_temp}`
+    );
+    process.exit(1);
+  }
+  view._hass.states["sensor.dynamic_environment_bedroom_lux"] = {
+    entity_id: "sensor.dynamic_environment_bedroom_lux",
+    state: "240",
+    attributes: { friendly_name: "Bedroom Lux" },
+  };
+  const diagLuxRow = view._boundRow("bedroom", tempArea, "shade_lux_min", {
+    domain: "shading",
+    default: 800,
+    min: 0,
+    max: 20000,
+    step: 50,
+    unit: "lx",
+    ui: true,
+  });
+  const diagLux = findCls(diagLuxRow, "de-grab");
+  if (!diagLux) {
+    console.error("FAIL: the room lux diagnostic lends no button");
+    process.exit(1);
+  }
+  diagLux.dispatch("click");
+  if (Number(tempArea.bounds.shade_lux_min) !== 240) {
+    console.error(
+      `FAIL: the lux diagnostic stored ${tempArea.bounds.shade_lux_min}`
+    );
+    process.exit(1);
+  }
+  delete view._hass.states["sensor.dynamic_environment_bedroom_temperature"];
+  delete view._hass.states["sensor.dynamic_environment_bedroom_lux"];
 }
 console.log(
   "PANEL RENDER OK: sun witness row + value blossoms (adopt, respect, absence)"
@@ -1359,17 +1413,12 @@ console.log(
 {
   const compass = require(path.join(PANEL, "compass.js"));
 
-  // the flower is its own drawing: five petals and one soft heart
-  const bloom = compass.vinca();
-  const petals = (bloom.children || []).filter(
-    (c) => c.tagName === "PATH"
-  ).length;
-  const hearts = (bloom.children || []).filter(
-    (c) => c.tagName === "CIRCLE"
-  ).length;
-  if (petals !== 5 || hearts !== 1) {
+  // the adoption button wears HA's own eyedropper (household request):
+  // the native "take the value that is here" glyph
+  const probe = compass.grabIcon();
+  if (probe.tagName !== "HA-ICON" || probe.attrs.icon !== "mdi:eyedropper") {
     console.error(
-      `FAIL: the periwinkle has ${petals} petals and ${hearts} hearts`
+      `FAIL: the adoption button is no eyedropper (${probe.attrs && probe.attrs.icon})`
     );
     process.exit(1);
   }

@@ -126,41 +126,14 @@ export function icon(name, cls) {
   return el("span", { class: cls, text: name ?? "" });
 }
 
-// A periwinkle of one's own (D-2026-164): MDI knows only generic blossoms,
-// so the adoption button draws its own — five flat petals in the
-// periwinkle's pinwheel, in the text's own colour, with a soft heart.
-export function vinca(cls) {
-  const petal =
-    "M12 12C9.7 7.6 10.6 3.4 13.4 3.2C16 3 16.7 6.8 14.7 9.7C13.9 10.9 12.9 11.6 12 12Z";
-  const svg = el("svg", {
-    viewBox: "0 0 24 24",
-    width: "20",
-    height: "20",
-    class: cls || "de-vinca",
-  });
-  for (const deg of [0, 72, 144, 216, 288])
-    svg.appendChild(
-      el("path", {
-        d: petal,
-        transform: `rotate(${deg} 12 12)`,
-        fill: "currentColor",
-        "fill-opacity": "0.85",
-      })
-    );
-  svg.appendChild(
-    el("circle", {
-      cx: "12",
-      cy: "12",
-      r: "2.1",
-      fill: "currentColor",
-      "fill-opacity": "0.4",
-    })
-  );
-  return svg;
+// The adoption button's glyph (D-2026-164, glyph per household request):
+// the eyedropper — HA's own icon for "take the value that is right here".
+export function grabIcon() {
+  return icon("mdi:eyedropper", "de-icon");
 }
 
 // the live sun as the dialogs' adoptable witness: NaN when sun.sun speaks
-// no numbers (the flowers stay home then)
+// no numbers (the eyedroppers stay home then)
 function sunReading(hass, attr) {
   const s = hass && hass.states && hass.states["sun.sun"];
   if (!s || !s.attributes) return NaN;
@@ -541,7 +514,7 @@ function buildElevationDialog(hass, card, current, onApply, close, tt = (k, fb) 
       }),
     );
   }
-  // periwinkles beside both limits: "start shading from how high the sun
+  // eyedroppers beside both limits: "start shading from how high the sun
   // stands right now" is the question this dialog gets asked at noon
   const nowEl = sunReading(hass, "elevation");
   const sunBtn = (input) =>
@@ -551,7 +524,7 @@ function buildElevationDialog(hass, card, current, onApply, close, tt = (k, fb) 
       onclick: () => {
         if (Number.isFinite(nowEl)) input.value = String(Math.round(nowEl));
       },
-    }, vinca());
+    }, grabIcon());
   const hasSun = Number.isFinite(nowEl);
   const row = el("div", { class: "de-row" },
     el("label", { text: tt("editor.elev_from", "from (°)") }), loInput,
@@ -765,7 +738,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
       }),
     );
   }
-  // a periwinkle among the direction chips: point the wall at where the
+  // an eyedropper among the direction chips: point the wall at where the
   // sun sits this minute — the honest way to learn a window's direction
   const nowAz = sunReading(hass, "azimuth");
   if (Number.isFinite(nowAz))
@@ -780,7 +753,7 @@ function buildAzimuthDialog(hass, card, current, onApply, close, tt = (k, fb) =>
             update();
           },
         },
-        vinca(),
+        grabIcon(),
         document.createTextNode(
           " " + tt("editor.grab_sun", "the sun's place")
         )

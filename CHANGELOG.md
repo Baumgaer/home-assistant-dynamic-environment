@@ -14,18 +14,20 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   a shady wall keeps the blind up even when the forecast claims sun,
   and lets go only as calmly as a passing cloud does. Without a
   reading everything stays as it was (D-2026-163).
-- **Periwinkles adopt measured values.** A hand-drawn periwinkle now
-  sits beside every field whose number the house measures just now:
+- **Eyedroppers adopt measured values.** A small eyedropper now sits
+  beside every field whose number the house measures just now:
   brightness and shading bounds, the lamp bounds and the ducking
   level, the announcement volume, shading, night and ventilation
   positions, each window's own travel limits, the comfort temperature,
-  rule-condition values (the flower reads exactly the entity the row
+  rule-condition values (the eyedropper reads exactly the entity the row
   picked), and in the sun dialogs the sun's current height and place.
-  One click adopts what is measured just now, in the field's own
-  units. "Oh, this bright?" becomes the shading threshold in a click,
-  and a blind left at a position that felt right becomes the proven
-  shading depth. Nothing readable right now, no flower
-  (D-2026-164, D-2026-165).
+  One click adopts what is measured just now, in the field's own units.
+  "Oh, this bright?" becomes the shading threshold in a click, and a
+  blind left at a position that felt right becomes the proven shading
+  depth. Where a room's own sensors are silent, its brightness and
+  temperature fall back to what the integration measures for the room;
+  still nothing readable, no eyedropper (D-2026-164, D-2026-165,
+  D-2026-166).
 - **Winter shades again — just half as eagerly.** A room that is
   heating no longer throws sun shading overboard completely: against a
   bright winter noon the blinds now come down to half the summer

@@ -5611,3 +5611,41 @@ handlers (position, brightness, lux, volume, condition attribute),
 both sun dialogs end to end, and the silence of witness-less fields.
 The render shim learned that class attributes and className are one
 thing — as they are in every real DOM.
+
+## D-2026-166 · The eyedropper, and the room answers for itself
+
+**Context.** Two follow-ups to the adoption button (D-2026-164,
+D-2026-165) came from the household. First the glyph: the hand-drawn
+periwinkle is charming, but the household asked for MDI's
+``eyedropper`` — Home Assistant's own "take the value that is right
+here" icon, which every HA user reads correctly without a tooltip
+first. Then the reach: the household reported the shading-start,
+shading-full and comfort-temperature fields — and the lighting
+brightness settings in general — as still having no adoption button.
+The fields were in fact wired, but
+a field goes silent whenever the catalogue's sensors for the room
+report nothing right now — and many households name their sensors
+only to the integration, whose per-area *diagnostic sensors*
+(``sensor.dynamic_environment_<area>_lux`` / ``_temperature``,
+entity-id-anchored since D-2026-06) already speak exactly the number
+the controllers act on.
+
+**Decision.** The adoption button wears ``mdi:eyedropper`` (one shared
+``grabIcon()`` helper, the hand-drawn glyph retires). And where the
+room's own named sensors stay silent, the room answers for itself:
+brightness and shading bounds fall back to the area's lux diagnostic,
+the comfort temperature to its temperature diagnostic. A diagnostic
+that also reports nothing leaves the field silent — there is honestly
+no value to take, and HA reports lamp brightness only while a lamp
+shines, so dim bounds show their eyedropper only while some lamp in
+the room is lit.
+
+**Consequences.** The button is instantly legible without learning a
+household glyph, and every room the integration can measure already
+offers adoption — even rooms whose thermometers and light sensors
+are configured inside the integration rather than in Home Assistant's
+area registry. The fallback reads states by the anchored technical
+entity id, stable by design (D-2026-06); a renamed room's display
+name never moves it. Tests: the glyph is pinned as the eyedropper
+icon, and a witness-less room gains exactly the two diagnostic
+eyedroppers when its diagnostics begin to speak.
