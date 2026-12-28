@@ -15,7 +15,7 @@
 // integration translations (GET .../strings?lang=) so the editor
 // follows the user's HA language; English is the source language.
 
-import { el, icon, sunDialog, miniCompass } from "./compass.js";
+import { el, icon, sunDialog, miniCompass, vinca } from "./compass.js";
 
 // Native HA chrome wherever the frontend offers it: ha-icon renders every
 // icon set the frontend knows — MDI, the FontAwesome webfonts and installed
@@ -332,6 +332,14 @@ details[open] > summary .de-caret { transform:none; }
 .de-subHead input[type=text] { flex:1 1 150px; max-width:260px; }
 .de-subHead .de-iconButton,
 .de-row > .de-iconButton { margin-left:auto; }
+/* the dialog periwinkles (D-2026-164) sit inline, not as touch tiles;
+   the direction chip keeps its own pill look */
+button.de-grab:not(.de-chip) {
+  display:inline-flex; align-items:center; background:transparent; border:none;
+  color:inherit; cursor:pointer; min-height:36px; padding:0 6px; border-radius:8px;
+}
+button.de-grab:not(.de-chip):hover { background: rgba(var(--primary-color-rgb,3,169,244),.08); }
+button.de-grab.de-iconButton { justify-content:center; }
 
 /* collapsible controller groups (comfort ranges) */
 .de-domainGroup { background:var(--secondary-background-color); border-radius:12px;
@@ -2793,17 +2801,30 @@ class DynamicEnvironmentEditor extends HTMLElement {
             }
           )
         );
-        parts.push(
-          this._comboInput(
-            node.value ?? "",
-            (v) => {
-              node.value = v;
-              this._cfgDirty();
-            },
-            this._valueOptions(node.entity, node.attribute),
-            "21"
-          )
+        const valueCtl = this._comboInput(
+          node.value ?? "",
+          (v) => {
+            node.value = v;
+            this._cfgDirty();
+          },
+          this._valueOptions(node.entity, node.attribute),
+          "21"
         );
+        parts.push(valueCtl);
+        // the leaf's own periwinkle (D-2026-164): whatever the picked
+        // entity reports right now — its state or the named attribute —
+        // is the proven number for this very threshold. Only numbers:
+        // state words stay a typed, suggested choice
+        const liveValue = () => {
+          const s = this._hass?.states?.[node.entity];
+          if (!s) return null;
+          const raw = node.attribute ? s.attributes?.[node.attribute] : s.state;
+          if (raw == null || raw === "") return null;
+          const n = Number(raw);
+          return Number.isFinite(n) ? n : null;
+        };
+        if (liveValue() != null)
+          parts.push(this._grabButton(valueCtl.children[0], liveValue));
       }
       return parts;
     };
@@ -5171,25 +5192,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
     // dashboard card will show the complement (D-2026-100)
     const wMirror = this._dashOpen(w.cover);
     const wHint = ` — ${this._pctHint(wMirror)}`;
-    // the depth field gets a blossom: this blind's current position is
-    // a proven value for "how deep should it shade" (D-2026-164)
-    const wPos = optionalNumber(
-      w.position,
-      (v) => {
-        w.position = v;
-        this._cfgEdited();
-      },
-      0,
-      100,
-      5,
-      wMirror
-    );
-    const wPosCtl = w.cover
-      ? this._grabbed(wPos, () => {
-          const c = this._liveClosing(w.cover, w.cover_position_mode);
-          return c == null ? null : wMirror ? 100 - c : c;
-        })
-      : wPos;
+    // a periwinkle on every position field: this blind's current position
+    // is a proven value — for its depth, its vent pin and both travel
+    // limits alike (D-2026-164)
+    const wLive = () => {
+      const c = this._liveClosing(w.cover, w.cover_position_mode);
+      return c == null ? null : wMirror ? 100 - c : c;
+    };
+    const wGrab = (input) =>
+      w.cover && wLive() != null ? this._grabbed(input, wLive) : input;
     extrasBody.append(
       this._fieldRow(
         this._t("editor.shade_pos", "Shading position (%)"),
@@ -5198,7 +5209,19 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The position this blind takes in full sun. Empty = the room's value."
         ) +
           wHint,
-        wPosCtl
+        wGrab(
+          optionalNumber(
+            w.position,
+            (v) => {
+              w.position = v;
+              this._cfgEdited();
+            },
+            0,
+            100,
+            5,
+            wMirror
+          )
+        )
       ),
       this._fieldRow(
         this._t("editor.shade_vent", "Ventilation position (%)"),
@@ -5207,16 +5230,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The position while the window is being ventilated. Empty = the room's ventilation position."
         ) +
           wHint,
-        optionalNumber(
-          w.vent_position,
-          (v) => {
-            w.vent_position = v;
-            this._cfgEdited();
-          },
-          0,
-          100,
-          5,
-          wMirror
+        wGrab(
+          optionalNumber(
+            w.vent_position,
+            (v) => {
+              w.vent_position = v;
+              this._cfgEdited();
+            },
+            0,
+            100,
+            5,
+            wMirror
+          )
         )
       ),
       this._fieldRow(
@@ -5226,16 +5251,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The blind never opens beyond this value — applies to sun shading, night rest and rules alike."
         ) +
           wHint,
-        optionalNumber(
-          w.pos_min,
-          (v) => {
-            w.pos_min = v ?? 0;
-            this._cfgEdited();
-          },
-          0,
-          100,
-          5,
-          wMirror
+        wGrab(
+          optionalNumber(
+            w.pos_min,
+            (v) => {
+              w.pos_min = v ?? 0;
+              this._cfgEdited();
+            },
+            0,
+            100,
+            5,
+            wMirror
+          )
         )
       ),
       this._fieldRow(
@@ -5245,16 +5272,18 @@ class DynamicEnvironmentEditor extends HTMLElement {
           "The blind never closes beyond this value — applies to sun shading, night rest and rules alike."
         ) +
           wHint,
-        optionalNumber(
-          w.pos_max,
-          (v) => {
-            w.pos_max = v ?? 100;
-            this._cfgEdited();
-          },
-          0,
-          100,
-          5,
-          wMirror
+        wGrab(
+          optionalNumber(
+            w.pos_max,
+            (v) => {
+              w.pos_max = v ?? 100;
+              this._cfgEdited();
+            },
+            0,
+            100,
+            5,
+            wMirror
+          )
         )
       ),
       this._fieldRow(
@@ -5702,11 +5731,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   _grabButton(input, getDisplay) {
-    // the blossom (D-2026-164): adopt what the house measures just now.
+    // the periwinkle (D-2026-164): adopt what the house measures just now.
     // The value arrives in the field's own counting and goes through the
     // field's own change handler — units, mirroring and dirty-marking
     // stay exactly where a typed number meets them, nothing is doubled.
-    const b = button("mdi:flower", {
+    const b = button("", {
       class: "de-iconButton de-grab",
       onclick: () => {
         const v = getDisplay();
@@ -5715,6 +5744,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         input.dispatchEvent(new Event("change"));
       },
     });
+    b.replaceChildren(vinca());
     b.title = this._t(
       "editor.grab_value",
       "Take the value measured just now"
@@ -5761,43 +5791,99 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return mode === "open_zero" ? raw : 100 - raw;
   }
 
-  _roomCover(area) {
-    return (
-      (area.roles?.blinds || [])[0] ||
-      (area.windows || []).map((w) => w.cover).find((c) => c) ||
-      null
+  _liveBrightnessPct(areaId) {
+    // median brightness of the room's lamps, HA's 0..255 spoken as percent
+    return this._liveMedian(
+      this._areaEntities(areaId, "light", null).map((e) => {
+        const b = this._hass?.states?.[e.id]?.attributes?.brightness;
+        return typeof b === "number" ? (b / 255) * 100 : null;
+      })
     );
   }
 
+  _liveVolumePct(areaId) {
+    // median volume of the room's speakers, HA's 0..1 spoken as percent
+    return this._liveMedian(
+      this._areaEntities(areaId, "media_player", null).map((e) => {
+        const v = this._hass?.states?.[e.id]?.attributes?.volume_level;
+        return typeof v === "number" ? v * 100 : null;
+      })
+    );
+  }
+
+  _roomCover(area) {
+    // the room's first blind, with the counting direction its opening
+    // was configured to — its reported position is the proven value for
+    // the room's position bounds (D-2026-66, D-2026-164)
+    const first =
+      (area.roles?.blinds || [])[0] ||
+      (area.windows || []).map((w) => w.cover).find((c) => c) ||
+      null;
+    if (!first) return null;
+    const win = (area.windows || []).find((x) => x.cover === first);
+    return { cover: first, mode: win?.cover_position_mode || "auto" };
+  }
+
   _liveForBound(areaId, name, area) {
-    // where the flower blooms (D-2026-164): the measured comfort values —
-    // brightness bounds read the room's lux sensors, position bounds the
-    // room's first blind, the comfort temperature its thermometers.
-    // Every getter speaks the config's stored units; null = no live
-    // witness, no blossom.
-    if (["lux_min", "lux_max", "shade_lux_min", "shade_lux_max"].includes(name)) {
-      const ids = this._areaEntities(areaId, "sensor", "illuminance");
-      return ids.length
-        ? () => this._liveMedian(ids.map((e) => this._liveNumber(e.id)))
-        : null;
-    }
-    if (["shade_position", "night_blind_position"].includes(name)) {
-      const cover = this._roomCover(area);
-      return cover ? () => this._liveClosing(cover) : null;
-    }
-    if (name === "comfort_temp") {
-      const sensors = this._areaEntities(areaId, "sensor", "temperature");
-      const climates = this._areaEntities(areaId, "climate", null);
-      if (!sensors.length && !climates.length) return null;
-      return () =>
-        this._liveMedian([
-          ...sensors.map((e) => this._liveNumber(e.id)),
-          ...climates.map(
-            (e) => this._hass?.states?.[e.id]?.attributes?.current_temperature ?? null
-          ),
-        ]);
-    }
-    return null;
+    // where the periwinkle blooms (D-2026-164): the measured comfort
+    // values — brightness bounds read the room's lux sensors and lamps,
+    // position bounds a blind's reported place, the comfort temperature
+    // its thermometers. Every getter speaks the config's stored units.
+    const build = () => {
+      if (
+        ["lux_min", "lux_max", "shade_lux_min", "shade_lux_max"].includes(name)
+      ) {
+        const ids = this._areaEntities(areaId, "sensor", "illuminance");
+        return ids.length
+          ? () => this._liveMedian(ids.map((e) => this._liveNumber(e.id)))
+          : null;
+      }
+      if (
+        ["shade_position", "night_blind_position", "vent_position"].includes(
+          name
+        )
+      ) {
+        const src = this._roomCover(area);
+        return src ? () => this._liveClosing(src.cover, src.mode) : null;
+      }
+      if (
+        ["night_dim_cap", "dim_min_pct", "dim_max_pct", "ducking_level"].includes(
+          name
+        )
+      ) {
+        // the lamps as they shine now: their reported brightness is the
+        // proven value for a cap, a floor and a duck alike
+        return this._areaEntities(areaId, "light", null).length
+          ? () => this._liveBrightnessPct(areaId)
+          : null;
+      }
+      if (name === "notify_volume_max_pct") {
+        // the speaker as it plays now: its reported volume is the
+        // proven ceiling for an announcement
+        return this._areaEntities(areaId, "media_player", null).length
+          ? () => this._liveVolumePct(areaId)
+          : null;
+      }
+      if (name === "comfort_temp") {
+        const sensors = this._areaEntities(areaId, "sensor", "temperature");
+        const climates = this._areaEntities(areaId, "climate", null);
+        if (!sensors.length && !climates.length) return null;
+        return () =>
+          this._liveMedian([
+            ...sensors.map((e) => this._liveNumber(e.id)),
+            ...climates.map(
+              (e) =>
+                this._hass?.states?.[e.id]?.attributes?.current_temperature ??
+                null
+            ),
+          ]);
+      }
+      return null;
+    };
+    const get = build();
+    // and only where a value can actually be read right now — a flower
+    // over a silent sensor is the dead button the doctrine forbids
+    return get && get() != null ? get : null;
   }
 
   // ---------------------------------------------------------------- people --

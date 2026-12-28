@@ -82,6 +82,8 @@ class El {
   removeEventListener() {}
   setAttribute(k, v) {
     this.attrs[k] = v;
+    // like the real DOM: the class attribute and className are one thing
+    if (k === "class") this.className = v;
   }
   getAttribute(k) {
     return this.attrs[k];
@@ -1211,10 +1213,246 @@ if (keptScope.length !== 1)
     console.error("FAIL: a witnessless room still renders a blossom");
     process.exit(1);
   }
+
+  const findAllCls = (node, cls, out = []) => {
+    if (String(node.className || "").includes(cls)) out.push(node);
+    for (const c of node.children || []) findAllCls(c, cls, out);
+    return out;
+  };
+
+  // four periwinkles on the position sheet (D-2026-164): the reported
+  // place is a proven value for depth, vent pin and both travel limits
+  const grabs = findAllCls(sheet2, "de-grab");
+  if (grabs.length !== 4) {
+    console.error(
+      `FAIL: the position sheet has ${grabs.length} blossoms, expected 4`
+    );
+    process.exit(1);
+  }
+  grabs[1].dispatch("click"); // the ventilation pin
+  if (window_.vent_position !== 70) {
+    console.error(`FAIL: the vent blossom stored ${window_.vent_position}`);
+    process.exit(1);
+  }
+
+  // the lamps bloom too: the ceiling light shines at half power and the
+  // dimming floor adopts 50.2 % — median of the room's brightness
+  view._hass.states["light.kitchen_ceiling"] = {
+    entity_id: "light.kitchen_ceiling",
+    state: "on",
+    attributes: { friendly_name: "Ceiling", brightness: 128 },
+  };
+  const dimRow = view._boundRow(
+    "kitchen",
+    tempArea,
+    "dim_min_pct",
+    fullCfg.meta.bounds.dim_min_pct
+  );
+  const dimFlower = findCls(dimRow, "de-grab");
+  if (!dimFlower) {
+    console.error("FAIL: the dimming floor has no blossom");
+    process.exit(1);
+  }
+  dimFlower.dispatch("click");
+  if (Number(tempArea.bounds.dim_min_pct) !== 50.2) {
+    console.error(
+      `FAIL: the brightness blossom stored ${tempArea.bounds.dim_min_pct}`
+    );
+    process.exit(1);
+  }
+
+  // and measured brightness lends its reading to the lighting bound —
+  // the sensor leaves the catalogue afterwards so later pins see the
+  // fixture they know
+  fullCfg.area_entities.kitchen.push({
+    id: "sensor.kitchen_lux",
+    domain: "sensor",
+    name: "Lux",
+    device_class: "illuminance",
+  });
+  view._hass.states["sensor.kitchen_lux"] = {
+    entity_id: "sensor.kitchen_lux",
+    state: "320",
+    attributes: { friendly_name: "Kitchen Lux", unit_of_measurement: "lx" },
+  };
+  const luxRow = view._boundRow(
+    "kitchen",
+    tempArea,
+    "lux_min",
+    fullCfg.meta.bounds.lux_min
+  );
+  const luxFlower = findCls(luxRow, "de-grab");
+  if (!luxFlower) {
+    console.error("FAIL: the lighting bound has no blossom");
+    process.exit(1);
+  }
+  luxFlower.dispatch("click");
+  if (Number(tempArea.bounds.lux_min) !== 320) {
+    console.error(`FAIL: the lux blossom stored ${tempArea.bounds.lux_min}`);
+    process.exit(1);
+  }
+  fullCfg.area_entities.kitchen.pop();
+  delete view._hass.states["sensor.kitchen_lux"];
+
+  // the condition leaf gets the same gift (D-2026-164): its value field
+  // adopts what its own picked entity reports — the attribute's number,
+  // never a state word; those stay a typed, suggested choice
+  const brightLeaf = {
+    entity: "light.kitchen_ceiling",
+    attribute: "brightness",
+    op: ">",
+    value: "",
+  };
+  const leafForm = view._condLeafForm(brightLeaf, "attribute");
+  const leafFlower = findCls(leafForm, "de-grab");
+  if (!leafFlower) {
+    console.error("FAIL: the condition value has no blossom");
+    process.exit(1);
+  }
+  leafFlower.dispatch("click");
+  if (String(brightLeaf.value) !== "128") {
+    console.error(`FAIL: the condition blossom stored ${brightLeaf.value}`);
+    process.exit(1);
+  }
+  const bareLeaf = { entity: "binary_sensor.kitchen_window", op: ">", value: "" };
+  if (findCls(view._condLeafForm(bareLeaf, "attribute"), "de-grab")) {
+    console.error("FAIL: a leaf with no number to read renders a blossom");
+    process.exit(1);
+  }
+
+  // and the speaker: it plays at 40 % and the announcement ceiling
+  // adopts exactly that
+  view._hass.states["media_player.kitchen_speaker"] = {
+    entity_id: "media_player.kitchen_speaker",
+    state: "playing",
+    attributes: { friendly_name: "Speaker", volume_level: 0.4 },
+  };
+  const volRow = view._boundRow("kitchen", tempArea, "notify_volume_max_pct", {
+    domain: "notifications",
+    default: 60,
+    min: 0,
+    max: 100,
+    step: 1,
+    unit: "%",
+    ui: true,
+  });
+  const volFlower = findCls(volRow, "de-grab");
+  if (!volFlower) {
+    console.error("FAIL: the announcement ceiling has no blossom");
+    process.exit(1);
+  }
+  volFlower.dispatch("click");
+  if (Number(tempArea.bounds.notify_volume_max_pct) !== 40) {
+    console.error(
+      `FAIL: the volume blossom stored ${tempArea.bounds.notify_volume_max_pct}`
+    );
+    process.exit(1);
+  }
+  delete view._hass.states["media_player.kitchen_speaker"];
 }
 console.log(
   "PANEL RENDER OK: sun witness row + value blossoms (adopt, respect, absence)"
 );
+
+// the periwinkle in the sun dialogs (D-2026-164): "shading from how high
+// it stands right now" and "the wall faces where the sun sits" adopt live
+{
+  const compass = require(path.join(PANEL, "compass.js"));
+
+  // the flower is its own drawing: five petals and one soft heart
+  const bloom = compass.vinca();
+  const petals = (bloom.children || []).filter(
+    (c) => c.tagName === "PATH"
+  ).length;
+  const hearts = (bloom.children || []).filter(
+    (c) => c.tagName === "CIRCLE"
+  ).length;
+  if (petals !== 5 || hearts !== 1) {
+    console.error(
+      `FAIL: the periwinkle has ${petals} petals and ${hearts} hearts`
+    );
+    process.exit(1);
+  }
+
+  const walkCls = (node, cls, out = []) => {
+    if (String(node.className || "").includes(cls)) out.push(node);
+    for (const c of node.children || []) walkCls(c, cls, out);
+    return out;
+  };
+  const walkNumbers = (node, out = []) => {
+    const type = node.type || (node.attrs && node.attrs.type);
+    if (node.tagName === "INPUT" && type === "number") out.push(node);
+    for (const c of node.children || []) walkNumbers(c, out);
+    return out;
+  };
+
+  view._hass.states["sun.sun"] = {
+    entity_id: "sun.sun",
+    state: "above_horizon",
+    attributes: { friendly_name: "Sun", elevation: 33.4, azimuth: 100 },
+  };
+  // the azimuth dialog draws today's sun arc — it wants a home on Earth
+  view._hass.config = view._hass.config || { latitude: 52.5, longitude: 13.4 };
+  // the overlay of the dialog just opened — the last thing on the body
+  const topOverlay = () =>
+    document.body.children[document.body.children.length - 1];
+
+  // elevation dialog: both limits adopt the sun's height, Apply takes them
+  let elevApplied = null;
+  const closeElev = compass.sunDialog(view._hass, {
+    kind: "sun_elevation",
+    current: [10, 45],
+    onApply: (v) => {
+      elevApplied = v;
+    },
+  });
+  const overlay = topOverlay();
+  for (const g of walkCls(overlay, "de-grab")) g.dispatch("click");
+  const elevNums = walkNumbers(overlay).map((i) => i.value);
+  if (elevNums.join(",") !== "33,33") {
+    console.error(`FAIL: the elevation fields show ${elevNums}`);
+    process.exit(1);
+  }
+  walkCls(overlay, "de-ok")[0].dispatch("click");
+  closeElev();
+  if (!elevApplied || elevApplied.join(",") !== "33,33") {
+    console.error("FAIL: Apply lost the adopted elevations");
+    process.exit(1);
+  }
+
+  // azimuth dialog: the sun chip aims the wall at where the sun sits
+  // this minute and Apply speaks the band around it (default ±45°)
+  let azApplied = null;
+  const closeAz = compass.sunDialog(view._hass, {
+    kind: "azimuth",
+    current: null,
+    onApply: (v) => {
+      azApplied = v;
+    },
+  });
+  const azOverlay = topOverlay();
+  const azChip = walkCls(azOverlay, "de-grab").find((b) =>
+    b.textContent.includes("the sun")
+  );
+  if (!azChip) {
+    console.error("FAIL: the azimuth dialog has no sun chip");
+    process.exit(1);
+  }
+  azChip.dispatch("click");
+  walkCls(azOverlay, "de-ok")[0].dispatch("click");
+  closeAz();
+  if (
+    !azApplied ||
+    azApplied.kind !== "between" ||
+    azApplied.values.join(",") !== "55,145"
+  ) {
+    console.error(`FAIL: the sun chip applied ${JSON.stringify(azApplied)}`);
+    process.exit(1);
+  }
+
+  delete view._hass.states["sun.sun"];
+}
+console.log("PANEL RENDER OK: sun dialogs adopt the sun's height and place");
 paletteDrill().then(
   () => {
     console.log(

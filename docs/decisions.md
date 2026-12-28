@@ -5570,3 +5570,44 @@ configuration surface; an adopted value is an ordinary typed value —
 it sits in the field, reviewable before saving, revertible like any
 edit. The panel check pins both blossoms and their stored results,
 and pins that a witness-less room renders plain.
+
+## D-2026-165 · The adoption flower becomes a periwinkle, and blooms everywhere
+
+**Context.** D-2026-164 shipped the adoption button as a generic MDI
+blossom on a first trio of bound groups. The wish came back twice:
+make it a real periwinkle, and put one at *every* field
+where a device value can be taken. A survey agreed — the house already
+measures far more of what the editor asks for: each window's own
+ventilation pin and travel limits, the lamp caps, floor and ducking
+level, the announcement volume, every rule condition's value, and the
+two sun dialogs, which could offer the sun's own height and place.
+
+**Decision.** The button draws its own glyph: an inline SVG — five
+flat petals in the periwinkle's pinwheel and a soft heart, in
+`currentColor` — so it matches every HA theme and no icon pack, and
+ages with the panel's other hand-drawn parts like the compass. It
+blooms wherever a field can read a live number: the room bounds read
+the room's median light sensor, lamp brightness, speaker volume,
+thermometers and valves, or the first blind's reported position; all
+four position fields of an opening read that opening's own cover in
+its configured counting direction; a rule condition's value field
+reads exactly the entity the row itself picked — its state, or the
+named attribute — numbers only, so no key-to-witness mapping table is
+needed and state words stay a typed choice; the elevation dialog
+adopts the sun's current height into either limit and the azimuth
+dialog grew a "where the sun sits" chip that turns the facade to the
+sun's current bearing, snapped to the dial's own five-degree steps.
+One gate rules everywhere: the value must be readable just now, or no
+button is rendered — the no-noise doctrine (D-2026-152) forbids dead
+controls. Adopted values still travel the field's own change handler,
+so units, mirroring and dirty-marking stay single-sourced.
+
+**Consequences.** Tuning any comfort number, rule threshold or sun
+window starts from a live reading instead of a guess, and the flower
+doubles as a tiny witness display: its absence answers "this room
+measures nothing here". The panel check pins the glyph's shape, four
+blossoms per window sheet, the adopted values through the real change
+handlers (position, brightness, lux, volume, condition attribute),
+both sun dialogs end to end, and the silence of witness-less fields.
+The render shim learned that class attributes and className are one
+thing — as they are in every real DOM.
