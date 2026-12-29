@@ -6,6 +6,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The editor now says where you are.** The heads of floors, rooms and
+  controllers stay pinned under the top bar while their card is on
+  screen, level beneath level — a deep scroll through a room no longer
+  loses its place, in the spirit of an editor's file tree
+  (D-2026-175).
 - **The robot now cleans when rooms are dirty, not when the clock
   says so.** Each room reads its dirt 0–100 %: how much it has been
   used since the last clean — hallways weigh heavier, and the new

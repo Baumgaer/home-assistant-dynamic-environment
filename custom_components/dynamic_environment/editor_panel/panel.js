@@ -217,6 +217,18 @@ details[open] > summary .de-caret { transform:none; }
 .de-expCaret { flex:none; width:24px; height:24px; color:var(--secondary-text-color);
   transition:transform .16s ease; transform:rotate(-90deg); }
 .de-expOpen > .de-expHead .de-expCaret { transform:none; }
+/* sticky heads (D-2026-175): like a file tree — the floor, room and
+   controller head stays pinned under the panel header while its own
+   card is on screen, so a long scroll never loses its place. Each
+   level sits below the heads above it; --de-h1/--de-h2 carry the real
+   head heights, measured once per render, the fallbacks fit the
+   standard head box. A head unsticks at its card's end, so the next
+   card's head slides the old one out of the way */
+.de-sticky1, .de-sticky2, .de-sticky3 { position:sticky; }
+.de-sticky1 { top:56px; z-index:5; }
+.de-sticky2 { top:calc(56px + var(--de-h1, 52px)); z-index:6; }
+.de-sticky3 { top:calc(56px + var(--de-h1, 52px) + var(--de-h2, 52px));
+  z-index:7; }
 .de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }
 /* a person's avatar in a head — same footprint as the card icons */
@@ -973,6 +985,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     if (rest.length) {
       const shelf = this._expandable("shelf:nofloor", {
         icon: "mdi:map-marker-question-outline",
+        sticky: 1,
         title: this._t("editor.floor_none", "Rooms without a floor"),
         build: (body) => {
           for (const areaId of rest) body.appendChild(this._roomCard(areaId));
@@ -981,6 +994,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
       content.appendChild(shelf);
     }
     content.appendChild(this._personsSection());
+    // sticky heads stack by the real head height (D-2026-175) — one
+    // measurement per level keeps the stack gap-free without pinning
+    // the head's box to the stylesheet
+    for (const [prop, sel] of [
+      ["--de-h1", ".de-sticky1"],
+      ["--de-h2", ".de-sticky2"],
+    ]) {
+      const h = content.querySelector(sel);
+      if (h && h.offsetHeight)
+        content.style.setProperty(prop, `${h.offsetHeight}px`);
+    }
   }
 
   async _saveConfig() {
@@ -1065,6 +1089,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }
     );
     const head = el("div", { class: "de-expHead" });
+    // sticky level (D-2026-175): floors and shelves pin at 1, rooms at
+    // 2, controllers at 3 — only the house cards ask for it
+    if (opts.sticky) head.classList.add(`de-sticky${opts.sticky}`);
     head.appendChild(icon("mdi:chevron-down", "de-expCaret"));
     // an iconNode (a person's avatar) wins over the plain icon name
     if (opts.iconNode) head.appendChild(opts.iconNode);
@@ -3286,6 +3313,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     return this._expandable(`room:${areaId}`, {
       icon: registryIcon(ha?.icon) || "mdi:home-variant-outline",
+      sticky: 2,
       title: this._areaName(areaId),
       summary,
       off: !enabled,
@@ -3801,6 +3829,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     };
     return this._expandable(`floor:${floor.id}`, {
       icon: registryIcon(floor.icon) || "mdi:office-building",
+      sticky: 1,
       title: floor.name,
       summary,
       off: allOff,
@@ -5543,6 +5572,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       box.appendChild(
         this._expandable(`domain:${areaId}:${d}`, {
           icon: DOMAIN_ICONS[d] || "mdi:cog-outline",
+          sticky: 3,
           title: this._t(`editor.domain_names.${d}`, d),
           summary,
           off: !on,

@@ -1731,6 +1731,24 @@ console.log("PANEL RENDER OK: passages may go unwatched");
 }
 console.log("PANEL RENDER OK: the room names its dirt witnesses");
 
+// sticky heads (D-2026-175): the level pins its class on the card head
+// so the stylesheet can stack it under the panel header
+{
+  const saved = view._state;
+  view._state = { expanded: new Set(["room:pinned"]) };
+  const card = view._expandable("room:pinned", { title: "Pinned", sticky: 2 });
+  const head = card.children[0];
+  if (
+    !head.classList.contains("de-expHead") ||
+    !head.classList.contains("de-sticky2")
+  ) {
+    console.error("FAIL: the sticky level never reached the card head");
+    process.exit(1);
+  }
+  view._state = saved;
+}
+console.log("PANEL RENDER OK: the card heads pin their level");
+
 paletteDrill().then(
   () => {
     console.log(

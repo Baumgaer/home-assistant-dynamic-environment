@@ -5916,3 +5916,26 @@ shape: debt exists only while the room is dirty, an unswept-but-clean
 day settles by itself. Tests: the spared room and the holiday dust,
 dirt-first journey order, the rider that joins but never departs
 alone, and the carpet-and-pet weight that turns 25 % into 75 %.
+
+## D-2026-175 · Heads stick where the house is read
+
+**Context.** Room cards are long — one room's cleaning section alone
+runs past a screen. Scrolled deep into a controller, the editor no
+longer said which floor, which room, which controller was being
+edited; orientation was lost exactly where settings are most alike.
+
+**Decision.** The collapsible heads of floors (and the no-floor
+shelf), rooms and controllers stick under the panel header for as long
+as their own card is on screen — the file-tree idiom. Sticking is per
+level: floors and shelf at level 1, rooms at 2, controllers at 3.
+Each level sits below the heads above it; the offsets come from the
+measured head heights (`--de-h1`/`--de-h2`, read once per render), so
+the stack is gap-free without hard-coding the head's box. A head
+unsticks the moment its card ends, so the next card's head slides the
+old one away. Nothing else sticks — persons, facts and dialogs stay
+free; dialogs scroll in their own containers.
+
+**Consequences.** Pure CSS plus two measurements at the end of
+`_render`; no scroll listeners, no state, nothing in `entry.data`.
+Dropdowns (z-index 60) and dialogs keep painting above the heads.
+The panel pin asserts that a sticky level reaches the card head.
