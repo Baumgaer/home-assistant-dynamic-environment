@@ -2142,84 +2142,88 @@ async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
     Since the mark goes in when the robot leaves the dock, a reboot
     cannot make one room clean twice: only the persisted mark matters.
     """
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    await setup_de(hass)
-    coord = coord_of(hass)
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    await coord.force_recompute()
-    assert start, "booked empty room starts the run"
-    start.clear()
+    with frozen_clock("2026-06-22 10:00:00"):
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "booked empty room starts the run"
+        start.clear()
 
-    tasks = next(c for c in coord.controllers if c.domain == DOMAIN_TASKS)
-    assert "living_room" in tasks._runs, "the run is tracked"
+        tasks = next(c for c in coord.controllers if c.domain == DOMAIN_TASKS)
+        assert "living_room" in tasks._runs, "the run is tracked"
 
-    # HA restarts mid-run: every memory is gone and the robot happened
-    # to dock while the server was down — the calendar still says "now"
-    tasks._runs.clear()
-    tasks._last_sent.clear()
-    tasks._last_commands.clear()
-    hass.states.async_set("vacuum.cleaner", "idle")
-    await coord.force_recompute()
-    assert not start, "the dispatch-time day mark blocks the retry"
+        # HA restarts mid-run: every memory is gone and the robot happened
+        # to dock while the server was down — the calendar still says "now"
+        tasks._runs.clear()
+        tasks._last_sent.clear()
+        tasks._last_commands.clear()
+        hass.states.async_set("vacuum.cleaner", "idle")
+        await coord.force_recompute()
+        assert not start, "the dispatch-time day mark blocks the retry"
 
-    # an explicit dispatch still lifts the mark (D-2026-70 unchanged)
-    await tasks.async_schedule_rooms(["living_room"])
-    await coord.force_recompute()
-    assert start, "an explicit re-queue must still get through"
+        # an explicit dispatch still lifts the mark (D-2026-70 unchanged)
+        await tasks.async_schedule_rooms(["living_room"])
+        await coord.force_recompute()
+        assert start, "an explicit re-queue must still get through"
 
 
 async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> None:
     """D-2026-35/70: the cleaning_calendar entity owns the run window."""
-    from sample_config import raw_for_test_house
+    with frozen_clock("2026-06-22 10:00:00"):
+        from sample_config import raw_for_test_house
 
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    home = async_mock_service(hass, "vacuum", "return_to_base")
-    raw = raw_for_test_house()
-    raw["areas"]["living_room"]["roles"]["cleaning_calendar"] = ["calendar.reinigung"]
-    raw["areas"]["living_room"]["membership"].append("calendar.reinigung")
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        home = async_mock_service(hass, "vacuum", "return_to_base")
+        raw = raw_for_test_house()
+        raw["areas"]["living_room"]["roles"]["cleaning_calendar"] = [
+            "calendar.reinigung"
+        ]
+        raw["areas"]["living_room"]["membership"].append("calendar.reinigung")
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
 
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    hass.states.async_set("calendar.reinigung", "off")
-    await coord.force_recompute()
-    assert not start, "no event → no run, whatever the hour"
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.reinigung", "off")
+        await coord.force_recompute()
+        assert not start, "no event → no run, whatever the hour"
 
-    # event active → the scheduler may run
-    hass.states.async_set("calendar.reinigung", "on")
-    await coord.force_recompute()
-    assert start, "active calendar event must open the window"
+        # event active → the scheduler may run
+        hass.states.async_set("calendar.reinigung", "on")
+        await coord.force_recompute()
+        assert start, "active calendar event must open the window"
 
-    # event ends mid-run → the run is NOT interrupted (D-2026-59): the
-    # robot finishes what it started
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    home.clear()
-    hass.states.async_set("calendar.reinigung", "off")
-    await coord.force_recompute()
-    assert not home, "a closing calendar must not interrupt a run"
-    tasks = next(c for c in coord.controllers if c.domain == "tasks")
-    assert "living_room" in tasks._runs
+        # event ends mid-run → the run is NOT interrupted (D-2026-59): the
+        # robot finishes what it started
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        home.clear()
+        hass.states.async_set("calendar.reinigung", "off")
+        await coord.force_recompute()
+        assert not home, "a closing calendar must not interrupt a run"
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+        assert "living_room" in tasks._runs
 
-    # the robot's own report ends the run — a robot stopped on the
-    # floor only pauses (D-2026-145), coming home ends it — and nothing
-    # restarts while the calendar stays off (start gate, not interrupt)
-    hass.states.async_set("vacuum.cleaner", "idle")
-    await coord.force_recompute()
-    assert tasks._runs, "a stopped robot is the hand's pause (D-2026-145)"
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()
-    assert tasks._runs == {}
-    start.clear()
-    await coord.force_recompute()
-    assert not start
+        # the robot's own report ends the run — a robot stopped on the
+        # floor only pauses (D-2026-145), coming home ends it — and nothing
+        # restarts while the calendar stays off (start gate, not interrupt)
+        hass.states.async_set("vacuum.cleaner", "idle")
+        await coord.force_recompute()
+        assert tasks._runs, "a stopped robot is the hand's pause (D-2026-145)"
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        start.clear()
+        await coord.force_recompute()
+        assert not start
 
 
 async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
@@ -2234,86 +2238,95 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     exactly that room's "cleaning" sensor while it happens (D-2026-97:
     it also carries "paused").
     """
-    from sample_config import raw_for_test_house
+    with frozen_clock("2026-06-22 10:00:00"):
+        from sample_config import raw_for_test_house
 
-    clean_area = async_mock_service(hass, "vacuum", "clean_area")
-    start = async_mock_service(hass, "vacuum", "start")
-    raw = raw_for_test_house()
-    kitchen = raw["areas"]["kitchen"]
-    kitchen["domains"][DOMAIN_TASKS] = True
-    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
-    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
-    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
-    lr = raw["areas"]["living_room"]
-    lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
-    lr["membership"].append("calendar.lr_reinigung")
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        start = async_mock_service(hass, "vacuum", "start")
+        raw = raw_for_test_house()
+        kitchen = raw["areas"]["kitchen"]
+        kitchen["domains"][DOMAIN_TASKS] = True
+        kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+        kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+        kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+        lr = raw["areas"]["living_room"]
+        lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
+        lr["membership"].append("calendar.lr_reinigung")
 
-    # the robot reports per-room support (CLEAN_AREA, bit 14) *and* has
-    # HA's registry area mapping — without either, ``clean_area`` would
-    # only reject the order and the whole-house lane is the right call.
-    # The registry entry must exist before the entity first reports a
-    # state: a state without a registry entry reserves the entity_id.
-    from homeassistant.helpers import entity_registry as entity_registry
+        # the robot reports per-room support (CLEAN_AREA, bit 14) *and* has
+        # HA's registry area mapping — without either, ``clean_area`` would
+        # only reject the order and the whole-house lane is the right call.
+        # The registry entry must exist before the entity first reports a
+        # state: a state without a registry entry reserves the entity_id.
+        from homeassistant.helpers import entity_registry as entity_registry
 
-    registry = entity_registry.async_get(hass)
-    registry.async_get_or_create(
-        "vacuum", "demo", "cleaner-bot", suggested_object_id="cleaner"
-    )
-    registry.async_update_entity_options(
-        "vacuum.cleaner",
-        "vacuum",
-        {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
-    )
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+        registry = entity_registry.async_get(hass)
+        registry.async_get_or_create(
+            "vacuum", "demo", "cleaner-bot", suggested_object_id="cleaner"
+        )
+        registry.async_update_entity_options(
+            "vacuum.cleaner",
+            "vacuum",
+            {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
+        )
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
 
-    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
-    hass.states.async_set("binary_sensor.kitchen_motion", "off")
-    hass.states.async_set("binary_sensor.presence_lr", "off")
-    hass.states.async_set("calendar.lr_reinigung", "off")
-    hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.lr_reinigung", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
 
-    assert (
-        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
-    )
+        assert (
+            hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state
+            == "idle"
+        )
 
-    await coord.force_recompute()
-    assert clean_area, "a CLEAN_AREA robot must be sent to the booked room"
-    assert not start, "vacuum.start would let the robot clean at whim"
-    call = clean_area[-1]
-    assert call.data["entity_id"] == ["vacuum.cleaner"]
-    assert call.data["cleaning_area_id"] == ["kitchen"]
+        await coord.force_recompute()
+        assert clean_area, "a CLEAN_AREA robot must be sent to the booked room"
+        assert not start, "vacuum.start would let the robot clean at whim"
+        call = clean_area[-1]
+        assert call.data["entity_id"] == ["vacuum.cleaner"]
+        assert call.data["cleaning_area_id"] == ["kitchen"]
 
-    # the robot reports cleaning → that room's sensor says so, the rest
-    # of the house reads idle (per-room run)
-    hass.states.async_set("vacuum.cleaner", "cleaning", {"supported_features": 1 << 14})
-    await coord.force_recompute()
-    assert (
-        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state
-        == "cleaning"
-    )
-    assert (
-        hass.states.get("sensor.dynamic_environment_living_room_cleaning").state
-        == "idle"
-    )
+        # the robot reports cleaning → that room's sensor says so, the rest
+        # of the house reads idle (per-room run)
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        assert (
+            hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state
+            == "cleaning"
+        )
+        assert (
+            hass.states.get("sensor.dynamic_environment_living_room_cleaning").state
+            == "idle"
+        )
 
-    # done → only the kitchen is marked for the day; the living room's
-    # calendar opening now still earns its own pass
-    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
-    await coord.force_recompute()
-    assert tasks._runs == {}
-    assert (
-        hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state == "idle"
-    )
-    clean_area.clear()
-    # the robot that just docked gets its landing rest (D-2026-127) —
-    # this test is about which rooms a per-room pass marks
-    tasks._ready_at.clear()
-    hass.states.async_set("calendar.lr_reinigung", "on")
-    await coord.force_recompute()
-    assert clean_area, "a per-room pass marks only its own room (D-2026-70)"
-    assert clean_area[-1].data["cleaning_area_id"] == ["living_room"]
+        # done → only the kitchen is marked for the day; the living room's
+        # calendar opening now still earns its own pass
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        assert (
+            hass.states.get("sensor.dynamic_environment_kitchen_cleaning").state
+            == "idle"
+        )
+        clean_area.clear()
+        # the robot that just docked gets its landing rest (D-2026-127) —
+        # this test is about which rooms a per-room pass marks
+        tasks._ready_at.clear()
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
+        assert clean_area, "a per-room pass marks only its own room (D-2026-70)"
+        assert clean_area[-1].data["cleaning_area_id"] == ["living_room"]
 
 
 async def test_cleaning_sends_a_queued_batch_as_one_journey(
@@ -2327,92 +2340,99 @@ async def test_cleaning_sends_a_queued_batch_as_one_journey(
     ready room of this very robot travels in the same ``clean_area``
     order, and the chore happens once, at the end.
     """
-    from homeassistant.helpers import device_registry as device_registry
-    from homeassistant.helpers import entity_registry as entity_registry
+    with frozen_clock("2026-06-22 10:00:00"):
+        from homeassistant.helpers import device_registry as device_registry
+        from homeassistant.helpers import entity_registry as entity_registry
 
-    clean_area = async_mock_service(hass, "vacuum", "clean_area")
-    start = async_mock_service(hass, "vacuum", "start")
-    raw = raw_for_test_house()
-    kitchen = raw["areas"]["kitchen"]
-    kitchen["domains"][DOMAIN_TASKS] = True
-    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
-    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
-    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
-    lr = raw["areas"]["living_room"]
-    lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
-    lr["membership"].append("calendar.lr_reinigung")
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        start = async_mock_service(hass, "vacuum", "start")
+        raw = raw_for_test_house()
+        kitchen = raw["areas"]["kitchen"]
+        kitchen["domains"][DOMAIN_TASKS] = True
+        kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+        kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+        kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+        lr = raw["areas"]["living_room"]
+        lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
+        lr["membership"].append("calendar.lr_reinigung")
 
-    # the robot speaks its progress (D-2026-140) — the journey must end
-    # honestly, or the batch's marks would be handed back by design
-    hub = MockConfigEntry(domain="test", data={})
-    hub.add_to_hass(hass)
-    device = device_registry.async_get(hass).async_get_or_create(
-        config_entry_id=hub.entry_id, identifiers={("test", "cleaner-bot")}
-    )
-    registry = entity_registry.async_get(hass)
-    registry.async_get_or_create(
-        "vacuum",
-        "demo",
-        "cleaner-bot",
-        suggested_object_id="cleaner",
-        device_id=device.id,
-    )
-    registry.async_get_or_create(
-        "sensor",
-        "demo",
-        "cleaner-progress",
-        suggested_object_id="cleaner_cleaning_progress",
-        device_id=device.id,
-    )
-    registry.async_update_entity_options(
-        "vacuum.cleaner",
-        "vacuum",
-        {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
-    )
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+        # the robot speaks its progress (D-2026-140) — the journey must end
+        # honestly, or the batch's marks would be handed back by design
+        hub = MockConfigEntry(domain="test", data={})
+        hub.add_to_hass(hass)
+        device = device_registry.async_get(hass).async_get_or_create(
+            config_entry_id=hub.entry_id, identifiers={("test", "cleaner-bot")}
+        )
+        registry = entity_registry.async_get(hass)
+        registry.async_get_or_create(
+            "vacuum",
+            "demo",
+            "cleaner-bot",
+            suggested_object_id="cleaner",
+            device_id=device.id,
+        )
+        registry.async_get_or_create(
+            "sensor",
+            "demo",
+            "cleaner-progress",
+            suggested_object_id="cleaner_cleaning_progress",
+            device_id=device.id,
+        )
+        registry.async_update_entity_options(
+            "vacuum.cleaner",
+            "vacuum",
+            {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
+        )
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
 
-    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
-    hass.states.async_set(
-        "sensor.cleaner_cleaning_progress", "0", {"device_class": "progress"}
-    )
-    hass.states.async_set("binary_sensor.kitchen_motion", "off")
-    hass.states.async_set("binary_sensor.presence_lr", "off")
-    # both bookings are open at once — a queue, not two errands
-    hass.states.async_set("calendar.kueche_reinigung", "on")
-    hass.states.async_set("calendar.lr_reinigung", "on")
-    await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set(
+            "sensor.cleaner_cleaning_progress", "0", {"device_class": "progress"}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        # both bookings are open at once — a queue, not two errands
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
 
-    assert clean_area, "a booked queue must send the robot out"
-    assert not start, "vacuum.start would let the robot clean at whim"
-    assert len(clean_area) == 1, "one order for the whole queue (D-2026-159)"
-    assert set(clean_area[-1].data["cleaning_area_id"]) == {
-        "kitchen",
-        "living_room",
-    }
-    assert tasks._runs.keys() == {"kitchen"}, "one run carries both rooms"
+        assert clean_area, "a booked queue must send the robot out"
+        assert not start, "vacuum.start would let the robot clean at whim"
+        assert len(clean_area) == 1, "one order for the whole queue (D-2026-159)"
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {
+            "kitchen",
+            "living_room",
+        }
+        assert tasks._runs.keys() == {"kitchen"}, "one run carries both rooms"
 
-    # cleaning, then the robot's own word that the journey is done
-    hass.states.async_set("vacuum.cleaner", "cleaning", {"supported_features": 1 << 14})
-    hass.states.async_set(
-        "sensor.cleaner_cleaning_progress", "40", {"device_class": "progress"}
-    )
-    await coord.force_recompute()
-    hass.states.async_set(
-        "sensor.cleaner_cleaning_progress", "100", {"device_class": "progress"}
-    )
-    await coord.force_recompute()
-    hass.states.async_set("vacuum.cleaner", "docked", {"supported_features": 1 << 14})
-    await coord.force_recompute()
-    assert tasks._runs == {}
+        # cleaning, then the robot's own word that the journey is done
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set(
+            "sensor.cleaner_cleaning_progress", "40", {"device_class": "progress"}
+        )
+        await coord.force_recompute()
+        hass.states.async_set(
+            "sensor.cleaner_cleaning_progress", "100", {"device_class": "progress"}
+        )
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        assert tasks._runs == {}
 
-    # neither room may earn a second pass today: the batch marked them
-    # both, so the robot does not crawl back out room by room
-    clean_area.clear()
-    tasks._ready_at.clear()
-    await coord.force_recompute()
-    assert not clean_area, "a batched journey marks every room it carried"
+        # neither room may earn a second pass today: the batch marked them
+        # both, so the robot does not crawl back out room by room
+        clean_area.clear()
+        tasks._ready_at.clear()
+        await coord.force_recompute()
+        assert not clean_area, "a batched journey marks every room it carried"
 
 
 async def test_explicit_dispatch_outranks_calendar_and_day(
@@ -2423,72 +2443,73 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
     A booked-and-cleaned room with its calendar long closed: only the
     explicit dispatch sends the robot again — once, not on a loop.
     """
-    import yaml
+    with frozen_clock("2026-06-22 10:00:00"):
+        import yaml
 
-    from custom_components.dynamic_environment.const import (
-        DATA_DIR,
-        RULESETS_USER_DIR,
-    )
-
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    async_mock_service(hass, "vacuum", "return_to_base")
-    await setup_de(hass)
-    coord = coord_of(hass)
-    tasks = coord._controller_for("tasks")
-    assert tasks is not None
-
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # booked run
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # finished — day mark set
-    start.clear()
-    # the landing rest (D-2026-127) has its own test — here it would
-    # only delay the very dispatch this test is about
-    tasks._ready_at.clear()
-
-    # calendar closes, day mark stands → the auto lane stays shut
-    hass.states.async_set("calendar.lr_cleaning", "off")
-    await coord.force_recompute()
-    assert not start, "neither calendar nor day mark may be ignored alone"
-
-    # the explicit dispatch outranks both
-    user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
-    user.mkdir(parents=True, exist_ok=True)
-    rule_file = user / "now_vacuum.yaml"
-    try:
-        rule_file.write_text(
-            yaml.safe_dump(
-                [
-                    {
-                        "id": "now_vacuum",
-                        "domain": "tasks",
-                        "scope": "area",
-                        "when": {"area.class": "inhabited"},
-                        "then": {"on": True, "reason": "now"},
-                    }
-                ],
-            )
+        from custom_components.dynamic_environment.const import (
+            DATA_DIR,
+            RULESETS_USER_DIR,
         )
-        await coord.async_reload_rules()
-        await coord.force_recompute()
-        assert start, "an explicit dispatch must send the robot (D-2026-70)"
-        start.clear()
-        # a held intent means one run — after it, the robot stays put
+
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        async_mock_service(hass, "vacuum", "return_to_base")
+        await setup_de(hass)
+        coord = coord_of(hass)
+        tasks = coord._controller_for("tasks")
+        assert tasks is not None
+
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # booked run
         hass.states.async_set("vacuum.cleaner", "cleaning")
         await coord.force_recompute()
         hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # finished — day mark set
+        start.clear()
+        # the landing rest (D-2026-127) has its own test — here it would
+        # only delay the very dispatch this test is about
+        tasks._ready_at.clear()
+
+        # calendar closes, day mark stands → the auto lane stays shut
+        hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
-        await coord.force_recompute()
-        assert not start, "a held an:true is one dispatch, not a loop"
-    finally:
-        rule_file.unlink(missing_ok=True)
-        await coord.async_reload_rules()
+        assert not start, "neither calendar nor day mark may be ignored alone"
+
+        # the explicit dispatch outranks both
+        user = Path(hass.config.path(DATA_DIR)) / RULESETS_USER_DIR
+        user.mkdir(parents=True, exist_ok=True)
+        rule_file = user / "now_vacuum.yaml"
+        try:
+            rule_file.write_text(
+                yaml.safe_dump(
+                    [
+                        {
+                            "id": "now_vacuum",
+                            "domain": "tasks",
+                            "scope": "area",
+                            "when": {"area.class": "inhabited"},
+                            "then": {"on": True, "reason": "now"},
+                        }
+                    ],
+                )
+            )
+            await coord.async_reload_rules()
+            await coord.force_recompute()
+            assert start, "an explicit dispatch must send the robot (D-2026-70)"
+            start.clear()
+            # a held intent means one run — after it, the robot stays put
+            hass.states.async_set("vacuum.cleaner", "cleaning")
+            await coord.force_recompute()
+            hass.states.async_set("vacuum.cleaner", "docked")
+            await coord.force_recompute()
+            await coord.force_recompute()
+            assert not start, "a held an:true is one dispatch, not a loop"
+        finally:
+            rule_file.unlink(missing_ok=True)
+            await coord.async_reload_rules()
 
 
 async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
@@ -2500,52 +2521,53 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
     takes no per-room orders, so one pass is whole-house). A room whose
     own calendar is off is never a candidate.
     """
-    start = async_mock_service(hass, "vacuum", "start")
-    raw = raw_for_test_house()
-    kitchen = raw["areas"]["kitchen"]
-    kitchen["domains"][DOMAIN_TASKS] = True
-    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
-    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
-    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
-    lr = raw["areas"]["living_room"]
-    lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
-    lr["membership"].append("calendar.lr_reinigung")
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    with frozen_clock("2026-06-22 10:00:00"):
+        start = async_mock_service(hass, "vacuum", "start")
+        raw = raw_for_test_house()
+        kitchen = raw["areas"]["kitchen"]
+        kitchen["domains"][DOMAIN_TASKS] = True
+        kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+        kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+        kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+        lr = raw["areas"]["living_room"]
+        lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
+        lr["membership"].append("calendar.lr_reinigung")
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
 
-    hass.states.async_set("vacuum.cleaner", "docked")
-    hass.states.async_set("binary_sensor.presence_lr", "off")
-    hass.states.async_set("binary_sensor.kitchen_motion", "off")
-    hass.states.async_set("binary_sensor.hallway_motion", "off")
-    hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
-    hass.states.async_set("binary_sensor.door_hallway_lr", "on")
-    hass.states.async_set("calendar.lr_reinigung", "off")
-    hass.states.async_set("calendar.kueche_reinigung", "on")
-    await coord.force_recompute()
-    assert start, "the room whose calendar is on is cleanable"
-    assert set(tasks._runs) == {"kitchen"}, "only the calendar-on room runs"
-
-    # the run is out — and the living room's booking opens mid-pass.
-    # The robot is physically through the whole house right now, so the
-    # pass speaks for the new booking too (D-2026-116). Finishing with a
-    # real span of cleaning (D-2026-98), both rooms are marked for the
-    # day — the living room cannot trigger a second pass (a pass that
-    # never cleaned would hand the room its turn back — that is
-    # D-2026-114, tested separately)
-    with frozen_clock("2026-06-22 10:00:00") as clock:
-        hass.states.async_set("vacuum.cleaner", "cleaning")
-        await coord.force_recompute()
-        clock.tick(timedelta(minutes=3))
-        hass.states.async_set("calendar.lr_reinigung", "on")
-        await coord.force_recompute()
         hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.hallway_motion", "off")
+        hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
+        hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+        hass.states.async_set("calendar.lr_reinigung", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
         await coord.force_recompute()
-        assert tasks._runs == {}
-        start.clear()
-        await coord.force_recompute()
-        await coord.force_recompute()
-        assert not start, "a whole-house pass is done for the day (D-2026-70)"
+        assert start, "the room whose calendar is on is cleanable"
+        assert set(tasks._runs) == {"kitchen"}, "only the calendar-on room runs"
+
+        # the run is out — and the living room's booking opens mid-pass.
+        # The robot is physically through the whole house right now, so the
+        # pass speaks for the new booking too (D-2026-116). Finishing with a
+        # real span of cleaning (D-2026-98), both rooms are marked for the
+        # day — the living room cannot trigger a second pass (a pass that
+        # never cleaned would hand the room its turn back — that is
+        # D-2026-114, tested separately)
+        with frozen_clock("2026-06-22 10:00:00") as clock:
+            hass.states.async_set("vacuum.cleaner", "cleaning")
+            await coord.force_recompute()
+            clock.tick(timedelta(minutes=3))
+            hass.states.async_set("calendar.lr_reinigung", "on")
+            await coord.force_recompute()
+            hass.states.async_set("vacuum.cleaner", "docked")
+            await coord.force_recompute()
+            assert tasks._runs == {}
+            start.clear()
+            await coord.force_recompute()
+            await coord.force_recompute()
+            assert not start, "a whole-house pass is done for the day (D-2026-70)"
 
 
 async def test_a_room_booked_after_a_swept_pass_has_its_day_done(
@@ -2845,55 +2867,57 @@ async def test_cleaning_respects_room_transitions(hass: HomeAssistant) -> None:
     occupied hallway or a blocked passage sensor must keep the run away,
     and must even send a running one home.
     """
-    hass.states.async_set("binary_sensor.hallway_motion", "on")
-    start = async_mock_service(hass, "vacuum", "start")
-    home = async_mock_service(hass, "vacuum", "return_to_base")
-    await setup_de(hass)
-    coord = coord_of(hass)
+    with frozen_clock("2026-06-22 10:00:00"):
+        hass.states.async_set("binary_sensor.hallway_motion", "on")
+        start = async_mock_service(hass, "vacuum", "start")
+        home = async_mock_service(hass, "vacuum", "return_to_base")
+        await setup_de(hass)
+        coord = coord_of(hass)
 
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()
-    assert not start, "a surrounded room must wait"
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        assert not start, "a surrounded room must wait"
 
-    # blocked passage → even an empty hallway does not help
-    hass.states.async_set("binary_sensor.hallway_motion", "off")
-    hass.states.async_set("binary_sensor.door_hallway_lr", "off")  # blocked
-    await coord.force_recompute()
-    assert not start, "a closed passage must keep the robot in its dock"
+        # blocked passage → even an empty hallway does not help
+        hass.states.async_set("binary_sensor.hallway_motion", "off")
+        hass.states.async_set("binary_sensor.door_hallway_lr", "off")  # blocked
+        await coord.force_recompute()
+        assert not start, "a closed passage must keep the robot in its dock"
 
-    # free passage → the run starts
-    hass.states.async_set("binary_sensor.door_hallway_lr", "on")
-    await coord.force_recompute()
-    assert start, "a free passage must let the run go"
+        # free passage → the run starts
+        hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+        await coord.force_recompute()
+        assert start, "a free passage must let the run go"
 
-    # and a passage that fills up mid-run sends it home
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    start.clear()
-    home.clear()
-    hass.states.async_set("binary_sensor.hallway_motion", "on")
-    await coord.force_recompute()
-    assert home, "the closing passage must end the run"
+        # and a passage that fills up mid-run sends it home
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        start.clear()
+        home.clear()
+        hass.states.async_set("binary_sensor.hallway_motion", "on")
+        await coord.force_recompute()
+        assert home, "the closing passage must end the run"
 
 
 async def test_cleaning_unconnected_rooms_ignore_the_graph(
     hass: HomeAssistant,
 ) -> None:
     """D-2026-48: rooms with no edges at all stay freely reachable."""
-    from sample_config import raw_for_test_house
+    with frozen_clock("2026-06-22 10:00:00"):
+        from sample_config import raw_for_test_house
 
-    start = async_mock_service(hass, "vacuum", "start")
-    raw = raw_for_test_house()
-    raw["graph"]["edges"] = []
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()
-    assert start, "no graph knowledge must not block cleaning"
+        start = async_mock_service(hass, "vacuum", "start")
+        raw = raw_for_test_house()
+        raw["graph"]["edges"] = []
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        assert start, "no graph knowledge must not block cleaning"
 
 
 async def test_external_cleaning_run_is_never_fought(hass: HomeAssistant) -> None:
@@ -2902,27 +2926,28 @@ async def test_external_cleaning_run_is_never_fought(hass: HomeAssistant) -> Non
     The scheduler must neither join in nor send the foreign robot home —
     it only defers its own starts until the robot is docked again.
     """
-    hass.states.async_set("vacuum.cleaner", "cleaning")  # started elsewhere
-    start = async_mock_service(hass, "vacuum", "start")
-    home = async_mock_service(hass, "vacuum", "return_to_base")
-    await setup_de(hass)
-    coord = coord_of(hass)
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    await coord.force_recompute()
-    assert not start, "the scheduler must not start while another run is out"
-    assert not home, "a foreign run must not be sent home"
-    tasks = coord._controller_for("tasks")
-    assert tasks is not None and not tasks._runs
+    with frozen_clock("2026-06-22 10:00:00"):
+        hass.states.async_set("vacuum.cleaner", "cleaning")  # started elsewhere
+        start = async_mock_service(hass, "vacuum", "start")
+        home = async_mock_service(hass, "vacuum", "return_to_base")
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert not start, "the scheduler must not start while another run is out"
+        assert not home, "a foreign run must not be sent home"
+        tasks = coord._controller_for("tasks")
+        assert tasks is not None and not tasks._runs
 
-    # the robot returns on its own → the scheduler waits for it to land
-    # and rest (D-2026-127), then resumes
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()
-    assert not start, "a foreign run lands like our own before orders land"
-    tasks._ready_at.clear()
-    await coord.force_recompute()
-    assert start, "the scheduler resumes after the external run"
+        # the robot returns on its own → the scheduler waits for it to land
+        # and rest (D-2026-127), then resumes
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        assert not start, "a foreign run lands like our own before orders land"
+        tasks._ready_at.clear()
+        await coord.force_recompute()
+        assert start, "the scheduler resumes after the external run"
 
 
 async def test_announcements_duck_speakers_and_are_rate_limited(
@@ -3454,19 +3479,25 @@ async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
     async_mock_service(hass, "light", "turn_off")
     async_mock_service(hass, "vacuum", "start")
     async_mock_service(hass, "vacuum", "return_to_base")
-    entry = await setup_de(hass)
-    coord = coord_of(hass)
+    # the run below only happens by day (D-2026-172), so its clock is
+    # pinned — but the storm waits on real asyncio time, which a frozen
+    # monotonic clock would stop dead: only the run rides the freeze
+    with frozen_clock("2026-06-22 10:00:00"):
+        entry = await setup_de(hass)
+        coord = coord_of(hass)
 
-    # finish a real run so a persisted mark exists to clear
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # setup tick started a run
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # run ends, mark persists
-    assert entry.data["areas"]["living_room"]["learned"].get("vacuum_end", 0) > 0
+        # finish a real run so a persisted mark exists to clear
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # setup tick started a run
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # run ends, mark persists
+        assert entry.data["areas"]["living_room"]["learned"].get("vacuum_end", 0) > 0
+        # the day is done — the storm below must see no booking writes
+        hass.states.async_set("calendar.lr_cleaning", "off")
 
     notifies: list[bool] = []
     orig = coord.store.mutate
@@ -3511,36 +3542,37 @@ async def test_held_on_true_intent_settles(hass: HomeAssistant) -> None:
 
 async def test_tasks_interval_survives_restart(hass: HomeAssistant) -> None:
     """The finished-run day mark is persisted, not just memory (legacy parity)."""
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    async_mock_service(hass, "vacuum", "return_to_base")
-    entry = await setup_de(hass)
-    coord = coord_of(hass)
+    with frozen_clock("2026-06-22 10:00:00"):
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        async_mock_service(hass, "vacuum", "return_to_base")
+        entry = await setup_de(hass)
+        coord = coord_of(hass)
 
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # setup tick started a run
-    assert start
-    hass.states.async_set("vacuum.cleaner", "cleaning")
-    await coord.force_recompute()
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord.force_recompute()  # run ends and flushes the learned mark
-    learned = entry.data["areas"]["living_room"]["learned"]
-    assert learned.get("vacuum_end", 0) > 0, "finish must persist"
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # setup tick started a run
+        assert start
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()  # run ends and flushes the learned mark
+        learned = entry.data["areas"]["living_room"]["learned"]
+        assert learned.get("vacuum_end", 0) > 0, "finish must persist"
 
-    # "restart": fresh coordinators and controllers, same entry.data
-    start.clear()
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.async_block_till_done()
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    await coord_of(hass).force_recompute()
-    await coord_of(hass).force_recompute()
-    assert not start, "the day mark must survive the restart (D-2026-70)"
+        # "restart": fresh coordinators and controllers, same entry.data
+        start.clear()
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord_of(hass).force_recompute()
+        await coord_of(hass).force_recompute()
+        assert not start, "the day mark must survive the restart (D-2026-70)"
 
 
 async def test_rule_intent_release_reasserts(hass: HomeAssistant) -> None:
@@ -4641,41 +4673,44 @@ async def test_action_log_one_line_per_executed_action(
     """D-2026-86: every command that really leaves the house gets exactly
     one INFO line — command, targets, values, deciding domain and area,
     and the domain's own verdict as the why. Quiet ticks stay quiet."""
-    import logging
+    with frozen_clock("2026-06-22 10:00:00"):
+        import logging
 
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    await setup_de(hass)
-    coord = coord_of(hass)
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("vacuum.cleaner", "docked")
-    hass.states.async_set("calendar.lr_cleaning", "off")
-    await coord.force_recompute()
-
-    logger = "custom_components.dynamic_environment.coordinator"
-
-    def action_lines() -> list[str]:
-        return [r.getMessage() for r in caplog.records if "action:" in r.getMessage()]
-
-    caplog.clear()
-    with caplog.at_level(logging.INFO, logger=logger):
-        hass.states.async_set("calendar.lr_cleaning", "on")
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
-    lines = action_lines()
-    assert start and len(lines) == 1, lines
-    assert "vacuum.start" in lines[0]
-    assert "vacuum.cleaner" in lines[0]
-    assert "tasks/living_room" in lines[0]
-    assert "sending vacuum.cleaner" in lines[0]
 
-    # a run in flight commands nothing → the tick stays silent
-    start.clear()
-    caplog.clear()
-    with caplog.at_level(logging.INFO, logger=logger):
-        hass.states.async_set("vacuum.cleaner", "cleaning")
-        await coord.force_recompute()
-    assert action_lines() == []
+        logger = "custom_components.dynamic_environment.coordinator"
+
+        def action_lines() -> list[str]:
+            return [
+                r.getMessage() for r in caplog.records if "action:" in r.getMessage()
+            ]
+
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger=logger):
+            hass.states.async_set("calendar.lr_cleaning", "on")
+            await coord.force_recompute()
+        lines = action_lines()
+        assert start and len(lines) == 1, lines
+        assert "vacuum.start" in lines[0]
+        assert "vacuum.cleaner" in lines[0]
+        assert "tasks/living_room" in lines[0]
+        assert "sending vacuum.cleaner" in lines[0]
+
+        # a run in flight commands nothing → the tick stays silent
+        start.clear()
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger=logger):
+            hass.states.async_set("vacuum.cleaner", "cleaning")
+            await coord.force_recompute()
+        assert action_lines() == []
 
 
 async def test_travel_limits_hold_every_shading_command(hass: HomeAssistant) -> None:
@@ -5750,45 +5785,46 @@ async def test_floor_robot_serves_its_floor(
 ) -> None:
     """D-2026-76: one robot per floor — the room never names a cleaner,
     the floor does, and the scheduler sends it."""
-    from homeassistant.helpers import entity_registry as entity_registry
+    with frozen_clock("2026-06-22 10:00:00"):
+        from homeassistant.helpers import entity_registry as entity_registry
 
-    start = async_mock_service(hass, "vacuum", "start")
-    floor = floor_registry.async_create("Ground")
-    area = area_registry.async_create("Cellar", floor_id=floor.floor_id)
-    registry = entity_registry.async_get(hass)
-    cal = registry.async_get_or_create(
-        "calendar", "demo", "cellar-cal", suggested_object_id="cellar_cleaning"
-    )
-    registry.async_update_entity(cal.entity_id, area_id=area.id)
-    hass.states.async_set("vacuum.roomba", "docked")
-    raw = {
-        "version": 1,
-        "global": {"floors": {floor.floor_id: {"cleaner": "vacuum.roomba"}}},
-        "areas": {
-            "cellar": {
-                "class": "inhabited",
-                "domains": {DOMAIN_TASKS: True},
-                "roles": {"cleaning_calendar": ["calendar.cellar_cleaning"]},
-            }
-        },
-        "graph": {"edges": []},
-    }
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    assert coord.config.areas["cellar"].role("cleaner") == ["vacuum.roomba"]
-    hass.states.async_set("calendar.cellar_cleaning", "on")
-    await coord.force_recompute()
-    started = [
-        c
-        for c in start
-        if "vacuum.roomba"
-        in (
-            c.data["entity_id"]
-            if isinstance(c.data.get("entity_id"), list)
-            else [c.data.get("entity_id")]
+        start = async_mock_service(hass, "vacuum", "start")
+        floor = floor_registry.async_create("Ground")
+        area = area_registry.async_create("Cellar", floor_id=floor.floor_id)
+        registry = entity_registry.async_get(hass)
+        cal = registry.async_get_or_create(
+            "calendar", "demo", "cellar-cal", suggested_object_id="cellar_cleaning"
         )
-    ]
-    assert started, "the floor's robot starts while its calendar is on"
+        registry.async_update_entity(cal.entity_id, area_id=area.id)
+        hass.states.async_set("vacuum.roomba", "docked")
+        raw = {
+            "version": 1,
+            "global": {"floors": {floor.floor_id: {"cleaner": "vacuum.roomba"}}},
+            "areas": {
+                "cellar": {
+                    "class": "inhabited",
+                    "domains": {DOMAIN_TASKS: True},
+                    "roles": {"cleaning_calendar": ["calendar.cellar_cleaning"]},
+                }
+            },
+            "graph": {"edges": []},
+        }
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        assert coord.config.areas["cellar"].role("cleaner") == ["vacuum.roomba"]
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        started = [
+            c
+            for c in start
+            if "vacuum.roomba"
+            in (
+                c.data["entity_id"]
+                if isinstance(c.data.get("entity_id"), list)
+                else [c.data.get("entity_id")]
+            )
+        ]
+        assert started, "the floor's robot starts while its calendar is on"
 
 
 # ------------------------------------------------ cleaning attempts (D-2026-94)
@@ -6141,12 +6177,15 @@ async def test_blocked_preparation_frees_the_lane_for_the_next_room(
         assert len(asks) == 1, "and it asks once per episode while the study runs"
 
 
-async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
-    """D-2026-94: a pending retry belongs to its booking — when the
-    calendar event ends, the retry is given up on, not carried over."""
+async def test_a_days_order_outlives_its_closed_calendar(hass: HomeAssistant) -> None:
+    """D-2026-172 (amends D-2026-94): the calendar books the day, not
+    the minute. A pending retry survives its window's closing — the
+    uncleaned room stays the day's owed order — until the day's night
+    rest begins, and that end is quiet."""
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     start = async_mock_service(hass, "vacuum", "start")
+    async_mock_service(hass, "vacuum", "return_to_base")
     push = async_mock_service(hass, "notify", "mobile_app_rene")
     with frozen_clock("2026-06-22 10:00:00") as clock:
         await setup_de(hass)
@@ -6162,21 +6201,82 @@ async def test_retry_bows_to_its_closed_calendar(hass: HomeAssistant) -> None:
         tasks = coord._controller_for("tasks")
         assert tasks.next_attempt_for("living_room") is not None
 
-        # the booking window closes — the pending retry is given up on
+        # the booking window closes — the day keeps the order (D-2026-172)
         hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert tasks.next_attempt_for("living_room") is None
-        assert not push, "an abandoned retry is bookkeeping, not news (D-2026-95)"
+        assert tasks.next_attempt_for("living_room") is not None, (
+            "the closed window no longer gives up on the room (D-2026-172)"
+        )
+        assert not push, "an owed retry is bookkeeping, not news (D-2026-95)"
 
-        # the next event is a fresh booking: fresh attempts, not the
-        # old cycle's second one
+        # the owed attempt rides on, past the window's end
+        start.clear()
+        clock.tick(timedelta(minutes=15))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert start, "the day serves its order past the closing"
+
+        # night rest ends the day — quietly, and the robot stays home
+        start.clear()
+        clock.tick(timedelta(hours=12, minutes=9))
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert tasks.next_attempt_for("living_room") is None, (
+            "the day rests, and its last order rests with it"
+        )
+        assert not start, "from the night's rest there is no autonomous way out"
+        assert not push, "an unservable day ends in the diagnostics alone"
+
+        # tomorrow's event is a fresh booking: fresh attempts
         start.clear()
         hass.states.async_set("calendar.lr_cleaning", "on")
-        clock.tick(timedelta(days=1))
+        clock.tick(timedelta(days=1, hours=10))
         await coord.force_recompute()
         assert start, "tomorrow's event sends the robot again"
         assert tasks._attempts_for("living_room") == 1, "attempt 1, not attempt 2"
+
+
+async def test_a_booked_room_stays_owed_after_its_event_closed(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-172: a room that spent its whole event occupied is not
+    forgotten when the event closes — the day carries it and sends the
+    robot when the gates free themselves, past the window."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert not start, "the booked room waits its people out"
+        # the event closes with the room uncleaned — the day remembers
+        hass.states.async_set("calendar.lr_cleaning", "off")
+        await coord.force_recompute()
+        assert not start, "while it is occupied the debt still waits"
+        # the people leave — and the owed order sends the robot anyway
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert start, "the day serves its order past the closing (D-2026-172)"
+
+
+async def test_night_rest_keeps_the_robot_at_home(hass: HomeAssistant) -> None:
+    """D-2026-172: from the night's rest there is no autonomous start —
+    not even while a calendar stands open. The hand may still send."""
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    with frozen_clock("2026-06-22 23:00:00"):
+        await setup_de(hass)
+        coord = coord_of(hass)
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert not start, "night rest — the robot rests (D-2026-172)"
 
 
 async def test_prep_lead_asks_before_sending(
@@ -6612,26 +6712,27 @@ async def test_floor_robot_outranks_the_legacy_room_role(
     role from pre-floor configs is only the fallback when the floor (or
     the missing one) resolves nothing else. Every other tasks test in
     this file proves the fallback by running on it."""
-    async_mock_service(hass, "light", "turn_on")
-    async_mock_service(hass, "light", "turn_off")
-    start = async_mock_service(hass, "vacuum", "start")
-    floor = floor_registry.async_create("Up")
-    area = area_registry.async_create("Living Room", floor_id=floor.floor_id)
-    assert area.id == "living_room"
-    raw = raw_for_test_house()
-    raw["global"]["floors"] = {floor.floor_id: {"cleaner": "vacuum.floor_bot"}}
-    hass.states.async_set("vacuum.floor_bot", "docked")
-    await setup_de(hass, raw)
-    coord = coord_of(hass)
-    assert coord.config.areas["living_room"].role("cleaner") == ["vacuum.floor_bot"], (
-        "the leftover room role leaves the role view to the floor robot"
-    )
-    hass.states.async_set("person.rene", "home")
-    hass.states.async_set("calendar.lr_cleaning", "on")
-    await coord.force_recompute()
-    assert start, "the booked room is cleaned"
-    sent = start[0].data["entity_id"]
-    assert "vacuum.floor_bot" in (sent if isinstance(sent, list) else [sent])
+    with frozen_clock("2026-06-22 10:00:00"):
+        async_mock_service(hass, "light", "turn_on")
+        async_mock_service(hass, "light", "turn_off")
+        start = async_mock_service(hass, "vacuum", "start")
+        floor = floor_registry.async_create("Up")
+        area = area_registry.async_create("Living Room", floor_id=floor.floor_id)
+        assert area.id == "living_room"
+        raw = raw_for_test_house()
+        raw["global"]["floors"] = {floor.floor_id: {"cleaner": "vacuum.floor_bot"}}
+        hass.states.async_set("vacuum.floor_bot", "docked")
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        assert coord.config.areas["living_room"].role("cleaner") == [
+            "vacuum.floor_bot"
+        ], "the leftover room role leaves the role view to the floor robot"
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the booked room is cleaned"
+        sent = start[0].data["entity_id"]
+        assert "vacuum.floor_bot" in (sent if isinstance(sent, list) else [sent])
 
 
 async def test_global_zones_follow_their_rooms(hass: HomeAssistant) -> None:

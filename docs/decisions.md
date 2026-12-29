@@ -5808,3 +5808,41 @@ edge's missing state — that behaviour already fail-opened. Tests: the
 engine's always-walkable edge beside a shut watched door, and the
 robot dispatching to a room booked behind an unwatched passage; the
 panel pin lets a sensorless row pass and still scolds a one-room row.
+
+## D-2026-172 · The calendar books the day, not the minute
+
+**Context.** The cleaning calendar was read as a strict time frame: no
+open event — never clean; event ends — any pending retry is given up on
+("retry bows to its closed calendar", D-2026-94) and a room that spent
+its whole event occupied simply lost the day. The household corrected
+the intent: an event *orders* the cleaning for that day. When the house
+is full, the robot may not make noise on the minute — but the floor
+should still get its pass later, and it must never need to be told
+twice.
+
+**Decision.** A booked day is remembered per room (`clean_open_date` in
+the learned store, written while the event shows — a restart does not
+forget what the day was for). While the event is open, dispatch works
+as before. After it closes, the room stays the day's **owed order**: as
+soon as its gates turn green (empty, reachable, robot free) it is sent,
+past the window's end — this covers both the pending retry (D-2026-94
+amended) and the never-dispatched occupied room. The order is served
+only by the same gates as before and is settled by a day mark whose
+attempt cycle has come to rest — a cleaned pass or a final give-up ends
+it just as it did. Two hard bounds stand over everything: **night rest
+begins, the day rests** — no autonomous dispatch ever starts in it and
+an owed order ends there, quietly (diagnostics and sensors only, never
+a message; D-2026-95's doctrine holds); and the day **never starts
+before** an event — a booking says "from when", not "at latest", so the
+earliest autonomous start remains the event's opening. A hand's
+dispatch (`an: true`) still stands above all of it.
+
+**Consequences.** The scheduler now optimizes within the day instead of
+losing it to the clock: empty-at-evening gets cleaned, full-house days
+end in one quiet failed mark, and tomorrow's event starts a fresh
+order. Tests pin the three shapes: the owed retry surviving its
+closing, the occupied-until-late room being served past the window,
+and the night's rest holding the robot home — even against an open
+calendar. (The robot tests learned a general lesson on the way: the
+wall clock must be pinned wherever a dispatch is expected — night rest
+must not make CI a time-dependent lottery.)

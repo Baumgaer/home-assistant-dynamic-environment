@@ -20,6 +20,12 @@ One house-wide scheduler, single lane (only one run at a time):
   day reads "cleaned today" and stays put (D-2026-146 amends
   D-2026-116; one clean a day). A hand's dispatch still always runs,
   and a room the plan already holds is never planned twice.
+- A calendar books **the day, not the minute** (D-2026-172): dispatch
+  prefers its event, but a room the event closed uncleaned stays the
+  day's owed order — it goes out as soon as its gates turn green, past
+  the window's end — until the day's night rest begins. Night rest
+  itself never sees an autonomous dispatch (a hand always may). An
+  unservable day ends quietly: in the diagnostics, never as news.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - Before every scheduled or retried attempt a room that has a
   ``prep_message`` set opens a preparation window (D-2026-94): the
@@ -49,8 +55,8 @@ One house-wide scheduler, single lane (only one run at a time):
   is set asks the household with that text once per waiting episode
   (D-2026-95, ``warning``; occupied rooms never ask). When a passage
   frees itself while the booking is still on, the robot goes; when the
-  booking ends first, the waiting quietly drops — the day mark was
-  never earned, so the next event starts fresh.
+  booking ends first, the asking ends quietly — but the day has not
+  forgotten (D-2026-172): the room stays its owed order.
 - Nothing else about a cleaning ever announces itself (D-2026-95):
   failed attempts, exhausted retries and given-up bookings stay in the
   diagnostics and on the sensors — the domain only ever sends the
@@ -59,8 +65,10 @@ One house-wide scheduler, single lane (only one run at a time):
   in ``error``/``unavailable``, is a failed attempt (D-2026-94): the
   floor's ``attempts`` count dispatches per booking and the next one
   goes out after ``retry_min`` minutes — past calendar *and* day mark,
-  the room is booked and still dirty. When the attempts run out, or the
-  booking window ends, the room is given up on until the next event;
+  the room is booked and still dirty. When the attempts run out, the
+  room waits for the next event; the window's own end no longer gives
+  up on the room — only the day's night rest does, and quietly
+  (D-2026-172 amends D-2026-94);
   a run that cleaned clears the attempt cycle. All of it survives
   restarts (learned store ``clean_try``/``clean_retry_at``), but a
   cycle does not outlive its day's right: a retry that slept far past
@@ -447,14 +455,34 @@ class TasksController(DomainController):
                 # dispatch may still send the robot in (manual.md)
                 self.note(area_id, "room on Manual — the robot waits")
                 continue
+            forced = area_id in self._forced
+            calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
+            booked = bool(calendars) and self._calendar_open(calendars)
+            if booked and not forced:
+                # the event is the day's order (D-2026-172) — record it
+                # while it shows, so the day remembers past its closing
+                self._book_today(area_id, now)
+            debt = (
+                bool(calendars)
+                and not booked
+                and not forced
+                and self._booked_today(area_id, now)
+                and not self._day_settled(area_id, now)
+            )
+            if debt and view.night_rest:
+                # night rest is rest: an order the day could not serve
+                # ends quietly — diagnostics only, never a message
+                # (D-2026-172)
+                self._give_up(area_id, "night rest began — the day rests")
+                self._end_waiting(area_id)
+                self.note(area_id, "night rest began — the day's order rests")
+                continue
             if rt.occupied:
                 self.note(area_id, "room occupied — waiting")
                 continue
             if self._consideration(area_id):
                 self.note(area_id, "someone sleeps nearby — waiting")
                 continue
-            forced = area_id in self._forced
-            calendars = self.role(area_id, ROLE_CLEANING_CALENDAR)
             if not calendars and not forced:
                 self.note(
                     area_id,
@@ -465,23 +493,31 @@ class TasksController(DomainController):
             retry_due = self._retry_due_for(area_id)
             owed = retry_due is not None and not forced
             hand = owed and self._hand_owed(area_id)
-            if owed and calendars and not self._calendar_open(calendars) and not hand:
+            if owed and calendars and not booked and not hand and not debt:
                 # the booking window passed while a retry was pending —
                 # nothing left to retry for (D-2026-94). A *hand's*
-                # retry is not tied to any window (D-2026-146): the
-                # household named this room, it stays owed
+                # retry is not tied to any window (D-2026-146), and the
+                # day's order outlives its window until night rest
+                # (D-2026-172)
                 self._give_up(area_id, "the booking window ended")
                 continue
-            if (
-                calendars
-                and not forced
-                and not hand
-                and not self._calendar_open(calendars)
-            ):
-                # the booking passed — the waiting episode ends quietly,
-                # so the next booking may ask again (D-2026-95)
+            if calendars and not forced and not hand and not booked and not debt:
+                # the booking passed, and the day never held this room —
+                # the waiting episode ends quietly, so the next booking
+                # may ask again (D-2026-95)
                 self._end_waiting(area_id)
                 self.note(area_id, "calendar shows no cleaning event now — waiting")
+                continue
+            if debt:
+                self.note(
+                    area_id,
+                    "booked today, still uncleaned — the day owes this "
+                    "room (D-2026-172)",
+                )
+            if view.night_rest and not forced:
+                # from the night's rest there is no autonomous way out
+                # (D-2026-172) — the hand dispatches whenever it likes
+                self.note(area_id, "night rest — the robot rests")
                 continue
             if not self._reachable(area_id):
                 self.note(area_id, "not reachable — passages blocked by people or shut")
@@ -545,6 +581,45 @@ class TasksController(DomainController):
         return any(
             (cal := states.get(entity)) is not None and cal.state == "on"
             for entity in calendars
+        )
+
+    def _book_today(self, area_id: str, now: datetime) -> None:
+        """Note that the room's calendar showed an event today — the
+        day's order, remembered past the event's closing (D-2026-172).
+        Persisted, so a restart does not forget what the day was for."""
+        day = now.date().toordinal()
+        area = self.coord.config.areas.get(area_id)
+        if area is not None and area.learned.get("clean_open_date") != day:
+            area.learned["clean_open_date"] = day
+            self.coord.note_learned(area_id, "clean_open_date", float(day))
+
+    def _booked_today(self, area_id: str, now: datetime) -> bool:
+        """Did the room's calendar call for cleaning today at all?"""
+        area = self.coord.config.areas.get(area_id)
+        return (
+            area is not None
+            and area.learned.get("clean_open_date") == now.date().toordinal()
+        )
+
+    def _cleaned_today(self, area_id: str, now: datetime) -> bool:
+        """Was the room sent to be cleaned today already?"""
+        last = self._last_sent_for(area_id)
+        return last is not None and last.date() == now.date()
+
+    def _day_settled(self, area_id: str, now: datetime) -> bool:
+        """Has today's order reached an end — served or finally given up?
+
+        A room never sent out has not. Neither has one whose attempt
+        cycle is still alive (a retry pending, attempts spent): the day
+        carries it past the closed window (D-2026-172). The day mark
+        alone settles the day — a run that cleaned clears its cycle,
+        and an exhausted one gives itself up — so both wait for the
+        next event, as they did before.
+        """
+        if not self._cleaned_today(area_id, now):
+            return False
+        return not (
+            self._retry_due_for(area_id) is not None or self._attempts_for(area_id)
         )
 
     # ------------------------------------------------------- attempt plumbing

@@ -6,6 +6,15 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The cleaning calendar now books the day, not the minute.** A room
+  whose booked event ended while it was occupied — or whose retry was
+  still waiting — is no longer forgotten when the window closes: the
+  day carries the order and sends the robot as soon as the room is
+  empty and its way is free, even after the event. Night rest is the
+  hard end: the robot never starts on its own during it, and an order
+  the day could not serve ends there quietly — only the diagnostics
+  say so (D-2026-172). Cleaning still never begins *before* an event;
+  an explicit dispatch may always send the robot.
 - **A passage may go unwatched.** Doorways between rooms no longer need
   a contact sensor to belong to the graph: a passage without a sensor
   always counts as walkable — the robot drives through it, nothing is
