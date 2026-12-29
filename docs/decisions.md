@@ -5928,7 +5928,8 @@ edited; orientation was lost exactly where settings are most alike.
 (and the no-floor shelf), rooms, controllers and people stick under
 the panel header for as long as their own card is on screen — the
 file-tree idiom. Sticking is per level: global cards, floors and shelf
-at level 1, rooms at 2, controllers at 3.
+at level 1, rooms and the floor's own cleaning at 2, controllers and
+the room's own cards (basics, scripts, night) at 3.
 Each level sticks a hand's width below the heads above it — rooms
 under the floor head, controllers under the room head; the offsets
 come from the measured head heights (`--de-h1`/`--de-h2`, the tallest

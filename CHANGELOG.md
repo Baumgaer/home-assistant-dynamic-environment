@@ -6,9 +6,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
-- **The editor now says where you are.** The heads of the global
-  settings, floors, rooms, controllers and people stay pinned under
-  the top bar while their card is on screen, level beneath level — a
+- **The editor now says where you are.** Card heads stick under the
+  top bar while their card is on screen, level beneath level: the
+  global settings, floors and their shared cleaning, rooms and their
+  own cards, controllers and people all keep their label in sight — a
   deep scroll through the house no longer loses its place, in the
   spirit of an editor's file tree (D-2026-175).
 - **The robot now cleans when rooms are dirty, not when the clock

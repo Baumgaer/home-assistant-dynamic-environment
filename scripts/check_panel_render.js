@@ -1795,6 +1795,17 @@ console.log("PANEL RENDER OK: the room names its dirt witnesses");
     console.error("FAIL: the sticky level never reached the card head");
     process.exit(1);
   }
+  // the shorthand reads the rank off the id: global cards like a
+  // floor, the room's own cards like a controller
+  const glob = view._card("global.pinned", "mdi:cog-outline", "Glob");
+  const sub = view._card("room:pinned:basics", "mdi:sofa", "Sub");
+  if (
+    !glob.children[0].classList.contains("de-sticky1") ||
+    !sub.children[0].classList.contains("de-sticky3")
+  ) {
+    console.error("FAIL: the shorthand read its sticky rank wrong");
+    process.exit(1);
+  }
   view._state = saved;
 }
 console.log("PANEL RENDER OK: the card heads pin their level");

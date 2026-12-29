@@ -1240,15 +1240,16 @@ class DynamicEnvironmentEditor extends HTMLElement {
   }
 
   // global-card shorthand: same block without power/delete affordances.
-  // The house-wide cards (`global.` ids) are top level — their heads
-  // stick like a floor's (D-2026-175); room subcards (`room:…`) belong
-  // to a room's body and ride along unfastened.
+  // The id names the card's rank (D-2026-175): house-wide cards
+  // (`global.`) stick like a floor's head, the room's own cards
+  // (`room:…`) like a controller's; everything else rides along
+  // unfastened.
   _card(id, iconName, title, summaryEls = []) {
     return this._expandable(id, {
       icon: iconName,
       title,
       summary: summaryEls,
-      sticky: id.startsWith("global.") ? 1 : undefined,
+      sticky: id.startsWith("global.") ? 1 : id.startsWith("room:") ? 3 : undefined,
     });
   }
 
@@ -3955,6 +3956,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         confSec.appendChild(
           this._expandable(`floorclean:${floor.id}`, {
             icon: "mdi:broom",
+            sticky: 2,
             title: this._t("editor.floor_cleaning", "Cleaning"),
             summary: cleanSummary,
             build: (cbody) => {
