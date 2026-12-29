@@ -3608,7 +3608,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _announceBody(area) {
     const box = this._section(
       "mdi:bullhorn-outline",
-      this._t("editor.cleaning_announce", "Before each attempt")
+      this._t("editor.cleaning_announce", "Before each attempt"),
+      this._t(
+        "editor.cleaning_announce_help",
+        "What the house announces before it takes on this room — a room without a message stays silent and the robot starts at once."
+      )
     );
     // defaults are not written — an untouched room stays silent in
     // entry.data, and an empty message is the whole announcement
@@ -3714,7 +3718,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
   _dirtBody(area) {
     const box = this._section(
       "mdi:blur",
-      this._t("editor.dirt_sources", "Dirt sources")
+      this._t("editor.dirt_sources", "Dirt sources"),
+      this._t(
+        "editor.dirt_sources_help",
+        "Everything that makes this room dirtier than its use alone suggests — the dirt sensor weighs these witnesses when it decides whether the robot is worth sending."
+      )
     );
     for (const [key, label, help] of [
       [

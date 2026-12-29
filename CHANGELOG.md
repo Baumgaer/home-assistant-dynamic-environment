@@ -208,6 +208,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Two headings now explain themselves.** *Before each attempt* and
+  *Dirt sources* carry a description of their own, like every other
+  heading in the room's cleaning section (D-2026-174).
 - **The dirt settings speak the household's language, in their own
   place.** *Dust days*, *Dirt threshold* and *Early clean lead* showed
   as bare English keys without a word of help in the room's cleaning

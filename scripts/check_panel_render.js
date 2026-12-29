@@ -1718,6 +1718,7 @@ console.log("PANEL RENDER OK: passages may go unwatched");
   const joined = texts.join("|");
   const wants = [
     "Dirt sources",
+    "worth sending",
     "Carpeted room",
     "Textile floors",
     "Pet",
