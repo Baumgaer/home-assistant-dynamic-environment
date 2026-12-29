@@ -5924,10 +5924,11 @@ runs past a screen. Scrolled deep into a controller, the editor no
 longer said which floor, which room, which controller was being
 edited; orientation was lost exactly where settings are most alike.
 
-**Decision.** The collapsible heads of floors (and the no-floor
-shelf), rooms and controllers stick under the panel header for as long
-as their own card is on screen — the file-tree idiom. Sticking is per
-level: floors and shelf at level 1, rooms at 2, controllers at 3.
+**Decision.** The collapsible heads of the global settings, floors
+(and the no-floor shelf), rooms, controllers and people stick under
+the panel header for as long as their own card is on screen — the
+file-tree idiom. Sticking is per level: global cards, floors and shelf
+at level 1, rooms at 2, controllers at 3.
 Each level sticks a hand's width below the heads above it — rooms
 under the floor head, controllers under the room head; the offsets
 come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
@@ -5935,11 +5936,15 @@ head per level, read whenever heads exist: every render and every card
 that opens and builds its deeper heads), so no head box is
 hard-coded. Paint ranks descend with depth, so a head that unsticks at
 its card's end slides under the heads above instead of smearing over
-them. The save bar keeps rank over the
+them. The air between pinned heads would otherwise be a slit with the
+house flowing through it, so every junior level wears an apron of page
+background above its head that meets its senior's bottom edge; each
+card measures its own head (`--de-h1`/`--de-h2` on the card itself),
+so mixed senior heights — plain shelf, full floor — seal exactly too. The save bar keeps rank over the
 heads (`z-index`) — sticky elements paint above plain content. A head
 unsticks the moment its card ends, so the next card's head slides the
-old one away. Nothing else sticks — persons, facts and dialogs stay
-free; dialogs scroll in their own containers.
+old one away. Nothing else sticks — facts and dialogs stay free;
+dialogs scroll in their own containers.
 
 **Consequences.** Pure CSS plus the measurements in
 `_measureSticky` (render and card open); no scroll listeners, no

@@ -6,11 +6,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
-- **The editor now says where you are.** The heads of floors, rooms and
-  controllers stay pinned under the top bar while their card is on
-  screen, level beneath level — a deep scroll through a room no longer
-  loses its place, in the spirit of an editor's file tree
-  (D-2026-175).
+- **The editor now says where you are.** The heads of the global
+  settings, floors, rooms, controllers and people stay pinned under
+  the top bar while their card is on screen, level beneath level — a
+  deep scroll through the house no longer loses its place, in the
+  spirit of an editor's file tree (D-2026-175).
 - **The robot now cleans when rooms are dirty, not when the clock
   says so.** Each room reads its dirt 0–100 %: how much it has been
   used since the last clean — hallways weigh heavier, and the new
@@ -220,7 +220,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   the card heads' real height, measured when the heads are built — a
   card head with delete button stands taller than the plain shelf
   head — so rooms stick under the floor head and controllers under the
-  room head, a hand's width of air between the levels; a leaving head
+  room head, a hand's width of air between the levels — and the air
+  stays clean: every lower head wears an apron of plain background
+  that closes the seam to the head above, so nothing flows through
+  the gaps any more. A leaving head
   now slides under the heads above instead of smearing over them, and
   the *Save changes* bar keeps its rank above every head that scrolls
   past. Pinned heads also stay solid under the cursor: the hover tint

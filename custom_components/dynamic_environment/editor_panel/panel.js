@@ -230,6 +230,16 @@ details[open] > summary .de-caret { transform:none; }
    under the heads above rather than smearing over them, and the next
    card's head takes its place. */
 .de-sticky1, .de-sticky2, .de-sticky3 { position:sticky; }
+/* the seam between two pinned heads must not become a slit with the
+   house flowing through it: every junior level carries an apron of
+   plain page background above itself, tall enough to reach its
+   senior's bottom edge (the +1px hides behind the senior). At rest
+   the apron is background colour on background colour — invisible,
+   and it only ever lies over the card's own top margin (D-2026-175) */
+.de-sticky2::before, .de-sticky3::before {
+  content:""; position:absolute; left:-1px; right:-1px;
+  bottom:calc(100% + 1px); height:9px;
+  background:var(--background-color); }
 .de-sticky1 { top:56px; z-index:7; }
 .de-sticky2 { top:calc(56px + var(--de-h1, 72px) + 8px); z-index:6; }
 .de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px) + 16px);
@@ -1014,11 +1024,12 @@ class DynamicEnvironmentEditor extends HTMLElement {
     this._measureSticky();
   }
 
-  // sticky heads stack by the real head heights (D-2026-175). The
-  // tallest head of each level wins — a card head with its delete
-  // button stands taller than the plain shelf head, and a too-small
-  // offset would bury the head above — and a level that is not on
-  // screen yet (folded cards build lazily) keeps its last measurement.
+  // sticky heads stack by the real head heights (D-2026-175): every
+  // card measures its own head onto itself, so the juniors inside it
+  // stick to that card's head — a shelf's rooms stack by the plain
+  // shelf head, a floor's by the full floor head — and the aprons
+  // close exactly those seams too. Cards that are still folded build
+  // lazily (offsetHeight 0) and get measured the moment they open.
   _measureSticky() {
     const content = this._$content;
     if (!content?.querySelectorAll) return;
@@ -1026,10 +1037,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
       ["--de-h1", ".de-sticky1"],
       ["--de-h2", ".de-sticky2"],
     ]) {
-      let h = 0;
-      for (const e of content.querySelectorAll(sel))
-        if (e.offsetHeight > h) h = e.offsetHeight;
-      if (h) content.style.setProperty(prop, `${h}px`);
+      for (const head of content.querySelectorAll(sel)) {
+        const h = head.offsetHeight;
+        if (h && head.parentNode)
+          head.parentNode.style.setProperty(prop, `${h}px`);
+      }
     }
   }
 
@@ -1223,9 +1235,17 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return root;
   }
 
-  // global-card shorthand: same block without power/delete affordances
+  // global-card shorthand: same block without power/delete affordances.
+  // The house-wide cards (`global.` ids) are top level — their heads
+  // stick like a floor's (D-2026-175); room subcards (`room:…`) belong
+  // to a room's body and ride along unfastened.
   _card(id, iconName, title, summaryEls = []) {
-    return this._expandable(id, { icon: iconName, title, summary: summaryEls });
+    return this._expandable(id, {
+      icon: iconName,
+      title,
+      summary: summaryEls,
+      sticky: id.startsWith("global.") ? 1 : undefined,
+    });
   }
 
   // every HA area is a room (D-2026-77): the editor materialises the
@@ -6166,6 +6186,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     return this._expandable(`person:${p.person}`, {
       iconNode: this._personAvatar(p.person),
       icon: "mdi:account-outline",
+      sticky: 1,
       title: labelOf(this._hass, p.person) || p.person,
       remove: {
         title: this._t("editor.delete_person", "Remove person"),
