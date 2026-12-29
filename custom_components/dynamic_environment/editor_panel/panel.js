@@ -3193,7 +3193,6 @@ class DynamicEnvironmentEditor extends HTMLElement {
       document.createTextNode(" " + this._t("editor.zone_sleep", "Sleep zone"))
     );
     head.append(
-      sleepLabel,
       iconButton("mdi:delete-outline", () => {
         for (const area of Object.values(z.cfg.config.areas))
           for (const conf of Object.values(area.entities || {}))
@@ -3204,6 +3203,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
       }, this._t("editor.delete", "Delete"))
     );
     box.appendChild(head);
+    // the name line belongs to the name and its trash (D-2026-74,
+    // a mobile wish): the sleep flag lives below the name instead,
+    // directly over its help text
+    box.appendChild(el("div", { class: "de-row" }, sleepLabel));
     box.appendChild(
       el("div", {
         class: "de-fieldHelp",

@@ -1733,6 +1733,27 @@ console.log("PANEL RENDER OK: the sources card names sky and brightness apart");
     process.exit(1);
   }
 }
+
+// a zone on a phone (D-2026-74): the name line is name and trash,
+// the sleep flag lives below it
+{
+  const zoneBox = view._globalZoneRow("sofa", { presence: [], rooms: [] });
+  const zoneHead = zoneBox.children[0];
+  const hasInput = (zoneHead.children || []).some((k) => k.tagName === "INPUT");
+  const hasTrash = (zoneHead.children || []).some((k) =>
+    String(k.className || "").includes("de-iconButton")
+  );
+  const flagBelow = (zoneBox.children[1]?.children || []).some((k) =>
+    String(k.className || "").includes("de-neg")
+  );
+  const flagInHead = (zoneHead.children || []).some((k) =>
+    String(k.className || "").includes("de-neg")
+  );
+  if (!hasInput || !hasTrash || !flagBelow || flagInHead) {
+    console.error("FAIL: the zone name line carries the wrong crowd");
+    process.exit(1);
+  }
+}
 console.log("PANEL RENDER OK: passages may go unwatched");
 
 // the dirt witnesses (D-2026-174): their own section, each flag with

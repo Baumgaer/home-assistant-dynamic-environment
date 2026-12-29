@@ -213,6 +213,9 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Zones fit a phone.** The *Sleep zone* flag moved below the name,
+  leaving the name line to what belongs there — the name and its
+  delete button (D-2026-74).
 - **Passages save without a watching sensor now.** Watching a
   transition has been optional all along, yet the editor sent the
   untouched watcher field as an empty string and the whole save was
