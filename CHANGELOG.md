@@ -213,6 +213,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **Passages save without a watching sensor now.** Watching a
+  transition has been optional all along, yet the editor sent the
+  untouched watcher field as an empty string and the whole save was
+  refused. An empty field now means *unwatched*, half-typed rows keep
+  to the browser, the delete button sits beside the sensor picker
+  instead of stranded on a line below, and every passage wears the
+  same card a zone does — picker, trash and room chips gathered as
+  one household item (D-2026-171).
 - **Stuck heads stick to the right edge, and the save button stays on
   top.** Rooms and controllers now truly stay pinned: the fold
   animation's clipping box, which silently swallowed nested heads'

@@ -1076,6 +1076,10 @@ class DynamicEnvironmentEditor extends HTMLElement {
       if (area.sleep_gate !== undefined)
         area.sleep_gate = pruneConds(area.sleep_gate);
     }
+    // half-typed passages never leave the browser either (D-2026-171):
+    // an edge needs its two rooms, and an empty watcher speaks null to
+    // the schema instead of the empty string that refused the save
+    if (payload.graph) payload.graph.edges = pruneEdges(payload.graph.edges);
     const resp = await this._api("config", {
       method: "POST",
       body: JSON.stringify(payload),
@@ -3262,8 +3266,9 @@ class DynamicEnvironmentEditor extends HTMLElement {
     const graph = z.cfg.config.graph;
     const areaIds = Object.keys(z.cfg.config.areas);
     const row = document.createElement("div");
-    row.className = "de-row";
-    row.style.padding = "6px 0";
+    // a passage is one household item like a zone — the same card
+    // gathers picker, trash and room chips together (D-2026-171)
+    row.className = "de-subCard";
     const picker = this._entityPicker({
       value: edge.sensor || "",
       domains: ["binary_sensor", "sensor", "input_boolean"],
@@ -3273,7 +3278,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
         this._cfgEdited();
       },
     });
-    picker.style.minWidth = "240px";
+    picker.style.flex = "1 1 240px";
     const del = iconButton(
       "mdi:delete-outline",
       () => {
@@ -3282,7 +3287,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
       },
       this._t("editor.passages_remove", "Remove transition")
     );
-    del.style.marginLeft = "auto";
+    del.style.flex = "none";
     const top = document.createElement("div");
     top.className = "de-row";
     top.append(picker, del);
@@ -6983,6 +6988,15 @@ function condComplete(node) {
   );
 }
 
+// a passage is one once it joins two rooms; its watcher stays
+// optional (D-2026-171) — an empty sensor field means "unwatched" and
+// leaves as null, never as the empty string the schema refuses
+function pruneEdges(edges) {
+  return (edges || [])
+    .filter((e) => (e.between || []).length >= 2)
+    .map((e) => ({ ...e, sensor: e.sensor || null }));
+}
+
 function pruneConds(list) {
   const out = [];
   for (const node of list || []) {
@@ -7040,6 +7054,11 @@ function selectBox(opts, value, onChange, dis) {
 // this exact code (D-2026-111) — a harness-only window, the browser's
 // is never armed
 if (typeof window !== "undefined" && window.__dePanel)
-  Object.assign(window.__dePanel, { condComplete, pruneConds, pruneScriptRows });
+  Object.assign(window.__dePanel, {
+    condComplete,
+    pruneConds,
+    pruneEdges,
+    pruneScriptRows,
+  });
 
 customElements.define("dynamic-environment-editor", DynamicEnvironmentEditor);

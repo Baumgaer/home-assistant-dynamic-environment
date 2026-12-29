@@ -942,6 +942,21 @@ if (kept.length !== 4) {
   console.error(`FAIL: prune kept ${JSON.stringify(kept)}`);
   process.exit(1);
 }
+// a passage keeps its rooms, hands its empty watcher over as null and
+// lets half-typed rows go (D-2026-171)
+const keptPassages = hook.pruneEdges([
+  { sensor: "", between: ["kitchen", "hall"] },
+  { sensor: "binary_sensor.d", between: ["kitchen"] }, // one room — gone
+  { between: [] }, // nothing of a passage — gone
+  { between: ["kitchen", "hall", "bed"] },
+]);
+if (
+  keptPassages.length !== 2 ||
+  keptPassages.some((e) => e.sensor !== null)
+) {
+  console.error(`FAIL: passage prune kept ${JSON.stringify(keptPassages)}`);
+  process.exit(1);
+}
 if (kept[0].for_min !== 5 || kept[1].or.length !== 1) {
   console.error("FAIL: prune mangled the survivors");
   process.exit(1);
@@ -1694,6 +1709,20 @@ console.log("PANEL RENDER OK: the sources card names sky and brightness apart");
     return found;
   };
   const wired = view._passageRow({ sensor: "", between: ["kitchen", "bedroom"] });
+  // the card idiom: a zone-like background, and the trash button
+  // beside the picker instead of stranded on a line below it
+  if (!String(wired.className).includes("de-subCard")) {
+    console.error("FAIL: the passage wears no card");
+    process.exit(1);
+  }
+  const topLine = wired.children[0];
+  const sideBySide = ["de-pick", "de-iconButton"].every((c) =>
+    (topLine.children || []).some((k) => String(k.className || "").includes(c))
+  );
+  if (!sideBySide) {
+    console.error("FAIL: passage picker and trash are not side by side");
+    process.exit(1);
+  }
   if (helpText(wired)) {
     console.error("FAIL: a sensorless passage between two rooms complains");
     process.exit(1);
