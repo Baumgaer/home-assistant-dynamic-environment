@@ -6,6 +6,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The robot now waits for sleepers it can be heard from.** Cleaning
+  no longer starts while a sleeping, wake-held or just-tucked-in room
+  reaches the target acoustically: through unwatched passages, through
+  open doors, and through any part of the house the passage graph does
+  not map at all (silence unknowns stay loud). A shut door contact
+  proves the noise stays away and frees the run; a run already under
+  way heads home when a sleeper appears, and the owed order simply
+  waits — protection delays, never cancels (D-2026-173).
 - **The cleaning calendar now books the day, not the minute.** A room
   whose booked event ended while it was occupied — or whose retry was
   still waiting — is no longer forgotten when the window closes: the

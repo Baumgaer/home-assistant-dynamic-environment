@@ -10183,3 +10183,97 @@ async def test_an_unwatched_passage_never_stops_the_robot(
         await hass.async_block_till_done()
         assert start, "the unwatched passage never blocks the way"
         assert not push, "nothing measured, nothing to ask"
+
+
+async def test_the_robot_waits_for_the_sleeper_next_door(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-173: the loudest thing the house moves also wakes the
+    rooms around the target. Consideration reaches through every
+    passage sound can take — unwatched passages always (D-2026-171),
+    watched ones while the door is not measurably shut — and a closed
+    contact cuts the noise out of the plan again."""
+    from sample_config import raw_for_test_house
+
+    from custom_components.dynamic_environment.models import Edge
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    raw["global"]["persons"][0]["bedroom"] = "living_room"
+    with frozen_clock("2026-06-15 07:00:00"):  # inside rene's wake band
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.hallway_motion", "off")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+        hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        assert coord.areas["living_room"].consideration, "the band keeps the night"
+        assert not start, "sound reaches the kitchen through two open doors"
+
+        # an unwatched passage carries sound always (D-2026-171)
+        coord.config.edges = [
+            Edge(sensor=None, between=["hallway", "living_room"]),
+            Edge(sensor=None, between=["hallway", "kitchen"]),
+        ]
+        await coord.force_recompute()
+        assert not start, "an unmeasured doorway is no sound barrier"
+
+        # a measured, shut door is: the sleeper is cut off, the way
+        # through the kitchen door stays free
+        coord.config.edges = [
+            Edge(
+                sensor="binary_sensor.door_hallway_lr",
+                between=["hallway", "living_room"],
+            ),
+            Edge(sensor=None, between=["hallway", "kitchen"]),
+        ]
+        hass.states.async_set("binary_sensor.door_hallway_lr", "closed")
+        start.clear()
+        await coord.force_recompute()
+        assert start, "a shut contact proves the noise stays away"
+
+
+async def test_an_unmapped_house_halts_for_its_sleeper(hass: HomeAssistant) -> None:
+    """D-2026-173: no graph means no proven isolation. A household that
+    drew no passages gets the conservative reading — the robot waits
+    for the sleeper anywhere in the house — and the wake band's end
+    frees it again."""
+    from sample_config import raw_for_test_house
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    raw["graph"]["edges"] = []
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    raw["global"]["persons"][0]["bedroom"] = "living_room"
+    with frozen_clock("2026-06-15 07:00:00") as clock:
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        assert not start, "unmapped rooms are neighbours until proven walls"
+        clock.tick(timedelta(minutes=45))  # past 07:30 — the band's end
+        coord._flip_times["living_room"] = dt_util.now()  # ignore the Eco ladder
+        await coord.force_recompute()
+        assert start, "the wake band's end frees the robot too"

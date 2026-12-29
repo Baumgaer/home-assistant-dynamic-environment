@@ -9,8 +9,10 @@ One house-wide scheduler, single lane (only one run at a time):
   auto-cleaned, there is no hour-window fallback any more; the room was
   not already cleaned today (once a day — an explicit re-queue lifts
   that, D-2026-70; the mark is earned at the dispatch, not at the
-  return, D-2026-85); the area is unoccupied, no ``consideration`` is
-  active, at least one graph passage into it is free (D-2026-48) and a
+  return, D-2026-85); the area is unoccupied and no ``consideration``
+  is active — its own night or a sleeper an audible passage leads to
+  it (D-2026-173: sound goes wherever no measured door says closed);
+  at least one graph passage into it is free (D-2026-48) and a
   cleaner resolves for it.
   Rooms sharing one vacuum share the day mark (D-2026-59): the robot
   physically cleans the whole house per run, so several calendars that
@@ -1444,8 +1446,31 @@ class TasksController(DomainController):
         return False
 
     def _consideration(self, area_id: str) -> bool:
-        rt = self.coord.areas[area_id]
-        return rt.consideration
+        """The room's own night — or a neighbour's it would wake (D-2026-173).
+
+        The vacuum is the loudest thing the house moves (D-2026-152:
+        what the house does not know is loud, and unknown may not mean
+        careless), so it waits for sleepers it reaches acoustically,
+        not just the one in its own room. Sound goes where no measured
+        door shuts it out: an unwatched passage always carries it
+        (D-2026-171), a watched one carries it while its sensor does
+        not report closed, and a room the graph does not map at all is
+        acoustic neighbours with every other room — what a household
+        has not drawn, DE must not assume to isolate.
+        """
+        if self.coord.areas[area_id].consideration:
+            return True
+        graph = self.coord.graph()
+        if not any(area_id in e.between for e in graph.edges):
+            return any(
+                aid != area_id and rt.consideration
+                for aid, rt in self.coord.areas.items()
+            )
+        for other in graph.reachable(area_id) - {area_id}:
+            rt = self.coord.areas.get(other)
+            if rt is not None and rt.consideration:
+                return True
+        return False
 
     # ----------------------------------------------------------------- area
     async def async_schedule_rooms(self, area_ids: list[str]) -> None:

@@ -5846,3 +5846,33 @@ and the night's rest holding the robot home — even against an open
 calendar. (The robot tests learned a general lesson on the way: the
 wall clock must be pinned wherever a dispatch is expected — night rest
 must not make CI a time-dependent lottery.)
+
+## D-2026-173 · The robot waits for the sleeper next door
+
+**Context.** Consideration (D-2026-136) protected only the sleeping
+room itself: a booked kitchen next to a room whose sleeper the wake
+band still held sent the vacuum — the loudest device the house moves
+(D-2026-152 classes unknown devices as *loud*: unknown may not mean
+careless) — straight through the shared hallway.
+
+**Decision.** The cleaning domain's consideration gate reads audible
+neighbours, not just the target room: a room is protected while a
+sleeping, wake-held or auto-nooked room reaches it acoustically.
+Sound travels every passage it is not measurably shut out of — an
+unwatched passage always (D-2026-171), a watched one while its sensor
+does not report closed, and *unknown counts as open*: fail-open for
+the way, fail-loud for the noise. A room the graph does not map at all
+is acoustic neighbours with every other room: what a household has not
+drawn, DE must not assume to isolate. A shut contact is a proven
+barrier — with the sleeper's door shut and the way elsewhere free, the
+robot may run. Runs already home themselves when consideration starts
+mid-run; owed orders simply wait (D-2026-172), so protection delays
+and never cancels (D-2026-173).
+
+**Consequences.** Consideration's existing notes ("someone sleeps
+nearby — waiting") become literally true, and the graph earns a second
+use: it is now also the house's noise map. In a house with no graph at
+all the robot waits for any sleeper — conservative by intent; drawing
+the doors is how a household earns its evening runs back. Tests:
+open doors block, an unwatched doorway blocks, a shut contact frees;
+the unmapped house halts and the wake band's end frees it.
