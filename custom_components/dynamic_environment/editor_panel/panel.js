@@ -5909,6 +5909,15 @@ class DynamicEnvironmentEditor extends HTMLElement {
         // minus indirect lamps, as the room's own lamp types tell them
         return () => this._liveAmbientDropPct(areaId, area);
       }
+      if (name === "transit_dim_frac") {
+        // the walk-through workflow (D-2026-168): tune the lamps while
+        // passing until it feels right, then adopt what they shine at —
+        // the getter speaks the stored dialect, a factor, not percent
+        return () => {
+          const p = this._liveBrightnessPct(areaId);
+          return p == null ? null : p / 100;
+        };
+      }
       if (name === "notify_volume_max_pct") {
         // the speaker as it plays now: its reported volume is the
         // proven ceiling for an announcement

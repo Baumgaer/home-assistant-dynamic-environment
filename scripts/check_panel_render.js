@@ -1507,6 +1507,20 @@ if (keptScope.length !== 1)
     );
     process.exit(1);
   }
+  // and the walk-through field adopts the tuning you just walked by:
+  // the ceiling shines at half power, the field stores that as a factor
+  const transitBtn = findCls(transitRow, "de-grab");
+  if (!transitBtn || transitBtn.disabled) {
+    console.error("FAIL: the pass-through field has no live eyedropper");
+    process.exit(1);
+  }
+  transitBtn.dispatch("click");
+  if (Math.abs((tempArea.bounds.transit_dim_frac ?? 0) - 0.502) > 1e-9) {
+    console.error(
+      `FAIL: the pass-through eyedropper stored ${tempArea.bounds.transit_dim_frac}, expected 0.502`
+    );
+    process.exit(1);
+  }
 }
 console.log(
   "PANEL RENDER OK: sun witness row + value blossoms (adopt, respect, absence)"

@@ -5714,7 +5714,11 @@ the room's current lamp brightness like the other lamp bounds, and
 the ambient distance adopts the median main lamp over the median
 indirect lamp — main and indirect being the room's own lamp-type
 assignments. A room whose two lamp groups do not both shine has no
-distance to show: dormant button (D-2026-167).
+distance to show: dormant button (D-2026-167). The pass-through
+brightness adopts the lamps' current brightness likewise — the
+household tunes it by walking through dimmed rooms until it feels
+right, then wants to keep exactly that level (stored as the factor,
+shown in percent).
 
 **Consequences.** One lighting bound now reads 90 % where the config
 file still says 0.9 — the two dialects are documented at both ends
@@ -5722,5 +5726,6 @@ file still says 0.9 — the two dialects are documented at both ends
 controller asks for can be adopted from the lamps, no typed guessing
 left. Tests: the number entity's percent round trip (90 shown, typed
 35 stores 0.35) and panel pins for the adopted sleeping-floor
-brightness, the adopted lamp distance and the percent field's frame
-and storage.
+brightness, the adopted lamp distance, the adopted pass-through
+level (a shining ceiling lands as its factor) and the percent
+field's frame and storage.

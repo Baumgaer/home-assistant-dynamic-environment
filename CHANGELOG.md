@@ -16,8 +16,11 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   still lacked it: the sleeping-room brightness floor now adopts the
   room's current lamp brightness, and the ambient-light distance adopts
   the gap between the room's main and its indirect lamps as they shine
-  right now. Together with the brightness bounds, every lighting
-  number can be taken from the lamps with one click (D-2026-168).
+  right now. And the pass-through brightness adopts the lamps too —
+  the household tunes it by walking through dimmed rooms until it
+  feels right, then wants to keep exactly that. Together with the
+  brightness bounds, every lighting number can now be taken from the
+  lamps with one click (D-2026-168).
 - **Windows can now witness their own sun.** Whether the sun shines on
   a window used to be guessed from one sky report for the whole house.
   A window can now carry a *Direct sun sensor* — an outdoor brightness
