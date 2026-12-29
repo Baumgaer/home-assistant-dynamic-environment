@@ -1,8 +1,12 @@
 """Area graph: adjacency, barrier-aware reachability, island warnings.
 
-Areas are nodes; edges are door/passage sensors that connect two or more
-areas (``between``). A barrier is *passable* while its sensor reports open —
-the caller maps HA states to booleans and feeds them in as ``barrier_states``.
+Areas are nodes; edges are passages that connect two or more areas
+(``between``), optionally watched by a door sensor. A watched barrier is
+*passable* while its sensor reports open — the caller maps HA states to
+booleans and feeds them in as ``barrier_states``. A passage nobody
+watches (D-2026-171) is always passable: what no sensor measures must
+not lock the graph — the vacuum drives through it, and rooms on both
+sides of it count as audible neighbors.
 """
 
 from __future__ import annotations
@@ -13,9 +17,9 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True)
 class GraphEdge:
-    """A passage sensor connecting at least two areas."""
+    """A passage between at least two areas, optionally sensor-watched."""
 
-    sensor: str
+    sensor: str | None
     between: tuple[str, ...]
 
 
@@ -42,9 +46,12 @@ class Graph:
     def is_passable(self, edge: GraphEdge) -> bool:
         """True unless the barrier sensor explicitly reports blocked.
 
-        Unknown sensors count as passable: a missing state must not lock
-        the whole graph (fail-open, see decisions D-2026-03).
+        A passage without a sensor is always passable (D-2026-171), and
+        unknown sensors count as passable too: a missing state must not
+        lock the whole graph (fail-open, see decisions D-2026-03).
         """
+        if edge.sensor is None:
+            return True
         return self.barrier_states.get(edge.sensor, True)
 
     def reachable(self, start: str, *, ignore_barriers: bool = False) -> set[str]:

@@ -6,6 +6,13 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **A passage may go unwatched.** Doorways between rooms no longer need
+  a contact sensor to belong to the graph: a passage without a sensor
+  always counts as walkable — the robot drives through it, nothing is
+  ever asked about it — and its two rooms always count as audible
+  neighbours of each other (D-2026-171). The editor only asks for the
+  rooms now; the sensor remains what it was: an optional watcher that
+  can prove a way blocked.
 - **Sky and brightness may now come from two weather sources.** The
   household's new weather.com sky reports its location more accurately
   than the old one — but it never reports outdoor brightness, and

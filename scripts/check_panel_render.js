@@ -1679,6 +1679,33 @@ console.log("PANEL RENDER OK: sun dialogs adopt the sun's height and place");
 }
 console.log("PANEL RENDER OK: the sources card names sky and brightness apart");
 
+// a passage without a watcher (D-2026-171): the passage row no longer
+// demands a sensor — only the two rooms are its minimum
+{
+  const helpText = (n) => {
+    let found = null;
+    const walk = (x) => {
+      if (found) return;
+      if ((x.className || "").toString().includes("de-fieldHelp"))
+        found = x.textContent;
+      (x.children || []).forEach(walk);
+    };
+    walk(n);
+    return found;
+  };
+  const wired = view._passageRow({ sensor: "", between: ["kitchen", "bedroom"] });
+  if (helpText(wired)) {
+    console.error("FAIL: a sensorless passage between two rooms complains");
+    process.exit(1);
+  }
+  const missing = view._passageRow({ sensor: "binary_sensor.hall", between: ["kitchen"] });
+  if (!helpText(missing)) {
+    console.error("FAIL: a one-room passage stays quiet");
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: passages may go unwatched");
+
 paletteDrill().then(
   () => {
     console.log(

@@ -3005,7 +3005,7 @@ class DynamicEnvironmentEditor extends HTMLElement {
     body.appendChild(
       el("p", {
         class: "de-sectionHelp",
-        text: this._t("editor.passages_help", "Doorways and passages between rooms, each monitored by a sensor. The vacuum robot plans its routes through these passages and only starts when its way is clear. Rooms not listed here always count as reachable."),
+        text: this._t("editor.passages_help", "Doorways and passages between rooms, optionally watched by a sensor: with one, the vacuum robot only starts when its way is measurably clear. A passage without a sensor always counts as passable — and rooms on both sides of it always count as audible neighbours. Rooms not listed here always count as reachable."),
       })
     );
     for (const e of graph.edges) body.appendChild(this._passageRow(e));
@@ -3219,13 +3219,13 @@ class DynamicEnvironmentEditor extends HTMLElement {
       );
     }
     row.append(top, chips);
-    if (!edge.sensor || (edge.between || []).length < 2) {
+    if ((edge.between || []).length < 2) {
       row.appendChild(
         el("div", {
           class: "de-fieldHelp",
           text: this._t(
           "editor.passages_incomplete",
-          "Select a sensor and at least two rooms."
+          "Select at least two rooms."
         ),
         })
       );

@@ -717,7 +717,7 @@ class DynamicEnvironmentCoordinator:
                 for ent in (window.cover, window.contact):
                     if ent and ent not in excluded:
                         watched.add(ent)
-        watched.update(e.sensor for e in cfg.edges)
+        watched.update(e.sensor for e in cfg.edges if e.sensor)
         return frozenset(e for e in watched if "." in e)
 
     async def _async_subscribe(self) -> None:
@@ -2616,6 +2616,8 @@ class DynamicEnvironmentCoordinator:
         )
         barrier_states = {}
         for edge in self.config.edges:
+            if edge.sensor is None:
+                continue  # an unwatched passage never blocks (D-2026-171)
             state = self.hass.states.get(edge.sensor)
             if state is not None and state.state not in ("unknown", "unavailable"):
                 blocked = state.state in BLOCKED_STATES

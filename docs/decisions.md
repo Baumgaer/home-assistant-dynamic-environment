@@ -5764,3 +5764,47 @@ load perhaps later). The house diagnostics sensor quotes
 on one entity, a named sensor serving a silent sky (zero included),
 and the fallback when the named entity goes quiet; a panel pin keeps
 the sources card's new picker wired.
+
+## D-2026-170 · Auto is the optimum, Eco is the conscience
+
+**Context.** In the cleaning discussion the household set a doctrine
+correction: Auto had been read increasingly as "the careful, frugal
+mode". That is not what it is for — a house that only ever acts on
+absolute permission never gets anything done at the right minute.
+
+**Decision.** ``Auto`` is the optimum: a compromise of ecology,
+comfort and **workflow efficiency**, and the workflow efficiency is
+wanted essentially always — a sequence that finishes, a route that is
+short and a task that happens while it disturbs nobody need never
+justify themselves with savings. Where economy or ecology alone should
+decide — cheapest power, gentlest rhythm — ``Eco`` is the mode that
+says so (D-2026-170). Consequence for the cleaning domain: it may
+plan efficiently (order, routing, the justified minute) inside Auto
+without an eco-gate, and price-awareness is an Eco subject, not an
+Auto one.
+
+## D-2026-171 · A passage may go unwatched
+
+**Context.** Graph edges required a sensor — the schema's ``sensor``
+was Required. That made the passage graph all-or-nothing: either every
+doorway wears a contact, or the robot's route planning and (coming:
+the noise neighbour reasoning) have no graph at all. Households have
+plenty of doors nobody measures.
+
+**Decision.** An edge's ``sensor`` is optional. An edge without one is
+a passage nobody watches: **always passable** for the robot — what no
+sensor measures must never lock the graph, the same fail-open spirit
+as D-2026-03 — and, by the same honesty, it carries sound as if open:
+a room on the other side of an unwatched passage always counts as an
+audible neighbour, so the conservative reading governs noise while the
+free reading governs the way (D-2026-171). The editor's passage row
+now asks only for the two rooms; a sensor stays an optional watcher
+that can *prove* a way blocked.
+
+**Consequences.** The graph becomes usable in every household, and
+reachability gains a dialect: unmeasured ≠ impossible, unmeasured =
+unwatched. The barrier map simply never holds an entry for a sensorful
+edge's missing state — that behaviour already fail-opened. Tests: the
+engine's always-walkable edge beside a shut watched door, and the
+robot dispatching to a room booked behind an unwatched passage; the
+panel pin lets a sensorless row pass and still scolds a one-room row.

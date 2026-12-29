@@ -643,14 +643,21 @@ class AreaConfig:
 
 @dataclass(slots=True)
 class Edge:
-    """One graph connection: a door/passage sensor between >= 2 areas."""
+    """One graph connection between >= 2 areas, optionally watched.
 
-    sensor: str
+    ``sensor=None`` is a passage nobody measures (D-2026-171): the
+    vacuum always drives through it, and it carries sound as if open.
+    """
+
+    sensor: str | None
     between: list[str]
 
     def __post_init__(self) -> None:
         if len(self.between) < 2:
-            raise ConfigError(f"Edge {self.sensor}: needs at least two areas")
+            raise ConfigError(
+                f"Edge {self.sensor or ' → '.join(self.between)}: "
+                "needs at least two areas"
+            )
 
 
 @dataclass(slots=True)
@@ -1017,7 +1024,9 @@ _AREA_SCHEMA = vol.Schema(
 
 _EDGE_SCHEMA = vol.Schema(
     {
-        vol.Required("sensor"): _ENTITY_ID,
+        # the watching sensor is optional (D-2026-171): an unwatched
+        # passage is always passable
+        vol.Optional("sensor"): vol.Any(None, _ENTITY_ID),
         vol.Required("between"): [str],
     }
 )
@@ -1456,7 +1465,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
         )
 
     edges = [
-        Edge(sensor=e["sensor"], between=list(e["between"]))
+        Edge(sensor=e.get("sensor") or None, between=list(e["between"]))
         for e in data[CONF_GRAPH][CONF_EDGES]
     ]
 
@@ -1627,7 +1636,8 @@ def _validate_semantics(config: HouseConfig) -> None:
     for edge in config.edges:
         for area in edge.between:
             if area not in known:
-                errors.append(f"graph edge {edge.sensor}: unknown area '{area}'")
+                where = edge.sensor or " → ".join(edge.between)
+                errors.append(f"graph edge {where}: unknown area '{area}'")
     for person in config.global_.persons:
         if person.bedroom and person.bedroom not in known:
             errors.append(

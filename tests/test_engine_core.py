@@ -104,6 +104,26 @@ def test_graph_islands_and_fail_open():
     assert {"keller"} in g.components()
 
 
+def test_graph_edge_without_sensor_is_always_walkable():
+    """D-2026-171: a passage nobody watches is never a wall."""
+    g = Graph(
+        areas=("hallway", "kitchen", "cellar"),
+        edges=(
+            GraphEdge("binary_sensor.door_hallway_kitchen", ("hallway", "kitchen")),
+            GraphEdge(None, ("hallway", "cellar")),
+        ),
+    )
+    # the watched door shuts — kitchen is cut off, the unwatched cellar
+    # stays as reachable as ever: nothing measures that passage
+    g.barrier_states["binary_sensor.door_hallway_kitchen"] = False
+    assert g.reachable("kitchen") == {"kitchen"}
+    assert g.reachable("hallway") == {"hallway", "cellar"}
+    assert g.path_length("cellar", "hallway") == 1
+    # connectivity as such stands (components ignore barriers) — only
+    # the live passability cuts, and only for the watched door
+    assert g.components() == [{"hallway", "kitchen", "cellar"}]
+
+
 # ---------------------------------------------------------------------------
 # modes
 # ---------------------------------------------------------------------------

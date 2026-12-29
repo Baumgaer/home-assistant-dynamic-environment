@@ -10050,3 +10050,35 @@ async def test_a_named_brightness_entity_serves_a_silent_sky(
     await coord.force_recompute()
     attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
     assert attrs["outdoor_lux"] == 40000
+
+
+async def test_an_unwatched_passage_never_stops_the_robot(
+    hass: HomeAssistant, floor_registry, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-171: a passage nobody measures is never a wall.
+
+    Not every door wears a contact, and inventing one per doorway should
+    not be the price of wiring the graph at all. A passage configured
+    without a sensor is always walkable — the robot drives through it,
+    no blocked-way ask ever fires for it — and the bare edge survives
+    the config load as an edge without a watcher."""
+    start = async_mock_service(hass, "vacuum", "start")
+    push = async_mock_service(hass, "notify", "cellar_phone")
+    floor = floor_registry.async_create("Ground")
+    area_registry.async_create("Cellar", floor_id=floor.floor_id)
+    hass.states.async_set("vacuum.roomba", "docked")
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(
+            hass,
+            _raw_cellar_floor(
+                floor.floor_id,
+                edges=[{"between": ["cellar", "hall"]}],
+            ),
+        )
+        coord = coord_of(hass)
+        assert coord.config.edges[0].sensor is None, "the edge has no watcher"
+        hass.states.async_set("calendar.cellar_cleaning", "on")
+        await coord.force_recompute()
+        await hass.async_block_till_done()
+        assert start, "the unwatched passage never blocks the way"
+        assert not push, "nothing measured, nothing to ask"
