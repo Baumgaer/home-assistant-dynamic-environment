@@ -208,6 +208,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **The dirt settings speak the household's language, in their own
+  place.** *Dust days*, *Dirt threshold* and *Early clean lead* showed
+  as bare English keys without a word of help in the room's cleaning
+  section — they now carry translated names and explanations. And the
+  two dirt witnesses got a home of their own: *Carpeted room* and
+  *Pet's corner* now sit together under **Dirt sources**
+  (*Schmutzverursacher*), each with its own description, instead of
+  dangling unnamed under the announcement settings (D-2026-174).
 - **Saving settings no longer re-travels the night's open.** A plain
   *Save changes* click moved the blinds although nothing had been
   edited: fully open they came down a bit, shading ones flew fully up

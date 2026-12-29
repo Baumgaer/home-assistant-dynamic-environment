@@ -466,7 +466,9 @@
     "blocked_message_ph": "The robot cannot get into {room} — please open the way",
     "carpet": "Carpeted room",
     "pet_area": "Pet\u2019s corner (bed or feeding spot)",
-    "dirt_witness_help": "What makes this room dirty: how much it is used — hallways weigh heavier than living rooms — and whether carpet or the pet\u2019s corner gather more dust. Leftover dust alone also calls the robot eventually, even on holiday; a room that stays quiet stays spared.",
+    "dirt_sources": "Dirt sources",
+    "carpet_help": "Textile floors hold fine dust far longer than hard ones — a carpeted room is worth a pass earlier than its use alone suggests.",
+    "pet_area_help": "The pet\u2019s bed or feeding spot: hair and fluff gather here — the room\u2019s use weighs twice as heavy.",
     "prep_lead": "Preparation lead (min)",
     "prep_lead_help": "Minutes between notification and start of cleaning — time to clear the floor. 0 starts immediately after the notification.",
     "floor_no_rooms": "No rooms are assigned to this floor yet. Assign them in Home Assistant under Settings → Areas, Labels & Floors.",
@@ -1062,6 +1064,18 @@
       "max_runtime": {
         "label": "Max runtime",
         "help": "The maximum duration of a single run in minutes — afterwards it is treated as interrupted."
+      },
+      "dirt_dust_days": {
+        "label": "Dust days",
+        "help": "Days until the room counts as dusty again even if nobody used it — the holiday witness. 0 switches the dust clock off and leaves cleaning to plain use."
+      },
+      "dirt_min": {
+        "label": "Dirt threshold",
+        "help": "Dirt level in percent a booked room must reach before the robot is worth sending. Below it the room is silently spared and stays schedulable as dirt gathers."
+      },
+      "early_clean_lead": {
+        "label": "Early clean lead",
+        "help": "How far ahead of its own event a room may be cleaned along a journey the robot makes anyway — the event must start within this window. 0 never cleans early."
       },
       "ducking_level": {
         "label": "Announce volume",

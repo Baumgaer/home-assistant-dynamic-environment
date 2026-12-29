@@ -3704,40 +3704,52 @@ class DynamicEnvironmentEditor extends HTMLElement {
         )
       )
     );
-    // the dirt witnesses (D-2026-174): what no robot map reliably
-    // tells, the household knows — carpet holds dust, the pet's
-    // corner sheds; both weigh the room's use when the scheduler asks
-    // how dirty it is
-    const dirtBox = document.createElement("div");
-    for (const [key, label, icon] of [
-      ["carpet", "Carpeted room", "mdi:rug"],
-      ["pet_area", "Pet's corner (bed or feeding spot)", "mdi:paw-outline"],
+    return box;
+  }
+
+  // the dirt witnesses (D-2026-174): what no robot map reliably
+  // tells, the household knows — carpet holds dust, the pet's
+  // corner sheds; both weigh the room's use when the scheduler
+  // asks how dirty it is
+  _dirtBody(area) {
+    const box = this._section(
+      "mdi:blur",
+      this._t("editor.dirt_sources", "Dirt sources")
+    );
+    for (const [key, label, help] of [
+      [
+        "carpet",
+        "Carpeted room",
+        "Textile floors hold fine dust far longer than hard ones — a carpeted room is worth a pass earlier than its use alone suggests.",
+      ],
+      [
+        "pet_area",
+        "Pet's corner (bed or feeding spot)",
+        "The pet's bed or feeding spot: hair and fluff gather here — the room's use weighs twice as heavy.",
+      ],
     ]) {
       const row = document.createElement("label");
       row.className = "de-neg";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = area[key] === true;
-      box.addEventListener("change", () => {
-        if (box.checked) area[key] = true;
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = area[key] === true;
+      check.addEventListener("change", () => {
+        if (check.checked) area[key] = true;
         else delete area[key];
         this._cfgDirty();
       });
-      row.append(box, document.createTextNode(" " + this._t(
-        `editor.${key}`, label
-      )));
-      dirtBox.appendChild(row);
+      row.append(
+        check,
+        document.createTextNode(" " + this._t(`editor.${key}`, label))
+      );
+      box.appendChild(row);
+      box.appendChild(
+        el("div", {
+          class: "de-fieldHelp",
+          text: this._t(`editor.${key}_help`, help),
+        })
+      );
     }
-    box.appendChild(dirtBox);
-    box.appendChild(
-      el("div", {
-        class: "de-fieldHelp",
-        text: this._t(
-          "editor.dirt_witness_help",
-          "What makes this room dirty: how much it is used — hallways weigh heavier than living rooms — and whether carpet or the pet's corner gather more dust. Leftover dust alone also calls the robot eventually, even on holiday; a room that stays quiet stays spared."
-        ),
-      })
-    );
     return box;
   }
 
@@ -5661,7 +5673,11 @@ class DynamicEnvironmentEditor extends HTMLElement {
               }
             }
             // cleaning asks the household before every attempt (D-2026-94)
-            if (d === "tasks") body.appendChild(this._announceBody(area));
+            if (d === "tasks") {
+              body.appendChild(this._announceBody(area));
+              // and names what makes its rooms dirty (D-2026-174)
+              body.appendChild(this._dirtBody(area));
+            }
           },
         })
       );

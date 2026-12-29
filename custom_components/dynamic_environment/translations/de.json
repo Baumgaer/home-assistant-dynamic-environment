@@ -466,7 +466,9 @@
     "blocked_message_ph": "Der Roboter kommt nicht in {room} – bitte Weg öffnen",
     "carpet": "Teppich im Raum",
     "pet_area": "Tierecke (Körbchen oder Futterplatz)",
-    "dirt_witness_help": "Was diesen Raum schmutzig macht: wie sehr er genutzt wird — Flure wiegen schwerer als Wohnzimmer — und ob Teppich oder Tierecke mehr Staub sammeln. Zuletzt ruft auch der Staub allein den Roboter, selbst im Urlaub; ein Raum, der ruhig bleibt, bleibt verschont.",
+    "dirt_sources": "Schmutzverursacher",
+    "carpet_help": "Textile Böden halten Feinstaub deutlich länger als glatte – ein Raum mit Teppich ist früher einen Putzgang wert, als seine Nutzung allein zeigt.",
+    "pet_area_help": "Körbchen oder Futterplatz der Tiere: hier sammeln sich Haare und Flusen – die Nutzung des Raums wiegt doppelt so schwer.",
     "prep_lead": "Vorlauf (min)",
     "prep_lead_help": "Minuten zwischen Ankündigung und Start der Reinigung – Zeit, um den Boden freizuräumen. 0 startet direkt nach der Ankündigung.",
     "floor_no_rooms": "Dieser Etage sind noch keine Räume zugewiesen. Räume können in Home Assistant der Etage zugewiesen werden.",
@@ -1062,6 +1064,18 @@
       "max_runtime": {
         "label": "Max. Laufzeit",
         "help": "Die maximale Dauer eines einzelnen Laufs in Minuten – danach gilt er als unterbrochen."
+      },
+      "dirt_dust_days": {
+        "label": "Staub-Tage",
+        "help": "Tage, bis ein Raum wieder als staubig gilt, auch wenn ihn niemand genutzt hat – der Urlaubszeuge. 0 schaltet den Staub-Zähler aus und überlässt die Reinigung der reinen Nutzung."
+      },
+      "dirt_min": {
+        "label": "Schmutzschwelle",
+        "help": "Schmutzgrad in Prozent, den ein gebuchter Raum erreichen muss, bevor sich der Roboter lohnt. Darunter wird er still verschont und bleibt planbar, sobald sich Schmutz sammelt."
+      },
+      "early_clean_lead": {
+        "label": "Vorhol-Fenster",
+        "help": "Wie weit vor dem eigenen Termin ein Raum auf einer Fahrt mitgereinigt werden darf, die der Roboter ohnehin macht – sein Termin muss innerhalb dieses Fensters beginnen. 0 zieht nie vor."
       },
       "ducking_level": {
         "label": "Ansage-Lautstärke",
