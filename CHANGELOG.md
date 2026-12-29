@@ -219,9 +219,14 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   stickiness, now only clips during its brief animation. Stacking uses
   the card heads' real height, measured when the heads are built — a
   card head with delete button stands taller than the plain shelf
-  head — so rooms sit flush under the floor head and controllers flush
-  under the room head, while the *Save changes* bar keeps its rank
-  above every head that scrolls past it (D-2026-175).
+  head — so rooms stick under the floor head and controllers under the
+  room head, a hand's width of air between the levels; a leaving head
+  now slides under the heads above instead of smearing over them, and
+  the *Save changes* bar keeps its rank above every head that scrolls
+  past. Pinned heads also stay solid under the cursor: the hover tint
+  lies over the card colour instead of replacing it, and switched-off
+  cards fade their content, not their head — no more cards shining
+  *through* a head as if they overlapped it (D-2026-175).
 - **Two headings now explain themselves.** *Before each attempt* and
   *Dirt sources* carry a description of their own, like every other
   heading in the room's cleaning section (D-2026-174).

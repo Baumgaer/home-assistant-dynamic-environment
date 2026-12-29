@@ -5928,12 +5928,14 @@ edited; orientation was lost exactly where settings are most alike.
 shelf), rooms and controllers stick under the panel header for as long
 as their own card is on screen — the file-tree idiom. Sticking is per
 level: floors and shelf at level 1, rooms at 2, controllers at 3.
-Each level sits flush below the heads above it — rooms stick to the
-floor head's bottom edge, controllers to the room head's; the offsets
+Each level sticks a hand's width below the heads above it — rooms
+under the floor head, controllers under the room head; the offsets
 come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
 head per level, read whenever heads exist: every render and every card
-that opens and builds its deeper heads), so the stack is gap-free
-without hard-coding the head's box. The save bar keeps rank over the
+that opens and builds its deeper heads), so no head box is
+hard-coded. Paint ranks descend with depth, so a head that unsticks at
+its card's end slides under the heads above instead of smearing over
+them. The save bar keeps rank over the
 heads (`z-index`) — sticky elements paint above plain content. A head
 unsticks the moment its card ends, so the next card's head slides the
 old one away. Nothing else sticks — persons, facts and dialogs stay
@@ -5946,5 +5948,9 @@ details: a sticky element needs every ancestor overflow-free — the
 height-animation box (`.de-expAnim`) therefore clips only during its
 160 ms animation, at rest it stays visible, or nested heads never
 stick — and sticky heads paint above plain content, so the save bar
-got a rank. Dropdowns (z-index 60) and dialogs keep painting above the
-heads. The panel pin asserts that a sticky level reaches the card head.
+got a rank. And a pinned head must stay paint-opaque against everything
+sliding beneath it: the hover tint lies as a gradient over the card
+colour, and a switched-off card dims its head's content instead of the
+head itself — translucent heads read as overlapping cards. Dropdowns
+(z-index 60) and dialogs keep painting above the heads. The panel pin
+asserts that a sticky level reaches the card head.

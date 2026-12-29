@@ -213,23 +213,27 @@ details[open] > summary .de-caret { transform:none; }
 .de-expHead { display:flex; align-items:center; gap:10px; padding:13px 16px;
   cursor:pointer; user-select:none; background:var(--card-background-color);
   border:1px solid var(--divider-color); border-radius:var(--ha-card-border-radius,12px); }
-.de-expHead:hover { background:rgba(var(--primary-color-rgb,3,169,244),.04); }
+/* the hover tint lies over the opaque card colour (D-2026-175): a
+   pinned head that turns translucent on the cursor's pass would let
+   the cards sliding past beneath it shine through as fake overlap */
+.de-expHead:hover { background:linear-gradient(rgba(var(--primary-color-rgb,3,169,244),.04),rgba(var(--primary-color-rgb,3,169,244),.04)) var(--card-background-color); }
 .de-expCaret { flex:none; width:24px; height:24px; color:var(--secondary-text-color);
   transition:transform .16s ease; transform:rotate(-90deg); }
 .de-expOpen > .de-expHead .de-expCaret { transform:none; }
 /* sticky heads (D-2026-175): like a file tree — the floor, room and
    controller head stays pinned under the panel header while its own
    card is on screen, so a long scroll never loses its place. Each
-   level sits below the heads above it; --de-h1/--de-h2 carry the
-   tallest real head of each level, measured whenever heads exist, so
-   rooms stick to the floor head's bottom edge and controllers to the
-   room head's. A head unsticks at its card's end, so the next card's
-   head slides the old one out of the way */
+   level sticks a hand's width below the heads above it; --de-h1/
+   --de-h2 carry the tallest real head of each level, measured whenever
+   heads exist, so nothing depends on the head's exact box. Ranks
+   descend with depth: a head that unsticks at its card's end slides
+   under the heads above rather than smearing over them, and the next
+   card's head takes its place. */
 .de-sticky1, .de-sticky2, .de-sticky3 { position:sticky; }
-.de-sticky1 { top:56px; z-index:5; }
-.de-sticky2 { top:calc(56px + var(--de-h1, 72px)); z-index:6; }
-.de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px));
-  z-index:7; }
+.de-sticky1 { top:56px; z-index:7; }
+.de-sticky2 { top:calc(56px + var(--de-h1, 72px) + 8px); z-index:6; }
+.de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px) + 16px);
+  z-index:5; }
 .de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }
 /* a person's avatar in a head — same footprint as the card icons */
@@ -254,7 +258,14 @@ details[open] > summary .de-caret { transform:none; }
 .de-expBody { border-left:2px solid var(--divider-color);
   border-bottom:2px solid var(--divider-color); border-bottom-left-radius:10px;
   margin:2px 0 12px 16px; padding:2px 0 6px 10px; }
-.de-expOff > .de-expHead { opacity:.62; }
+/* a switched-off card fades its head's content, not the head itself
+   (D-2026-175) — the same opacity rule on the head would make pinned
+   off-cards translucent against everything scrolling past */
+.de-expOff > .de-expHead .de-expCaret,
+.de-expOff > .de-expHead .de-cardIcon,
+.de-expOff > .de-expHead .de-expSummary,
+.de-expOff > .de-expHead .de-expPower,
+.de-expOff > .de-expHead .de-expDel { opacity:.62; }
 .de-expOff .de-expTitle { color:var(--secondary-text-color); }
 
 /* device rows inside a domain section (D-2026-78): the whole row opens
