@@ -134,7 +134,7 @@ function entityIcon(hass, eid) {
 
 const STYLE = `
 :host { display:block; padding:24px 16px; box-sizing:border-box; min-height:100%;
-  color:var(--primary-text-color); background:var(--background-color);
+  color:var(--primary-text-color); background:var(--primary-background-color);
   font-family:var(--primary-font-stack, Roboto, sans-serif); }
 * { box-sizing:border-box; }
 .de-wrapper { max-width:920px; margin:0 auto; }
@@ -239,7 +239,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-sticky2::before, .de-sticky3::before {
   content:""; position:absolute; left:-1px; right:-1px;
   bottom:calc(100% + 1px); height:9px;
-  background:var(--background-color); }
+  background:var(--primary-background-color); }
 .de-sticky1 { top:56px; z-index:7; }
 .de-sticky2 { top:calc(56px + var(--de-h1, 72px) + 8px); z-index:6; }
 .de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px) + 16px);
@@ -248,7 +248,7 @@ details[open] > summary .de-caret { transform:none; }
   color:var(--secondary-text-color); }
 /* a person's avatar in a head — same footprint as the card icons */
 .de-avatar { width:26px; height:26px; flex:none; border-radius:50%;
-  object-fit:cover; background:var(--secondary-container-color); }
+  object-fit:cover; background:var(--secondary-background-color); }
 .de-expTitle { margin:0; font-size:1.04em; font-weight:500; flex:none;
   max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .de-expSummary { display:flex; align-items:center; gap:6px; flex:1; min-width:0;
@@ -586,7 +586,8 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 .de-overrideGroup summary::-webkit-details-marker { display:none; }
 
 /* the save bar keeps its rank above the sticky heads (5-7) */
-.de-footer { position:sticky; bottom:0; z-index:10; background:var(--background-color);
+.de-footer { position:sticky; bottom:0; z-index:10;
+  background:var(--primary-background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
 

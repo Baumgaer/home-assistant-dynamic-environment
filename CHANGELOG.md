@@ -214,6 +214,12 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   when it empties (D-2026-150).
 
 ### Fixed
+- **The seams and the save bar got a real background at last.** The
+  panel painted them with a theme colour that HA does not define, so
+  both came out fully transparent — content streamed through the
+  seams between pinned heads and behind the *Save changes* bar. They
+  now use HA's real page colour, and a panel check forbids painting
+  with phantom theme variables (D-2026-175).
 - **Zones fit a phone.** The *Sleep zone* flag moved below the name,
   leaving the name line to what belongs there — the name and its
   delete button (D-2026-74).

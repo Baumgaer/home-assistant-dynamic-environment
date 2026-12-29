@@ -1810,6 +1810,26 @@ console.log("PANEL RENDER OK: the room names its dirt witnesses");
 }
 console.log("PANEL RENDER OK: the card heads pin their level");
 
+// HA themes never define --background-color — anything painted with it
+// renders fully transparent (this is what made the aprons and the save
+// bar leak the page through); only real theme tokens may be painted
+{
+  const src = require("fs").readFileSync(
+    path.join(
+      __dirname,
+      "../custom_components/dynamic_environment/editor_panel/panel.js"
+    ),
+    "utf8"
+  );
+  if (src.includes("var(--background-color)")) {
+    console.error(
+      "FAIL: the panel paints with HA's phantom --background-color"
+    );
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: no phantom theme colours");
+
 paletteDrill().then(
   () => {
     console.log(
