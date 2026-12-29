@@ -220,14 +220,15 @@ details[open] > summary .de-caret { transform:none; }
 /* sticky heads (D-2026-175): like a file tree — the floor, room and
    controller head stays pinned under the panel header while its own
    card is on screen, so a long scroll never loses its place. Each
-   level sits below the heads above it; --de-h1/--de-h2 carry the real
-   head heights, measured once per render, the fallbacks fit the
-   standard head box. A head unsticks at its card's end, so the next
-   card's head slides the old one out of the way */
+   level sits below the heads above it; --de-h1/--de-h2 carry the
+   tallest real head of each level, measured whenever heads exist, so
+   rooms stick to the floor head's bottom edge and controllers to the
+   room head's. A head unsticks at its card's end, so the next card's
+   head slides the old one out of the way */
 .de-sticky1, .de-sticky2, .de-sticky3 { position:sticky; }
 .de-sticky1 { top:56px; z-index:5; }
-.de-sticky2 { top:calc(56px + var(--de-h1, 52px)); z-index:6; }
-.de-sticky3 { top:calc(56px + var(--de-h1, 52px) + var(--de-h2, 52px));
+.de-sticky2 { top:calc(56px + var(--de-h1, 72px)); z-index:6; }
+.de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px));
   z-index:7; }
 .de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }
@@ -559,7 +560,8 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
   display:flex; align-items:center; gap:10px; }
 .de-overrideGroup summary::-webkit-details-marker { display:none; }
 
-.de-footer { position:sticky; bottom:0; background:var(--background-color);
+/* the save bar keeps its rank above the sticky heads (5-7) */
+.de-footer { position:sticky; bottom:0; z-index:10; background:var(--background-color);
   padding:12px 0 16px; display:flex; gap:8px; align-items:center; }
 .de-dirty { font-size:.85em; color:var(--secondary-text-color); }
 
@@ -994,16 +996,25 @@ class DynamicEnvironmentEditor extends HTMLElement {
       content.appendChild(shelf);
     }
     content.appendChild(this._personsSection());
-    // sticky heads stack by the real head height (D-2026-175) — one
-    // measurement per level keeps the stack gap-free without pinning
-    // the head's box to the stylesheet
+    this._measureSticky();
+  }
+
+  // sticky heads stack by the real head heights (D-2026-175). The
+  // tallest head of each level wins — a card head with its delete
+  // button stands taller than the plain shelf head, and a too-small
+  // offset would bury the head above — and a level that is not on
+  // screen yet (folded cards build lazily) keeps its last measurement.
+  _measureSticky() {
+    const content = this._$content;
+    if (!content?.querySelectorAll) return;
     for (const [prop, sel] of [
       ["--de-h1", ".de-sticky1"],
       ["--de-h2", ".de-sticky2"],
     ]) {
-      const h = content.querySelector(sel);
-      if (h && h.offsetHeight)
-        content.style.setProperty(prop, `${h.offsetHeight}px`);
+      let h = 0;
+      for (const e of content.querySelectorAll(sel))
+        if (e.offsetHeight > h) h = e.offsetHeight;
+      if (h) content.style.setProperty(prop, `${h}px`);
     }
   }
 
@@ -1163,6 +1174,8 @@ class DynamicEnvironmentEditor extends HTMLElement {
         root.classList.add("de-expOpen");
         anim.style.display = "";
         ensureBuilt();
+        // the heads just built stack under the ones above them (D-2026-175)
+        this._measureSticky();
         const h = anim.scrollHeight || 400;
         animate("0px", `${h}px`, () => {
           if (anim.isConnected !== false) anim.style.height = "";

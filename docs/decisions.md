@@ -5928,9 +5928,13 @@ edited; orientation was lost exactly where settings are most alike.
 shelf), rooms and controllers stick under the panel header for as long
 as their own card is on screen — the file-tree idiom. Sticking is per
 level: floors and shelf at level 1, rooms at 2, controllers at 3.
-Each level sits below the heads above it; the offsets come from the
-measured head heights (`--de-h1`/`--de-h2`, read once per render), so
-the stack is gap-free without hard-coding the head's box. A head
+Each level sits flush below the heads above it — rooms stick to the
+floor head's bottom edge, controllers to the room head's; the offsets
+come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
+head per level, read whenever heads exist: every render and every card
+that opens and builds its deeper heads), so the stack is gap-free
+without hard-coding the head's box. The save bar keeps rank over the
+heads (`z-index`) — sticky elements paint above plain content. A head
 unsticks the moment its card ends, so the next card's head slides the
 old one away. Nothing else sticks — persons, facts and dialogs stay
 free; dialogs scroll in their own containers.
