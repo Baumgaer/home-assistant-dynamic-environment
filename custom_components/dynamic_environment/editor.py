@@ -281,6 +281,14 @@ EDITOR_FACTS: Facts = (
         "max": 120000,
     },
     {
+        "key": "outdoor.uv_index",
+        "scope": "house",
+        "type": "number",
+        "label": "Sun strength (UV index)",
+        "min": 0,
+        "max": 12,
+    },
+    {
         "key": "outdoor.temperature",
         "scope": "house",
         "type": "number",

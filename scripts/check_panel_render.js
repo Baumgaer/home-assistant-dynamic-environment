@@ -1646,6 +1646,39 @@ console.log(
   closeAz2();
 }
 console.log("PANEL RENDER OK: sun dialogs adopt the sun's height and place");
+// two skies, one brightness (D-2026-169): the sources card names the
+// brightness apart from the sky, so a silent-but-accurate weather.com
+// sky no longer kills the outdoor brightness fact
+{
+  const g = fullCfg.config.global;
+  const wasWeather = g.weather_entity;
+  delete g.outdoor_lux_entity;
+  const card = view._globalSourcesCard();
+  const inputs = [];
+  const collect = (n) => {
+    if (n.tagName && String(n.tagName).toLowerCase() === "input") inputs.push(n);
+    (n.children || []).forEach(collect);
+  };
+  collect(card.body);
+  const luxInput = inputs.find((i) => i.placeholder === "sensor.outdoor_lux");
+  if (!luxInput) {
+    console.error("FAIL: the sources card lost the outdoor brightness picker");
+    process.exit(1);
+  }
+  // the picker's own seam: a typed entity id commits on Enter
+  luxInput.value = "weather.forecast_home";
+  luxInput.dispatch("keydown", { key: "Enter", preventDefault: () => {} });
+  if (g.outdoor_lux_entity !== "weather.forecast_home") {
+    console.error(
+      `FAIL: the brightness picker stored ${JSON.stringify(g.outdoor_lux_entity)}`
+    );
+    process.exit(1);
+  }
+  delete g.outdoor_lux_entity;
+  g.weather_entity = wasWeather;
+}
+console.log("PANEL RENDER OK: the sources card names sky and brightness apart");
+
 paletteDrill().then(
   () => {
     console.log(

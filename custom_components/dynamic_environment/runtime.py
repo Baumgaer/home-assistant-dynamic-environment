@@ -131,6 +131,8 @@ class HouseRuntime:
     azimuth: float | None = None
     weather_state: str | None = None
     outdoor_lux: float | None = None
+    #: the sun's UV strength as the sky's service reports it (D-2026-169)
+    outdoor_uv: float | None = None
     outdoor_temperature: float | None = None
     energy_price: float | None = None
     people_home: int = 0

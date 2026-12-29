@@ -28,6 +28,10 @@ CONF_GRAPH: Final = "graph"
 
 # Keys of the ``global`` mapping
 CONF_WEATHER_ENTITY: Final = "weather_entity"
+#: optional second source of the sun's outdoor brightness (D-2026-169):
+#: a light sensor or a weather entity that reports it, for skies whose
+#: service stays silent about brightness (weather.com does)
+CONF_OUTDOOR_LUX_ENTITY: Final = "outdoor_lux_entity"
 CONF_SECURITY_ENTITY: Final = "security_entity"
 CONF_SECURITY_ARMED_STATE: Final = "security_armed_state"
 CONF_PERSONS: Final = "persons"

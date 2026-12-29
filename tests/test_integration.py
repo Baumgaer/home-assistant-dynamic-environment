@@ -9968,3 +9968,85 @@ async def test_fraction_bounds_speak_percent(hass: HomeAssistant) -> None:
     stored = coord.config.areas["living_room"].bound("transit_dim_frac")
     assert stored == 0.35, "a typed 35 % must store the factor 0.35"
     assert float(hass.states.get(eid).state) == 35.0
+
+
+async def test_the_sky_and_its_brightness_may_speak_two_dialects(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-169: weather services differ, the house reads them all.
+
+    The household's weather.com sky reports its location's clouds more
+    accurately than met.no ever did — and stays silent about outdoor
+    brightness, where met.no carries one as an attribute. The house
+    therefore asks for brightness in whichever dialect answers: the
+    entity's numeric state (a light sensor), a generic ``illuminance``
+    attribute, or met.no's own name — the configured sky included.
+    What every weather service shares rides along as a new fact: the
+    UV index, the sun's strength."""
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.com_sky"
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    diag = hass.states.get("sensor.dynamic_environment_house_diagnostics")
+    assert diag is not None
+
+    # the weather.com dialect: an accurate sky, no brightness to give
+    hass.states.async_set(
+        "weather.com_sky", "cloudy", {"temperature": 8.0, "uv_index": 1}
+    )
+    await coord.force_recompute()
+    attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
+    assert attrs["weather_state"] == "cloudy"
+    assert attrs["outdoor_uv"] == 1.0
+    assert attrs.get("outdoor_lux") is None, "weather.com has no brightness"
+
+    # the same entity in the met.no dialect: brightness as an attribute
+    hass.states.async_set(
+        "weather.com_sky",
+        "sunny",
+        {"temperature": 2.0, "uv_index": 5, "forecast_home_illuminance": 31000},
+    )
+    await coord.force_recompute()
+    attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
+    assert attrs["outdoor_lux"] == 31000
+    assert attrs["outdoor_uv"] == 5.0
+
+
+async def test_a_named_brightness_entity_serves_a_silent_sky(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-169: a precise sky and another light may join forces.
+
+    Weather.com for the clouds, the old met.no entity (or any light
+    sensor) for the brightness — the household names its brightness
+    source once and both halves of the sun's evidence stay alive. A
+    sensor's state counts even when it reads zero (darkness is a
+    value), and a silent named entity falls back to the sky's own
+    attribute rather than giving up."""
+    raw = raw_for_test_house()
+    raw["global"]["weather_entity"] = "weather.com_sky"
+    raw["global"]["outdoor_lux_entity"] = "sensor.outdoor_light"
+    await setup_de(hass, raw)
+    coord = coord_of(hass)
+    hass.states.async_set(
+        "weather.com_sky", "partlycloudy", {"temperature": 3.0, "uv_index": 2}
+    )
+    hass.states.async_set("sensor.outdoor_light", "0")
+    await coord.force_recompute()
+    attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
+    assert attrs["outdoor_lux"] == 0.0, "a sensor reading zero still measures"
+
+    hass.states.async_set("sensor.outdoor_light", "12345")
+    await coord.force_recompute()
+    attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
+    assert attrs["outdoor_lux"] == 12345
+    assert attrs["weather_state"] == "partlycloudy", "the sky keeps answering"
+
+    # a named entity that goes silent: the sky's own dialect may answer
+    hass.states.async_set("sensor.outdoor_light", "unavailable")
+    hass.states.async_set(
+        "weather.com_sky", "sunny", {"temperature": 2.0, "illuminance": 40000}
+    )
+    await coord.force_recompute()
+    attrs = hass.states.get("sensor.dynamic_environment_house_diagnostics").attributes
+    assert attrs["outdoor_lux"] == 40000

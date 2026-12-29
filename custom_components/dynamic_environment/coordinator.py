@@ -693,6 +693,8 @@ class DynamicEnvironmentCoordinator:
         )
         if g.weather_entity:
             watched.add(g.weather_entity)
+        if g.outdoor_lux_entity:
+            watched.add(g.outdoor_lux_entity)
         if g.security_entity:
             watched.add(g.security_entity)
         for area in cfg.live_areas().values():
@@ -1050,10 +1052,15 @@ class DynamicEnvironmentCoordinator:
         if weather and (ws := st.get(weather)):
             if ws.state not in ("unknown", "unavailable"):
                 house.weather_state = WEATHER_MAP.get(ws.state, "other")
-                house.outdoor_lux = _state_float(
-                    ws.attributes.get("forecast_home_illuminance")
-                )
             house.outdoor_temperature = _state_float(ws.attributes.get("temperature"))
+            house.outdoor_uv = _state_float(ws.attributes.get("uv_index"))
+            # brightness follows its own source (D-2026-169): weather
+            # services disagree on whether they report it at all, so
+            # the house may pair a precise sky with another entity's
+            # light — and the brightness stays alive across dialects
+            house.outdoor_lux = self._read_outdoor_lux(
+                st, self.config.global_.outdoor_lux_entity, weather
+            )
         sec = self.config.global_.security_entity
         if sec and (ss := st.get(sec)):
             house.security_mode = (
@@ -1063,6 +1070,36 @@ class DynamicEnvironmentCoordinator:
             )
         else:
             house.security_mode = None
+
+    def _read_outdoor_lux(
+        self, st: dict, preferred: str | None, weather
+    ) -> float | None:
+        """The sun's outdoor brightness, in whichever dialect it arrives.
+
+        The configured brightness entity answers first — a light sensor
+        speaks its numeric state, a weather entity carries brightness
+        as an attribute. A silent one falls back to the weather entity's
+        own attribute, met.no's or the generic name alike (the
+        household's weather.com entity simply has no brightness to
+        give, which is what the separate entity is for).
+        """
+
+        def read(eid: str | None):
+            if not eid or not (ent := st.get(eid)):
+                return None
+            if (
+                ent.state not in ("unknown", "unavailable")
+                and (v := _state_float(ent.state)) is not None
+            ):
+                return v
+            for attr in ("illuminance", "forecast_home_illuminance"):
+                if (v := _state_float(ent.attributes.get(attr))) is not None:
+                    return v
+            return None
+
+        if preferred is not None and (v := read(preferred)) is not None:
+            return v
+        return read(weather)
 
     def security_mapped_mode(self, raw_state: str) -> str | None:
         """Map the configured security entity state to a house mode."""
@@ -2306,6 +2343,7 @@ class DynamicEnvironmentCoordinator:
             "sun.azimuth": house.azimuth,
             "weather.state": house.weather_state,
             "outdoor.lux": house.outdoor_lux,
+            "outdoor.uv_index": house.outdoor_uv,
             "outdoor.temperature": house.outdoor_temperature,
             FACT_ENERGY_PRICE: house.energy_price,
         }
@@ -2354,6 +2392,7 @@ class DynamicEnvironmentCoordinator:
             azimuth=house.azimuth,
             weather_state=house.weather_state,
             outdoor_lux=house.outdoor_lux,
+            outdoor_uv=house.outdoor_uv,
             outdoor_temperature=house.outdoor_temperature,
             energy_price=house.energy_price,
             people_home=house.people_home,

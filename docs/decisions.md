@@ -5729,3 +5729,38 @@ left. Tests: the number entity's percent round trip (90 shown, typed
 brightness, the adopted lamp distance, the adopted pass-through
 level (a shining ceiling lands as its factor) and the percent
 field's frame and storage.
+
+## D-2026-169 · Sky and brightness are separate questions
+
+**Context.** The household adopted a weather.com entity: its sky
+report matches the actual location better than met.no's ever did, and
+DE's shading permission and every ``weather.state`` rule immediately
+benefit. But the two services speak different dialects, and switching
+exposed it: DE read outdoor brightness from the weather entity's
+met.no-only ``forecast_home_illuminance`` attribute, and weather.com
+has no brightness to give at all — the ``outdoor.lux`` fact silently
+died with the switch. Neither entity alone is the whole truth: the
+accurate sky is mute about brightness, the old one reports it.
+
+**Decision.** The house asks for sky, brightness and sun strength as
+three separate questions (D-2026-169). The configured weather entity
+answers the sky (state, temperature) and — what both dialects share —
+its ``uv_index``, which arrives as the new ``outdoor.uv_index`` house
+fact for rules. Brightness follows its own source: the optional new
+global ``outdoor_lux_entity`` answers first, in whichever dialect it
+speaks — a light sensor's numeric state (a reading of zero counts,
+darkness is a value) or a weather entity's attribute under the generic
+``illuminance`` or met.no's own name — and a silent or unconfigured
+one falls back to the weather entity's own attribute. No migration:
+houses that keep one weather entity behave exactly as before.
+
+**Consequences.** A precise sky and an honest brightness can join
+forces — weather.com for the clouds, met.no (or any sensor) for the
+light — and the brightness fact survives a future service change. The
+UV index stands ready as the continuous sun-load signal the shading
+story can grow toward (categorical sky permission today, measured
+load perhaps later). The house diagnostics sensor quotes
+``outdoor_uv`` alongside the other sky readings. Tests: both dialects
+on one entity, a named sensor serving a silent sky (zero included),
+and the fallback when the named entity goes quiet; a panel pin keeps
+the sources card's new picker wired.

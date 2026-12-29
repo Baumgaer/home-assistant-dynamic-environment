@@ -1273,6 +1273,21 @@ class DynamicEnvironmentEditor extends HTMLElement {
     );
     body.appendChild(
       this._fieldRow(
+        this._t("editor.outdoor_lux", "Outdoor brightness"),
+        this._t("editor.outdoor_lux_help", "Optional. How bright the sun really is outside — a light sensor, or a weather entity that reports brightness. Some weather services (e.g. weather.com) never do; naming one here keeps outdoor brightness — and any rule built on it — alive while the sky entity above stays the more accurate one."),
+        this._entityPicker({
+          value: g.outdoor_lux_entity || "",
+          domains: ["sensor", "weather"],
+          ph: "sensor.outdoor_lux",
+          onChange: (v) => {
+            g.outdoor_lux_entity = v || null;
+            this._cfgDirty();
+          },
+        })
+      )
+    );
+    body.appendChild(
+      this._fieldRow(
         this._t("editor.security", "Alarm panel"),
         this._t("editor.security_help", "If an alarm system is available, state its status here: while armed, the house behaves as if nobody is there — even without presence sensors."),
         this._entityPicker({

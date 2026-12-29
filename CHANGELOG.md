@@ -5,6 +5,18 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ## Unreleased
 
+### Added
+- **Sky and brightness may now come from two weather sources.** The
+  household's new weather.com sky reports its location more accurately
+  than the old one — but it never reports outdoor brightness, and
+  brightness is evidence the sun-shading story likes to have. The
+  sources card therefore grew an optional "Outdoor brightness" pick:
+  a light sensor or any weather entity that carries brightness (met.no
+  does, under its own name and the generic one alike), with the sky
+  entity's own value as fallback. And both services report the sun's
+  strength as a UV index — it now stands in the house as a new fact
+  for rules (D-2026-169).
+
 ### Changed
 - **The pass-through brightness is now a plain percent.** The hallway
   pass-through brightness used to be typed as a factor — "0.9?" — a

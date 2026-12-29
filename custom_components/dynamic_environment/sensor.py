@@ -683,6 +683,7 @@ class HouseDiagnosticsSensor(DEEntityBase, SensorEntity):
             "azimuth": house.azimuth,
             "weather_state": house.weather_state,
             "outdoor_lux": house.outdoor_lux,
+            "outdoor_uv": house.outdoor_uv,
             "outdoor_temperature": house.outdoor_temperature,
             "energy_price": house.energy_price,
             "at_home": house.at_home,

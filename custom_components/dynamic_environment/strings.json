@@ -673,6 +673,8 @@
     "demote_after_help": "How long after the last movement the room counts as empty again and the lighting switches off.",
     "weather": "Weather entity",
     "weather_help": "The weather determines whether sun shading makes sense: blinds do not lower when the sun is hidden behind clouds. The entity is found under Settings → Devices & Services.",
+    "outdoor_lux": "Outdoor brightness",
+    "outdoor_lux_help": "Optional. How bright the sun really is outside — a light sensor, or a weather entity that reports brightness. Some weather services (e.g. weather.com) never do; naming one here keeps outdoor brightness — and any rule built on it — alive while the sky entity above stays the more accurate one.",
     "security": "Alarm panel",
     "security_help": "If an alarm system is available, state its status here: while armed, the house behaves as if nobody is there — even without presence sensors.",
     "security_armed": "Armed-away state",

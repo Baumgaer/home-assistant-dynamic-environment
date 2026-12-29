@@ -53,6 +53,7 @@ from .const import (
     CONF_NIGHT_UP_AT,
     CONF_NIGHT_UP_TIME,
     CONF_OPT_OUT,
+    CONF_OUTDOOR_LUX_ENTITY,
     CONF_PERSONS,
     CONF_PREP_LEAD_MIN,
     CONF_PREP_MESSAGE,
@@ -691,6 +692,10 @@ class GlobalConfig:
     """House-wide configuration."""
 
     weather_entity: str | None = None
+    #: D-2026-169: where the sun's outdoor brightness comes from when
+    #: the sky's own service does not report it — a light sensor (its
+    #: state) or a weather entity carrying brightness as an attribute
+    outdoor_lux_entity: str | None = None
     security_entity: str | None = None
     security_armed_state: str = "armed_away"
     persons: list[PersonConfig] = field(default_factory=list)
@@ -1032,6 +1037,7 @@ _PROFILE_SCHEMA = vol.Schema(
 _GLOBAL_SCHEMA = vol.Schema(
     {
         vol.Optional(CONF_WEATHER_ENTITY): vol.Any(None, _ENTITY_ID),
+        vol.Optional(CONF_OUTDOOR_LUX_ENTITY): vol.Any(None, _ENTITY_ID),
         vol.Optional(CONF_SECURITY_ENTITY): vol.Any(None, _ENTITY_ID),
         vol.Optional(CONF_SECURITY_ARMED_STATE, default="armed_away"): str,
         vol.Optional(CONF_PERSONS, default=list): [_PERSON_SCHEMA],
@@ -1300,6 +1306,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
     g = data[CONF_GLOBAL]
     global_ = GlobalConfig(
         weather_entity=g.get(CONF_WEATHER_ENTITY),
+        outdoor_lux_entity=g.get(CONF_OUTDOOR_LUX_ENTITY),
         security_entity=g.get(CONF_SECURITY_ENTITY),
         security_armed_state=g[CONF_SECURITY_ARMED_STATE],
         persons=[
@@ -1464,6 +1471,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
         "version": config.version,
         CONF_GLOBAL: {
             CONF_WEATHER_ENTITY: config.global_.weather_entity,
+            CONF_OUTDOOR_LUX_ENTITY: config.global_.outdoor_lux_entity,
             CONF_SECURITY_ENTITY: config.global_.security_entity,
             CONF_SECURITY_ARMED_STATE: config.global_.security_armed_state,
             CONF_PERSONS: [

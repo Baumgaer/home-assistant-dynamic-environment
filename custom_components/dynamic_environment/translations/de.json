@@ -673,6 +673,8 @@
     "demote_after_help": "Wie lange nach der letzten Bewegung der Raum wieder als leer gilt und die Beleuchtung ausschaltet.",
     "weather": "Wetter-Entität",
     "weather_help": "Das Wetter entscheidet, ob Sonnenschutz sinnvoll ist: Rollläden fahren bei versteckter Sonne nicht herunter. Die Entität findet sich unter Einstellungen → Geräte & Dienste.",
+    "outdoor_lux": "Helligkeit draußen",
+    "outdoor_lux_help": "Optional. Wie hell die Sonne draußen wirklich ist — ein Helligkeitssensor oder eine Wetter-Entität, die sie meldet. Manche Wetterdienste (z. B. weather.com) tun das nie; wer hier eine Entität nennt, hält die Helligkeit draußen — und jede Regel darauf — lebendig, während die Wetter-Entität oben die genauere bleibt.",
     "security": "Alarmanlage",
     "security_help": "Wenn eine Alarmanlage vorhanden ist, wird ihr Status hier angegeben: Während die Anlage scharf ist, verhält sich das Haus als wäre niemand da – auch ohne Präsenzsensoren.",
     "security_armed": "Scharf-Status (weg)",

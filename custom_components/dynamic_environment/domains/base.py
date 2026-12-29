@@ -34,6 +34,8 @@ class HouseView:
     azimuth: float | None
     weather_state: str | None
     outdoor_lux: float | None
+    #: the sun's UV strength as the sky's service reports it (D-2026-169)
+    outdoor_uv: float | None
     outdoor_temperature: float | None
     energy_price: float | None
     people_home: int
