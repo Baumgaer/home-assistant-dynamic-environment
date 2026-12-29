@@ -246,7 +246,11 @@ details[open] > summary .de-caret { transform:none; }
 .de-expPower.is-on { color:var(--primary-color); }
 .de-expPower:hover { background:rgba(var(--primary-color-rgb,3,169,244),.08); }
 .de-expDel { flex:none; }
-.de-expAnim { overflow:hidden; }
+/* the anim box clips only while its height animates (D-2026-80) —
+   setOpen hides the overflow for the moment of the animation and
+   removes it again. At rest it stays visible: an overflow:hidden
+   ancestor would become the sticky heads' scroll container and undo
+   their stickiness for every card nested inside (D-2026-175) */
 .de-expBody { border-left:2px solid var(--divider-color);
   border-bottom:2px solid var(--divider-color); border-bottom-left-radius:10px;
   margin:2px 0 12px 16px; padding:2px 0 6px 10px; }
@@ -1173,20 +1177,26 @@ class DynamicEnvironmentEditor extends HTMLElement {
         z.expanded.add(id);
         root.classList.add("de-expOpen");
         anim.style.display = "";
+        anim.style.overflow = "hidden";
         ensureBuilt();
         // the heads just built stack under the ones above them (D-2026-175)
         this._measureSticky();
         const h = anim.scrollHeight || 400;
         animate("0px", `${h}px`, () => {
-          if (anim.isConnected !== false) anim.style.height = "";
+          if (anim.isConnected !== false) {
+            anim.style.height = "";
+            anim.style.overflow = "";
+          }
         });
       } else {
         z.expanded.delete(id);
         root.classList.remove("de-expOpen");
+        anim.style.overflow = "hidden";
         animate(`${anim.offsetHeight || anim.scrollHeight || 400}px`, "0px", () => {
           if (anim.isConnected !== false) {
             anim.style.display = "none";
             anim.style.height = "";
+            anim.style.overflow = "";
           }
         });
       }

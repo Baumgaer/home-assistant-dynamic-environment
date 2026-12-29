@@ -5939,7 +5939,12 @@ unsticks the moment its card ends, so the next card's head slides the
 old one away. Nothing else sticks — persons, facts and dialogs stay
 free; dialogs scroll in their own containers.
 
-**Consequences.** Pure CSS plus two measurements at the end of
-`_render`; no scroll listeners, no state, nothing in `entry.data`.
-Dropdowns (z-index 60) and dialogs keep painting above the heads.
-The panel pin asserts that a sticky level reaches the card head.
+**Consequences.** Pure CSS plus the measurements in
+`_measureSticky` (render and card open); no scroll listeners, no
+state, nothing in `entry.data`. Two browser realities shaped the
+details: a sticky element needs every ancestor overflow-free — the
+height-animation box (`.de-expAnim`) therefore clips only during its
+160 ms animation, at rest it stays visible, or nested heads never
+stick — and sticky heads paint above plain content, so the save bar
+got a rank. Dropdowns (z-index 60) and dialogs keep painting above the
+heads. The panel pin asserts that a sticky level reaches the card head.
