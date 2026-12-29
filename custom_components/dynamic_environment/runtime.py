@@ -30,6 +30,9 @@ class AreaRuntime:
     #: absence timers only run on knowledge
     presence_known: bool = True
     presence_min: float | None = None  # continuous presence (minutes)
+    #: how dirty the room is, 0-100 (D-2026-174): the dirtier of use
+    #: and dust; the cleaning scheduler's threshold answers "dirty?"
+    dirt: int = 0
     away_min: float | None = None  # continuous absence (minutes)
     promoted: bool = False
     lux: float | None = None

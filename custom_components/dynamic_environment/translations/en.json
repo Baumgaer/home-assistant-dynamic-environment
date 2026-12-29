@@ -130,6 +130,15 @@
       "bound_max_runtime": {
         "name": "Max Runtime"
       },
+      "bound_dirt_dust_days": {
+        "name": "Dust Days"
+      },
+      "bound_dirt_min": {
+        "name": "Dirt Threshold"
+      },
+      "bound_early_clean_lead": {
+        "name": "Early Clean Lead"
+      },
       "bound_ducking_level": {
         "name": "Notification Ducking"
       },
@@ -252,6 +261,9 @@
       },
       "reheat_rate": {
         "name": "Reheat Rate"
+      },
+      "dirt": {
+        "name": "Dirt Level"
       },
       "last_clean": {
         "name": "Last Cleaning"
@@ -452,6 +464,9 @@
     "blocked_message": "Announcement when unreachable",
     "blocked_message_help": "Notification for when the robot cannot reach a room because access is blocked - for booked rooms and hand-queued rooms alike. It is sent once per waiting episode at warning urgency; {room} is replaced by the room name. Failed attempts and giving up are never announced.",
     "blocked_message_ph": "The robot cannot get into {room} — please open the way",
+    "carpet": "Carpeted room",
+    "pet_area": "Pet\u2019s corner (bed or feeding spot)",
+    "dirt_witness_help": "What makes this room dirty: how much it is used — hallways weigh heavier than living rooms — and whether carpet or the pet\u2019s corner gather more dust. Leftover dust alone also calls the robot eventually, even on holiday; a room that stays quiet stays spared.",
     "prep_lead": "Preparation lead (min)",
     "prep_lead_help": "Minutes between notification and start of cleaning — time to clear the floor. 0 starts immediately after the notification.",
     "floor_no_rooms": "No rooms are assigned to this floor yet. Assign them in Home Assistant under Settings → Areas, Labels & Floors.",

@@ -69,6 +69,9 @@ class AreaView:
     away_min: float | None = None
     #: someone sleeps here (D-2026-24); consideration stays the dimming cue
     sleeping: bool = False
+    #: how dirty the room is, 0-100 (D-2026-174) — the scheduler's
+    #: threshold reads this; diagnostics show it
+    dirt: int = 0
     #: the room's own night rest (D-2026-111): its effective mode is
     #: Sleep and no night gate of the room defers it — the night_rest
     #: trigger and the blackout read this, not the house mode

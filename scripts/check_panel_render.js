@@ -1706,6 +1706,23 @@ console.log("PANEL RENDER OK: the sources card names sky and brightness apart");
 }
 console.log("PANEL RENDER OK: passages may go unwatched");
 
+// the dirt witnesses (D-2026-174): the announcement card also carries
+// the room's carpet and pet-corner flags
+{
+  const texts = [];
+  const walk = (x) => {
+    texts.push(x.textContent || "");
+    (x.children || []).forEach(walk);
+  };
+  walk(view._announceBody({ carpet: true }));
+  const joined = texts.join("|");
+  if (!joined.includes("Carpeted room") || !joined.includes("Pet")) {
+    console.error("FAIL: the dirt witnesses are missing from the card");
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: the room names its dirt witnesses");
+
 paletteDrill().then(
   () => {
     console.log(

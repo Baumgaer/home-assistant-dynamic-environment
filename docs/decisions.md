@@ -5876,3 +5876,43 @@ all the robot waits for any sleeper — conservative by intent; drawing
 the doors is how a household earns its evening runs back. Tests:
 open doors block, an unwatched doorway blocks, a shut contact frees;
 the unmapped house halts and the wake band's end frees it.
+
+## D-2026-174 · The dirt sensor decides
+
+**Context.** A calendar event had meant "clean now" — the robot rode
+on the hour of an event even into rooms nobody had walked through
+since it was last swept. The household's correction: an event orders
+a clean *if the room is dirty*. And when nobody is home at all
+(holiday), the robot should ride less, yet the house must not go to
+ruin. The Roborock map was examined as a dirt source (D-2026-172
+discussion): its room segments are exposed to Home Assistant, carpet
+markings and the pet's corners are not — nothing to build on.
+
+**Decision.** Every room carries a dirt reading, 0–100, from two
+witnesses; the dirtier one rules. **Use** banks the occupied minutes
+since the last honest clean (deposited when the room empties, live on
+top) and weighs them by what the room is — transit weighs three,
+mixed two, inhabited one — and by two room flags the household knows
+best: *carpet* (×1.5) and *pet corner* (×2). **Dust** is the plain
+clock since the last honest clean, full marks at ``dirt_dust_days``
+(default 7, off at 0). The scheduler's threshold is ``dirt_min``
+(default 50): a booked room below it is silently skipped — no
+attempt, no day mark, no news; the witnesses keep counting and a
+later tick inside the same event may still send the robot. The dust
+clock alone is enough — that is the holiday case. An honest clean
+settles the dirt of every room the journey carried. Two riders on
+top: the queue runs **dirt-first** (inside a ten-point tie band the
+nearer room travels first — D-2026-170's workflow efficiency), and a
+room whose own event starts within ``early_clean_lead`` (default 3 h,
+0 = never) may *ride* a journey the booked rooms begin anyway — it
+never begins one (D-2026-174).
+
+**Consequences.** Dirt shows as `sensor.<area>_dirt` — the robot
+explains itself in a dashboard instead of messaging; the room facts
+carry `area.dirt` for rules. The learned store gained
+`dirt_occ_min`/`dirt_clean_at`; the deposit writes once per emptying
+edge, not per tick. The scheduler's day logic (D-2026-172) keeps its
+shape: debt exists only while the room is dirty, an unswept-but-clean
+day settles by itself. Tests: the spared room and the holiday dust,
+dirt-first journey order, the rider that joins but never departs
+alone, and the carpet-and-pet weight that turns 25 % into 75 %.

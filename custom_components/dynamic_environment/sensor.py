@@ -50,6 +50,7 @@ async def async_setup_entry(
                 AwayForSensor(coord, area_id),
                 AwayInSensor(coord, area_id),
                 ReheatRateSensor(coord, area_id),
+                DirtSensor(coord, area_id),
                 LastCleanSensor(coord, area_id),
                 NextAttemptSensor(coord, area_id),
                 CleaningStateSensor(coord, area_id),
@@ -359,6 +360,35 @@ def _tasks(coord: DynamicEnvironmentCoordinator):
 
     controller = next((c for c in coord.controllers if c.domain == DOMAIN_TASKS), None)
     return controller if isinstance(controller, TasksController) else None
+
+
+class DirtSensor(DEEntityBase, SensorEntity):
+    """How dirty this room is right now, 0-100 % (D-2026-174).
+
+    The dirtier of the two witnesses — weighed use and plain dust —
+    made visible: a dashboard can see *why* the robot spared the
+    kitchen today (nobody walked) and why it will ride anyway once
+    the dust clock fills (holiday). The scheduler's own threshold
+    decides the cleaning; this sensor only explains it."""
+
+    _attr_native_unit_of_measurement = "%"
+    _attr_icon = "mdi:blur"
+
+    def __init__(self, coord: DynamicEnvironmentCoordinator, area_id: str) -> None:
+        super().__init__(
+            coord,
+            f"{area_id}:dirt",
+            "dirt",
+            area_id,
+            "dirt",
+            area_id=area_id,
+        )
+        self._area_id = area_id
+
+    @property
+    def native_value(self) -> int:
+        rt = self.coord.areas.get(self._area_id)
+        return rt.dirt if rt is not None else 0
 
 
 class LastCleanSensor(DEEntityBase, SensorEntity):

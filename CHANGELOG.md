@@ -6,6 +6,19 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 ## Unreleased
 
 ### Added
+- **The robot now cleans when rooms are dirty, not when the clock
+  says so.** Each room reads its dirt 0–100 %: how much it has been
+  used since the last clean — hallways weigh heavier, and the new
+  *carpeted* and *pet's corner* room flags weigh it up further — and
+  a plain dust clock that fills even with nobody home. A booked room
+  that is not dirty is silently spared: no attempt, no mark, no
+  message, and it stays schedulable the same day as dirt gathers.
+  On holiday the robot rides less, never more, yet the house still
+  gets its weekly dust clean. Journeys run dirt-first (nearer rooms
+  break ties), and a room whose own event starts within the new
+  *Early Clean Lead* (default 3 h) rides along with a journey the
+  robot begins anyway — it never begins one. Watch it think:
+  `sensor.<room>_dirt` (D-2026-174).
 - **The robot now waits for sleepers it can be heard from.** Cleaning
   no longer starts while a sleeping, wake-held or just-tucked-in room
   reaches the target acoustically: through unwatched passages, through

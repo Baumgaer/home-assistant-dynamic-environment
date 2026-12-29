@@ -130,6 +130,15 @@
       "bound_max_runtime": {
         "name": "Max. Laufzeit"
       },
+      "bound_dirt_dust_days": {
+        "name": "Staub-Tage"
+      },
+      "bound_dirt_min": {
+        "name": "Schmutzschwelle"
+      },
+      "bound_early_clean_lead": {
+        "name": "Vorhol-Fenster"
+      },
       "bound_ducking_level": {
         "name": "Benachrichtigungs-Ducking"
       },
@@ -252,6 +261,9 @@
       },
       "reheat_rate": {
         "name": "Aufheizrate"
+      },
+      "dirt": {
+        "name": "Schmutzgrad"
       },
       "last_clean": {
         "name": "Letzte Reinigung"
@@ -452,6 +464,9 @@
     "blocked_message": "Ansage bei Unerreichbarkeit",
     "blocked_message_help": "Benachrichtigung, wenn der Roboter einen Raum nicht erreichen kann, weil der Weg versperrt ist – bei geplanten ebenso wie bei per Hand eingereihten Räumen. Die Meldung erfolgt einmal pro Wartephase mit Dringlichkeit „Warnung“; {room} wird durch den Raumnamen ersetzt. Fehlgeschlagene Versuche und Aufgabe werden nie angekündigt.",
     "blocked_message_ph": "Der Roboter kommt nicht in {room} – bitte Weg öffnen",
+    "carpet": "Teppich im Raum",
+    "pet_area": "Tierecke (Körbchen oder Futterplatz)",
+    "dirt_witness_help": "Was diesen Raum schmutzig macht: wie sehr er genutzt wird — Flure wiegen schwerer als Wohnzimmer — und ob Teppich oder Tierecke mehr Staub sammeln. Zuletzt ruft auch der Staub allein den Roboter, selbst im Urlaub; ein Raum, der ruhig bleibt, bleibt verschont.",
     "prep_lead": "Vorlauf (min)",
     "prep_lead_help": "Minuten zwischen Ankündigung und Start der Reinigung – Zeit, um den Boden freizuräumen. 0 startet direkt nach der Ankündigung.",
     "floor_no_rooms": "Dieser Etage sind noch keine Räume zugewiesen. Räume können in Home Assistant der Etage zugewiesen werden.",

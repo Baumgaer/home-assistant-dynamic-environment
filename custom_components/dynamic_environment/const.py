@@ -203,6 +203,11 @@ CONF_PREP_URGENCY: Final = "prep_urgency"
 CONF_PREP_LEAD_MIN: Final = "prep_lead_min"
 # the room's ask when the robot cannot get in (D-2026-95)
 CONF_BLOCKED_MESSAGE: Final = "blocked_message"
+# the room's dirt witnesses (D-2026-174): a carpeted room and a room
+# with the pet's bed or feeding corner gather dirt faster than traffic
+# alone would explain
+CONF_CARPET: Final = "carpet"
+CONF_PET_AREA: Final = "pet_area"
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -621,6 +626,15 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         ),
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
+        # dirt-first cleaning (D-2026-174): the dust clock that says
+        # "dusty again" with nobody home (0 switches it off and leaves
+        # the cleaning to pure use), the dirt level a booking must
+        # reach before the robot is worth sending, and how far a room
+        # may be cleaned ahead of its own event when the robot rides
+        # past anyway (0 = never ahead)
+        BoundSpec("dirt_dust_days", DOMAIN_TASKS, 7, 0, 60, unit="d"),
+        BoundSpec("dirt_min", DOMAIN_TASKS, 50, 0, 100, unit="%"),
+        BoundSpec("early_clean_lead", DOMAIN_TASKS, 3, 0, 12, unit="h"),
         # -- notifications --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_NOTIFICATIONS, 25, 0, 100, unit="%"),
         BoundSpec("notify_volume_max_pct", DOMAIN_NOTIFICATIONS, 60, 0, 100, unit="%"),
@@ -682,6 +696,26 @@ NOISE_BY_KIND: Final[dict[str, str]] = {
     "heating": NOISE_QUIET,
     "shading": NOISE_LOUD,
 }
+
+# Dirt-first cleaning (D-2026-174): a booking is an order to clean
+# *if the room is dirty* — two witnesses answer that, use and dust,
+# and the dirtier one rules. Use counts occupied minutes weighted by
+# what the room is (a hallway carries the whole house's dust on its
+# way through, a bedroom mostly its sleeper's night) and by what
+# lives and lies in it (carpet, the pet's corner); dust is the plain
+# calendar that quietly fills up while nobody is home. A room at
+# peace stays at peace — the robot does not fetch air.
+DIRT_USAGE_HOURS: Final = 8.0
+DIRT_CLASS_WEIGHT: Final[dict[str, float]] = {
+    CLASS_INHABITED: 1.0,
+    CLASS_MIXED: 2.0,
+    CLASS_TRANSIT: 3.0,
+}
+DIRT_CARPET_FACTOR: Final = 1.5
+DIRT_PET_FACTOR: Final = 2.0
+#: dirt points that count as even — inside the band, the shorter way
+#: decides the order of the journey (workflow efficiency, D-2026-170)
+DIRT_TIE_BAND: Final = 10
 
 # Winter sun economy (D-2026-158): a heated room is paid by the sun in
 # winter and robbed by it in summer — the shading path answers to the
@@ -831,6 +865,8 @@ FACT_AREA_DERIVED: Final = "derived_mode"
 FACT_AREA_CLASS: Final = "class"
 FACT_AREA_OCCUPIED: Final = "occupied"
 FACT_AREA_OCCUPIED_FOR: Final = "occupied_for_min"
+#: how dirty the room is right now, 0-100 (D-2026-174)
+FACT_AREA_DIRT: Final = "dirt"
 FACT_AREA_LUX: Final = "lux"
 FACT_AREA_TEMP: Final = "temperature"
 FACT_AREA_PRESET: Final = "preset"

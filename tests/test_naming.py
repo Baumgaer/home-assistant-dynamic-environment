@@ -34,6 +34,7 @@ EXPECTED_KEYS = {
         "away_in",
         "reheat_rate",
         "cleaner_plan",
+        "dirt",
     },
     "binary_sensor": {"occupied", "consideration", "override"},
 }

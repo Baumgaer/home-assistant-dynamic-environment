@@ -36,6 +36,10 @@ from .const import (
     BOUNDS,
     CLASS_INHABITED,
     CLASS_TRANSIT,
+    DIRT_CARPET_FACTOR,
+    DIRT_CLASS_WEIGHT,
+    DIRT_PET_FACTOR,
+    DIRT_USAGE_HOURS,
     DOMAIN,
     DOMAIN_HEATING,
     DOMAIN_LIGHTING,
@@ -46,6 +50,7 @@ from .const import (
     FACT_AREA_CLASS,
     FACT_AREA_CONSIDERATION,
     FACT_AREA_DERIVED,
+    FACT_AREA_DIRT,
     FACT_AREA_LUX,
     FACT_AREA_MODE,
     FACT_AREA_OCCUPIED,
@@ -1391,6 +1396,16 @@ class DynamicEnvironmentCoordinator:
         presence_known = bool(on_values) or zone_seen
         rt.presence_known = presence_known
         occupied = any(on_values) or any(zone_values.values())
+        # the dirt witness banks the room's use the moment it empties
+        # (D-2026-174): the episode just measured joins the persisted
+        # total, and live presence counts on top of it every tick
+        if rt.occupied and not occupied:
+            span = (now - self._flip_times.get(rt.area_id, now)).total_seconds() / 60
+            area = self.config.areas.get(rt.area_id)
+            if span > 0 and area is not None:
+                total = area.learned.get("dirt_occ_min", 0.0) + span
+                area.learned["dirt_occ_min"] = total
+                self.note_learned(rt.area_id, "dirt_occ_min", total)
         last_flip = self._flip_times.get(rt.area_id)
         if (
             occupied != rt.occupied
@@ -1446,6 +1461,9 @@ class DynamicEnvironmentCoordinator:
         rt.away_min = (
             duration if presence_known and not occupied else None  # D-2026-128
         )
+        # the room's dirt, recomputed every tick (D-2026-174) — use and
+        # dust, the dirtier one rules; see ``_dirt_percent``
+        rt.dirt = self._dirt_percent(rt.area_id, rt.presence_min or 0.0, now)
 
         lux_raw = [
             _state_float(st.get(e).state if st.get(e) else None)
@@ -2284,6 +2302,51 @@ class DynamicEnvironmentCoordinator:
     def bound(self, area_id: str, name: str) -> float:
         return self.config.bound(area_id, name)
 
+    def _dirt_percent(self, area_id: str, live_min: float, now: datetime) -> int:
+        """How dirty this room is right now, 0-100 (D-2026-174).
+
+        Two witnesses, the dirtier one rules:
+        *use* — the minutes lived in since the last clean (banked
+        episodes plus the live span), weighed by what the room is and
+        who lives in it: a hallway hauls the whole house's traffic, a
+        carpet holds on, the pet's corner sheds;
+        *dust* — the plain clock since the last clean, full marks at
+        ``dirt_dust_days``, off at 0 days. It is what still fills an
+        unvisited room: on holiday the robot rides less, never more,
+        and the house still does not go to ruin. A room never cleaned
+        honestly starts at full dust — nobody proved it clean.
+        """
+        area = self.config.areas.get(area_id)
+        if area is None:
+            return 0
+        weight = DIRT_CLASS_WEIGHT.get(area.area_class, 1.0)
+        if area.carpet:
+            weight *= DIRT_CARPET_FACTOR
+        if area.pet_area:
+            weight *= DIRT_PET_FACTOR
+        occ_min = area.learned.get("dirt_occ_min", 0.0) + live_min
+        use = occ_min * weight * 100 / (DIRT_USAGE_HOURS * 60)
+        last = area.learned.get("dirt_clean_at")
+        dust_days = self.bound(area_id, "dirt_dust_days")
+        if not last:
+            dust = 100.0
+        elif dust_days <= 0:
+            dust = 0.0
+        else:
+            dust = (now.timestamp() - last) / 86400 * 100 / dust_days
+        return int(min(100, max(0.0, max(use, dust))))
+
+    def settle_dirt(self, area_id: str, when: datetime) -> None:
+        """An honest clean settles the room's dirt (D-2026-174): the
+        dust clock starts anew and the use it weighed is swept away."""
+        area = self.config.areas.get(area_id)
+        if area is None:
+            return
+        area.learned["dirt_occ_min"] = 0.0
+        area.learned["dirt_clean_at"] = when.timestamp()
+        self.note_learned(area_id, "dirt_occ_min", 0.0)
+        self.note_learned(area_id, "dirt_clean_at", when.timestamp())
+
     def cover_from_open(self, cover: str) -> bool:
         """Does this device count position from the open end (0 % = open)?
 
@@ -2358,6 +2421,7 @@ class DynamicEnvironmentCoordinator:
             f"{FACT_AREA_PREFIX}{FACT_AREA_CLASS}": area.area_class,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OCCUPIED}": rt.occupied,
             f"{FACT_AREA_PREFIX}{FACT_AREA_OCCUPIED_FOR}": rt.presence_min,
+            f"{FACT_AREA_PREFIX}{FACT_AREA_DIRT}": rt.dirt,
             f"{FACT_AREA_PREFIX}{FACT_AREA_LUX}": rt.lux,
             f"{FACT_AREA_PREFIX}{FACT_AREA_TEMP}": rt.temperature,
             f"{FACT_AREA_PREFIX}{FACT_AREA_PRESET}": rt.preset_current,
@@ -2421,6 +2485,7 @@ class DynamicEnvironmentCoordinator:
             people_in_room=rt.people_in_room,
             consideration=rt.consideration,
             sleeping=rt.sleeping,
+            dirt=rt.dirt,
             # the room's own night rest (D-2026-111): Sleep in the
             # room's effective mode and no night gate of the room
             # deferring it - whoever lies in bed with music running

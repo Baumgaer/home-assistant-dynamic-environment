@@ -28,6 +28,14 @@ One house-wide scheduler, single lane (only one run at a time):
   the window's end — until the day's night rest begins. Night rest
   itself never sees an autonomous dispatch (a hand always may). An
   unservable day ends quietly: in the diagnostics, never as news.
+- The day's order is **conditional on dirt** (D-2026-174): a room goes
+  out only while its dirt reads dirty — weighed use (traffic class,
+  carpet, the pet's corner) or the plain dust clock that fills even
+  with nobody home. A room at peace waits without attempt, mark or
+  news; the witnesses keep counting. The queue runs dirt-first —
+  inside one tie band the nearer room travels first — and a room
+  whose own event starts within ``early_clean_lead`` may ride along
+  with a journey the booked rooms begin anyway, never begin one.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - Before every scheduled or retried attempt a room that has a
   ``prep_message`` set opens a preparation window (D-2026-94): the
@@ -179,6 +187,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from ..const import (
+    DIRT_TIE_BAND,
     DOMAIN_TASKS,
     MODE_MANUAL,
     ROLE_CLEANER,
@@ -272,6 +281,10 @@ class TasksController(DomainController):
         #: order, so a queue becomes one journey instead of one dock
         #: chore per room
         self._ready_now: list[tuple[datetime, str, int]] = []
+        #: the room the robot was last sent to (D-2026-174) — the near
+        #: or far of the next candidates is measured from where it is,
+        #: not from a dock position DE cannot know
+        self._last_room: str | None = None
 
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
@@ -443,9 +456,19 @@ class TasksController(DomainController):
             )
 
     async def _next_area(self, view: HouseView) -> tuple[str, int] | None:
-        """The next area to send the robot to, and which attempt it is."""
+        """The next area to send the robot to, and which attempt it is.
+
+        Order of the queue (D-2026-174): the hand first, in the order
+        it sent; then owed retries by their due time; then the booked
+        rooms dirt-first — the dirtiest band leads, inside a band the
+        nearer room travels first, and the older clean breaks the
+        last tie. A room whose event has not opened yet but starts
+        within ``early_clean_lead`` may *ride* a journey the booked
+        rooms begin anyway (D-2026-174); it never begins one alone.
+        """
         now = view.now
-        ready: list[tuple[datetime, str, int]] = []
+        ready: list[tuple[tuple, str, int]] = []
+        riders: list[tuple[tuple, str, int]] = []
         self._ready_now = []
         for area_id, rt in self.coord.areas.items():
             if not self.coord.config.areas[area_id].domain_enabled(self.domain):
@@ -464,10 +487,12 @@ class TasksController(DomainController):
                 # the event is the day's order (D-2026-172) — record it
                 # while it shows, so the day remembers past its closing
                 self._book_today(area_id, now)
+            dirty = rt.dirt >= self.coord.bound(area_id, "dirt_min")
             debt = (
                 bool(calendars)
                 and not booked
                 and not forced
+                and dirty  # a clean day owes nothing (D-2026-174)
                 and self._booked_today(area_id, now)
                 and not self._day_settled(area_id, now)
             )
@@ -504,11 +529,42 @@ class TasksController(DomainController):
                 self._give_up(area_id, "the booking window ended")
                 continue
             if calendars and not forced and not hand and not booked and not debt:
-                # the booking passed, and the day never held this room —
+                # the booking passed — or has not opened yet
+                if (
+                    dirty
+                    and not view.night_rest  # the night rides nobody (D-2026-172)
+                    and self._reachable(area_id)
+                    and self._event_within_lead(calendars, area_id, now)
+                ):
+                    # the room's own event is near and a journey may
+                    # happen anyway (D-2026-174): this room rides along,
+                    # it never sends the robot out on its own — only
+                    # the event, the debt or the hand may do that
+                    self.note(
+                        area_id,
+                        "event soon and the robot rides past — joining the "
+                        "journey (D-2026-174)",
+                    )
+                    riders.append(
+                        (
+                            (3, -(rt.dirt // DIRT_TIE_BAND), self._way_rank(area_id)),
+                            area_id,
+                            1,
+                        )
+                    )
+                    continue
                 # the waiting episode ends quietly, so the next booking
                 # may ask again (D-2026-95)
                 self._end_waiting(area_id)
                 self.note(area_id, "calendar shows no cleaning event now — waiting")
+                continue
+            if not dirty and not forced and not owed:
+                # the event orders a clean *if the room is dirty*
+                # (D-2026-174): use and dust both quiet, the robot
+                # stays — no attempt, no mark, no news; the witnesses
+                # keep counting and a later tick inside the same
+                # event may still send it
+                self.note(area_id, "not dirty yet — the day waits (D-2026-174)")
                 continue
             if debt:
                 self.note(
@@ -560,17 +616,62 @@ class TasksController(DomainController):
             if forced:
                 # hand-sent rooms take the lane first, in the order
                 # they were sent (D-2026-96)
-                rank = (0, list(self._forced).index(area_id))
+                rank: tuple = (0, list(self._forced).index(area_id))
             else:
-                rank = (1, datetime.min if zuletzt is None else zuletzt)
+                # dirt leads (D-2026-174): the dirtiest band travels
+                # first; inside one band the nearer room comes first
+                # (workflow efficiency needs no permission, D-2026-170)
+                # and the older clean breaks the last tie
+                rank = (
+                    2,
+                    -(rt.dirt // DIRT_TIE_BAND),
+                    self._way_rank(area_id),
+                    datetime.min if zuletzt is None else zuletzt,
+                )
             ready.append((rank, area_id, attempt))
+        # the dispatch reads this list to ride queued siblings along with
+        # the order (D-2026-159) — riders (D-2026-174) only join a
+        # journey that happens anyway, they never begin one
+        self._ready_now = sorted(ready + riders)
         if not ready:
             return None
-        # the dispatch reads this list to ride queued siblings along with
-        # the order (D-2026-159) — the whole ready set, ranked
-        self._ready_now = sorted(ready)
         _, area_id, attempt = min(ready)
         return area_id, attempt
+
+    def _event_within_lead(self, calendars: list[str], area_id: str, now) -> bool:
+        """Is the room's own event close enough to pick up on the way?
+
+        D-2026-174: a calendar at rest carries its next start — when
+        that lies within the room's ``early_clean_lead`` hours, a
+        journey the booked rooms begin anyway may sweep this room
+        along. With the lead at 0 nothing is ever picked up early.
+        """
+        lead = self.coord.bound(area_id, "early_clean_lead")
+        if lead <= 0:
+            return False
+        states = self.coord.hass.states
+        for entity in calendars:
+            state = states.get(entity)
+            if state is None or state.state != "off":
+                continue  # only a resting calendar names its next event
+            start = state.attributes.get("start_time")
+            if not isinstance(start, datetime):
+                continue
+            if timedelta(0) < start - now <= timedelta(hours=lead):
+                return True
+        return False
+
+    def _way_rank(self, area_id: str) -> int:
+        """The graph's steps from the room the robot last drove to
+        (D-2026-174 tie-break) — no passages drawn means no distance
+        signal, no known path counts as the far end."""
+        if self._last_room is None or self._last_room == area_id:
+            return 0
+        graph = self.coord.graph()
+        if not graph.edges:
+            return 0
+        steps = graph.path_length(self._last_room, area_id)
+        return 99 if steps is None else steps
 
     def _calendar_open(self, calendars: list[str]) -> bool:
         """True while one of the area's own calendars shows an event.
@@ -952,6 +1053,9 @@ class TasksController(DomainController):
             # so this only moves the mark across restarts, not its meaning.
             for target in target_areas:
                 self._mark_day(target, now)
+            # the journey's last stop is where the next route starts
+            # from (D-2026-174)
+            self._last_room = batch[-1]
 
     def _batch_peers(self, cleaner: str, area_id: str) -> list[str]:
         """The ready rooms that ride this room's order (D-2026-159).
@@ -1154,6 +1258,11 @@ class TasksController(DomainController):
                 self._attempt_failed(area_id, run.get("attempt", 1), now, why)
         elif run:
             self._clear_cycle(area_id)
+            # what was honestly swept is clean now (D-2026-174): the
+            # dust clock starts anew and the use it weighed is gone —
+            # for every room the journey carried, not just this one
+            for target in mark:
+                self.coord.settle_dirt(target, now)
         # the real world moved on (dock, manual stop): the next run must
         # not be swallowed by the issue dedup cache (D-2026-13)
         if cleaner:
