@@ -64,6 +64,17 @@ scripts/run_test_instance.sh      # HA on :8123, mock-house + demo backends
 scripts/run_test_instance.sh clean
 ```
 
+## Releases
+
+**Releases run themselves.** Push Conventional Commits (`feat:`,
+`fix:` …) to `main` — the version bot reads the commits since the last
+release, stamps `manifest.json`, tags `v<version>` and publishes the
+GitHub Release with the HACS-ready zip. So: never bump the version by
+hand and never tag manually; the bot owns that. A tag that already
+exists (hotfix, repair) goes through the manual
+`.github/workflows/release.yml` workflow (`workflow_dispatch`, tag as
+input).
+
 ## Design changes
 
 Significant architecture changes must be reflected in `docs/PLAN.md` and
