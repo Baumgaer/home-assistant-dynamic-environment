@@ -20,9 +20,9 @@ don't know each other.
 
 </div>
 
-> 🧪 **Beta.** Every feature is implemented, field-tested in a real
-> house and covered by 364 tests plus an end-to-end smoke test — the
-> feedback round before 1.0 has started. Breaking changes stay
+> [!WARNING] 🧪 Beta — the feedback round before 1.0
+> Every feature is implemented, field-tested in a real house and covered
+> by 364 tests plus an end-to-end smoke test. Breaking changes stay
 > possible until 1.0, but the config format has a migration path and the
 > [decision log](docs/decisions.md) explains every change.
 
@@ -420,7 +420,8 @@ reloaded by the `reload` service.
 
 ## Install and setup
 
-**Home Assistant 2026.10+** is required.
+> [!IMPORTANT]
+> **Home Assistant 2026.10+** is required.
 
 ### HACS
 
@@ -436,11 +437,14 @@ Copy `custom_components/dynamic_environment/` into your `config/`'s
 ### Add it — that's the whole setup
 
 Settings → Devices & Services → Add integration → **Dynamic Environment**
-→ confirm the one step. There is no wizard: adding the integration
-creates an empty, harmless house and every HA area is a managed room
-from the first tick. Open the **Dynamic Environment** panel from the
-sidebar and switch on what you want — devices are discovered, help texts
-explain every field, and *Save configuration* applies instantly.
+→ confirm the one step — that's it. Open the **Dynamic Environment**
+panel from the sidebar and switch on what you want — devices are
+discovered, help texts explain every field, and *Save configuration*
+applies instantly.
+
+> [!TIP]
+> There is no wizard: adding the integration creates an empty, harmless
+> house, and every HA area is a managed room from the first tick.
 
 ![One confirmation](docs/images/setup-confirm.png)
 
@@ -448,7 +452,7 @@ explain every field, and *Save configuration* applies instantly.
 
 - **`sensor.dynamic_environment_house_diagnostics`** — the whole house
   in one entity: state shows sun and sky, attributes carry the mode and
-  its source, per-room Soll states, holds and world facts.
+  its source, per-room target states, holds and world facts.
 - **`sensor.dynamic_environment_<room>_diagnostics`** — one room's
   decided states next to the raw facts that produced them.
 - **`select` / `number` / `switch` entities** are live controls, not
@@ -458,9 +462,11 @@ explain every field, and *Save configuration* applies instantly.
 - **Config-entry diagnostics** (Settings → Devices & Services → ⋮ →
   Download diagnostics) dump config, rulesets and runtime for bug
   reports.
-- The editor shows the current state in its status line; *Save
-  configuration* reloads the entry, so a moment of `unavailable`
-  entities right after saving is by design.
+- The editor shows the current state in its status line.
+
+> [!NOTE]
+> *Save configuration* reloads the entry — a moment of `unavailable`
+> entities right after saving is by design.
 
 ## Development
 

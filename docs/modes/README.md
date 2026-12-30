@@ -70,9 +70,10 @@ the *strongest* mode demanded by the inhabited rooms they connect —
 derivation. `mixed` rooms (kitchen, bathroom) promote to full living
 space after ~10 min of use and fall back after ~15 min of quiet.
 
-Note: `Morning`, `Focus`, `Film`, `Ambience` and `Party` are **not
-offered on the house select** — they are reachable through time
-profiles and per-room selects.
+> [!NOTE]
+> `Morning`, `Focus`, `Film`, `Ambience` and `Party` are **not offered
+> on the house select** — they are reachable through time profiles and
+> per-room selects.
 
 ## Holds: when you touch something yourself
 
