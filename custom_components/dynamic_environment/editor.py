@@ -829,7 +829,7 @@ class ConfigView(_EditorView):
         from homeassistant.helpers import device_registry as dev_reg_mod
         from homeassistant.helpers import entity_registry as ent_reg_mod
 
-        from .coordinator import _AUTO_DOMAINS
+        from .auto_discovery import AUTO_DOMAINS
 
         ent_reg = ent_reg_mod.async_get(hass)
         dev_reg = dev_reg_mod.async_get(hass)
@@ -860,7 +860,7 @@ class ConfigView(_EditorView):
             if entity_id in owned:
                 continue  # a group this house made is no device to wire
             domain = entity_id.split(".", 1)[0]
-            if domain not in _AUTO_DOMAINS or ".dynamic_environment_" in entity_id:
+            if domain not in AUTO_DOMAINS or ".dynamic_environment_" in entity_id:
                 continue
             area_id = entry.area_id
             if area_id is None and entry.device_id:
