@@ -39,9 +39,12 @@ lift is the last opening of the night rhythm.
 drops the house into `Away`. Lights stay dark even when the cat reports
 motion, heating steps down to the deep setback (comfort −5 °C) while
 the pre-heat learning already computes when to start warming for the
-usual return — ramp, plus a 20-minute safety buffer. Cleaning runs only
-on days booked by the cleaning calendar, once per room, and only while
-the room — and the passages to it — read free of people. The robot asks
+usual return — ramp, plus a 20-minute safety buffer. Cleaning runs inside
+the windows the cleaning calendar books, once per room, and only while
+the room — and the passages to it — read free of people. Dust itself is
+an order: a room whose dust clock has outlived its dust days asks for a
+pass in the floor's next open window even when nobody has lived in it
+for three weeks (D-2026-176) — holiday never means ruin. The robot asks
 first, in the room's own words if it has any, and an attempt that never
 got cleaning — robot stuck — retries after the floor's delay until the
 booking's attempts are used up. And when the robot comes home it gets

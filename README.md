@@ -78,8 +78,9 @@ follows or states its own will. All thirteen, one file each:
 **🤖 It cleans when rooms are dirty, not when the clock says so.** The
 robot runs on booked days, asks the rooms first in their own words,
 waits for every sleeper it can be heard from, and retries when it got
-stuck. Queue, pause and resume runs from the dashboard.
-[A day of it](docs/A-DAY.md)
+stuck. Queue, pause and resume runs from the dashboard. And on holiday,
+when nobody uses a room at all, a week of plain dust orders the pass
+itself. [A day of it](docs/A-DAY.md)
 
 **🔕 It knows when to shut up.** The night rest silences speakers,
 announcements duck the music and restore it, an hourly budget keeps the

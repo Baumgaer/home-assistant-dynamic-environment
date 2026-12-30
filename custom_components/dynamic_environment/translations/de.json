@@ -1069,7 +1069,7 @@
       },
       "dirt_dust_days": {
         "label": "Staub-Tage",
-        "help": "Tage, bis ein Raum wieder als staubig gilt, auch wenn ihn niemand genutzt hat – der Urlaubszeuge. 0 schaltet den Staub-Zähler aus und überlässt die Reinigung der reinen Nutzung."
+        "help": "Tage, bis ein Raum wieder als staubig gilt, auch wenn ihn niemand genutzt hat – der Urlaubszeuge: Über die volle Spanne bestellt der Staub die Reinigung selbstständig ins nächste offene Fenster der Etage. 0 schaltet den Staub-Zähler aus und überlässt die Reinigung der reinen Nutzung."
       },
       "dirt_min": {
         "label": "Schmutzschwelle",

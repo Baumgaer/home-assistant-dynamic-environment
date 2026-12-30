@@ -371,6 +371,7 @@ class DynamicEnvironmentCoordinator:
 
     async def async_setup(self) -> None:
         self._materialize_areas()
+        self._seed_dust_clocks()
         self._rebuild_runtime()
         await self._restore_manual()
         await self._restore_latches()
@@ -2346,6 +2347,48 @@ class DynamicEnvironmentCoordinator:
         area.learned["dirt_clean_at"] = when.timestamp()
         self.note_learned(area_id, "dirt_occ_min", 0.0)
         self.note_learned(area_id, "dirt_clean_at", when.timestamp())
+
+    def dust_due(self, area_id: str, now: datetime) -> bool:
+        """Has this room's *dust* witness run past its full span (D-2026-176)?
+
+        The plain clock alone — not the use witness: a room nobody
+        touched since its last honest clean still gathers dust, and
+        that alone orders a pass into the floor's next open window —
+        the holiday witness the ``dirt_dust_days`` bound promises. A
+        room nobody has ever proved clean is due from the first day.
+        With ``dirt_dust_days`` at 0 the clock is switched off and dust
+        never orders anything.
+        """
+        area = self.config.areas.get(area_id)
+        if area is None:
+            return False
+        dust_days = self.bound(area_id, "dirt_dust_days")
+        if dust_days <= 0:
+            return False
+        last = area.learned.get("dirt_clean_at")
+        if not last:
+            return True
+        return (now.timestamp() - float(last)) / 86400 >= dust_days
+
+    def _seed_dust_clocks(self) -> None:
+        """Update-time grace for a clock that arrives knowing nothing.
+
+        A room with no ``dirt_clean_at`` reads as fully dusty (D-2026-174)
+        — true, and on the day the dust witness ships it would also
+        flood the robot: every booked room would look overdue at once.
+        So a room the robot was sent to before gets that dispatch as
+        its starting point (D-2026-176): it does not prove the clean,
+        it only says the robot was there recently, and the first honest
+        settle replaces it. A room the robot has never seen keeps full
+        dust — nobody has ever cleaned it.
+        """
+        for area_id, area in self.config.live_areas().items():
+            if area.learned.get("dirt_clean_at"):
+                continue
+            last = area.learned.get("vacuum_end")
+            if last:
+                area.learned["dirt_clean_at"] = float(last)
+                self.note_learned(area_id, "dirt_clean_at", float(last))
 
     def cover_from_open(self, cover: str) -> bool:
         """Does this device count position from the open end (0 % = open)?

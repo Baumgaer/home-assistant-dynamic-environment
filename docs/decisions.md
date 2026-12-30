@@ -5966,5 +5966,42 @@ got a rank. And a pinned head must stay paint-opaque against everything
 sliding beneath it: the hover tint lies as a gradient over the card
 colour, and a switched-off card dims its head's content instead of the
 head itself — translucent heads read as overlapping cards. Dropdowns
-(z-index 60) and dialogs keep painting above the heads. The panel pin
+(z-index 60) and dialogs keep painting above the heads.
+
+## D-2026-176 · Overdue dust gives the order
+
+**Context.** D-2026-174 made dirt the gate, but the gate only ever
+asked *booked* rooms: without an open calendar event no order existed,
+and the holiday witness the dust clock promised never triggered
+anything on its own — during a long trip an unbooked room is never
+used, and dust alone could not get the robot out. The live house
+showed the other face of the same clock on update day: a room without
+a proven clean reads as fully dusty, so every room looks overdue at
+once and every open window floods the robot.
+
+**Decision.** A room's plain dust clock, run past its full
+``dirt_dust_days`` span, orders a pass itself. The household's plan
+stays the permission: the order lands while *some* booking on the
+room's floor shows an open window (its own or a neighbour's) — with no
+window anywhere the dust waits, it never invents a minute. On a day
+the floor already sent its robot out the dusty room rides the next
+journey instead of beginning a second one; one journey a day stays the
+robot's. Night rest, the room's own one-pass-a-day mark and a blocked
+way outrank the dust as they outrank the calendar. A room without any
+calendar can now be swept too — by dust alone. And because the witness
+that orders must also be able to rest, the first honest settle
+(D-2026-174) replaces the reading: on the integration's first day a
+room the robot was sent to before starts its clock at that dispatch —
+unproven, but recent; only a room the robot has never seen keeps full
+dust.
+
+**Consequences.** Every room on a floor with a regular window is
+cleaned at least about once per ``dirt_dust_days`` even in a three-week
+holiday, without a single calendar change. Dust-first ranking starts
+meaning something once cleans settle honestly — before, a house of
+unproven cleans was 100 % everywhere and every booking sent the robot.
+The scheduler still begins at most one journey per floor and day from
+bookings, and the dust only ever joins one; the wait verdicts name the
+missing window, so the diagnostics explain a resting robot. Seeding
+happens once at setup and never overwrites a stored clock. The panel pin
 asserts that a sticky level reaches the card head.

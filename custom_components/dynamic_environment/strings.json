@@ -1069,7 +1069,7 @@
       },
       "dirt_dust_days": {
         "label": "Dust days",
-        "help": "Days until the room counts as dusty again even if nobody used it — the holiday witness. 0 switches the dust clock off and leaves cleaning to plain use."
+        "help": "Days until the room counts as dusty again even if nobody used it — the holiday witness: past a full span the dust orders a pass into the floor's next open window by itself. 0 switches the dust clock off and leaves cleaning to plain use."
       },
       "dirt_min": {
         "label": "Dirt threshold",
