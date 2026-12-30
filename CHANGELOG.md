@@ -242,7 +242,10 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
   room head, a hand's width of air between the levels — and the air
   stays clean: every lower head wears an apron of plain background
   that closes the seam to the head above, so nothing flows through
-  the gaps any more. A leaving head
+  the gaps any more — and the apron reaches a little under the head
+  above, so the seam stays sealed even while a phone is scrolling,
+  when the pinned heads snap to the pixel grid on their own.
+  A leaving head
   now slides under the heads above instead of smearing over them, and
   the *Save changes* bar keeps its rank above every head that scrolls
   past. Pinned heads also stay solid under the cursor: the hover tint

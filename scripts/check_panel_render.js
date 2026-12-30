@@ -1830,6 +1830,25 @@ console.log("PANEL RENDER OK: the card heads pin their level");
 }
 console.log("PANEL RENDER OK: no phantom theme colours");
 
+// the apron sits flush on its own head (+1px = the head's top border,
+// absolute positioning measures the padding box) and tucks 2 px under
+// the senior — 1 px let a hairline of house through on phones, where
+// sticky layers snap to the device grid independently while scrolling
+{
+  const src = require("fs").readFileSync(
+    path.join(
+      __dirname,
+      "../custom_components/dynamic_environment/editor_panel/panel.js"
+    ),
+    "utf8"
+  );
+  if (!src.includes("bottom:calc(100% + 1px); height:10px")) {
+    console.error("FAIL: the sticky aprons lost their flush 2 px tuck");
+    process.exit(1);
+  }
+}
+console.log("PANEL RENDER OK: sticky aprons seal with a 2 px tuck");
+
 paletteDrill().then(
   () => {
     console.log(

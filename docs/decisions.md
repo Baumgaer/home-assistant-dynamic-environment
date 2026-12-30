@@ -5934,8 +5934,8 @@ Each level sticks a hand's width below the heads above it — rooms
 under the floor head, controllers under the room head — and even the
 topmost head keeps a hand's width under the panel header (56 + 8 px).
 Every band of air is sealed by the apron of the head below it; the
-offsets come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
-head per level, read whenever heads exist: every render and every card
+offsets come from the measured head heights (`--de-h1`/`--de-h2`, each
+card's own head height, read whenever heads exist: every render and every card
 that opens and builds its deeper heads), so no head box is
 hard-coded. Paint ranks descend with depth, so a head that unsticks at
 its card's end slides under the heads above instead of smearing over
@@ -5943,7 +5943,13 @@ them. The air between pinned heads would otherwise be a slit with the
 house flowing through it, so every junior level wears an apron of page
 background above its head that meets its senior's bottom edge; each
 card measures its own head (`--de-h1`/`--de-h2` on the card itself),
-so mixed senior heights — plain shelf, full floor — seal exactly too. The save bar keeps rank over the
+so mixed senior heights — plain shelf, full floor — seal exactly too.
+The apron (10 px) sits flush on its own head — the `+1px` offset in
+`bottom` compensates the head's top border, because absolute
+positioning measures from the padding box — and reaches 2 px under its
+senior: a 1 px tuck met the independent device-pixel snapping of the
+two sticky layers mid scroll and let a hairline of house through on
+phones, though desktop screenshots at rest looked sealed. The save bar keeps rank over the
 heads (`z-index`) — sticky elements paint above plain content. A head
 unsticks the moment its card ends, so the next card's head slides the
 old one away. Nothing else sticks — facts and dialogs stay free;

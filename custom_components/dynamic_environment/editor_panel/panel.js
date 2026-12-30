@@ -233,13 +233,17 @@ details[open] > summary .de-caret { transform:none; }
 /* the seam above a pinned head must not become a slit with the house
    flowing through it: every sticky head carries an apron of plain page
    background above itself, tall enough to reach whatever it sticks
-   under - its senior's bottom edge or the panel header (the +1px hides
-   behind them). At rest the apron is background colour on background
+   under - its senior's bottom edge or the panel header (the top 1 px
+   hides behind them). At rest the apron is background colour on background
    colour - invisible, and it only ever lies over the card's own top
-   margin (D-2026-175) */
+   margin. The +1px compensates the head's own top border (the
+   containing block is the padding box), so the apron ends flush with
+   the head's outer edge; its 2 px reach under the senior absorbs the
+   independent device-pixel snapping of the two sticky layers mid
+   scroll, which a 1 px tuck cannot on a phone (D-2026-175) */
 .de-sticky1::before, .de-sticky2::before, .de-sticky3::before {
   content:""; position:absolute; left:-1px; right:-1px;
-  bottom:calc(100% + 1px); height:9px;
+  bottom:calc(100% + 1px); height:10px;
   background:var(--primary-background-color); }
 .de-sticky1 { top:64px; z-index:7; }
 .de-sticky2 { top:calc(64px + var(--de-h1, 72px) + 8px); z-index:6; }
