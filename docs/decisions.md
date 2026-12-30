@@ -5931,8 +5931,10 @@ file-tree idiom. Sticking is per level: global cards, floors and shelf
 at level 1, rooms and the floor's own cleaning at 2, controllers and
 the room's own cards (basics, scripts, night) at 3.
 Each level sticks a hand's width below the heads above it — rooms
-under the floor head, controllers under the room head; the offsets
-come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
+under the floor head, controllers under the room head — and even the
+topmost head keeps a hand's width under the panel header (56 + 8 px).
+Every band of air is sealed by the apron of the head below it; the
+offsets come from the measured head heights (`--de-h1`/`--de-h2`, the tallest
 head per level, read whenever heads exist: every render and every card
 that opens and builds its deeper heads), so no head box is
 hard-coded. Paint ranks descend with depth, so a head that unsticks at

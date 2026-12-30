@@ -230,19 +230,20 @@ details[open] > summary .de-caret { transform:none; }
    under the heads above rather than smearing over them, and the next
    card's head takes its place. */
 .de-sticky1, .de-sticky2, .de-sticky3 { position:sticky; }
-/* the seam between two pinned heads must not become a slit with the
-   house flowing through it: every junior level carries an apron of
-   plain page background above itself, tall enough to reach its
-   senior's bottom edge (the +1px hides behind the senior). At rest
-   the apron is background colour on background colour — invisible,
-   and it only ever lies over the card's own top margin (D-2026-175) */
-.de-sticky2::before, .de-sticky3::before {
+/* the seam above a pinned head must not become a slit with the house
+   flowing through it: every sticky head carries an apron of plain page
+   background above itself, tall enough to reach whatever it sticks
+   under - its senior's bottom edge or the panel header (the +1px hides
+   behind them). At rest the apron is background colour on background
+   colour - invisible, and it only ever lies over the card's own top
+   margin (D-2026-175) */
+.de-sticky1::before, .de-sticky2::before, .de-sticky3::before {
   content:""; position:absolute; left:-1px; right:-1px;
   bottom:calc(100% + 1px); height:9px;
   background:var(--primary-background-color); }
-.de-sticky1 { top:56px; z-index:7; }
-.de-sticky2 { top:calc(56px + var(--de-h1, 72px) + 8px); z-index:6; }
-.de-sticky3 { top:calc(56px + var(--de-h1, 72px) + var(--de-h2, 72px) + 16px);
+.de-sticky1 { top:64px; z-index:7; }
+.de-sticky2 { top:calc(64px + var(--de-h1, 72px) + 8px); z-index:6; }
+.de-sticky3 { top:calc(64px + var(--de-h1, 72px) + var(--de-h2, 72px) + 16px);
   z-index:5; }
 .de-expHead .de-cardIcon { width:24px; height:24px; flex:none;
   color:var(--secondary-text-color); }

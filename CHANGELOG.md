@@ -7,7 +7,8 @@ with rationale lives in [docs/decisions.md](docs/decisions.md).
 
 ### Added
 - **The editor now says where you are.** Card heads stick under the
-  top bar while their card is on screen, level beneath level: the
+  top bar while their card is on screen, level beneath level, each
+  with a hand's width of air above — the
   global settings, floors and their shared cleaning, rooms and their
   own cards, controllers and people all keep their label in sight — a
   deep scroll through the house no longer loses its place, in the
