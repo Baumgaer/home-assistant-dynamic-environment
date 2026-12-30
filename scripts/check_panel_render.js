@@ -543,7 +543,12 @@ for (const needle of [
 }
 // a free-standing field help must carry the help style itself - the
 // per-row rules only apply inside a .de-fieldRow (D-2026-139)
-const panelSource = require("fs").readFileSync(path.join(PANEL, "panel.js"), "utf8");
+// the panel is a module graph now — string pins read every source at once
+const panelSource = require("fs")
+    .readdirSync(PANEL)
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => require("fs").readFileSync(path.join(PANEL, f), "utf8"))
+    .join("\n");
 if (!/\.de-fieldHelp \{ font-size/.test(panelSource)) {
     console.error("FAIL: base .de-fieldHelp rule missing - checkbox help renders unstyled");
     process.exit(1);
@@ -1814,13 +1819,7 @@ console.log("PANEL RENDER OK: the card heads pin their level");
 // renders fully transparent (this is what made the aprons and the save
 // bar leak the page through); only real theme tokens may be painted
 {
-    const src = require("fs").readFileSync(
-        path.join(
-            __dirname,
-            "../custom_components/dynamic_environment/editor_panel/panel.js"
-        ),
-        "utf8"
-    );
+    const src = panelSource;
     if (src.includes("var(--background-color)")) {
         console.error(
             "FAIL: the panel paints with HA's phantom --background-color"
@@ -1835,13 +1834,7 @@ console.log("PANEL RENDER OK: no phantom theme colours");
 // the senior — 1 px let a hairline of house through on phones, where
 // sticky layers snap to the device grid independently while scrolling
 {
-    const src = require("fs").readFileSync(
-        path.join(
-            __dirname,
-            "../custom_components/dynamic_environment/editor_panel/panel.js"
-        ),
-        "utf8"
-    );
+    const src = panelSource;
     if (!src.includes("bottom:calc(100% + 1px); height:10px")) {
         console.error("FAIL: the sticky aprons lost their flush 2 px tuck");
         process.exit(1);
