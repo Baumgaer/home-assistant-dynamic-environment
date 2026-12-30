@@ -34,22 +34,17 @@ around.
 > possible until 1.0, but the config format has a migration path and the
 > [decision log](docs/decisions.md) explains every change.
 
-## Sound familiar?
+## Fifty automations, no house
 
-- Fifty automations, and the blinds still rise at 5:03 while someone
-  is sleeping.
-- The vacuum starts the moment the last person leaves — straight over
-  the shoes, straight through the hallway where someone is brushing
-  their teeth.
-- Your `input_boolean` note pads have notes. Nobody remembers which
-  ones matter.
-- The heating runs toasty rooms for an empty house — and is still cold
-  at the minute you walk in.
+You know the shape: fifty automations, every one correct, none of
+them acquainted. The blind at 05:03 doesn't know the sleeper. The
+vacuum doesn't know the toothbrush. The heating doesn't know the
+empty house — it knows a schedule.
 
-Nothing crashes. The house just stops making sense. Dynamic Environment
-gives it one brain: a world model of rooms, people and sun that every
-automation decision reads from — and shows in the mirror while it
-decides.
+Nothing crashes. The house has just stopped *thinking together*.
+Dynamic Environment gives it one brain: a world model of rooms,
+people and sun that every controller reads from — and shows in the
+mirror while it decides.
 
 ## What you get
 
@@ -140,17 +135,18 @@ with `or`/`and`; unknown facts never match; the last match wins. Full
 grammar: [docs/RULES.md](docs/RULES.md) · starter:
 [docs/example-rules.yaml](docs/example-rules.yaml).
 
-## Safe to try
+## Respectful by design
 
-- **Free and open source.** MIT, no account, no cloud.
-- **Adding it changes nothing.** An empty house is a harmless house;
-  every device participates until you opt it out — and every room and
-  controller has its own power toggle.
-- **Easy to remove.** Delete the config entry and the integration's
-  entities go with it; your automations were never its to begin with.
-- **Nothing is hidden.** Every world-model fact is a sensor, every
-  decision shows in diagnostics, every design call is argued in the
-  [decision log](docs/decisions.md).
+- **Empty means harmless.** Adding the integration touches no device
+  and no automation — the house starts empty and grows one switch at
+  a time, every room and controller with its own power toggle.
+- **Your hands outrank it.** One touch holds *that* device; `Manual`
+  stops the controllers entirely. It negotiates, never insists.
+- **Nothing is believed blindly.** Every fact it holds is a sensor,
+  every decision leaves a diagnostics trail, and every design call is
+  argued in the [decision log](docs/decisions.md).
+- **Easy to leave.** Delete the config entry and everything it added
+  goes with it — your automations were never its to begin with.
 
 > Dynamic Environment is not part of the Home Assistant project. It is
 > a community project, not made, endorsed or supported by the Home
@@ -179,9 +175,9 @@ Done. The house has a brain.
 
 ![One confirmation](docs/images/setup-confirm.png)
 
-## Like Dynamic Environment?
+## Leave a ⭐
 
-A ⭐ on [GitHub](https://github.com/Baumgaer/home-assistant-dynamic-environment)
+A star on [GitHub](https://github.com/Baumgaer/home-assistant-dynamic-environment)
 helps others find it — and bug reports shape the road to 1.0, so
 [yours](https://github.com/Baumgaer/home-assistant-dynamic-environment/issues)
 is a feature request in disguise.
@@ -198,10 +194,6 @@ is a feature request in disguise.
 - **Contributing:** setup, tests, the release bot — [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Changelog:** [CHANGELOG.md](CHANGELOG.md)
 - **License:** [MIT](LICENSE)
-
-Thanks to everyone who already contributed! ❤️
-
-[![Contributors](https://contrib.rocks/image?repo=Baumgaer/home-assistant-dynamic-environment)](https://github.com/Baumgaer/home-assistant-dynamic-environment/graphs/contributors)
 
 <!-- badge links -->
 [ci-shield]: https://github.com/Baumgaer/home-assistant-dynamic-environment/actions/workflows/ci.yml/badge.svg
