@@ -32,4 +32,10 @@ import { PickerMixin } from "./picker.js";
 class DynamicEnvironmentEditor extends
     ConditionsMixin(GlobalsMixin(RoomsMixin(ShadingMixin(DevicesMixin(PopupsMixin(PersonsMixin(PickerMixin(BaseMixin(HTMLElement))))))))) {}
 
-customElements.define("dynamic-environment-editor", DynamicEnvironmentEditor);
+// an HA restart hands the frontend a new ?v= token — a tab that slept
+// through the restart then evaluates a SECOND module instance of this
+// file in the same page, and defining the tag twice throws. The first
+// instance's class is registered and serving the panel, so a second
+// define is skipped rather than fatal.
+const TAG = "dynamic-environment-editor";
+if (!customElements.get(TAG)) customElements.define(TAG, DynamicEnvironmentEditor);
