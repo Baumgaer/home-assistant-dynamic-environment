@@ -1,4 +1,4 @@
-# Ferien — the house on long absence
+# 🏖️ Holiday — the house on long absence
 
 **What it is.** Away's honest big brother: you are gone for days, and
 you say so. Pick `Holiday` on the house select and the house stops
@@ -42,3 +42,7 @@ Set the select back to `Auto` (or just walk in — presence can't undo
 a pinned mode, so it is your call). The first evening is ordinary
 Auto; the learned values from before the holiday are still there,
 unlearned-over, ready as if you had never been away.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

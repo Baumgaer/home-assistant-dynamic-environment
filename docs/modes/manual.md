@@ -1,4 +1,4 @@
-# Manual — the house keeps its hands off
+# ✋ Manual — the house keeps its hands off
 
 **What it is.** "I know what I'm doing tonight." On the **house select**
 it stops every controller in every room; on a **room select**, just
@@ -50,7 +50,7 @@ is deliberately the least of them (D-2026-115):
   nobody.
 - **A mode page turn.** When a following room is *carried* into a new
   mode by the house's own rhythm (Auto → Away as the household leaves,
-  Night → Wake in the morning), the hand that arranged the old
+  Sleep → Morning in the morning), the hand that arranged the old
   situation gives its devices back — the new situation belongs to the
   house. A room that spoke its own word is never carried anywhere, so
   its own select remains the only one that hands it back; picking
@@ -96,3 +96,7 @@ or a mode pick, ends it early.
 Hallways derive their mode from the rooms they connect; Manual rooms
 are invisible to that derivation — a bedroom you put in Manual doesn't
 silently turn the hallway into Manual too.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

@@ -1,4 +1,4 @@
-# Sleep — dark, quiet, cool
+# 🌙 Sleep — dark, quiet, cool
 
 **What it is.** The night programme. Reachable from the house select,
 from a time profile ("23:00–06:00"), from the alarm (`armed_home` /
@@ -134,3 +134,7 @@ A bedroom counts with a reason of its own to sleep: its auto night
 on rooms it put to sleep itself. The global sleep gate (D-2026-42)
 defers the collective night at the door like time and alarm, and any
 hand's pick, the alarm or an empty house stand above it throughout.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

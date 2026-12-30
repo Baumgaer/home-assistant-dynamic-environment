@@ -1,4 +1,4 @@
-# Auto — the full programme
+# ✨ Auto — the full programme
 
 **What it is.** The normal state of a lived-in house: every controller
 follows sun, weather and presence with its complete logic. All other
@@ -66,3 +66,7 @@ announce (ducked, rate-limited, silent during night rest).
   wake logic or auto night (see [sleep.md](sleep.md)) — night lamps only
   at `consideration_dim_pct` (12 %), no main light, heating stays at
   sleep level.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

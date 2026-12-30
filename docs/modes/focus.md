@@ -1,4 +1,4 @@
-# Focus — bright, white working light
+# 🎯 Focus — bright, white working light
 
 **What it is.** A room mode for heads-down work: desk, kitchen during
 cooking, the hobby bench. Set it on the room select (or a time profile
@@ -29,3 +29,7 @@ concentration is the whole point of the mode.
 Flip the room select back to `Follow house`. As with every hand-picked
 mode, the pick itself releases manual holds in that room — the room
 goes back to the rhythm, lamp you just dimmed included.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

@@ -1,4 +1,4 @@
-# Party — warm ambient glow with a touch of colour
+# 🎉 Party — warm ambient glow with a touch of colour
 
 **What it is.** The room is hosting. Light should be present and warm
 but never the centre of attention — with a slow, subtle colour drift
@@ -27,3 +27,7 @@ house will interrupt only for things that matter.
 Flip the room back to `Follow house` (or `Ambience`, or let the time
 profile end). The next morning needs no cleanup: the mode pick released
 the holds, the rhythm has the room again.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

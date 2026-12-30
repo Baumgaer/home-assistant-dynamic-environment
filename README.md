@@ -12,7 +12,7 @@ don't know each other.
 [![CI][ci-shield]][ci-link]
 [![Release][rel-shield]][rel-link]
 [![HA 2026.10+][ha-shield]][hacs]
-[![Tests: 170 passing][tests-shield]][tests-link]
+[![Tests: 364 passing][tests-shield]][tests-link]
 [![License: MIT][mit-shield]][mit-link]
 
 [![Download with HACS][hacs-btn]][hacs-repo]
@@ -20,9 +20,9 @@ don't know each other.
 
 </div>
 
-> 🧪 **Beta (0.9.x).** Every feature is implemented, field-tested in a
-> real house and covered by 170 tests plus an end-to-end smoke test —
-> the feedback round before 1.0 has started. Breaking changes stay
+> 🧪 **Beta.** Every feature is implemented, field-tested in a real
+> house and covered by 364 tests plus an end-to-end smoke test — the
+> feedback round before 1.0 has started. Breaking changes stay
 > possible until 1.0, but the config format has a migration path and the
 > [decision log](docs/decisions.md) explains every change.
 
@@ -49,7 +49,7 @@ don't know each other.
 
 ## What you get
 
-**Presence-aware rooms.** Every Home Assistant area becomes a managed
+🚪 **Presence-aware rooms.** Every Home Assistant area becomes a managed
 room with zero YAML. The room's own devices participate automatically —
 lights, motion sensors, covers, thermostats, vacuums, speakers — and you
 opt out what shouldn't belong. No entity ids to wire, no helpers to
@@ -60,13 +60,13 @@ real sliders included, kept in step with the configuration and never
 re-adopted as devices themselves (D-2026-125;
 `auto_groups: false` opts out).
 
-**Lighting that follows the day.** A circadian curve (≈1800 K / 60 % in
+💡 **Lighting that follows the day.** A circadian curve (≈1800 K / 60 % in
 the early morning to 6000 K / 100 % at noon, sinking through the
 evening) drives the room's lux band; **zones** aim the light at the
 corners people actually sit in — sofa, desk, counter — so lamps only
 burn where you are.
 
-**Sun-aware blinds.** Each window knows which way it faces (a phone
+🪟 **Sun-aware blinds.** Each window knows which way it faces (a phone
 compass dialog measures it), when the sun hits its glass and how far to
 drive down against the glare — scaled by how bright the room actually
 is. Night schedules close at dusk, open at dawn, and *wait for sleepers
@@ -74,28 +74,28 @@ in the morning* — the wake gate holds the bedroom dark until the alarm
 rang, the bed emptied, or the person's wake time ran out. An open
 window pauses that window's shading; an open door sends every blind up.
 
-**Heating that learns.** Comfort while you're there, eco after a grace
+🔥 **Heating that learns.** Comfort while you're there, eco after a grace
 period when you're not, deep setback under Away, a sleep dip at night —
 and a *learned pre-heat* that has the room warm exactly when you come
 home, not two hours early.
 
-**One mode at a time.** `Auto`, `Morning`, `Active`, `Evening`, `Eco`,
+🎭 **One mode at a time.** `Auto`, `Morning`, `Active`, `Evening`, `Eco`,
 `Away`, `Holiday`, `Sleep`, plus the room moods `Focus`, `Film`,
 `Ambience`, `Party` and the full-stop `Manual` — resolved house →
 room → hallway, from presence, your alarm panel, time profiles or a
 single tap in the UI.
 
-**A real editor panel.** The whole house configured in the browser —
+🛠️ **A real editor panel.** The whole house configured in the browser —
 floors, rooms, devices, windows with a sun compass, zones, persons,
 passages — with plain-language help on every field, discovery proposals
 and instant apply. No YAML required for anything, and no wizard: adding
 the integration is one confirmation.
 
-**Quiet where it counts.** Night rest silences speakers, announcements
+🔕 **Quiet where it counts.** Night rest silences speakers, announcements
 duck the music and restore it, a per-hour budget keeps the house from
 chattering — while water alarms always get through.
 
-**Escape hatches, all the way down.** Touch any device yourself and the
+🧰 **Escape hatches, all the way down.** Touch any device yourself and the
 house holds *that device* and keeps its hands off the rest; every mode
 pick hands the room back to the rhythm. [Declarative YAML
 rules](docs/RULES.md) override any controller when you want your own
@@ -123,13 +123,13 @@ model of your house:
 What the defaults actually do from midnight to midnight. (All numbers
 are tunable per room; defaults in parentheses.)
 
-**Deep night.** The blackout has the windows closed (`night_blind_position`
+🌌 **Deep night.** The blackout has the windows closed (`night_blind_position`
 100 %, if the opening follows the night rest). Speakers are silent since
 the night rest window began (22:30), night lamps — and only they — carry
 a faint path at ≤20 % when someone crosses a dark room. Heating holds
 the sleep preset, 2.5 °C below comfort.
 
-**Early morning, someone stirs.** One person is already up while another
+🥱 **Early morning, someone stirs.** One person is already up while another
 still sleeps. Rooms where the night has not ended switch to
 *consideration*: night lamps only at 12 %, no main light, heating stays
 at sleep level, speakers keep quiet — not on a separate clock but as long
@@ -137,7 +137,7 @@ as the room's own night holds (wake window, alarm), ending the moment a
 bed reports empty or the band runs out. The early riser gets
 normal light in the kitchen; only the sleeping rooms stay in the dark.
 
-**Dawn.** At sun elevation −6° — the first grey light — the *dawn*
+🌄 **Dawn.** At sun elevation −6° — the first grey light — the *dawn*
 trigger fires while the sun climbs; everywhere except rooms whose
 openings wait for `morning` (+6°) or a fixed time. And even then the
 **wake gate** decides: in bedrooms, the blind stays down until the
@@ -147,13 +147,13 @@ ringing alarm hold the night for its minutes instead, so the morning
 follows the alarm rather than racing it. The bedroom heats up toward
 that moment — waking counts as arriving.
 
-**Morning.** The first motion in the bathroom lights it fully for a
+☕ **Morning.** The first motion in the bathroom lights it fully for a
 short visit; the kitchen — a *mixed* room — promotes to a full living
 space after 10 minutes of real presence, with the whole lighting and
 heating programme. Blinds rise with the gate released; the morning lift
 is the last opening of the night rhythm.
 
-**Away.** The last person leaves; presence (or the armed alarm) drops
+🚪 **Away.** The last person leaves; presence (or the armed alarm) drops
 the house into `Away`. Lights stay dark even when the cat reports
 motion, heating steps down to the deep setback (comfort −5 °C) while
 the pre-heat learning already computes when to start warming for the
@@ -178,7 +178,7 @@ while it is out, and a room booked for later still gets its own run
 (D-2026-116); a run you pause and then stop is a decision, not a
 failure, so the robot is not sent back out behind it.
 
-**Sunny afternoon.** The west window reports sun: elevation inside its
+☀️ **Sunny afternoon.** The west window reports sun: elevation inside its
 band, azimuth inside its sector, the weather entity positively sunny.
 The room measures 14 000 lx — between the demand floor (2 000 lx) and
 ceiling (20 000 lx) — so the blind glides to roughly half of its 40 %
@@ -189,19 +189,19 @@ truly open window. The hallway door stands open: every blind in that
 room goes fully up so no drive fights a draught — and the blackout
 latch clears so tonight's close still happens.
 
-**Dusk.** Openings with the default schedule follow the room's rhythm —
+🌆 **Dusk.** Openings with the default schedule follow the room's rhythm —
 by default they close at dusk (−1°; a room that picks *when dark* waits
 for −6°). The circadian curve has long since
 descended; lamps take over as the lux band demands.
 
-**Evening, your hands on things.** You dim the dining lamp for dinner —
+🍷 **Evening, your hands on things.** You dim the dining lamp for dinner —
 the house holds *that lamp* and everything else keeps running. Hours
 later you pick `Auto` on the house select: the pick releases your holds
 and the lamp returns to the rhythm — with the current demand asserted,
 opening included. (Blackout outranks the sun: a cover released into
 darkness closes, never climbs.)
 
-**Night.** A time profile asks for `Sleep` at 22:45, but the sleep gate
+🌙 **Night.** A time profile asks for `Sleep` at 22:45, but the sleep gate
 ("bedroom speaker is playing") holds it — the house waits, shows `gate`
 as its mode source, and eases into Sleep when the music ends. Night
 falls; the cycle starts again.
@@ -214,19 +214,19 @@ The full semantics — lighting, heating, shading, notifications per mode
 
 | Mode | In one line | Reachable via |
 |---|---|---|
-| [Auto](docs/modes/auto.md) | the full programme: sun, presence, circadian | house select, presence |
-| [Morning](docs/modes/morgen.md) | the warm ramp: gentle light, heat coming | time profile, room |
-| [Active](docs/modes/aktiv.md) | bright day — circadian light, no ambient lamps | house select, time profile, room |
-| [Evening](docs/modes/abend.md) | the warm descent, capped and cosy | house select, time profile, room |
-| [Eco](docs/modes/eco.md) | comfort while present, instant saving when not | house select, time profile, room |
-| [Away](docs/modes/away.md) | nothing burns, the night still happens | house select, presence, alarm |
-| [Holiday](docs/modes/ferien.md) | long absence — deep setback, optional lit evening | house select, room |
-| [Sleep](docs/modes/sleep.md) | dark, quiet, cool — nothing wakes anybody | house select, time profile, alarm, room |
-| [Focus](docs/modes/focus.md) | 100 % / 4000 K working light | time profile, room |
-| [Film](docs/modes/kino.md) | darker than Ambience, covers down, speaker out | time profile, room |
-| [Ambience](docs/modes/ambience.md) | only soft indirect light, warm and low | time profile, room |
-| [Party](docs/modes/party.md) | ambient glow with a slow colour drift | time profile, room |
-| [Manual](docs/modes/manual.md) | the house keeps its hands off | house select, room |
+| ✨ [Auto](docs/modes/auto.md) | the full programme: sun, presence, circadian | house select, presence |
+| 🌅 [Morning](docs/modes/morgen.md) | the warm ramp: gentle light, heat coming | time profile, room |
+| ☀️ [Active](docs/modes/aktiv.md) | bright day — circadian light, no ambient lamps | house select, time profile, room |
+| 🌇 [Evening](docs/modes/abend.md) | the warm descent, capped and cosy | house select, time profile, room |
+| 🍃 [Eco](docs/modes/eco.md) | comfort while present, instant saving when not | house select, time profile, room |
+| 🚪 [Away](docs/modes/away.md) | nothing burns, the night still happens | house select, presence, alarm |
+| 🏖️ [Holiday](docs/modes/ferien.md) | long absence — deep setback, optional lit evening | house select, room |
+| 🌙 [Sleep](docs/modes/sleep.md) | dark, quiet, cool — nothing wakes anybody | house select, time profile, alarm, room |
+| 🎯 [Focus](docs/modes/focus.md) | 100 % / 4000 K working light | time profile, room |
+| 🎬 [Film](docs/modes/kino.md) | darker than Ambience, covers down, speaker out | time profile, room |
+| 🕯️ [Ambience](docs/modes/ambience.md) | only soft indirect light, warm and low | time profile, room |
+| 🎉 [Party](docs/modes/party.md) | ambient glow with a slow colour drift | time profile, room |
+| ✋ [Manual](docs/modes/manual.md) | the house keeps its hands off | house select, room |
 
 Who sets the house mode, in priority order: **manual pick → alarm
 panel → time profile → night → presence** — and
@@ -241,7 +241,7 @@ witnessed: a room without any usable presence sensor is unknown, not
 empty, and stays on its schedules — absence-based setbacks need a
 sensor that actually says empty (D-2026-128). The same honesty rules
 the bed: a dark bed sensor is not an empty bed, so a bedroom stays in
-its night — `Schlafen` — until an alarm rang or the wake band ran out
+its night — *Sleep* — until an alarm rang or the wake band ran out
 (D-2026-129). And a room never witnesses itself: the integration's
 own `occupied` sensor is a report, never a presence source
 (D-2026-133). The night rest (22:30–06:30) is not a mode; it's the
@@ -278,7 +278,10 @@ issues and change nothing:
 
 The panel *is* the setup: rooms, devices, windows, zones, persons —
 configured where it's explained. Every field carries a plain-language
-description; nothing assumes you read this README.
+description; nothing assumes you read this README. The card tree keeps
+its bearings even on a phone: floor, room and controller heads stick
+under the header like a file tree, so you always know where you are
+(D-2026-175).
 
 ![Editor](docs/images/editor-main.png)
 
@@ -467,8 +470,9 @@ cd home-assistant-dynamic-environment
 
 # the test suite pins its own HA version — keep it in a second venv
 uv venv .venv-test --python 3.14
-uv pip -p .venv-test install pytest pytest-homeassistant-custom-component==0.13.375
-.venv-test/bin/python -m pytest tests/ -q          # 170 tests, headless
+uv pip install --python .venv-test/bin/python \
+  pytest pytest-homeassistant-custom-component==0.13.375
+.venv-test/bin/python -m pytest tests/ -q          # 364 tests, headless
 
 # live instance with a mock house backend
 scripts/run_test_instance.sh                        # http://localhost:8123
@@ -483,15 +487,19 @@ Pre-commit hooks (ruff, JSON/YAML sanity, Conventional Commits):
 `pre-commit install`. The panel is a dependency-free ES module — no
 build step, never build anything into `custom_components/`.
 
-**Releases are a tag push.** Bump `version` in `manifest.json`, tag it
-`v<version>` and push — [release.yml](.github/workflows/release.yml)
-verifies the pair, runs the suite and publishes a GitHub Release with
-the HACS-ready zip.
+**Releases run themselves.** Push Conventional Commits (`feat:`,
+`fix:` …) to `main` — the version bot reads the commits since the last
+release, stamps `manifest.json`, tags `v<version>` and publishes the
+GitHub Release with the HACS-ready zip. So: never bump the version by
+hand and never tag manually; the bot owns that. A tag that already
+exists (hotfix, repair) goes through the manual
+[release.yml](.github/workflows/release.yml) workflow.
 
 ## Road to 1.0
 
-Beta means: the doctrine is settled (see
-[D-2026-81/82/83](docs/decisions.md) for the latest), the editor covers
+Beta means: the doctrine is settled (the
+[decision log](docs/decisions.md), currently through D-2026-175,
+explains every call), the editor covers
 every setting, and field reports shape the details. Open before 1.0:
 
 - decide the `energy_price` fact (parsed, never sourced)
@@ -521,7 +529,7 @@ every setting, and field reports shape the details. Open before 1.0:
 [rel-link]: https://github.com/Baumgaer/home-assistant-dynamic-environment/releases
 [ha-shield]: https://img.shields.io/badge/Home%20Assistant-2026.10%2B-blue?logo=homeassistant
 [hacs]: hacs.json
-[tests-shield]: https://img.shields.io/badge/tests-170%20passing-brightgreen
+[tests-shield]: https://img.shields.io/badge/tests-364%20passing-brightgreen
 [tests-link]: tests/
 [mit-shield]: https://img.shields.io/badge/License-MIT-yellow
 [mit-link]: LICENSE

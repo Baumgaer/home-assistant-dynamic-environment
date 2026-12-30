@@ -1,6 +1,6 @@
-# Abend — the warm descent
+# 🌇 Evening — the warm descent
 
-**What it is.** The evening ramp, mirrored from [Morgen](morgen.md):
+**What it is.** The evening ramp, mirrored from [Morning](morgen.md):
 the hours when the circadian curve walks down from its plateau but the
 ambient evening of [Ambience](ambience.md) hasn't begun. On the house
 select it says "the day is done, the house may wind down"; the
@@ -32,3 +32,7 @@ each opening on its own trigger as the dark arrives.
 
 The normal evening behaviour, same as Auto; the night rest window
 silences the speakers on its own clock anyway.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

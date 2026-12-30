@@ -1,4 +1,4 @@
-# Kino — the room wills it dark
+# 🎬 Film — the room wills it dark
 
 **What it is.** Film night. A room mode (room select or a rule): the
 picked room glows a step darker than [Ambience](ambience.md), its
@@ -12,11 +12,11 @@ house select** (D-2026-123).
   `15` percentage points darker, never below the faint floor of 5 %.
   The room still glows; it just stops lighting the film's shadows.
 - Main and task lamps stay out, and the lux band keeps its hands off:
-  Kino is the decision, the sensors just watch.
+  Film is the decision, the sensors just watch.
 
 ## Shading
 
-While Kino holds, the room's covers — blinds-role and window covers —
+While Film holds, the room's covers — blinds-role and window covers —
 go fully down and stay down: neither the sun path nor the night
 rhythm gets a word. A cover you moved by hand keeps your claim, and
 if a window is open for venting the vent guard outranks the film.
@@ -39,3 +39,7 @@ cinema.
 Flip the room select back to `Follow house`: the covers travel back
 into the rhythm, the speaker re-enrolls, and the room's lamps return
 to whatever the hour wants.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

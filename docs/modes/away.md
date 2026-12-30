@@ -1,4 +1,4 @@
-# Away — the house on watch
+# 🚪 Away — the house on watch
 
 **What it is.** Nobody is home. Nothing burns that doesn't have to, but
 the house still lives: the night still falls, the blinds still close,
@@ -51,3 +51,7 @@ always break through, night rest included.
   `person.*` on `home` holds it at `Auto`. Alarm panels override this.
 - Away is the ideal cleaning window: the calendar decides the day, and
   an empty house is exactly when the robot should run.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)

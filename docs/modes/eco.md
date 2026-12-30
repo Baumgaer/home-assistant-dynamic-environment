@@ -1,4 +1,4 @@
-# Eco — comfort while you're there, saving while you're not
+# 🍃 Eco — comfort while you're there, saving while you're not
 
 **What it is.** The frugal sibling of Auto: rooms you occupy stay
 comfortable, empty rooms give back immediately, and the light budget is
@@ -37,3 +37,7 @@ notify your phone, but it won't talk to the rooms.
 - A time profile for weekday days when the family is out but somebody's
   home — `Away` would be too cold, `Auto` too generous.
 - A single room select for the rarely used guest wing.
+
+---
+
+← [Modes overview](README.md) · [Project README](../../README.md)
