@@ -16,6 +16,14 @@ There is no exception: Home Assistant UI strings come from `strings.json` /
 `translations/de.json` as a translation — including translated mode names
 (Auto/Energiespar/…). The rule DSL itself is English-first (D-2026-19).
 
+## Indentation: 4 spaces, everywhere
+
+All code in this repository is indented with **4 spaces** (never tabs):
+Python (enforced by `ruff format`) and JavaScript (enforced by ESLint,
+see `eslint.config.mjs` — the editor panel and the scripts under
+`scripts/`). New JS must be written at 4 spaces; run
+`npx eslint --fix` before committing.
+
 ## Git: no write commands without explicit instruction
 
 No writing Git commands — `add`, `commit`, `push`, `merge`, `rebase`, `reset`,

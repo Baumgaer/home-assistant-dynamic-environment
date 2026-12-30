@@ -1,0 +1,14 @@
+{
+  "name": "home-assistant-dynamic-environment-devtools",
+  "private": true,
+  "version": "0.0.0",
+  "description": "JS dev tooling (ESLint) for the editor panel — not shipped, not loaded by Home Assistant",
+  "scripts": {
+    "lint": "eslint custom_components/dynamic_environment/editor_panel scripts",
+    "lint:fix": "eslint --fix custom_components/dynamic_environment/editor_panel scripts"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "^6.1.2",
+    "eslint": "^10.17.0"
+  }
+}

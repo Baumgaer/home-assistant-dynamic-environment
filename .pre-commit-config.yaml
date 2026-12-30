@@ -34,3 +34,11 @@ repos:
         language: system
         files: \.(py|js)$
         exclude: ^scripts/check_english_code\.py$
+      - id: eslint
+        name: eslint (JS style — 4-space indent)
+        entry: eslint --fix --max-warnings 0
+        language: node
+        files: \.js$
+        additional_dependencies:
+          - eslint@10.17.0
+          - "@stylistic/eslint-plugin@6.1.2"
