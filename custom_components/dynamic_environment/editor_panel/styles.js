@@ -7,6 +7,10 @@ export const STYLE = `
   color:var(--primary-text-color); background:var(--primary-background-color);
   font-family:var(--primary-font-stack, Roboto, sans-serif); }
 * { box-sizing:border-box; }
+/* every hairline paints from the TEXT colour (MDC does the same) — a
+   theme's own --divider-color may equal the page background (seen with
+   "Atom One Dark"), and then borders, rails and strokes just vanish */
+:root, :host { --de-line: color-mix(in srgb, var(--primary-text-color) 18%, transparent); }
 .de-wrapper { max-width:920px; margin:0 auto; }
 /* the header is HA's app header: sticky bar, native menu button, 18 px/500
    title in the header's own colours — like every native settings page */
@@ -82,7 +86,7 @@ details[open] > summary .de-caret { transform:none; }
 .de-exp { margin:10px 0; }
 .de-expHead { display:flex; align-items:center; gap:10px; padding:13px 16px;
   cursor:pointer; user-select:none; background:var(--card-background-color);
-  border:1px solid var(--divider-color); border-radius:var(--ha-card-border-radius,12px); }
+  border:1px solid var(--de-line); border-radius:var(--ha-card-border-radius,12px); }
 /* the hover tint lies over the opaque card colour (D-2026-175): a
    pinned head that turns translucent on the cursor's pass would let
    the cards sliding past beneath it shine through as fake overlap */
@@ -140,8 +144,8 @@ details[open] > summary .de-caret { transform:none; }
    removes it again. At rest it stays visible: an overflow:hidden
    ancestor would become the sticky heads' scroll container and undo
    their stickiness for every card nested inside (D-2026-175) */
-.de-expBody { border-left:2px solid var(--divider-color);
-  border-bottom:2px solid var(--divider-color); border-bottom-left-radius:10px;
+.de-expBody { border-left:2px solid var(--de-line);
+  border-bottom:2px solid var(--de-line); border-bottom-left-radius:10px;
   margin:2px 0 12px 16px; padding:2px 0 6px 10px; }
 /* a switched-off card fades its head's content, not the head itself
    (D-2026-175) — the same opacity rule on the head would make pinned
@@ -179,7 +183,7 @@ details[open] > summary .de-caret { transform:none; }
   transition:transform .22s ease; }
 .de-sheet.is-in { transform:none; }
 .de-sheetGrab { flex:none; width:38px; height:4px; border-radius:2px;
-  margin:8px auto 2px; background:var(--divider-color); }
+  margin:8px auto 2px; background:var(--de-line); }
 .de-sheet .de-dialog-head { padding:8px 20px 6px; }
 .de-sheetScroll { overflow:auto; overscroll-behavior:contain; padding:4px 20px 10px; flex:1; }
 /* the sheet is narrow: stack the three-column field rows and let the
@@ -197,7 +201,7 @@ details[open] > summary .de-caret { transform:none; }
 }
 
 /* sections inside a card */
-.de-section { padding:18px 0 12px; border-top:1px solid var(--divider-color); }
+.de-section { padding:18px 0 12px; border-top:1px solid var(--de-line); }
 .de-expBody > .de-section:first-child { border-top:none; }
 .de-sectionTitle { display:flex; align-items:center; gap:12px; font-weight:500;
   font-size:1.02em; margin-bottom:6px; }
@@ -270,7 +274,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 
 /* chips (domain toggles, entity lists) — Material filter chips */
 .de-chips { display:flex; flex-wrap:wrap; gap:8px; }
-.de-chips label { border:1px solid var(--divider-color); border-radius:999px;
+.de-chips label { border:1px solid var(--de-line); border-radius:999px;
   padding:7px 15px; font-size:.87em; font-weight:500; cursor:pointer; display:flex;
   gap:6px; align-items:center; background:var(--card-background-color);
   transition:background .15s ease, border-color .15s ease, color .15s ease; }
@@ -309,7 +313,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
     0 3px 14px 2px rgba(0,0,0,.12);
   overflow:hidden auto; max-height:300px; }
 .de-dropHead { display:flex; align-items:center; gap:6px; padding:8px 14px;
-  font-size:.8em; color:var(--secondary-text-color); border-bottom:1px solid var(--divider-color);
+  font-size:.8em; color:var(--secondary-text-color); border-bottom:1px solid var(--de-line);
   position:sticky; top:0; background:var(--card-background-color); }
 .de-dropHead label { display:flex; gap:5px; align-items:center; cursor:pointer; }
 .de-dropItem { padding:8px 14px; cursor:pointer; display:flex; align-items:center;
@@ -394,7 +398,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 .de-gateRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0;
   padding:8px 0; }
 .de-gateWord { font-size:.76em; text-transform:uppercase; letter-spacing:.05em; color:var(--secondary-text-color); }
-.de-gateRow input[type=number] { width:64px; border:1px solid var(--divider-color); border-radius:8px;
+.de-gateRow input[type=number] { width:64px; border:1px solid var(--de-line); border-radius:8px;
   background:var(--card-background-color); color:var(--primary-text-color); padding:7px 8px; font:inherit; }
 /* condition stacks (D-2026-111) — collapsible cards in the page,
    popups for the palette and the editing, stack cards inside */
@@ -410,7 +414,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
    only */
 .de-sheetFixed { max-height:88vh; }
 .de-condPick { display:flex; flex-direction:column; gap:10px; }
-.de-condPickSearch { width:100%; border:1px solid var(--divider-color); border-radius:12px;
+.de-condPickSearch { width:100%; border:1px solid var(--de-line); border-radius:12px;
   background:var(--card-background-color); color:var(--primary-text-color);
   padding:10px 12px; font:inherit; }
 .de-condCrumb { display:flex; align-items:center; gap:10px; font-size:.9em;
@@ -450,7 +454,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 @media (min-width:1024px) {
   .de-sheetWide { width:min(880px,94vw); }
   .de-condPickPane { display:block; flex:0 0 240px; align-self:stretch;
-    border-inline-start:1px solid var(--divider-color); padding-inline-start:14px;
+    border-inline-start:1px solid var(--de-line); padding-inline-start:14px;
     color:var(--secondary-text-color); font-size:.9em; }
 }
 .de-openingRow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
@@ -485,8 +489,8 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 .de-compass-row { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; }
 .de-compass { width:320px; height:320px; flex:0 0 auto; touch-action:none; cursor:crosshair; }
 .de-side { flex:1 1 260px; display:grid; gap:10px; align-content:start; }
-.de-plate { fill:var(--secondary-background-color); stroke:var(--divider-color); }
-.de-tick { stroke:var(--divider-color); stroke-width:1; }
+.de-plate { fill:var(--secondary-background-color); stroke:var(--de-line); }
+.de-tick { stroke:var(--de-line); stroke-width:1; }
 .de-tick-major { stroke:var(--primary-text-color); stroke-width:1.4; }
 .de-cardinal { fill:var(--primary-text-color); font-size:13px; font-weight:600; }
 .de-sun-path { fill:none; stroke:#f9ab00; stroke-width:2.5; stroke-dasharray:4 3; }
@@ -505,7 +509,7 @@ button.de-grab:not(.de-chip):disabled:hover { background:transparent; }
 .de-ok { background:var(--primary-color) !important; color:#fff !important;
   border-color:var(--primary-color) !important; }
 .de-phone { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
-  border:1px dashed var(--divider-color); border-radius:10px; padding:6px 8px; }
+  border:1px dashed var(--de-line); border-radius:10px; padding:6px 8px; }
 .de-phone-needle { width:22px; height:22px; flex:none; color:var(--primary-color);
   transition:transform .15s ease-out; }
 .de-phone-read { font-size:.85em; color:var(--secondary-text-color); }
