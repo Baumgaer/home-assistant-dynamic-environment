@@ -27,8 +27,9 @@ This is the Dynamic Environment editor. It is in your sidebar once the
 integration is set up, and it *is* the configuration — have a look
 around.
 
-> [!WARNING] 🧪 Beta — the feedback round before 1.0
-> Every feature is implemented, field-tested in a real house and covered
+> [!WARNING]
+> **🧪 Beta — the feedback round before 1.0.** Every feature is
+> implemented, field-tested in a real house and covered
 > by 364 tests plus an end-to-end smoke test. Breaking changes stay
 > possible until 1.0, but the config format has a migration path and the
 > [decision log](docs/decisions.md) explains every change.
