@@ -6215,3 +6215,40 @@ model: dirt itself stays honest at partial credit, so a room left at
 60 % dirties back into the queue's view sooner. The trust that a
 worked room's pass was real now rests on the witness alone; the dock
 no longer vouches for it.
+
+## D-2026-183 · Rooms finish whole; only the drive home is saved
+
+**Context.** D-2026-182 let the queue re-task a robot mid-room (past a
+10-minute share) and credited a partial pass by its percentage. The
+household rejected that outright: a room is the job and the job is to
+finish it — leaving a room at forty percent to chase efficiency is
+not a trade the house makes. What the house *will* save is the empty
+drive: once a room is truly done and the robot is already rolling to
+the dock, the next asked-for room should catch it on that road rather
+than pay for a round trip.
+
+**Decision.** A room is always cleaned whole; the robot's own end is
+untouched. The divert fires **only on the real way home**. The
+handoff (D-2026-182) now requires the robot's own completion word
+before anything is diverted, and the settle is full, never partial.
+The 10-minute fair-share cutoff and fractional dirt are gone. What
+counts as the completion word is the research point: Home Assistant
+folds the Roborock ``returning_home``, ``docking`` **and** the
+mid-task ``going_to_wash_the_mop`` into one ``returning`` vacuum
+state — the mop-wash dash the household keeps hitting looks exactly
+like a finished room — and the robot's percentage is no end signal
+either (a finished Roborock task reports home at ninety-odd percent).
+So the device's own ``status`` sensor — its language-neutral enum
+key — is the word: only a way that reaches the dock for good
+diverts; a way that says *wash the mop* or *empty the bin* is an
+errand and waits. A device that names no status falls back to the
+only other completion word, its own 100 %. And a robot its battery
+called home (below a charge floor) never diverts: a returning_home
+on empty is a recharge, not a finished room.
+
+**Consequences.** Efficiency comes from skipping dead travel, never
+from under-cleaning: two asked-for rooms still cost one journey, but
+each is swept whole. The witness (D-2026-180) remains the first
+proof a divert trusts, so a swallowed re-task still fails honestly
+and owes a retry. Robots whose device speaks no status are safe but
+blind to the mop errand — for them only the 100 % opens the divert.
