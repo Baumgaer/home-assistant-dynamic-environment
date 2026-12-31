@@ -6146,3 +6146,32 @@ forms and what joins it is the scheduler's; the order of zones inside
 a tour is the robot's own routing (workflow efficiency needs no
 permission, D-2026-170). A dock dash delays a room's settle at worst,
 it can never fake one.
+
+## D-2026-181 · DE sequences, the robot walks
+
+**Context.** D-2026-180 let a speaking robot carry its ready rooms as
+one order, leaving the zone order to the robot. The household sent it
+away with two observations: a robot's own routing is not always the
+shortest path — and the house cannot rank what it does not sequence.
+A batched order also spends the trust of every carried room at once.
+
+**Decision.** One order, one room stays (D-2026-178) — for speaking
+robots too. DE sequences the day: the queue ranks dirt-first, and
+inside one tie band by the **fewest room transitions from where the
+robot's ``current_room`` sensor says it actually stands** (the graph
+hops of D-2026-174, with the last sent room as the fallback for silent
+robots). The hand's explicit multi-room call remains the one journey
+that carries several rooms, riders included — and on such orders the
+per-room witness (D-2026-180) settles each room as it is honestly
+worked and left. A room is worked only while the robot stands in it,
+cleaning, **and the task's own percentage rises** — two desperate
+minutes against a closed door move the robot, not the percentage, and
+work nothing.
+
+**Consequences.** The house keeps the ordering decisions it can rank;
+the robot only executes legs. Greedy-from-the-actual-place is not a
+globally optimal tour — with one room per order it need not be: each
+order starts where the robot stands, and the sequence shortens by
+construction. The door case no longer earns a false settle mid-tour;
+its residual trust lives only in the robot's final 100 % (D-2026-140),
+exactly as it did for solo orders before.

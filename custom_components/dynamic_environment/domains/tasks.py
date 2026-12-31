@@ -41,12 +41,14 @@ One house-wide scheduler, single lane (only one run at a time):
    inside one tie band the nearer room travels first — and a room
    whose own event starts within ``early_clean_lead`` may ride along
    with a journey the booked rooms begin anyway, never begin one.
-   An order carries **one room** (D-2026-177) — except the tours of
-   robots that say where they stand (D-2026-180): a speaking robot
-   carries its ready rooms and settles, and stops showing, each one
-   the moment it has honestly worked and left it. A silent robot
-   still fetches its rooms one order at a time; the hand's own
-   multi-room call and the invited riders share every journey.
+   An order carries **one room** (D-2026-178, kept): the robot's own
+   zone routing is no plan the house can rank (D-2026-181) — DE
+   sequences the orders, dirt-first and, inside one band, by the
+   fewest room transitions from where the robot's location sensor
+   says it actually stands. Only the hand's own multi-room call and
+   the invited riders share a journey; on such orders a robot that
+   says where it stands still settles, and stops showing, each room
+   the moment it has honestly worked and left it (D-2026-180).
  - Cleaning also waits for the **use gate** (D-2026-177): a room whose
    presence is measured goes out only once an episode of at least
    ``clean_use_min`` minutes has been seen and at least
@@ -515,6 +517,7 @@ class TasksController(DomainController):
                 continue
             if not self.role(area_id, ROLE_CLEANER):
                 continue
+            robot = next(iter(self.role(area_id, ROLE_CLEANER)), None)
             if rt.mode == MODE_MANUAL and area_id not in self._forced:
                 # the room said "hands off" — only the human's own
                 # dispatch may still send the robot in (manual.md)
@@ -555,7 +558,7 @@ class TasksController(DomainController):
                 self.note(area_id, gate)
                 continue
             if not calendars and not forced:
-                if self._max_verdict(view, area_id, rt, now, ready):
+                if self._max_verdict(view, area_id, rt, now, ready, robot):
                     continue
                 self.note(
                     area_id,
@@ -593,13 +596,17 @@ class TasksController(DomainController):
                     )
                     riders.append(
                         (
-                            (3, -(rt.dirt // DIRT_TIE_BAND), self._way_rank(area_id)),
+                            (
+                                3,
+                                -(rt.dirt // DIRT_TIE_BAND),
+                                self._way_rank(area_id, robot),
+                            ),
                             area_id,
                             1,
                         )
                     )
                     continue
-                if self._max_verdict(view, area_id, rt, now, ready):
+                if self._max_verdict(view, area_id, rt, now, ready, robot):
                     continue
                 # the waiting episode ends quietly, so the next booking
                 # may ask again (D-2026-95)
@@ -668,12 +675,13 @@ class TasksController(DomainController):
             else:
                 # dirt leads (D-2026-174): the dirtiest band travels
                 # first; inside one band the nearer room comes first
-                # (workflow efficiency needs no permission, D-2026-170)
-                # and the older clean breaks the last tie
+                # (workflow efficiency needs no permission, D-2026-170;
+                # near means steps from where the robot actually stands,
+                # D-2026-181) and the older clean breaks the last tie
                 rank = (
                     2,
                     -(rt.dirt // DIRT_TIE_BAND),
-                    self._way_rank(area_id),
+                    self._way_rank(area_id, robot),
                     datetime.min if zuletzt is None else zuletzt,
                 )
             ready.append((rank, area_id, attempt))
@@ -710,16 +718,34 @@ class TasksController(DomainController):
                 return True
         return False
 
-    def _way_rank(self, area_id: str) -> int:
-        """The graph's steps from the room the robot last drove to
-        (D-2026-174 tie-break) — no passages drawn means no distance
-        signal, no known path counts as the far end."""
-        if self._last_room is None or self._last_room == area_id:
+    def _robot_here(self, cleaner: str | None) -> str | None:
+        """The room the robot's own location sensor names right now
+        (D-2026-181) — where its next route truly starts. None when
+        the robot keeps its location to itself."""
+        if cleaner is None:
+            return None
+        loc_id = self._location_sensor(cleaner)
+        if loc_id is None:
+            return None
+        state = self.coord.hass.states.get(loc_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        return self._zone_map(cleaner).get(state.state.strip().lower())
+
+    def _way_rank(self, area_id: str, cleaner: str | None = None) -> int:
+        """The graph's steps from where the robot actually stands
+        (D-2026-181): its own location sensor first, the last room it
+        was sent to as the fallback (D-2026-174 tie-break) — no
+        passages drawn means no distance signal, no known path counts
+        as the far end. The robot's own zone routing is not the
+        house's plan: DE sequences the orders, the robot walks them."""
+        origin = self._robot_here(cleaner) or self._last_room
+        if origin is None or origin == area_id:
             return 0
         graph = self.coord.graph()
         if not graph.edges:
             return 0
-        steps = graph.path_length(self._last_room, area_id)
+        steps = graph.path_length(origin, area_id)
         return 99 if steps is None else steps
 
     def _calendar_open(self, calendars: list[str]) -> bool:
@@ -742,6 +768,7 @@ class TasksController(DomainController):
         rt: AreaView,
         now: datetime,
         ready: list[tuple[tuple, str, int]],
+        robot: str | None = None,
     ) -> bool:
         """Dirt past its maximum orders its own pass (D-2026-177) —
         True when the maximum spoke for this room and its calendar note
@@ -780,7 +807,7 @@ class TasksController(DomainController):
                 (
                     3,
                     -band,
-                    self._way_rank(area_id),
+                    self._way_rank(area_id, robot),
                     datetime.min if zuletzt is None else zuletzt,
                 ),
                 area_id,
@@ -1093,30 +1120,24 @@ class TasksController(DomainController):
                     out.setdefault(name, area_id)
         return out
 
-    def _tour_speaks(self, cleaner: str) -> bool:
-        """Does this robot say where it stands, in words this house
-        understands (D-2026-180)? Only such a robot may carry tours:
-        a location sensor whose names no room answers to witnesses
-        nothing."""
-        return self._location_sensor(cleaner) is not None and bool(
-            self._zone_map(cleaner)
-        )
-
     def _tour_witness(self, run: dict, status: str, now: datetime) -> None:
         """A tour settles room by room as the robot leaves it
         (D-2026-180).
 
-        Only rooms the order carries are ever witnessed — a room the
-        robot merely drives through on the way to the next zone keeps
-        its dirt and its status. A carried room counts as worked once
-        the robot has been seen standing in it, cleaning, for
-        ``TOUR_ROOM_WORK``; the stay starts anew after every passage
-        through, so a walk-through never earns anything. A worked room
-        settles only when the robot is seen in **another carried room
-        of the order** — nothing else counts as moving on: a robot
-        that dashes home to wash its mop (D-2026-180) crosses unnamed
-        ground and other rooms on the way, and comes back to work.
-        The last room of a tour settles with the honest end, as ever.
+        Only rooms the order carries are ever witnessed — DE knows
+        what it ordered, and a room the robot merely drives through
+        keeps its dirt and its status. A carried room counts as
+        **worked** on three witnesses: the robot is seen standing in
+        that very room for ``TOUR_ROOM_WORK`` while it reports
+        ``cleaning``, *and* the task's own percentage rose during the
+        stay — a robot spending two desperate minutes against a closed
+        door (D-2026-98's unreachable target, room by room) moves the
+        robot but not the percentage, and works nothing. Every passage
+        through restarts the stay, so a walk-through never earns
+        anything. A worked room **settles** only when the robot is
+        seen in another carried room of the order — pass-throughs and
+        unnamed ground, dock dashes included, settle nothing. The
+        last room settles with the honest end, as ever.
         """
         if status != "cleaning":
             return
@@ -1132,15 +1153,27 @@ class TasksController(DomainController):
         here = self._zone_map(run["cleaner"]).get(state.state.strip().lower())
         worked = run.setdefault("worked", {})
         since = run.setdefault("loc_since", {})
+        entry_pct = run.setdefault("loc_pct", {})
         done = run.setdefault("done", {})
         for room in list(since):
             if room != here and room not in worked:
                 del since[room]  # passed through — any stay starts anew
+                entry_pct.pop(room, None)
         if here in rooms:
-            since.setdefault(here, now)
+            if here not in since:
+                since[here] = now
+                entry_pct[here] = run.get("progress")
+            elif entry_pct.get(here) is None and "progress" in run:
+                entry_pct[here] = run["progress"]  # the % just started
             if here not in worked and now - since[here] >= TOUR_ROOM_WORK:
-                worked[here] = now
-                self.note(here, "the robot works this room (D-2026-180)")
+                entry = entry_pct.get(here)
+                # the percentage is the work's own witness — a robot
+                # that stands in the room without advancing the task
+                # is fighting something, not cleaning (a robot whose
+                # device speaks no percentage keeps the plain dwell)
+                if entry is None or run.get("progress", entry) > entry:
+                    worked[here] = now
+                    self.note(here, "the robot works this room (D-2026-180)")
         if here is None or here not in rooms:
             return  # a dock dash or a pass-through settles nothing
         for room in worked:
@@ -1305,16 +1338,12 @@ class TasksController(DomainController):
             if peer == area_id or attempt != 1:
                 continue
             hand = peer in self._forced
-            # a robot that says where it stands carries its ready rooms
-            # as a tour (D-2026-180) — every room settles as the robot
-            # honestly leaves it. A robot that keeps its location to
-            # itself still fetches its rooms one order at a time
-            # (D-2026-178); the hand's rooms and the riders always ride.
-            if (
-                not hand
-                and peer not in self._ready_riders
-                and not self._tour_speaks(cleaner)
-            ):
+            if not hand and peer not in self._ready_riders:
+                # one order, one room (D-2026-178, kept): the robot's
+                # own zone routing is not the house's plan — DE
+                # sequences the orders and the robot walks them
+                # (D-2026-181). Only the hand, who chose one journey,
+                # and the riders the early lead invited still ride.
                 continue  # its own order will fetch it (D-2026-177)
             if peer in self._preparations or peer in self._forced_held:
                 continue
