@@ -6110,3 +6110,39 @@ settings. While at it the progress witness (D-2026-140) learned the
 language-neutral registry key: a robot whose progress sensor answers
 to the household's language (``Reinigungsfortschritt``, translation
 key ``clean_percent``) is understood like the English-named one.
+
+## D-2026-180 · A speaking robot tours, room by room
+
+**Context.** D-2026-178 ended batched orders because a vacuum reports
+per robot, never per zone — a carried room could not tell the truth
+about itself. The live house then showed the robot *can* speak per
+room after all: the integration carries a ``current_room`` location
+sensor (and a percentage the scheduler now reads, D-2026-179). But
+location alone is no proof of cleaning: routes cross rooms on the way
+to the next zone, and a robot whose mop got dirty dashes home, crosses
+everything, and comes back to work.
+
+**Decision.** A robot whose device reports the language-neutral
+``current_room`` sensor — and whose zone names the editor's mapping
+joins to rooms (``area_mapping`` × ``last_seen_segments``) — carries
+tours again: ready rooms join its order. A tour settles by a double
+witness. A carried room counts as **worked** only while the robot is
+seen standing in it, cleaning, for ``TOUR_ROOM_WORK``; every passage
+through restarts the stay, so a walk-through never earns anything. A
+worked room **settles** only when the robot is seen in another carried
+room of the same order — pass-throughs and unnamed ground, dock dashes
+included, settle nothing. A settled room leaves the display and its
+dirt at once. The honest end still settles whatever the tour carried
+but never saw (the last stop, an unreachable zone); a failed run hands
+its marks back only for the rooms it never settled — a worked room
+really was swept. A robot without a location sensor keeps D-2026-178's
+one room per order; the hand's multi-room calls and the riders are
+unchanged. The household's own helper sensors are never read as the
+robot's word.
+
+**Consequences.** Efficiency and honesty are no longer opposites: one
+journey, per-room truth. The queue still runs dirt-first — which tour
+forms and what joins it is the scheduler's; the order of zones inside
+a tour is the robot's own routing (workflow efficiency needs no
+permission, D-2026-170). A dock dash delays a room's settle at worst,
+it can never fake one.

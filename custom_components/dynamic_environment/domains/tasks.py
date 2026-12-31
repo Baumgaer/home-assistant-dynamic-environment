@@ -41,10 +41,12 @@ One house-wide scheduler, single lane (only one run at a time):
    inside one tie band the nearer room travels first — and a room
    whose own event starts within ``early_clean_lead`` may ride along
    with a journey the booked rooms begin anyway, never begin one.
-   An order carries **one room** (D-2026-177): a room that ordered
-   itself travels alone, so its status and its dirt tell the truth
-   while the robot is out; only the hand's own multi-room call and
-   the invited riders share a journey.
+   An order carries **one room** (D-2026-177) — except the tours of
+   robots that say where they stand (D-2026-180): a speaking robot
+   carries its ready rooms and settles, and stops showing, each one
+   the moment it has honestly worked and left it. A silent robot
+   still fetches its rooms one order at a time; the hand's own
+   multi-room call and the invited riders share every journey.
  - Cleaning also waits for the **use gate** (D-2026-177): a room whose
    presence is measured goes out only once an episode of at least
    ``clean_use_min`` minutes has been seen and at least
@@ -237,6 +239,11 @@ RETRY_STALE = timedelta(hours=6)
 #: never in the vacuum state — and the state machine alone cannot tell
 #: that drive-by from a completed clean
 MIN_CLEAN = timedelta(minutes=2)
+#: how long a tour's robot must be seen standing in a room, cleaning,
+#: before that room counts as worked (D-2026-180): routes to the next
+#: zone cross rooms, and passing through is not cleaning — only the
+#: slow stay of a robot truly at work earns the room's settle
+TOUR_ROOM_WORK = timedelta(minutes=2)
 #: the beat between a reported arrival and the dock chore's start
 #: (D-2026-140): some robots first notice their own dust-emptying half
 #: a minute after they deigned to report home — a silence spoken in
@@ -411,16 +418,24 @@ class TasksController(DomainController):
                     progress < FULL_PROGRESS or "progress" in run
                 ):
                     run["progress"] = max(run.get("progress", 0), progress)
+                self._tour_witness(run, status, now)
             if status in ("cleaning", "returning"):
                 # the robot is moving again — the hand that paused it
                 # earlier has let go
                 run.pop("paused_recent", None)
             elapsed = now - run["start"]
+            tour = run.get("rooms") or []
             self.note(
                 area_id,
                 f"cleaning — {elapsed.total_seconds() / 60:.0f} min, robot {status}"
                 + (f", {run['progress']} %" if "progress" in run else "")
-                + (" (this room only)" if run.get("per_room") else " (whole house)"),
+                + (
+                    f" (tour: {', '.join(tour)})"
+                    if run.get("per_room") and len(tour) > 1
+                    else (
+                        " (this room only)" if run.get("per_room") else " (whole house)"
+                    )
+                ),
                 status=status,
             )
             max_min = self.coord.bound(area_id, "max_runtime")
@@ -1042,6 +1057,99 @@ class TasksController(DomainController):
                 continue  # unknown/unavailable — no word this tick
         return None
 
+    def _location_sensor(self, cleaner: str) -> str | None:
+        """The robot's own "where does it stand" sensor (D-2026-180):
+        the device entity the language-neutral ``current_room``
+        translation key names — or None when the robot keeps its
+        location to itself."""
+        for other in self._device_sensors(cleaner, "sensor"):
+            if other.translation_key == "current_room":
+                return other.entity_id
+        return None
+
+    def _zone_map(self, cleaner: str) -> dict[str, str]:
+        """Zone name (lower-cased) to room, for this robot (D-2026-180).
+
+        The integration keeps the robot's own zone names beside the
+        per-room mapping the editor drew — ``area_mapping`` names the
+        segments of each room, ``last_seen_segments`` their names;
+        the join of the two is what the location sensor's words mean
+        as rooms. A robot whose map the editor never drew has no
+        join: its location stays unread."""
+        entry = er.async_get(self.coord.hass).async_get(cleaner)
+        if entry is None:
+            return {}
+        opts = (entry.options or {}).get("vacuum") or {}
+        names = {
+            str(seg.get("id")): str(seg.get("name") or "").strip().lower()
+            for seg in opts.get("last_seen_segments") or []
+            if isinstance(seg, dict)
+        }
+        out: dict[str, str] = {}
+        for area_id, ids in (opts.get("area_mapping") or {}).items():
+            for seg in ids or []:
+                name = names.get(str(seg), "")
+                if name:
+                    out.setdefault(name, area_id)
+        return out
+
+    def _tour_speaks(self, cleaner: str) -> bool:
+        """Does this robot say where it stands, in words this house
+        understands (D-2026-180)? Only such a robot may carry tours:
+        a location sensor whose names no room answers to witnesses
+        nothing."""
+        return self._location_sensor(cleaner) is not None and bool(
+            self._zone_map(cleaner)
+        )
+
+    def _tour_witness(self, run: dict, status: str, now: datetime) -> None:
+        """A tour settles room by room as the robot leaves it
+        (D-2026-180).
+
+        Only rooms the order carries are ever witnessed — a room the
+        robot merely drives through on the way to the next zone keeps
+        its dirt and its status. A carried room counts as worked once
+        the robot has been seen standing in it, cleaning, for
+        ``TOUR_ROOM_WORK``; the stay starts anew after every passage
+        through, so a walk-through never earns anything. A worked room
+        settles only when the robot is seen in **another carried room
+        of the order** — nothing else counts as moving on: a robot
+        that dashes home to wash its mop (D-2026-180) crosses unnamed
+        ground and other rooms on the way, and comes back to work.
+        The last room of a tour settles with the honest end, as ever.
+        """
+        if status != "cleaning":
+            return
+        rooms = run.get("rooms") or []
+        if len(rooms) < 2:
+            return  # a solo order settles as a whole, as ever
+        loc_id = self._location_sensor(run["cleaner"])
+        if loc_id is None:
+            return
+        state = self.coord.hass.states.get(loc_id)
+        if state is None or state.state in ("unknown", "unavailable"):
+            return
+        here = self._zone_map(run["cleaner"]).get(state.state.strip().lower())
+        worked = run.setdefault("worked", {})
+        since = run.setdefault("loc_since", {})
+        done = run.setdefault("done", {})
+        for room in list(since):
+            if room != here and room not in worked:
+                del since[room]  # passed through — any stay starts anew
+        if here in rooms:
+            since.setdefault(here, now)
+            if here not in worked and now - since[here] >= TOUR_ROOM_WORK:
+                worked[here] = now
+                self.note(here, "the robot works this room (D-2026-180)")
+        if here is None or here not in rooms:
+            return  # a dock dash or a pass-through settles nothing
+        for room in worked:
+            if room in done or room == here:
+                continue
+            done[room] = now
+            self.coord.settle_dirt(room, now)
+            self.note(room, "swept — the robot moved on (D-2026-180)")
+
     def _unready_verdict(self, area_id: str, rt) -> str:
         """Why this room is not robot-ready right now, "" when it is."""
         if rt.occupied:
@@ -1197,7 +1305,16 @@ class TasksController(DomainController):
             if peer == area_id or attempt != 1:
                 continue
             hand = peer in self._forced
-            if not hand and peer not in self._ready_riders:
+            # a robot that says where it stands carries its ready rooms
+            # as a tour (D-2026-180) — every room settles as the robot
+            # honestly leaves it. A robot that keeps its location to
+            # itself still fetches its rooms one order at a time
+            # (D-2026-178); the hand's rooms and the riders always ride.
+            if (
+                not hand
+                and peer not in self._ready_riders
+                and not self._tour_speaks(cleaner)
+            ):
                 continue  # its own order will fetch it (D-2026-177)
             if peer in self._preparations or peer in self._forced_held:
                 continue
@@ -1277,14 +1394,21 @@ class TasksController(DomainController):
         belongs to the run rather than preceding it. A whole-house run
         (no per-room support) counts for every room that robot serves
         (D-2026-71). While its robot reports ``paused`` the run waits,
-        not ended — :meth:`is_paused` tells the two apart."""
-        return self._run_for(area_id) is not None
+        not ended — :meth:`is_paused` tells the two apart. A room a
+        tour has already settled — worked, and the robot moved on
+        (D-2026-180) — rests again: its part of the journey is done."""
+        serving = self._run_for(area_id)
+        if serving is None:
+            return False
+        return area_id not in (serving[0].get("done") or {})
 
     def is_paused(self, area_id: str) -> bool:
         """Is the run serving this room paused right now (D-2026-97) —
         by ``pause_clean`` or by a hand on the robot itself?"""
         serving = self._run_for(area_id)
-        return serving is not None and serving[1] == "paused"
+        if serving is None or area_id in (serving[0].get("done") or {}):
+            return False
+        return serving[1] == "paused"
 
     def is_preparing(self, area_id: str) -> bool:
         """Is this room inside its preparation window (D-2026-94) —
@@ -1368,8 +1492,13 @@ class TasksController(DomainController):
                 # marked along the way never got their robot through, so
                 # they get their marks (and their turn) back (D-2026-114);
                 # the tried room alone keeps its mark, its retry is owed
-                # one anyway and ignores the mark (D-2026-94)
+                # one anyway and ignores the mark (D-2026-94). A tour room
+                # the robot physically worked and settled on its way
+                # (D-2026-180) keeps its day: it really was swept
+                done = run.get("done") or {}
                 for target, prior in (run.get("collateral") or {}).items():
+                    if target in done:
+                        continue
                     self._mark_day(target, prior)
                 mark = [area_id]
         for target in mark:
