@@ -2077,22 +2077,44 @@ class DynamicEnvironmentCoordinator:
         use = occ_min * weight * 100 / (DIRT_USAGE_HOURS * 60)
         return int(min(100, max(0.0, dust + use)))
 
-    def settle_dirt(self, area_id: str, when: datetime) -> None:
+    def settle_dirt(self, area_id: str, when: datetime, part: float = 1.0) -> None:
         """An honest clean settles the room's dirt (D-2026-174): the
-        dust clock starts anew and the use it weighed is swept away."""
+        dust clock starts anew and the use it weighed is swept away.
+
+        ``part`` credits a pass by what it actually reached
+        (D-2026-182): a room the queue re-tasked at forty percent of
+        the robot's own task keeps sixty percent of its dirt — the
+        dust clock is held back by the share the robot did not sweep
+        and the weighed use is scaled the same way, so the room reads
+        exactly as dirty as the part-pass left it."""
         area = self.config.areas.get(area_id)
         if area is None:
             return
-        area.learned["dirt_occ_min"] = 0.0
-        area.learned["dirt_clean_at"] = when.timestamp()
-        self.note_learned(area_id, "dirt_occ_min", 0.0)
-        self.note_learned(area_id, "dirt_clean_at", when.timestamp())
+        part = min(1.0, max(0.0, part))
+        if part >= 1.0:
+            area.learned["dirt_occ_min"] = 0.0
+            area.learned["dirt_clean_at"] = when.timestamp()
+        else:
+            last = area.learned.get("dirt_clean_at")
+            age = (
+                when.timestamp() - float(last)
+                if last
+                else DIRT_DUST_FULL_DAYS * 86400.0
+            )
+            area.learned["dirt_clean_at"] = when.timestamp() - max(0.0, age) * (
+                1.0 - part
+            )
+            area.learned["dirt_occ_min"] = area.learned.get("dirt_occ_min", 0.0) * (
+                1.0 - part
+            )
+        self.note_learned(area_id, "dirt_occ_min", area.learned["dirt_occ_min"])
+        self.note_learned(area_id, "dirt_clean_at", area.learned["dirt_clean_at"])
         # the settle IS the new dirt right now — the facts loop already
         # read this cycle's figure before the hand reported the honest
-        # end, so the runtime must not wait a whole cycle for 0
+        # end, so the runtime must not wait a whole cycle for the truth
         rt = self.areas.get(area_id)
         if rt is not None:
-            rt.dirt = 0
+            rt.dirt = 0 if part >= 1.0 else self._dirt_percent(area_id, 0.0, when)
 
     def _seed_dust_clocks(self) -> None:
         """Update-time grace for a clock that arrives knowing nothing.

@@ -6175,3 +6175,43 @@ order starts where the robot stands, and the sequence shortens by
 construction. The door case no longer earns a false settle mid-tour;
 its residual trust lives only in the robot's final 100 % (D-2026-140),
 exactly as it did for solo orders before.
+
+## D-2026-182 · A worked room does not have to see the dock
+
+**Context.** Orders travelled one room each (D-2026-178/181), but
+every run still ended the robot's way: its own 100 %, or the drive
+home. The household watched the cost — the robot rolling back to the
+dock between two rooms it was asked to clean, and a large room that
+would never reach 100 % standing between the queue and the next
+order. The dock was the honesty backstop of D-2026-98, written before
+the per-room witness (D-2026-180) could prove a room worked.
+
+**Decision.** The queue, not the robot, ends a worked room. A solo
+order whose room the witness says is **worked** — the robot seen
+inside it, cleaning, the percentage rising (D-2026-180) — hands the
+robot to the next waiting order the moment the robot reports
+``returning``/``docking``, or the moment it has held the room past
+``ROOM_HANDOFF`` (10 minutes) while an order waits behind it. The
+handoff closes the run **as credited by the robot's own percentage**:
+a pass at 40 % settles 40 % of the dust clock and the weighed use —
+the room keeps the dirt the robot did not reach — and the day mark
+stands. The next order dispatches through a short re-task window that
+outranks the robot's still-running word (D-2026-137); a caught run
+starts *inside* someone else's cleaning, so an early dock may only be
+called honest by the witness or the robot's own 100 % — a swallowed
+re-task fails and owes its retry like any drive-by. Without a waiting
+order nothing is cut short: the last room of the day runs to its
+honest end. A hand's multi-room journey is the human's own routing
+and is never diverted; a paused run (D-2026-97) is never overruled;
+an unworked room keeps the dock as its only judge.
+
+**Consequences.** Two asked-for rooms cost one journey, not two plus
+the drives home. The robot's percentage stops being a gate and
+becomes a meter: it decides *what a pass is worth*, never *whether
+the day continues*. Small rooms that finish early still end normally
+— the handoff only ever *advances* the queue, it cannot delay or cut
+anything. The 10-minute share is a fairness constant, not a dirt
+model: dirt itself stays honest at partial credit, so a room left at
+60 % dirties back into the queue's view sooner. The trust that a
+worked room's pass was real now rests on the witness alone; the dock
+no longer vouches for it.

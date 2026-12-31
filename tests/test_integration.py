@@ -2739,6 +2739,316 @@ async def test_a_stuck_door_never_earns_the_room(hass: HomeAssistant) -> None:
         assert coord.areas["kitchen"].dirt == 0, "the robot's final word decides"
 
 
+async def test_a_worked_room_hands_the_robot_straight_to_the_next_order(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-182: the queue ends a room — not the dock, not 100 %.
+
+    The robot works a booked room honestly and the next booking waits
+    behind it: past its fair share of the day the waiting order
+    catches the robot where it stands. It never rolls home between
+    two rooms the house asked for — and the room it leaves keeps the
+    dirt its own percentage says it did not reach."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _book_both_rooms(_wire_touring_robot(hass))
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
+
+        assert clean_area, "the open bookings send the robot out"
+        first_room = clean_area[-1].data["cleaning_area_id"][0]
+        other_room = "living_room" if first_room == "kitchen" else "kitchen"
+        here = "Kueche" if first_room == "kitchen" else "Wohnzimmer"
+        there = "Wohnzimmer" if first_room == "kitchen" else "Kueche"
+
+        # honest work: standing in the room, cleaning, percentage rising
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", here)
+        hass.states.async_set("sensor.cleaner_clean_percent", "10")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "20")
+        await coord.force_recompute()
+        assert tasks._runs.keys() == {first_room}
+        assert len(clean_area) == 1, "no handoff before the fair share"
+
+        # twelve minutes on the floor, the robot at forty percent of
+        # its own task — the queue does not wait for its 100 %
+        clock.tick(timedelta(minutes=9))
+        hass.states.async_set("sensor.cleaner_clean_percent", "40")
+        await coord.force_recompute()
+
+        assert len(clean_area) == 2, "the waiting order catches the robot"
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {other_room}
+        assert tasks._runs.keys() == {other_room}
+        assert tasks._runs[other_room]["divert_in"], "a mid-flight order"
+        assert hass.states.get("vacuum.cleaner").state == "cleaning", (
+            "the robot never rolled home between the rooms"
+        )
+        assert coord.areas[first_room].dirt == 60, (
+            "a forty-percent pass credits forty and keeps sixty"
+        )
+
+        # and the second room still travels its own honest end
+        hass.states.async_set("sensor.cleaner_current_room", there)
+        hass.states.async_set("sensor.cleaner_clean_percent", "5")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "40")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        assert coord.areas[other_room].dirt == 0, "the honest end settles it"
+        assert coord.areas[first_room].dirt == 60, "the first keeps its share"
+
+
+async def test_a_returning_robot_never_ends_a_worked_room_at_the_dock(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-182: the drive home is no longer a room's end.
+
+    The robot turns for its dock after honestly worked minutes — far
+    below 100 % and far before the fair share of its time. The dock
+    adds no witness the worked room does not already have, so the
+    waiting order catches the robot on its way and the room settles
+    by what its percentage reached."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _book_both_rooms(_wire_touring_robot(hass))
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
+
+        first_room = clean_area[-1].data["cleaning_area_id"][0]
+        other_room = "living_room" if first_room == "kitchen" else "kitchen"
+        here = "Kueche" if first_room == "kitchen" else "Wohnzimmer"
+
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", here)
+        hass.states.async_set("sensor.cleaner_clean_percent", "10")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "25")
+        await coord.force_recompute()
+
+        # the robot gives up its own idea of finishing and turns home
+        hass.states.async_set(
+            "vacuum.cleaner", "returning", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+
+        assert len(clean_area) == 2, "the next order catches it on the way"
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {other_room}
+        assert tasks._runs.keys() == {other_room}
+        assert coord.areas[first_room].dirt == 75, "worked to 25 %, keeps 75"
+
+
+async def test_an_unworked_room_still_ends_at_the_dock(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-182 bows to the old honesty rule: an unworked room.
+
+    The robot turns home without ever being witnessed at work — the
+    dock stays the one judge that can call this drive-by what it is,
+    and no handoff may bury a failed attempt under a fake settle."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _book_both_rooms(_wire_touring_robot(hass))
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
+
+        first_room = clean_area[-1].data["cleaning_area_id"][0]
+
+        # a minute of nameless cleaning, then the way home — seen
+        # nowhere, worked nowhere
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_clean_percent", "5")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=1))
+        hass.states.async_set("vacuum.cleaner", "returning")
+        await coord.force_recompute()
+        assert len(clean_area) == 1, "nothing was worked — nothing diverts"
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        assert tasks._runs == {}, "the dock still ends the unworked run"
+        assert coord.areas[first_room].dirt == 100, "a drive-by settles nothing"
+        assert tasks._retry_due.get(first_room) is not None, (
+            "and stays the failed attempt it was"
+        )
+
+
+async def test_the_last_room_of_the_day_finishes_in_peace(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-182 cuts nothing short without a waiting order.
+
+    The handoff exists to save the drive between two asked-for
+    rooms. The day's last room has no order behind it — past its
+    fair share it simply works on to the robot's own honest end."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_touring_robot(hass)
+        kitchen = raw["areas"]["kitchen"]
+        kitchen["domains"][DOMAIN_TASKS] = True
+        kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+        kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+        kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+
+        assert len(clean_area) == 1
+        assert clean_area[-1].data["cleaning_area_id"] == ["kitchen"]
+
+        # fifteen honest minutes — nobody waits behind this room
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "Kueche")
+        hass.states.async_set("sensor.cleaner_clean_percent", "10")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "30")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=12))
+        hass.states.async_set("sensor.cleaner_clean_percent", "80")
+        await coord.force_recompute()
+        assert tasks._runs.keys() == {"kitchen"}, "the last room works on"
+        assert len(clean_area) == 1
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        await coord.force_recompute()
+        assert tasks._runs == {}
+        assert coord.areas["kitchen"].dirt == 0
+
+
+async def test_a_swallowed_retask_fails_instead_of_lying(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-182's own honesty guard: a re-task the robot swallowed.
+
+    The queue hands over mid-chore and the robot finishes its old
+    room's errand instead of the new order — minutes of ``cleaning``
+    without ever working the carried room. The witness and the robot's
+    own 100 % are the only words that may call this end honest; the
+    room keeps its dirt and its retry."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _book_both_rooms(_wire_touring_robot(hass))
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        hass.states.async_set("calendar.lr_reinigung", "on")
+        await coord.force_recompute()
+
+        first_room = clean_area[-1].data["cleaning_area_id"][0]
+        other_room = "living_room" if first_room == "kitchen" else "kitchen"
+        here = "Kueche" if first_room == "kitchen" else "Wohnzimmer"
+
+        # the first room is honestly worked — and handed off at twelve
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", here)
+        hass.states.async_set("sensor.cleaner_clean_percent", "10")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "20")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=9))
+        hass.states.async_set("sensor.cleaner_clean_percent", "40")
+        await coord.force_recompute()
+        assert len(clean_area) == 2, "the handoff happened"
+        assert tasks._runs.keys() == {other_room}
+
+        # the robot swallows the order: it finishes its old errand —
+        # minutes of cleaning, seen only in the room it just left
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        hass.states.async_set("sensor.cleaner_clean_percent", "45")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+
+        assert tasks._runs == {}
+        assert coord.areas[other_room].dirt == 100, (
+            "never worked — the swallowed order settles nothing"
+        )
+        assert tasks._retry_due.get(other_room) is not None, "and owes its retry"
+
+
 def _wire_kitchen_cleaning(raw: dict) -> dict:
     """Give the sample kitchen its robot and a calendar (D-2026-176 tests)."""
     kitchen = raw["areas"]["kitchen"]

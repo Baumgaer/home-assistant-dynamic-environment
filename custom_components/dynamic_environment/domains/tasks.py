@@ -187,6 +187,15 @@ One house-wide scheduler, single lane (only one run at a time):
   minutes, while an early return below it stays the drive-by the
   attempt machinery retries. The plan sensors carry the live
   percentage of the running room along.
+- A worked room does not have to see the dock (D-2026-182): the
+  queue, not the robot, ends a room the witness says is honestly
+  worked (D-2026-180) — the moment the robot turns for home, or the
+  moment the room has held it past ``ROOM_HANDOFF`` while another
+  order waits, the next order catches it where it stands. Its pass
+  is credited only what the robot's own percentage reached — the
+  rest of the room keeps its dirt — and the robot never rolls home
+  between two rooms the house asked for. Without a waiting order
+  nothing is cut short: the last room runs to its honest end.
 
 The robot belongs to the floor (D-2026-76/94): ``global.floors`` resolves
 which vacuum serves a room, and the same floor object carries that
@@ -246,6 +255,16 @@ MIN_CLEAN = timedelta(minutes=2)
 #: zone cross rooms, and passing through is not cleaning — only the
 #: slow stay of a robot truly at work earns the room's settle
 TOUR_ROOM_WORK = timedelta(minutes=2)
+#: the fair share of the robot's time one worked room may hold the
+#: queue with (D-2026-182): a robot standing in an honestly worked
+#: room while an order waits behind it is re-tasked where it stands —
+#: neither its own 100 % nor the drive home ends the room any more
+ROOM_HANDOFF = timedelta(minutes=10)
+#: how long a re-task may take to reach the robot (D-2026-182): the
+#: handoff closes the run while the robot still reports work, so this
+#: window lets the queue speak over the robot's word until the new
+#: order is on its way
+DIVERT_WINDOW = timedelta(minutes=5)
 #: the beat between a reported arrival and the dock chore's start
 #: (D-2026-140): some robots first notice their own dust-emptying half
 #: a minute after they deigned to report home — a silence spoken in
@@ -300,6 +319,10 @@ class TasksController(DomainController):
         #: until when a talking robot's silence does not yet count as
         #: ready after landing (D-2026-140)
         self._settle_at: dict[str, datetime] = {}
+        #: cleaners the queue just handed to a new order (D-2026-182) —
+        #: until the order lands the robot still reports work, and only
+        #: this window lets the queue speak over that word
+        self._divert_at: dict[str, datetime] = {}
         #: cleaners seen on foreign runs (D-2026-49) — when one of them
         #: stops, its rest window opens like a finished run's (D-2026-127)
         self._foreign_seen: set[str] = set()
@@ -322,12 +345,12 @@ class TasksController(DomainController):
     # ------------------------------------------------------------------ house
     async def house_tick(self, view: HouseView, intent: Intent | None) -> None:
         await self._check_runs(view)
-        if self._runs:
+        if self._runs and not await self._check_diversions(view):
             return  # single lane
         if view.mode == MODE_MANUAL:
             self._note_all("house Manual — cleaning idle")
             return
-        foreign = self._foreign_cleaners()
+        foreign = self._foreign_cleaners(view.now)
         if self._foreign_seen - foreign:
             # a foreign run just ended (D-2026-49): it lands like our
             # own — the next of our orders waits for the robot's word,
@@ -353,6 +376,73 @@ class TasksController(DomainController):
             await self._dispatch(area_id, view.now, attempt)
         else:
             await self._prepare(area_id, view.now, attempt)
+
+    async def _check_diversions(self, view: HouseView) -> bool:
+        """A worked room hands the robot straight to the next order
+        (D-2026-182).
+
+        Neither the robot's own 100 % nor its drive home is the
+        boundary of a room the queue already waits for: where the
+        witness says the room was honestly worked (D-2026-180), the
+        pass is credited what the robot's own percentage says it
+        reached — the rest of the dirt stays — and the next order
+        catches the robot where it stands, mid-room or on its way.
+        Without a waiting order nothing is cut short; the hand's
+        multi-room journey is the human's own routing; and a hand
+        that paused the run is never overruled (D-2026-97).
+        """
+        if view.mode == MODE_MANUAL:
+            return False
+        ready = []
+        for area_id, run in self._runs.items():
+            cleaner = run.get("cleaner")
+            state = self.coord.hass.states.get(cleaner) if cleaner else None
+            status = state.state if state else "unavailable"
+            if self._handoff_ready(run, status, view.now):
+                ready.append((area_id, run))
+        if not ready:
+            return False
+        candidate = await self._next_area(view)
+        if candidate is None:
+            return False  # the last room of the day finishes in peace
+        next_area, _attempt = candidate
+        next_robot = next(iter(self.role(next_area, ROLE_CLEANER)), None)
+        for area_id, run in ready:
+            if run.get("cleaner") != next_robot:
+                continue  # another robot's turn does not free this one
+            progress = run.get("progress")
+            self._end_run(
+                area_id,
+                view.now,
+                diverted=1.0 if progress is None else progress / FULL_PROGRESS,
+            )
+            self.note(
+                area_id,
+                "worked — the next order catches the robot where it "
+                "stands (D-2026-182)",
+            )
+            return not self._runs
+        return False
+
+    def _handoff_ready(self, run: dict, status: str, now: datetime) -> bool:
+        """May the queue take this room off the robot's hands?
+
+        Only a solo order whose carried room the witness says is
+        worked (D-2026-180) — and only once the robot reports its way
+        home or the room has held it past the fair share of its time
+        (D-2026-182). A tour's rooms are the hand's own journey, and
+        a paused run is the household's hand on the robot (D-2026-97).
+        """
+        if not run.get("per_room") or len(run.get("rooms") or []) != 1:
+            return False
+        if run.get("paused_recent") is not None or "paused_since" in run:
+            return False
+        rooms = run.get("rooms") or []
+        if not rooms or rooms[0] not in (run.get("worked") or {}):
+            return False
+        return status in ("returning", "docking") or (
+            status == "cleaning" and now - run["start"] >= ROOM_HANDOFF
+        )
 
     def _note_all(self, verdict: str) -> None:
         """One verdict for every area that owns a cleaner (D-2026-65)."""
@@ -468,6 +558,18 @@ class TasksController(DomainController):
                 run.get("progress", 0) >= FULL_PROGRESS
                 or (run.get("clean_seen", 0) >= 2 and cleaned_span >= MIN_CLEAN)
             )
+            if (
+                thoroughly
+                and run.get("divert_in")
+                and not run.get("worked")
+                and run.get("progress", 0) < FULL_PROGRESS
+            ):
+                # a robot the queue re-tasked mid-flight (D-2026-182)
+                # may have swallowed the new order and finished its
+                # old chore instead — minutes of cleaning it was, but
+                # for the room this run carries only the witness and
+                # the robot's own 100 % still count as the truth
+                thoroughly = False
             # home again before a clean was earned
             gave_up = started_cleaning and status == "docked" and not thoroughly
             failed = (
@@ -1052,6 +1154,11 @@ class TasksController(DomainController):
                 )
             return ""
         if word:
+            divert = self._divert_at.get(cleaner)
+            if divert is not None and now - divert <= DIVERT_WINDOW:
+                return ""  # the queue just handed this robot its next
+                # room (D-2026-182) — its word still speaks of the old
+                # one, and the order must reach it before the dock does
             return "robot still working — dispatch waits for its own word (D-2026-137)"
         settle = self._settle_at.get(cleaner)
         if settle is not None and now < settle:
@@ -1121,8 +1228,9 @@ class TasksController(DomainController):
         return out
 
     def _tour_witness(self, run: dict, status: str, now: datetime) -> None:
-        """A tour settles room by room as the robot leaves it
-        (D-2026-180).
+        """A worked room tells the truth while the robot is out
+        (D-2026-180) — and since D-2026-182 it is also the witness a
+        solo order hands off on.
 
         Only rooms the order carries are ever witnessed — DE knows
         what it ordered, and a room the robot merely drives through
@@ -1134,16 +1242,17 @@ class TasksController(DomainController):
         door (D-2026-98's unreachable target, room by room) moves the
         robot but not the percentage, and works nothing. Every passage
         through restarts the stay, so a walk-through never earns
-        anything. A worked room **settles** only when the robot is
-        seen in another carried room of the order — pass-throughs and
-        unnamed ground, dock dashes included, settle nothing. The
-        last room settles with the honest end, as ever.
+        anything. A worked room of a multi-room journey **settles**
+        when the robot is seen in another carried room of the order —
+        pass-throughs and unnamed ground, dock dashes included,
+        settle nothing. The last room settles with the honest end,
+        as ever.
         """
         if status != "cleaning":
             return
         rooms = run.get("rooms") or []
-        if len(rooms) < 2:
-            return  # a solo order settles as a whole, as ever
+        if not rooms:
+            return
         loc_id = self._location_sensor(run["cleaner"])
         if loc_id is None:
             return
@@ -1283,6 +1392,7 @@ class TasksController(DomainController):
             # for all of them; the run remembers the marks it overwrites
             # so a pass that fails can hand them back (D-2026-114)
             target_areas = batch if per_room else self._shared_rooms(cleaner, area_id)
+            divert = self._divert_at.get(cleaner)
             self._runs[area_id] = {
                 "start": now,
                 "cleaned": False,
@@ -1290,6 +1400,11 @@ class TasksController(DomainController):
                 "per_room": per_room,
                 "rooms": batch,  # the rooms this order carries (D-2026-159)
                 "attempt": attempt,
+                # caught mid-flight off its last room (D-2026-182): the
+                # cleaning this run may first see is the old chore's, so
+                # only the witness or the robot's own 100 % may call an
+                # early dock an honest end
+                "divert_in": divert is not None and now - divert <= DIVERT_WINDOW,
                 # a whole-house pass marks the rooms it sweeps along the
                 # way — a pass that never cleaned has to give them back
                 # their own turn (D-2026-114), so the run remembers what
@@ -1317,6 +1432,10 @@ class TasksController(DomainController):
             # the journey's last stop is where the next route starts
             # from (D-2026-174)
             self._last_room = batch[-1]
+            if divert is not None:
+                # the re-task has landed (D-2026-182) — from here the
+                # new run's own state guards the lane, not the window
+                self._divert_at.pop(cleaner, None)
 
     def _batch_peers(self, cleaner: str, area_id: str) -> list[str]:
         """The rooms that ride this room's order (D-2026-159).
@@ -1487,12 +1606,19 @@ class TasksController(DomainController):
         failed: bool = False,
         why: str = "",
         stopped: bool = False,
+        diverted: float | None = None,
     ) -> None:
         """One room's run is over — settle marks, attempts and give-ups.
 
         ``stopped`` says the household paused the run and never let it
         finish cleaning: that is a decision, not a failure, and the
         scheduler bows to it (D-2026-116).
+
+        ``diverted`` says the run did not end at the dock at all
+        (D-2026-182): the queue took the worked room off the robot's
+        hands and the next order is catching it — the pass is credited
+        only its fraction of the robot's own percentage, and such a
+        run rests nothing: the robot never landed.
         """
         run = self._runs.pop(area_id, None)
         cleaner = (run or {}).get("cleaner") or next(
@@ -1544,17 +1670,27 @@ class TasksController(DomainController):
             self._clear_cycle(area_id)
             # what was honestly swept is clean now (D-2026-174): the
             # dust clock starts anew and the use it weighed is gone —
-            # for every room the journey carried, not just this one
+            # for every room the journey carried, not just this one.
+            # A diverted pass (D-2026-182) is credited only what its
+            # robot's percentage reached; the rest of the room keeps
+            # its dirt
             for target in mark:
-                self.coord.settle_dirt(target, now)
+                self.coord.settle_dirt(
+                    target, now, part=1.0 if diverted is None else diverted
+                )
         # the real world moved on (dock, manual stop): the next run must
         # not be swallowed by the issue dedup cache (D-2026-13)
         if cleaner:
             self.purge_entity_cache([cleaner])
-            # and it must not be swallowed by the robot itself: the
-            # talking robot settles for the chore's late start, the
-            # silent one rests the floor's minutes (D-2026-127/140)
-            if self._cleaner_word(cleaner) is None:
+            if diverted is not None:
+                # the robot never landed (D-2026-182) — no chore to
+                # wait out, and the next order must reach it while it
+                # is still on the floor
+                self._divert_at[cleaner] = now
+            elif self._cleaner_word(cleaner) is None:
+                # and it must not be swallowed by the robot itself: the
+                # talking robot settles for the chore's late start, the
+                # silent one rests the floor's minutes (D-2026-127/140)
                 self._ready_at[cleaner] = now + self._rest_for(cleaner)
             else:
                 self._settle_at[cleaner] = now + LANDING_SETTLE
@@ -1790,14 +1926,17 @@ class TasksController(DomainController):
         return area_id in self._unresolved
 
     # -------------------------------------------------------------- helpers
-    def _foreign_cleaners(self) -> set[str]:
+    def _foreign_cleaners(self, now: datetime) -> set[str]:
         """The cleaners that are cleaning without being started by us
         (D-2026-49).
 
         The robot can be sent out externally too — e.g. by the custom_map
         dashboard button or by hand. The scheduler never fights it: a run
         it did not launch is neither tracked nor stopped, it simply defers
-        its own starts until the robot is back on its own.
+        its own starts until the robot is back on its own. A robot the
+        queue has just handed to its next order (D-2026-182) is not a
+        foreign one — its old chore still speaks through the state while
+        it turns toward the new room.
         """
         ours = {
             cleaner
@@ -1811,6 +1950,9 @@ class TasksController(DomainController):
             for cleaner in self.role(area_id, ROLE_CLEANER):
                 if cleaner in ours:
                     continue
+                divert = self._divert_at.get(cleaner)
+                if divert is not None and now - divert <= DIVERT_WINDOW:
+                    continue  # between two of our own orders (D-2026-182)
                 state = self.coord.hass.states.get(cleaner)
                 if state is not None and state.state == "cleaning":
                     foreign.add(cleaner)
