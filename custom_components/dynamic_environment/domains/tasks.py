@@ -41,6 +41,10 @@ One house-wide scheduler, single lane (only one run at a time):
    inside one tie band the nearer room travels first — and a room
    whose own event starts within ``early_clean_lead`` may ride along
    with a journey the booked rooms begin anyway, never begin one.
+   An order carries **one room** (D-2026-177): a room that ordered
+   itself travels alone, so its status and its dirt tell the truth
+   while the robot is out; only the hand's own multi-room call and
+   the invited riders share a journey.
  - Cleaning also waits for the **use gate** (D-2026-177): a room whose
    presence is measured goes out only once an episode of at least
    ``clean_use_min`` minutes has been seen and at least
@@ -296,10 +300,11 @@ class TasksController(DomainController):
         #: as the learned value ``clean_hand``
         self._hand_retry: set[str] = set()
         #: the ranked ready list of the current tick (D-2026-159) — the
-        #: dispatch reads it to send every queued sibling with the same
-        #: order, so a queue becomes one journey instead of one dock
-        #: chore per room
+        #: dispatch reads it to ride along only the rooms the hand sent
+        #: itself and the riders the early lead invited (D-2026-177);
+        #: every room that orders for itself gets its own journey
         self._ready_now: list[tuple[datetime, str, int]] = []
+        self._ready_riders: set[str] = set()
         #: the room the robot was last sent to (D-2026-174) — the near
         #: or far of the next candidates is measured from where it is,
         #: not from a dock position DE cannot know
@@ -489,6 +494,7 @@ class TasksController(DomainController):
         ready: list[tuple[tuple, str, int]] = []
         riders: list[tuple[tuple, str, int]] = []
         self._ready_now = []
+        self._ready_riders = set()
         for area_id, rt in self.coord.areas.items():
             if not self.coord.config.areas[area_id].domain_enabled(self.domain):
                 continue
@@ -660,6 +666,7 @@ class TasksController(DomainController):
         # the order (D-2026-159) — riders (D-2026-174) only join a
         # journey that happens anyway, they never begin one
         self._ready_now = sorted(ready + riders)
+        self._ready_riders = {peer for _rank, peer, _attempt in riders}
         if not ready:
             return None
         _, area_id, attempt = min(ready)
@@ -926,6 +933,7 @@ class TasksController(DomainController):
             # list of the current tick was never drawn for this path —
             # siblings wait for their own announced turn
             self._ready_now = []
+            self._ready_riders = set()
             await self._dispatch(area_id, view.now, prep["attempt"])
             held = True
         return held
@@ -1075,10 +1083,10 @@ class TasksController(DomainController):
         self.coord.note_learned(area_id, "clean_hand", float(hand))
         self._clear_unresolved(area_id)  # a new attempt reopens hope (D-2026-96)
         per_room = self._room_capable(cleaner, area_id)
-        # a queue is one journey (D-2026-159): rooms of this very robot
-        # that are ready right now ride this order as a list — the robot
-        # walks them one after the other and docks once at the end,
-        # instead of fetching dust between every two rooms
+        # an order carries its own room (D-2026-177) — plus the hand's
+        # own rooms and the riders the early lead invited; every other
+        # ready room waits for its own journey, so its status and its
+        # dirt tell the truth while the robot is out
         batch = [area_id]
         if per_room:
             batch += self._batch_peers(cleaner, area_id)
@@ -1166,21 +1174,27 @@ class TasksController(DomainController):
             self._last_room = batch[-1]
 
     def _batch_peers(self, cleaner: str, area_id: str) -> list[str]:
-        """The ready rooms that ride this room's order (D-2026-159).
+        """The rooms that ride this room's order (D-2026-159).
 
-        Only true siblings join: this very robot's rooms, ready at their
-        first attempt (a retry keeps its own bookkeeping), whose
-        preparation ceremony is already satisfied — a room whose
-        household was promised an announcement waits for its own
-        announced turn, while a hand's room needs no ceremony at all
-        (D-2026-70). A room this robot cannot be steered to per-room
-        stays in the queue for its own lane.
+        Since D-2026-177 an order carries only its own room — a room
+        that ordered itself (booking or dirt maximum) travels in its
+        own journey, so its status and its dirt tell the truth while
+        the robot is out. Two guests still ride along: the rooms the
+        *hand* sent in one call (the human chose one journey for them),
+        and the riders whose event the early lead invited into a
+        journey that happens anyway (D-2026-174). Only true siblings
+        join: this very robot's rooms, ready at their first attempt (a
+        retry keeps its own bookkeeping), whose preparation ceremony is
+        already satisfied. A room this robot cannot be steered to
+        per-room stays in the queue for its own lane.
         """
         peers: list[str] = []
         for _rank, peer, attempt in self._ready_now:
             if peer == area_id or attempt != 1:
                 continue
             hand = peer in self._forced
+            if not hand and peer not in self._ready_riders:
+                continue  # its own order will fetch it (D-2026-177)
             if peer in self._preparations or peer in self._forced_held:
                 continue
             if not hand and self.coord.config.areas[peer].prep_message:

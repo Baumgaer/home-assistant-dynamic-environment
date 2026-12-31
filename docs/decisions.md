@@ -6054,3 +6054,32 @@ notes say so. The editor gains the meal-area select and the four bound
 rows; tests cover the trigger without a calendar, dust-plus-use
 addition, the cooking factor, the simulated life and the use gate's
 three waits.
+
+## D-2026-178 · An order carries one room
+
+**Context.** On New Year's Day the live house showed what the batched
+order (D-2026-159) costs: the dirt trigger sent office and kitchen in
+one order, and while the robot walked the finished office, the panel
+still read both rooms as *cleaning* and the office sat at 100 % dirt —
+a vacuum reports per robot, never per zone, so a batched room cannot
+tell the truth about itself until the last zone ends and the robot is
+home. Efficiency had been bought with the rooms' own account.
+
+**Decision.** An order carries the room it was ordered for. A room
+that ordered itself — booking, dirt trigger, the day's debt — travels
+in its own journey: its status, its dirt, its retries and its day mark
+are its own from dispatch to settle. Two guests remain: a hand's
+explicit multi-room call keeps its one journey (the human chose it),
+and a rider whose event the early lead invited into a journey that
+happens anyway physically rides along (D-2026-174). Between two rooms
+the robot goes home and the finished room settles there — the short
+drive back is the price of per-room honesty, and the household pays
+it knowingly: D-2026-159's silence about dock chore between rooms is
+over. Whole-house passes (unmapped robots) are unchanged (D-2026-146).
+
+**Consequences.** ``_batch_peers`` admits only the hand's rooms and
+the invited riders. A house with several open bookings hears its robot
+come home once per room again. The rewritten tests show the honest
+face: two open bookings travel in two orders, the first settles before
+the second departs, and a room nobody dispatched never reads
+*cleaning*.

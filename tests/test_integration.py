@@ -2337,16 +2337,17 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
         assert clean_area[-1].data["cleaning_area_id"] == ["living_room"]
 
 
-async def test_cleaning_sends_a_queued_batch_as_one_journey(
+async def test_every_room_travels_in_its_own_order(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-159: rooms waiting in the queue ride one order together.
+    """D-2026-177: one order carries one room — status and dirt lie
+    for no one.
 
-    The user's robot fetched its dust bin between every two rooms: one
-    booking, one dispatch, one dock chore each — the household heard the
-    robot come home after every room. A queue is one journey now: every
-    ready room of this very robot travels in the same ``clean_area``
-    order, and the chore happens once, at the end.
+    Batched orders made two rooms read \"cleaning\" while the robot
+    walked only one of them, and the finished room stayed at full dirt
+    until the last one ended. Since D-2026-177 every room that orders
+    itself travels alone: the first is swept, settles and rests — then
+    the next room's own order goes out.
     """
     with frozen_clock("2026-06-22 10:00:00"):
         from homeassistant.helpers import device_registry as device_registry
@@ -2364,8 +2365,8 @@ async def test_cleaning_sends_a_queued_batch_as_one_journey(
         lr["roles"]["cleaning_calendar"] = ["calendar.lr_reinigung"]
         lr["membership"].append("calendar.lr_reinigung")
 
-        # the robot speaks its progress (D-2026-140) — the journey must end
-        # honestly, or the batch's marks would be handed back by design
+        # the robot speaks its progress (D-2026-140) — a journey must
+        # end honestly, or its marks would be handed back by design
         hub = MockConfigEntry(domain="test", data={})
         hub.add_to_hass(hass)
         device = device_registry.async_get(hass).async_get_or_create(
@@ -2403,21 +2404,27 @@ async def test_cleaning_sends_a_queued_batch_as_one_journey(
         )
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         hass.states.async_set("binary_sensor.presence_lr", "off")
-        # both bookings are open at once — a queue, not two errands
+        # both bookings are open at once — and still two journeys
         hass.states.async_set("calendar.kueche_reinigung", "on")
         hass.states.async_set("calendar.lr_reinigung", "on")
         await coord.force_recompute()
 
         assert clean_area, "a booked queue must send the robot out"
         assert not start, "vacuum.start would let the robot clean at whim"
-        assert len(clean_area) == 1, "one order for the whole queue (D-2026-159)"
-        assert set(clean_area[-1].data["cleaning_area_id"]) == {
-            "kitchen",
-            "living_room",
-        }
-        assert tasks._runs.keys() == {"kitchen"}, "one run carries both rooms"
+        assert len(clean_area) == 1
+        first = clean_area[-1].data["cleaning_area_id"]
+        assert len(first) == 1, "an order carries its own room alone (D-2026-177)"
+        first_room = first[0]
+        other_room = "living_room" if first_room == "kitchen" else "kitchen"
+        assert tasks._runs.keys() == {first_room}
+        assert tasks._runs[first_room]["rooms"] == [first_room]
+        # the waiting room is not \"cleaning\" — it never joined the order
+        assert not tasks.is_cleaning(other_room), (
+            "a room nobody dispatched never reads as cleaned-on"
+        )
+        waiting_dirt = coord.areas[other_room].dirt
 
-        # cleaning, then the robot's own word that the journey is done
+        # the first journey, honestly ended
         hass.states.async_set(
             "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
         )
@@ -2434,13 +2441,19 @@ async def test_cleaning_sends_a_queued_batch_as_one_journey(
         )
         await coord.force_recompute()
         assert tasks._runs == {}
+        assert coord.areas[first_room].dirt == 0, "the swept room settles"
+        assert coord.areas[other_room].dirt == waiting_dirt, (
+            "the room the robot never served keeps its dirt"
+        )
 
-        # neither room may earn a second pass today: the batch marked them
-        # both, so the robot does not crawl back out room by room
+        # and now the second room's OWN order goes out — alone
         clean_area.clear()
         tasks._ready_at.clear()
+        tasks._settle_at.clear()
         await coord.force_recompute()
-        assert not clean_area, "a batched journey marks every room it carried"
+        assert clean_area, "the second booked room travels next"
+        assert len(clean_area) == 1
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {other_room}
 
 
 def _wire_kitchen_cleaning(raw: dict) -> dict:
@@ -10672,9 +10685,10 @@ async def test_a_quiet_room_is_left_in_peace(hass: HomeAssistant) -> None:
 async def test_the_dirtiest_room_travels_first(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-174: the journey is planned dirt-first — the band with
+    """D-2026-174: the queue is planned dirt-first — the band with
     the most dirt leads, and a per-room robot is ordered room by room
-    in that order (workflow efficiency needs no permission, D-2026-170)."""
+    in that order (workflow efficiency needs no permission, D-2026-170;
+    each room travels in its own order, D-2026-177)."""
     from homeassistant.helpers import entity_registry as entity_registry
     from sample_config import raw_for_test_house
 
@@ -10715,10 +10729,10 @@ async def test_the_dirtiest_room_travels_first(
         hass.states.async_set("calendar.lr_cleaning", "on")
         hass.states.async_set("calendar.kueche_reinigung", "on")
         await coord.force_recompute()
-        assert clean_area, "two booked dirty rooms, one journey"
-        order = [a for call in clean_area for a in call.data["cleaning_area_id"]]
-        assert order == ["living_room", "kitchen"], (
-            "dirt leads the journey — not the alphabet, not the age"
+        assert clean_area, "two booked dirty rooms send the robot out"
+        assert len(clean_area) == 1, "one order carries one room (D-2026-177)"
+        assert clean_area[-1].data["cleaning_area_id"] == ["living_room"], (
+            "dirt leads the queue — not the alphabet, not the age"
         )
 
 
