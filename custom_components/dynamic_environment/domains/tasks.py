@@ -1025,12 +1025,16 @@ class TasksController(DomainController):
     def _progress_for(self, cleaner: str) -> int | None:
         """The robot's own cleaning progress, if its device reports one
         (D-2026-140): a ``progress`` sensor — the Roborock way carries
-        the ``_cleaning_progress`` name — as a whole percentage."""
+        the ``_cleaning_progress`` name or the language-neutral
+        ``clean_percent`` translation key, since its visible name is
+        the user's language — as a whole percentage."""
         for other in self._device_sensors(cleaner, "sensor"):
             state = self.coord.hass.states.get(other.entity_id)
-            if self._device_class(
-                other, state
-            ) != "progress" and not other.entity_id.endswith("_cleaning_progress"):
+            if (
+                self._device_class(other, state) != "progress"
+                and not other.entity_id.endswith("_cleaning_progress")
+                and other.translation_key != "clean_percent"
+            ):
                 continue
             try:
                 return max(0, min(FULL_PROGRESS, int(float(state.state))))

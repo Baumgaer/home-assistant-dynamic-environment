@@ -6083,3 +6083,30 @@ come home once per room again. The rewritten tests show the honest
 face: two open bookings travel in two orders, the first settles before
 the second departs, and a room nobody dispatched never reads
 *cleaning*.
+
+## D-2026-179 · Floorless rooms are a floor of their own
+
+**Context.** The robot is found through its floor (D-2026-76): the
+first vacuum of a floor serves its rooms. A room the household never
+gave a floor took part in nothing — the live house showed a hallway at
+full dirt the scheduler walked past in silence, only because no floor
+held it. Floors are an optimization for multi-storey homes; a
+single-storey home must not have to invent one just so its rooms may
+earn a robot.
+
+**Decision.** Rooms without a floor form the **standard floor** —
+floor id `""`, the id no floor registry can ever mint. It is treated
+exactly like a real floor: the first vacuum found among the floorless
+rooms serves all of them; the declared floor robot, the vacuum found
+in the room and the one-robot fallback keep their usual order inside
+that pool. A floorless room is never another room's fallback outside
+the pool, and a real floor's robot never reaches into it unsolicited.
+
+**Consequences.** The silent skip is gone: floorless homes clean.
+Homes with several vacuums that want floorless rooms served still
+place one vacuum among them (or declare nothing anywhere and rely on
+the one-robot fallback) — the mechanism is the floors' own, no new
+settings. While at it the progress witness (D-2026-140) learned the
+language-neutral registry key: a robot whose progress sensor answers
+to the household's language (``Reinigungsfortschritt``, translation
+key ``clean_percent``) is understood like the English-named one.

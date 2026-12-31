@@ -6188,6 +6188,105 @@ async def test_floor_robot_serves_its_floor(
         assert started, "the floor's robot starts while its calendar is on"
 
 
+async def test_floorless_rooms_share_the_standard_floor(
+    hass: HomeAssistant, area_registry: ar.AreaRegistry
+) -> None:
+    """D-2026-178: rooms without a floor are a floor of their own.
+
+    Nobody should have to invent a floor just so the robot may serve a
+    room — the floorless rooms form the standard floor and share its
+    first vacuum exactly like a floor's rooms share theirs."""
+    with frozen_clock("2026-06-22 10:00:00"):
+        from homeassistant.helpers import entity_registry as entity_registry
+
+        start = async_mock_service(hass, "vacuum", "start")
+        attic = area_registry.async_create("Attic")
+        study = area_registry.async_create("Study")
+        registry = entity_registry.async_get(hass)
+        robot = registry.async_get_or_create(
+            "vacuum", "demo", "attic-bot", suggested_object_id="roomba"
+        )
+        registry.async_update_entity(robot.entity_id, area_id=attic.id)
+        cal = registry.async_get_or_create(
+            "calendar", "demo", "study-cal", suggested_object_id="study_cleaning"
+        )
+        registry.async_update_entity(cal.entity_id, area_id=study.id)
+        hass.states.async_set("vacuum.roomba", "docked")
+        raw = {
+            "version": 1,
+            "global": {},
+            "areas": {
+                # the robot lives in the attic, the booking in the
+                # study — both floorless, one standard floor
+                "attic": {
+                    "class": "inhabited",
+                    "domains": {DOMAIN_TASKS: True},
+                    "bounds": {"dirt_max": 0.0},
+                },
+                "study": {
+                    "class": "inhabited",
+                    "domains": {DOMAIN_TASKS: True},
+                    "roles": {"cleaning_calendar": ["calendar.study_cleaning"]},
+                },
+            },
+            "graph": {"edges": []},
+        }
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        assert coord.config.areas["attic"].role("cleaner") == ["vacuum.roomba"]
+        assert coord.config.areas["study"].role("cleaner") == ["vacuum.roomba"], (
+            "a floorless room gets the standard floor's robot"
+        )
+        hass.states.async_set("calendar.study_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the standard floor's robot rides for its floorless room"
+
+
+async def test_a_localised_progress_speaker_is_understood(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-140: the robot's percentage is found by its registry key.
+
+    A live Roborock names its progress in the household's language
+    (\"Reinigungsfortschritt\") — a name is no handle, the translation
+    key is: a sensor the user cannot even find under its English name
+    still speaks to the scheduler."""
+    from homeassistant.helpers import device_registry as device_registry
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    hub = MockConfigEntry(domain="test", data={})
+    hub.add_to_hass(hass)
+    device = device_registry.async_get(hass).async_get_or_create(
+        config_entry_id=hub.entry_id, identifiers={("test", "loc-bot")}
+    )
+    registry = entity_registry.async_get(hass)
+    registry.async_get_or_create(
+        "vacuum",
+        "demo",
+        "loc-bot",
+        suggested_object_id="cleaner",
+        device_id=device.id,
+    )
+    registry.async_get_or_create(
+        "sensor",
+        "demo",
+        "loc-percent",
+        suggested_object_id="cleaner_clean_percent",
+        device_id=device.id,
+        translation_key="clean_percent",
+    )
+    await setup_de(hass, raw_for_test_house())
+    coord = coord_of(hass)
+    tasks = next(c for c in coord.controllers if c.domain == "tasks")
+    hass.states.async_set("vacuum.cleaner", "cleaning")
+    hass.states.async_set(
+        "sensor.cleaner_clean_percent", "73", {"unit_of_measurement": "%"}
+    )
+    assert tasks._progress_for("vacuum.cleaner") == 73
+
+
 # ------------------------------------------------ cleaning attempts (D-2026-94)
 
 

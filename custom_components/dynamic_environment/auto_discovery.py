@@ -102,7 +102,8 @@ def apply_auto(hass: HomeAssistant, cfg: HouseConfig) -> None:
             return dev.area_id
         return None
 
-    # floor per configured room (rooms without a floor keep their own)
+    # floor per configured room (rooms without a floor join the
+    # standard floor "" — D-2026-178)
     areas_reg = ar.async_get(hass)
     floor_of: dict[str, str | None] = {}
     for area_id in cfg.areas:
@@ -148,13 +149,17 @@ def apply_auto(hass: HomeAssistant, cfg: HouseConfig) -> None:
         members.setdefault(area_id, {})[entity_id] = (devclass, junk)
 
     # one robot per floor (D-2026-76): the declared one wins, else the
-    # first vacuum found on that floor serves it
+    # first vacuum found on that floor serves it. Rooms without a floor
+    # form the *standard floor* (D-2026-178): "" is the floor id no
+    # registry can ever mint, so floorless rooms share one robot exactly
+    # like a floor's rooms do — no household should have to invent a
+    # floor just to give a room its robot
     one_robot: dict[str, str] = {
         fid: floor.cleaner for fid, floor in cfg.global_.floors.items() if floor.cleaner
     }
     for area_id, entity_ids in members.items():
-        fid = floor_of.get(area_id)
-        if not fid or fid in one_robot:
+        fid = floor_of.get(area_id) or ""
+        if fid in one_robot:
             continue
         gone = demoted(cfg.areas.get(area_id))
         robot = next(
@@ -249,6 +254,9 @@ def apply_auto(hass: HomeAssistant, cfg: HouseConfig) -> None:
         # the robot belongs to the floor (D-2026-94): the floor's
         # declared robot wins, then a vacuum found in the room, then
         # the house's only robot — a one-robot home needs no floors.
+        # A room without a floor resolves through the standard floor
+        # (D-2026-178), which holds the first vacuum found in any
+        # floorless room.
         # A legacy per-room ``cleaner`` role entry (pre-floor configs)
         # is the last fallback and only survives as such: as soon as
         # another source resolves, the leftover leaves the role view
