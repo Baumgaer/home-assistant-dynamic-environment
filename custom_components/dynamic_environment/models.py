@@ -45,6 +45,7 @@ from .const import (
     CONF_HOUSE_NIGHT,
     CONF_LEARNED,
     CONF_MANUAL_RELEASE_H,
+    CONF_MEAL_AREA,
     CONF_MEMBERSHIP,
     CONF_MODE_SCRIPTS,
     CONF_NIGHT_DOWN_AT,
@@ -90,6 +91,7 @@ from .const import (
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
     LIGHT_TYPES,
+    MEAL_AREAS,
     MODE_REGISTRY,
     NIGHT_DOWN_TRIGGERS,
     NIGHT_UP_TRIGGERS,
@@ -105,6 +107,7 @@ from .const import (
     ROLE_BLINDS,
     ROLE_NONE,
     ROLE_OUTLET,
+    ROLE_PRESENCE,
     ROLE_REGISTRY,
     ROLE_WINDOW_CONTACT,
     SHADE_DOWN_TRIGGERS,
@@ -478,11 +481,13 @@ class AreaConfig:
     #: illuminance sensor normally shades on a outright ``sunny`` sky only
     #: (D-2026-50) — with this on, ``partlycloudy`` bears witness too
     shade_partlycloudy: bool = False
-    #: the room's dirt witnesses (D-2026-174): carpet holds dust, the
-    #: pet's bed and feeding corner shed — both weigh the room's use
+    #: the room's dirt witnesses (D-2026-177): carpet holds dust, the
+    #: pet's bed and feeding corner shed, and a room where the household
+    #: cooks or eats soils beyond its people — all weigh the room's use
     #: heavier when the scheduler asks how dirty it is
     carpet: bool = False
     pet_area: bool = False
+    meal_area: str = ""
     #: Holiday presence simulation (D-2026-123): while the house lives
     #: in ``Holiday``, this room lights its ambient lamps through the
     #: evening — from 18:00 until the night rest begins — and goes dark
@@ -567,6 +572,15 @@ class AreaConfig:
     def has_bound(self, name: str) -> bool:
         """Whether the user configured this bound explicitly for the area."""
         return name in self.bounds
+
+    def presence_sources(self) -> list[str]:
+        """Every presence entity this room can see (D-2026-177) — its
+        own role members plus its zones'; empty means nobody measures
+        this room's use at all."""
+        srcs = list(self.role(ROLE_PRESENCE))
+        for zone in self.zones.values():
+            srcs.extend(zone.presence)
+        return srcs
 
     def participates(self, entity_id: str) -> bool:
         """Whether this entity may take part at all in this area.
@@ -1000,9 +1014,10 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_PRESENCE_SIM, default=False): bool,
         # the sun shading's sky witness without a lux sensor (D-2026-160)
         vol.Optional(CONF_SHADE_PARTLYCLOUDY, default=False): bool,
-        # the dirt witnesses of this room (D-2026-174)
+        # the dirt witnesses of this room (D-2026-177)
         vol.Optional(CONF_CARPET, default=False): bool,
         vol.Optional(CONF_PET_AREA, default=False): bool,
+        vol.Optional(CONF_MEAL_AREA, default=""): vol.In(MEAL_AREAS),
         # the cleaning announcement of this room (D-2026-94)
         vol.Optional(CONF_PREP_MESSAGE, default=""): str,
         vol.Optional(CONF_PREP_URGENCY, default="info"): vol.In(
@@ -1117,13 +1132,21 @@ def _opt_float(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
-#: Bounds removed by D-2026-70. Config flows before then materialised every
+#: Bounds retired along the way — D-2026-70 dropped the hour-window trio,
+#: D-2026-177 the ``dirt_dust_days`` dust clock. Config flows before then
+#: materialised every
 #: bound of an enabled domain into each area, so stored entry data still
 #: carries these keys — *parse* drops them rather than letting setup fail
 #: over names nothing reads any more (the next editor save persists the
 #: cleaned bounds for good).
 OBSOLETE_BOUNDS = frozenset(
-    {"start_hour", "end_hour", "interval_hours", "wake_window_min"}
+    {
+        "start_hour",
+        "end_hour",
+        "interval_hours",
+        "wake_window_min",
+        "dirt_dust_days",
+    }
 )
 
 
@@ -1460,6 +1483,7 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             shade_partlycloudy=bool(a[CONF_SHADE_PARTLYCLOUDY]),
             carpet=bool(a[CONF_CARPET]),
             pet_area=bool(a[CONF_PET_AREA]),
+            meal_area=str(a[CONF_MEAL_AREA]),
             prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
@@ -1620,6 +1644,7 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_SHADE_PARTLYCLOUDY: a.shade_partlycloudy,
                 CONF_CARPET: a.carpet,
                 CONF_PET_AREA: a.pet_area,
+                CONF_MEAL_AREA: a.meal_area,
                 CONF_PREP_MESSAGE: a.prep_message,
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,

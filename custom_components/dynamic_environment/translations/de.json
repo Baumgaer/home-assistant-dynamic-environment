@@ -130,8 +130,17 @@
       "bound_max_runtime": {
         "name": "Max. Laufzeit"
       },
-      "bound_dirt_dust_days": {
-        "name": "Staub-Tage"
+      "bound_dirt_max": {
+        "name": "Maximaler Schmutz"
+      },
+      "bound_dirt_sim_min": {
+        "name": "Simulierte Nutzung"
+      },
+      "bound_clean_use_min": {
+        "name": "Echte Nutzung"
+      },
+      "bound_clean_calm_min": {
+        "name": "Ruhe nach Nutzung"
       },
       "bound_dirt_min": {
         "name": "Schmutzschwelle"
@@ -471,6 +480,11 @@
     "dirt_sources_help": "Alles, was diesen Raum schmutziger macht als seine Nutzung allein zeigt – der Schmutz-Sensor wägt diese Zeugen ab, wenn er entscheidet, ob sich der Roboter lohnt.",
     "carpet_help": "Textile Böden halten Feinstaub deutlich länger als glatte – ein Raum mit Teppich ist früher einen Putzgang wert, als seine Nutzung allein zeigt.",
     "pet_area_help": "Körbchen oder Futterplatz der Tiere: hier sammeln sich Haare und Flusen – die Nutzung des Raums wiegt doppelt so schwer.",
+      "meal_area": "Koch- oder Essbereich",
+      "meal_area_help": "Wo gekocht oder gegessen wird, belastet der Boden mehr als seine Bewohner allein — ein Kochbereich wiegt die Nutzung doppelt, ein Essbereich spürbar schwerer.",
+      "meal_none": "kein Koch-/Essbereich",
+      "meal_eat": "Essbereich (hier wird gegessen)",
+      "meal_cook": "Kochbereich (hier wird gekocht)",
     "prep_lead": "Vorlauf (min)",
     "prep_lead_help": "Minuten zwischen Ankündigung und Start der Reinigung – Zeit, um den Boden freizuräumen. 0 startet direkt nach der Ankündigung.",
     "floor_no_rooms": "Dieser Etage sind noch keine Räume zugewiesen. Räume können in Home Assistant der Etage zugewiesen werden.",
@@ -1067,9 +1081,21 @@
         "label": "Max. Laufzeit",
         "help": "Die maximale Dauer eines einzelnen Laufs in Minuten – danach gilt er als unterbrochen."
       },
-      "dirt_dust_days": {
-        "label": "Staub-Tage",
-        "help": "Tage, bis ein Raum wieder als staubig gilt, auch wenn ihn niemand genutzt hat – der Urlaubszeuge: Über die volle Spanne bestellt der Staub die Reinigung selbstständig ins nächste offene Fenster der Etage. 0 schaltet den Staub-Zähler aus und überlässt die Reinigung der reinen Nutzung."
+      "dirt_max": {
+        "label": "Maximaler Schmutz",
+        "help": "Schmutzgrad in Prozent, der auch ohne Termin eine Fahrt bestellt — ein Termin erlaubt die Reinigung, er sperrt sie nie. Nachtruhe, die Fahrt des Tages und das Nutzungs-Tor gelten weiterhin. 0 schaltet den Auslöser aus."
+      },
+      "dirt_sim_min": {
+        "label": "Simulierte Nutzung (min/Tag)",
+        "help": "Minuten Nutzung pro Tag, die einem Raum ohne Präsenzsensoren unterstellt werden — das Durchschnittsleben, das sein Schmutzgrad rechnet statt gemessener Aufenthalte."
+      },
+      "clean_use_min": {
+        "label": "Echte Nutzung (min)",
+        "help": "Ein Aufenthalt muss mindestens so lange dauern, um als Nutzung zu zählen — Durchgehen ist keine Nutzung. Nur Räume mit Präsenzsensoren werden gemessen; 0 schaltet das Tor ab."
+      },
+      "clean_calm_min": {
+        "label": "Ruhe nach Nutzung (min)",
+        "help": "Wie lange der Raum nach der letzten echten Nutzung leer gewesen sein muss, bevor der Roboter darf."
       },
       "dirt_min": {
         "label": "Schmutzschwelle",

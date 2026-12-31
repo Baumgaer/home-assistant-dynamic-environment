@@ -130,8 +130,17 @@
       "bound_max_runtime": {
         "name": "Max Runtime"
       },
-      "bound_dirt_dust_days": {
-        "name": "Dust Days"
+      "bound_dirt_max": {
+        "name": "Maximum Dirt"
+      },
+      "bound_dirt_sim_min": {
+        "name": "Simulated Use"
+      },
+      "bound_clean_use_min": {
+        "name": "Real Use"
+      },
+      "bound_clean_calm_min": {
+        "name": "Calm After Use"
       },
       "bound_dirt_min": {
         "name": "Dirt Threshold"
@@ -471,6 +480,11 @@
     "dirt_sources_help": "Everything that makes this room dirtier than its use alone suggests — the dirt sensor weighs these witnesses when it decides whether the robot is worth sending.",
     "carpet_help": "Textile floors hold fine dust far longer than hard ones — a carpeted room is worth a pass earlier than its use alone suggests.",
     "pet_area_help": "The pet\u2019s bed or feeding spot: hair and fluff gather here — the room\u2019s use weighs twice as heavy.",
+      "meal_area": "Meal area",
+      "meal_area_help": "Where the household cooks or eats, the floor soils beyond its people alone — a cooking area weighs the room's use twice as heavy, a dining area noticeably more.",
+      "meal_none": "not a meal area",
+      "meal_eat": "dining area (eaten here)",
+      "meal_cook": "cooking area (cooked here)",
     "prep_lead": "Preparation lead (min)",
     "prep_lead_help": "Minutes between notification and start of cleaning — time to clear the floor. 0 starts immediately after the notification.",
     "floor_no_rooms": "No rooms are assigned to this floor yet. Assign them in Home Assistant under Settings → Areas, Labels & Floors.",
@@ -1067,9 +1081,21 @@
         "label": "Max runtime",
         "help": "The maximum duration of a single run in minutes — afterwards it is treated as interrupted."
       },
-      "dirt_dust_days": {
-        "label": "Dust days",
-        "help": "Days until the room counts as dusty again even if nobody used it — the holiday witness: past a full span the dust orders a pass into the floor's next open window by itself. 0 switches the dust clock off and leaves cleaning to plain use."
+      "dirt_max": {
+        "label": "Maximum dirt",
+        "help": "Dirt level in percent that orders a pass even without an appointment — an appointment permits cleaning, it never gates one. Night rest, the day's one pass and the use gate still hold. 0 switches the trigger off."
+      },
+      "dirt_sim_min": {
+        "label": "Simulated use (min/day)",
+        "help": "Minutes of use per day assumed for a room without presence sensors — the average life its dirt counts instead of measured stays."
+      },
+      "clean_use_min": {
+        "label": "Real use (min)",
+        "help": "A stay must last at least this many minutes to count as use — walking through is not use. Only rooms with presence sensors are measured; 0 switches the gate off."
+      },
+      "clean_calm_min": {
+        "label": "Calm after use (min)",
+        "help": "How long the room must have been empty after its last real stay before the robot may go in."
       },
       "dirt_min": {
         "label": "Dirt threshold",

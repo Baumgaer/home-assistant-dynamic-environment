@@ -203,11 +203,17 @@ CONF_PREP_URGENCY: Final = "prep_urgency"
 CONF_PREP_LEAD_MIN: Final = "prep_lead_min"
 # the room's ask when the robot cannot get in (D-2026-95)
 CONF_BLOCKED_MESSAGE: Final = "blocked_message"
-# the room's dirt witnesses (D-2026-174): a carpeted room and a room
+# the room's dirt witnesses (D-2026-177): a carpeted room and a room
 # with the pet's bed or feeding corner gather dirt faster than traffic
-# alone would explain
+# alone would explain, and so does a room where the household cooks
+# or eats
 CONF_CARPET: Final = "carpet"
 CONF_PET_AREA: Final = "pet_area"
+CONF_MEAL_AREA: Final = "meal_area"
+#: what the room's people do that soils beyond their footsteps
+MEAL_EAT: Final = "eat"
+MEAL_COOK: Final = "cook"
+MEAL_AREAS: Final[tuple[str, ...]] = ("", MEAL_EAT, MEAL_COOK)
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -626,14 +632,20 @@ BOUNDS: Final[dict[str, BoundSpec]] = {
         ),
         # -- tasks ----------------------------------------------------------
         BoundSpec("max_runtime", DOMAIN_TASKS, 120, 5, 480, unit="min"),
-        # dirt-first cleaning (D-2026-174): the dust clock that says
-        # "dusty again" with nobody home (0 switches it off and leaves
-        # the cleaning to pure use), the dirt level a booking must
-        # reach before the robot is worth sending, and how far a room
-        # may be cleaned ahead of its own event when the robot rides
-        # past anyway (0 = never ahead)
-        BoundSpec("dirt_dust_days", DOMAIN_TASKS, 7, 0, 60, unit="d"),
+        # dirt decides (D-2026-177): the dirt level a booked room must
+        # reach before the robot is worth sending (the appointment's
+        # permission), the level that orders a pass even without an
+        # appointment, the simulated use of a room whose presence nobody
+        # measures, and the two halves of the use gate — an episode of
+        # at least this many minutes, then at least this many minutes
+        # empty — which only rooms with presence sensors must pass
         BoundSpec("dirt_min", DOMAIN_TASKS, 50, 0, 100, unit="%"),
+        BoundSpec("dirt_max", DOMAIN_TASKS, 90, 0, 100, unit="%"),
+        BoundSpec("dirt_sim_min", DOMAIN_TASKS, 45, 0, 360, unit="min"),
+        BoundSpec("clean_use_min", DOMAIN_TASKS, 10, 0, 180, unit="min"),
+        BoundSpec("clean_calm_min", DOMAIN_TASKS, 5, 0, 180, unit="min"),
+        # how far a room may be cleaned ahead of its own event when the
+        # robot rides past anyway (0 = never ahead)
         BoundSpec("early_clean_lead", DOMAIN_TASKS, 3, 0, 12, unit="h"),
         # -- notifications --------------------------------------------------
         BoundSpec("ducking_level", DOMAIN_NOTIFICATIONS, 25, 0, 100, unit="%"),
@@ -697,14 +709,15 @@ NOISE_BY_KIND: Final[dict[str, str]] = {
     "shading": NOISE_LOUD,
 }
 
-# Dirt-first cleaning (D-2026-174): a booking is an order to clean
-# *if the room is dirty* — two witnesses answer that, use and dust,
-# and the dirtier one rules. Use counts occupied minutes weighted by
-# what the room is (a hallway carries the whole house's dust on its
-# way through, a bedroom mostly its sleeper's night) and by what
-# lives and lies in it (carpet, the pet's corner); dust is the plain
-# calendar that quietly fills up while nobody is home. A room at
-# peace stays at peace — the robot does not fetch air.
+# Dirt decides (D-2026-177): a room's dirt accumulates from its last
+# honest clean — a settling dust baseline that fills an untouched room
+# to full in two weeks, plus the use on top: occupied minutes weighed
+# by what the room is (a hallway carries the whole house's dust on its
+# way through) and by what lives, lies and is cooked in it (carpet, the
+# pet's corner, the kitchen, the dining table). A room whose presence
+# nobody measures lives the household's average life instead — the
+# scheduler never waits for use it can only guess at.
+DIRT_DUST_FULL_DAYS: Final = 14.0
 DIRT_USAGE_HOURS: Final = 8.0
 DIRT_CLASS_WEIGHT: Final[dict[str, float]] = {
     CLASS_INHABITED: 1.0,
@@ -713,6 +726,9 @@ DIRT_CLASS_WEIGHT: Final[dict[str, float]] = {
 }
 DIRT_CARPET_FACTOR: Final = 1.5
 DIRT_PET_FACTOR: Final = 2.0
+#: a kitchen soils the floor beyond its people, a dining room at least
+#: around meal time (D-2026-177)
+DIRT_MEAL_FACTOR: Final[dict[str, float]] = {"eat": 1.4, "cook": 2.0}
 #: dirt points that count as even — inside the band, the shorter way
 #: decides the order of the journey (workflow efficiency, D-2026-170)
 DIRT_TIE_BAND: Final = 10

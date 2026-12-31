@@ -2471,32 +2471,29 @@ def _map_cleaner_areas(hass: HomeAssistant) -> None:
     )
 
 
-async def test_dust_orders_a_pass_into_an_open_window(hass: HomeAssistant) -> None:
-    """D-2026-176: overdue dust is an order — the holiday witness.
+async def test_dirt_past_the_maximum_orders_its_own_pass(hass: HomeAssistant) -> None:
+    """D-2026-177: dirt past its maximum is an order, appointment or none.
 
-    A room nobody used (and nobody cleaned since the clock exists) has
-    no reason to stay dirty just because its own calendar went quiet:
-    while a booking on its floor shows an open window it joins the
-    journey as a full order. And when the journey honestly ends, the
-    room's dust clock starts anew — the witness that orders must also
+    A room nobody booked and nobody used has no reason to stay dirty:
+    its dirt says enough is enough and the robot goes — the appointment
+    permits, it never gates. And when the journey honestly ends, the
+    room's accumulation starts anew: the witness that orders must also
     be the witness that rests.
     """
     with frozen_clock("2026-06-22 10:00:00") as clock:
         clean_area = async_mock_service(hass, "vacuum", "clean_area")
         start = async_mock_service(hass, "vacuum", "start")
         raw = _wire_kitchen_cleaning(raw_for_test_house())
-        # the living room was cleaned yesterday — today it is booked again
-        yesterday = datetime(2026, 6, 21, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
-        raw["areas"]["living_room"].setdefault("learned", {})["dirt_clean_at"] = (
-            yesterday - 8 * 86400
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0, "clean_use_min": 0.0}
+        # the kitchen has been standing dirty for thirteen of the fourteen
+        # settling days — over the 90 % maximum
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now - 13 * 86400
         )
-        raw["areas"]["living_room"]["learned"]["vacuum_end"] = yesterday
         _map_cleaner_areas(hass)
         await setup_de(hass, raw)
         coord = coord_of(hass)
-
-        now = dt_util.utcnow()
-        assert coord.dust_due("kitchen", now), "never cleaned — due from day one"
 
         hass.states.async_set(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
@@ -2504,20 +2501,16 @@ async def test_dust_orders_a_pass_into_an_open_window(hass: HomeAssistant) -> No
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
         hass.states.async_set("binary_sensor.presence_lr", "off")
         hass.states.async_set("calendar.kueche_reinigung", "off")  # unbooked!
-        hass.states.async_set("calendar.lr_reinigung", "on")  # the neighbour
+        hass.states.async_set("calendar.lr_reinigung", "off")  # no window either
         await coord.force_recompute()
 
-        assert clean_area, "the booked room sends the robot"
+        assert coord.areas["kitchen"].dirt >= coord.bound("kitchen", "dirt_max")
+        assert clean_area, "the maximum sends the robot without any appointment"
         assert not start, "a mapped robot is steered, not loosed"
-        assert set(clean_area[-1].data["cleaning_area_id"]) == {
-            "living_room",
-            "kitchen",
-        }, "overdue dust rides along as a full order (D-2026-176)"
-        assert len(clean_area) == 1, "dust joins the booked journey, no second one"
-        assert "D-2026-159" in coord.areas["kitchen"].debug["tasks"]["verdict"]
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {"kitchen"}
 
-        # the honest end settles both clocks (D-2026-174) — the ordered
-        # room rests again, the robot does not crawl back daily
+        # the honest end settles the accumulation (D-2026-174) — the
+        # ordered room rests, the robot does not crawl back daily
         hass.states.async_set(
             "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
         )
@@ -2528,72 +2521,60 @@ async def test_dust_orders_a_pass_into_an_open_window(hass: HomeAssistant) -> No
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         await coord.force_recompute()
-        assert coord.dust_due("kitchen", dt_util.utcnow()) is False, (
-            "the clock starts anew"
-        )
+        assert coord.areas["kitchen"].dirt == 0, "the accumulation starts anew"
         clean_area.clear()
         await coord.force_recompute()
         assert not clean_area and not start, "a settled room stays at peace"
 
 
-async def test_dust_waits_while_no_window_is_open(hass: HomeAssistant) -> None:
-    """D-2026-176: the plan stays the permission.
+async def test_dirt_under_the_maximum_waits_unbooked(hass: HomeAssistant) -> None:
+    """D-2026-177: below its maximum an unbooked room never moves.
 
-    Overdue dust decides *whether*, never *when*: with no booking open
-    anywhere on the floor the robot stays docked — the dust waits for
-    the household's next window instead of inventing one.
+    Dirt decides *whether*, the appointment decides when — with neither
+    an order nor an event the robot stays docked and the note says why.
     """
     with frozen_clock("2026-06-22 10:00:00"):
         clean_area = async_mock_service(hass, "vacuum", "clean_area")
         start = async_mock_service(hass, "vacuum", "start")
         raw = _wire_kitchen_cleaning(raw_for_test_house())
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0, "clean_use_min": 0.0}
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now - 5 * 86400
+        )
         _map_cleaner_areas(hass)
         await setup_de(hass, raw)
         coord = coord_of(hass)
-        assert coord.dust_due("kitchen", dt_util.utcnow())
 
         hass.states.async_set(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
-        hass.states.async_set("binary_sensor.presence_lr", "off")
         hass.states.async_set("calendar.kueche_reinigung", "off")
-        hass.states.async_set("calendar.lr_cleaning", "off")
         hass.states.async_set("calendar.lr_reinigung", "off")
         await coord.force_recompute()
-        assert not start and not clean_area, "dust never opens its own window"
+        assert coord.areas["kitchen"].dirt < coord.bound("kitchen", "dirt_max")
+        assert not start and not clean_area, "under the maximum nothing orders"
         verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
-        assert "open window" in verdict
+        assert "no cleaning event" in verdict
 
 
-async def test_dust_rides_behind_a_day_that_already_travelled(
+async def test_dirt_max_respects_the_day_that_travelled(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-176: overdue dust never adds a second journey a day.
+    """D-2026-177: the maximum never adds a second journey a day.
 
-    The floor already sent its robot this morning. When the next booked
-    journey starts, the dusty rooms ride *that* one — they join a
-    journey the plan begins anyway, but they never begin one behind a
-    day that travelled. A room that had its own pass this morning is
-    done for the day (D-2026-70) and stays home.
+    An honest pass swept every room the robot serves — the day is done,
+    however dirty the sensors still read; the maximum waits for the
+    next day like every other order (D-2026-70).
     """
     with frozen_clock("2026-06-22 10:00:00"):
         clean_area = async_mock_service(hass, "vacuum", "clean_area")
         raw = _wire_kitchen_cleaning(raw_for_test_house())
-        hallway = raw["areas"]["hallway"]
-        hallway["domains"][DOMAIN_TASKS] = True
-        hallway["membership"].append("vacuum.cleaner")
-        hallway["roles"]["cleaner"] = ["vacuum.cleaner"]
-        morning = datetime(2026, 6, 22, 9, 0, tzinfo=ZoneInfo("UTC")).timestamp()
-        eight_days = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
-        # the hallway travelled this morning; every dust clock is eight days
-        hallway.setdefault("learned", {})["vacuum_end"] = morning
-        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
-            eight_days - 8 * 86400
-        )
-        raw["areas"]["living_room"].setdefault("learned", {})["dirt_clean_at"] = (
-            eight_days - 8 * 86400
-        )
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0, "clean_use_min": 0.0}
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        thirteen = now - 13 * 86400
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = thirteen
         _map_cleaner_areas(hass)
         await setup_de(hass, raw)
         coord = coord_of(hass)
@@ -2602,41 +2583,198 @@ async def test_dust_rides_behind_a_day_that_already_travelled(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("binary_sensor.kitchen_motion", "off")
-        hass.states.async_set("binary_sensor.hallway_motion", "off")
-        hass.states.async_set("binary_sensor.presence_lr", "off")
         hass.states.async_set("calendar.kueche_reinigung", "off")
-        hass.states.async_set("calendar.lr_reinigung", "on")  # booked now
+        hass.states.async_set("calendar.lr_reinigung", "off")
         await coord.force_recompute()
 
-        assert clean_area, "the booked journey happens"
-        assert set(clean_area[-1].data["cleaning_area_id"]) == {
-            "living_room",
-            "kitchen",
-        }, "overdue dust rides the day's next journey — the hallway had its pass"
-        assert len(clean_area) == 1, "a day that travelled never travels twice"
-        verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
-        assert "D-2026-159" in verdict
+        assert clean_area, "thirteen days of standing send the robot"
+        standing_dirt = coord.areas["kitchen"].dirt
+        assert standing_dirt >= coord.bound("kitchen", "dirt_max")
+        # run it honestly to its end — the day marks every served room
+        clean_area.clear()
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await coord.force_recompute()
+        await coord.force_recompute()
+        assert not clean_area, "a day that travelled never travels twice"
 
 
-async def test_the_dust_clock_arrives_seeded(hass: HomeAssistant) -> None:
-    """D-2026-176: the update must not flood the robot on day one.
+async def test_the_dirt_clock_arrives_seeded(hass: HomeAssistant) -> None:
+    """D-2026-177: the update must not flood the robot on day one.
 
-    A room the robot was sent to before starts its dust clock at that
+    A room the robot was sent to before starts its accumulation at that
     dispatch — unproven, but recent. A room the robot has never seen
-    keeps full dust: nobody has ever cleaned it.
+    starts at full dirt: nobody has ever cleaned it.
     """
     with frozen_clock("2026-06-22 10:00:00"):
         raw = _wire_kitchen_cleaning(raw_for_test_house())
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0, "clean_use_min": 0.0}
+        raw["areas"]["living_room"]["bounds"]["dirt_max"] = 90.0
         two_days = datetime(2026, 6, 20, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
         raw["areas"]["kitchen"].setdefault("learned", {})["vacuum_end"] = two_days
         _map_cleaner_areas(hass)
         await setup_de(hass, raw)
         coord = coord_of(hass)
 
-        now = dt_util.utcnow()
-        assert coord.dust_due("kitchen", now) is False, "recent pass seeds the clock"
         assert coord.config.areas["kitchen"].learned["dirt_clean_at"] == two_days
-        assert coord.dust_due("living_room", now), "never sent — due, full dust"
+        assert coord.areas["kitchen"].dirt < coord.bound("kitchen", "dirt_max"), (
+            "a recent dispatch seeds the clock"
+        )
+        assert coord.areas["living_room"].dirt == 100, (
+            "never sent — full dirt, nobody proved it clean"
+        )
+
+
+async def test_dirt_is_dust_plus_weighed_use(hass: HomeAssistant) -> None:
+    """D-2026-177: one accumulation, two contributors.
+
+    Untouched rooms settle to full in two weeks; stays add on top,
+    weighed by what the room is — and a room where the household cooks
+    soils twice as deep as it stands. A room no presence sensor
+    measures lives the simulated average instead of standing empty.
+    """
+    with frozen_clock("2026-06-22 10:00:00"):
+        raw = raw_for_test_house()
+        raw["areas"]["kitchen"]["domains"][DOMAIN_TASKS] = True
+        kitchen = raw["areas"]["kitchen"]
+        # kitchen has a presence sensor — simulated life must NOT apply
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        kitchen.setdefault("learned", {})["dirt_clean_at"] = now - 5 * 86400
+        kitchen["learned"]["dirt_occ_min"] = 60.0  # one measured hour
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+
+        # dust: five of fourteen days = 35.7; use: 60 min of MIXED (x2)
+        # = 60*2*100/480 = 25 — together 60
+        assert coord.areas["kitchen"].dirt == 60
+        # the kitchen becomes a cooking area: use weighs twice again
+        coord.config.areas["kitchen"].meal_area = "cook"
+        assert coord._dirt_percent("kitchen", 0.0, dt_util.utcnow()) == 85
+        # a dining table still soils, just not that deeply
+        coord.config.areas["kitchen"].meal_area = "eat"
+        assert coord._dirt_percent("kitchen", 0.0, dt_util.utcnow()) == 70
+        # and no meal area at all is the plain 60 again
+        coord.config.areas["kitchen"].meal_area = ""
+        assert coord._dirt_percent("kitchen", 0.0, dt_util.utcnow()) == 60
+        # and two full untouched weeks read exactly full
+        coord.config.areas["kitchen"].learned["dirt_clean_at"] = now - 14 * 86400
+        coord.config.areas["kitchen"].learned["dirt_occ_min"] = 0.0
+        assert coord._dirt_percent("kitchen", 0.0, dt_util.utcnow()) == 100
+        # an unmeasured room (no presence entities at all) lives the
+        # simulated 45 min a day — here one week: 50 + 315 min of
+        # MIXED traffic = 50 + 315*2*100/1200 -> capped well above bare
+        # dust, and strictly more than the same room measured empty
+        coord.config.areas["kitchen"].roles["presence"] = []
+        coord.config.areas["kitchen"].membership.remove("binary_sensor.kitchen_motion")
+        simmed = coord._dirt_percent("kitchen", 0.0, dt_util.utcnow())
+        coord.config.areas["kitchen"].roles["presence"] = [
+            "binary_sensor.kitchen_motion"
+        ]
+        coord.config.areas["kitchen"].membership.append("binary_sensor.kitchen_motion")
+        coord.config.areas["kitchen"].learned["dirt_clean_at"] = now - 7 * 86400
+        coord.config.areas["kitchen"].learned["dirt_occ_min"] = 0.0
+        empty = coord._dirt_percent("kitchen", 0.0, dt_util.utcnow())
+        assert empty == 50, "a measured, empty room only settles"
+        assert simmed > 50, "the simulated life dirties beyond bare settling"
+
+
+async def test_the_use_gate_waits_for_a_real_stay(hass: HomeAssistant) -> None:
+    """D-2026-177: booked and dirty is still not *used*.
+
+    A room whose presence is measured goes out only after an episode of
+    ``clean_use_min`` minutes and ``clean_calm_min`` of calm — a
+    walk-through is not use, and the robot does not mop after every
+    trip to the fridge.
+    """
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_kitchen_cleaning(raw_for_test_house())
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now - 12 * 86400
+        )
+        raw["areas"]["kitchen"]["bounds"] = {
+            "clean_use_min": 10.0,
+            "clean_calm_min": 5.0,
+            "dirt_max": 0.0,
+        }
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("calendar.kueche_reinigung", "on")  # booked!
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert not clean_area, "never used for long — the robot stays"
+        verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
+        assert "D-2026-177" in verdict
+
+        # a walk-through: motion on and off again — 2 minutes, no use
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert not clean_area, "walking through is not use"
+
+        # a real stay: twenty minutes, then the calm
+        clock.tick(timedelta(minutes=10))
+        await coord.force_recompute()
+        hass.states.async_set("binary_sensor.kitchen_motion", "on")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=20))
+        await coord.force_recompute()
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        await coord.force_recompute()
+        assert not clean_area, "the calm after use waits too"
+        clock.tick(timedelta(minutes=6))
+        await coord.force_recompute()
+        assert clean_area, "used, emptied, calm passed — the robot may"
+
+
+async def test_the_use_gate_spares_unmeasured_rooms(hass: HomeAssistant) -> None:
+    """D-2026-177: a room no sensor measures has nothing to answer.
+
+    Its dirt lives simulated anyway (D-2026-177) — the gate would only
+    punish what the household chose not to measure, so it does not ask.
+    """
+    with frozen_clock("2026-06-22 10:00:00"):
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_kitchen_cleaning(raw_for_test_house())
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC")).timestamp()
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now - 12 * 86400
+        )
+        raw["areas"]["kitchen"]["bounds"] = {
+            "clean_use_min": 10.0,
+            "dirt_max": 0.0,
+        }
+        raw["areas"]["kitchen"]["roles"] = {
+            k: v for k, v in raw["areas"]["kitchen"]["roles"].items() if k != "presence"
+        }
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        assert clean_area, "an unmeasured room never fails a gate it cannot read"
 
 
 async def test_explicit_dispatch_outranks_calendar_and_day(
@@ -6077,6 +6215,10 @@ def _raw_cellar_floor(
         areas["hall"] = {"class": "transit"}
     if rooms:
         areas.update(rooms)
+    # this fixture exercises the attempt machinery, not the dirt trigger
+    # (D-2026-177) — rooms that were never cleaned would read full dirt
+    for area in areas.values():
+        area.setdefault("bounds", {})["dirt_max"] = 0.0
     settings = {"ready_min": 0, **floor_settings}  # D-2026-127 has its own test
     return {
         "version": 1,
@@ -10520,9 +10662,9 @@ async def test_a_quiet_room_is_left_in_peace(hass: HomeAssistant) -> None:
         )
         assert not push, "a spared clean is never news"
 
-        # four days of dust (4/7 of the clock, over the 50 % line) —
-        # nobody visited, nobody needed to
-        clock.tick(timedelta(days=4))
+        # eight days of dust (8/14 of the settling span, over the 50 %
+        # line) — nobody visited, nobody needed to
+        clock.tick(timedelta(days=8))
         await coord.force_recompute()
         assert start, "dust alone calls the robot — the holiday case"
 
@@ -10546,10 +10688,10 @@ async def test_the_dirtiest_room_travels_first(
     kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
     kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
     with frozen_clock("2026-06-22 10:00:00"):
-        # the kitchen was honestly cleaned five days ago (dust 71 %);
+        # the kitchen was honestly cleaned eight days ago (dust 57 %);
         # nobody ever cleaned the living room (dust 100 %)
         kitchen["learned"] = {
-            "dirt_clean_at": (dt_util.now() - timedelta(days=5)).timestamp()
+            "dirt_clean_at": (dt_util.now() - timedelta(days=8)).timestamp()
         }
         registry = entity_registry.async_get(hass)
         registry.async_get_or_create(

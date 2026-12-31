@@ -504,6 +504,29 @@ export const RoomsMixin = (Base) => class extends Base {
                 "Everything that makes this room dirtier than its use alone suggests — the dirt sensor weighs these witnesses when it decides whether the robot is worth sending."
             )
         );
+        box.appendChild(
+            this._fieldRow(
+                this._t("editor.meal_area", "Meal area"),
+                this._t(
+                    "editor.meal_area_help",
+                    "Where the household cooks or eats, the floor soils beyond its people alone — a cooking area weighs the room's use twice as heavy, a dining area noticeably more."
+                ),
+                selectBox(
+                    [
+                        { id: "", label: this._t("editor.meal_none", "not a meal area") },
+                        { id: "eat", label: this._t("editor.meal_eat", "dining area (eaten here)") },
+                        { id: "cook", label: this._t("editor.meal_cook", "cooking area (cooked here)") },
+                    ],
+                    area.meal_area || "",
+                    (v) => {
+                        if (v) area.meal_area = v;
+                        else delete area.meal_area;
+                        this._cfgDirty();
+                        this._cfgEdited();
+                    }
+                )
+            )
+        );
         for (const [key, label, help] of [
             [
                 "carpet",

@@ -363,13 +363,13 @@ def _tasks(coord: DynamicEnvironmentCoordinator):
 
 
 class DirtSensor(DEEntityBase, SensorEntity):
-    """How dirty this room is right now, 0-100 % (D-2026-174).
+    """How dirty this room is right now, 0-100 % (D-2026-177).
 
-    The dirtier of the two witnesses — weighed use and plain dust —
-    made visible: a dashboard can see *why* the robot spared the
-    kitchen today (nobody walked) and why it will ride anyway once
-    the dust clock fills (holiday). The scheduler's own threshold
-    decides the cleaning; this sensor only explains it."""
+    The accumulation since the last honest clean — settling dust plus
+    weighed use — made visible: a dashboard can see *why* the robot
+    spared the kitchen today (use under its minimum) and *why* it rode
+    uninvited once the maximum was past. The scheduler's own
+    thresholds decide the cleaning; this sensor only explains it."""
 
     _attr_native_unit_of_measurement = "%"
     _attr_icon = "mdi:blur"

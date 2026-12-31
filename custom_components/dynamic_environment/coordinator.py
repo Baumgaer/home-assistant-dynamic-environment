@@ -39,6 +39,8 @@ from .const import (
     CLASS_TRANSIT,
     DIRT_CARPET_FACTOR,
     DIRT_CLASS_WEIGHT,
+    DIRT_DUST_FULL_DAYS,
+    DIRT_MEAL_FACTOR,
     DIRT_PET_FACTOR,
     DIRT_USAGE_HOURS,
     DOMAIN,
@@ -311,15 +313,21 @@ class DynamicEnvironmentCoordinator:
         ``enabled`` flag, not the absence of an entry. Idempotent; runs
         at setup and whenever the config changes so a freshly created
         HA area acts after the next reload without a single click.
+        A materialized room starts its dirt clock at its materialization
+        (D-2026-177): the robot is not called into rooms the household
+        merely mentions by area — a configured room with no cleaning
+        history is the one that reads "nobody has ever cleaned it".
         """
         cfg = self.config
         for ha_area in ar.async_get(self.hass).async_list_areas():
             if ha_area.id in cfg.areas:
                 continue
-            cfg.areas[ha_area.id] = AreaConfigT(
+            area = AreaConfigT(
                 area_id=ha_area.id,
                 domains=dict.fromkeys(V1_DOMAINS, True),
             )
+            area.learned["dirt_clean_at"] = dt_util.utcnow().timestamp()
+            cfg.areas[ha_area.id] = area
 
     async def async_setup(self) -> None:
         self._materialize_areas()
@@ -1130,6 +1138,14 @@ class DynamicEnvironmentCoordinator:
                 total = area.learned.get("dirt_occ_min", 0.0) + span
                 area.learned["dirt_occ_min"] = total
                 self.note_learned(rt.area_id, "dirt_occ_min", total)
+                # the use gate (D-2026-177): an episode of at least
+                # ``clean_use_min`` minutes is what "this room was used"
+                # means — a walk-through never marks it, and only the
+                # hour the robot may pass sees the mark
+                use_min = self.bound(rt.area_id, "clean_use_min")
+                if use_min > 0 and span >= use_min:
+                    area.learned["use_at"] = now.timestamp()
+                    self.note_learned(rt.area_id, "use_at", now.timestamp())
         last_flip = self._flip_times.get(rt.area_id)
         if (
             occupied != rt.occupied
@@ -1185,8 +1201,8 @@ class DynamicEnvironmentCoordinator:
         rt.away_min = (
             duration if presence_known and not occupied else None  # D-2026-128
         )
-        # the room's dirt, recomputed every tick (D-2026-174) — use and
-        # dust, the dirtier one rules; see ``_dirt_percent``
+        # the room's dirt, recomputed every tick (D-2026-177) — settling
+        # dust plus weighed use; see ``_dirt_percent``
         rt.dirt = self._dirt_percent(rt.area_id, rt.presence_min or 0.0, now)
 
         lux_raw = [
@@ -2027,38 +2043,39 @@ class DynamicEnvironmentCoordinator:
         return self.config.bound(area_id, name)
 
     def _dirt_percent(self, area_id: str, live_min: float, now: datetime) -> int:
-        """How dirty this room is right now, 0-100 (D-2026-174).
+        """How dirty this room is right now, 0-100 (D-2026-177).
 
-        Two witnesses, the dirtier one rules:
-        *use* — the minutes lived in since the last clean (banked
-        episodes plus the live span), weighed by what the room is and
-        who lives in it: a hallway hauls the whole house's traffic, a
-        carpet holds on, the pet's corner sheds;
-        *dust* — the plain clock since the last clean, full marks at
-        ``dirt_dust_days``, off at 0 days. It is what still fills an
-        unvisited room: on holiday the robot rides less, never more,
-        and the house still does not go to ruin. A room never cleaned
-        honestly starts at full dust — nobody proved it clean.
+        One accumulation from the last honest clean, two contributors
+        that simply add: *dust* — the settling baseline, full marks for
+        a room no hand has touched in ``DIRT_DUST_FULL_DAYS`` days;
+        *use* — the minutes lived in since, weighed by what the room is
+        and who and what lives, lies and cooks in it (traffic class,
+        carpet, the pet's corner, the kitchen, the dining table). A
+        room whose presence nobody measures lives the household's
+        average instead: ``dirt_sim_min`` simulated minutes a day, so
+        an unmeasured room still dirties at an honest pace. A room
+        never cleaned honestly starts at full — nobody proved it clean.
         """
         area = self.config.areas.get(area_id)
         if area is None:
             return 0
+        last = area.learned.get("dirt_clean_at")
+        if not last:
+            return 100
+        days = max(0.0, (now.timestamp() - float(last)) / 86400)
+        dust = days * 100 / DIRT_DUST_FULL_DAYS
         weight = DIRT_CLASS_WEIGHT.get(area.area_class, 1.0)
         if area.carpet:
             weight *= DIRT_CARPET_FACTOR
         if area.pet_area:
             weight *= DIRT_PET_FACTOR
+        weight *= DIRT_MEAL_FACTOR.get(area.meal_area, 1.0)
         occ_min = area.learned.get("dirt_occ_min", 0.0) + live_min
+        if not area.presence_sources():
+            # nobody measures this room — it lives the average life
+            occ_min += days * self.bound(area_id, "dirt_sim_min")
         use = occ_min * weight * 100 / (DIRT_USAGE_HOURS * 60)
-        last = area.learned.get("dirt_clean_at")
-        dust_days = self.bound(area_id, "dirt_dust_days")
-        if not last:
-            dust = 100.0
-        elif dust_days <= 0:
-            dust = 0.0
-        else:
-            dust = (now.timestamp() - last) / 86400 * 100 / dust_days
-        return int(min(100, max(0.0, max(use, dust))))
+        return int(min(100, max(0.0, dust + use)))
 
     def settle_dirt(self, area_id: str, when: datetime) -> None:
         """An honest clean settles the room's dirt (D-2026-174): the
@@ -2070,40 +2087,24 @@ class DynamicEnvironmentCoordinator:
         area.learned["dirt_clean_at"] = when.timestamp()
         self.note_learned(area_id, "dirt_occ_min", 0.0)
         self.note_learned(area_id, "dirt_clean_at", when.timestamp())
-
-    def dust_due(self, area_id: str, now: datetime) -> bool:
-        """Has this room's *dust* witness run past its full span (D-2026-176)?
-
-        The plain clock alone — not the use witness: a room nobody
-        touched since its last honest clean still gathers dust, and
-        that alone orders a pass into the floor's next open window —
-        the holiday witness the ``dirt_dust_days`` bound promises. A
-        room nobody has ever proved clean is due from the first day.
-        With ``dirt_dust_days`` at 0 the clock is switched off and dust
-        never orders anything.
-        """
-        area = self.config.areas.get(area_id)
-        if area is None:
-            return False
-        dust_days = self.bound(area_id, "dirt_dust_days")
-        if dust_days <= 0:
-            return False
-        last = area.learned.get("dirt_clean_at")
-        if not last:
-            return True
-        return (now.timestamp() - float(last)) / 86400 >= dust_days
+        # the settle IS the new dirt right now — the facts loop already
+        # read this cycle's figure before the hand reported the honest
+        # end, so the runtime must not wait a whole cycle for 0
+        rt = self.areas.get(area_id)
+        if rt is not None:
+            rt.dirt = 0
 
     def _seed_dust_clocks(self) -> None:
         """Update-time grace for a clock that arrives knowing nothing.
 
-        A room with no ``dirt_clean_at`` reads as fully dusty (D-2026-174)
-        — true, and on the day the dust witness ships it would also
-        flood the robot: every booked room would look overdue at once.
+        A room with no ``dirt_clean_at`` reads as fully dirty (D-2026-177)
+        — true, and on the day the dirt witness ships it would also flood
+        the robot: every booked room would look overdue at once.
         So a room the robot was sent to before gets that dispatch as
-        its starting point (D-2026-176): it does not prove the clean,
+        its starting point: it does not prove the clean,
         it only says the robot was there recently, and the first honest
         settle replaces it. A room the robot has never seen keeps full
-        dust — nobody has ever cleaned it.
+        dirt — nobody has ever cleaned it.
         """
         for area_id, area in self.config.live_areas().items():
             if area.learned.get("dirt_clean_at"):

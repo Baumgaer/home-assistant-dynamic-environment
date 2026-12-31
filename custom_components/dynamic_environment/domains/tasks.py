@@ -5,8 +5,9 @@ One house-wide scheduler, single lane (only one run at a time):
 - A cleaning run starts in an area when: the house mode is not ``Manual``
   and the area is not on ``Manual`` of its own,
   the area has a ``cleaning_calendar`` of its own and *that* calendar
-  currently shows an event (D-2026-70) — a room nobody booked is never
-  auto-cleaned, there is no hour-window fallback any more; the room was
+  currently shows an event (D-2026-70) — a room nobody booked has no
+  hour-window fallback, only its own dirt past the maximum may still
+  order it (D-2026-177); the room was
   not already cleaned today (once a day — an explicit re-queue lifts
   that, D-2026-70; the mark is earned at the dispatch, not at the
   return, D-2026-85); the area is unoccupied and no ``consideration``
@@ -28,14 +29,24 @@ One house-wide scheduler, single lane (only one run at a time):
   the window's end — until the day's night rest begins. Night rest
   itself never sees an autonomous dispatch (a hand always may). An
   unservable day ends quietly: in the diagnostics, never as news.
-- The day's order is **conditional on dirt** (D-2026-174): a room goes
-  out only while its dirt reads dirty — weighed use (traffic class,
-  carpet, the pet's corner) or the plain dust clock that fills even
-  with nobody home. A room at peace waits without attempt, mark or
-  news; the witnesses keep counting. The queue runs dirt-first —
-  inside one tie band the nearer room travels first — and a room
-  whose own event starts within ``early_clean_lead`` may ride along
-  with a journey the booked rooms begin anyway, never begin one.
+- The day's order is **conditional on dirt** (D-2026-174, amended by
+   D-2026-177): a room goes out only while its dirt reaches its
+   ``dirt_min`` — settling dust (full marks in two untouched weeks)
+   plus weighed use: traffic class, carpet, the pet's corner, the
+   kitchen and the dining table; a room whose presence nobody
+   measures lives a simulated average life instead (``dirt_sim_min``).
+   ``dirt_min`` is the appointment's *permission*, never a second
+   appointment: a room at peace waits without attempt, mark or news;
+   the witnesses keep counting. The queue runs dirt-first —
+   inside one tie band the nearer room travels first — and a room
+   whose own event starts within ``early_clean_lead`` may ride along
+   with a journey the booked rooms begin anyway, never begin one.
+ - Cleaning also waits for the **use gate** (D-2026-177): a room whose
+   presence is measured goes out only once an episode of at least
+   ``clean_use_min`` minutes has been seen and at least
+   ``clean_calm_min`` minutes have passed since — walk-throughs are
+   not use. A room no sensor measures has nothing to answer with and
+   passes; a hand's dispatch always may.
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - Before every scheduled or retried attempt a room that has a
   ``prep_message`` set opens a preparation window (D-2026-94): the
@@ -107,17 +118,14 @@ One house-wide scheduler, single lane (only one run at a time):
   from any button (D-2026-97, the reshaped D-2026-96 pair). Hand-sent
   rooms take the lane first, in the order they were sent; bookings
   keep oldest-finished-first behind them.
- - Overdue dust orders itself (D-2026-176): a room whose plain dust
-   clock has run past its ``dirt_dust_days`` — the holiday witness —
-   does not wait for a calendar that has gone quiet. While some booking
-   on its floor shows an open window, the room joins the queue as a
-   full order, and on a day the floor already sent its robot out it
-   rides the next journey instead of starting one. The plan stays the
-   permission: without an open window anywhere on the floor the dust
-   waits, and night rest, the room's own day mark and a blocked way
-   outrank it. On the integration's first day a room the robot was sent
-   to before starts its clock at that dispatch, not at full dust —
-   recent, unproven, but no emergency.
+ - Past its maximum, dirt orders itself (D-2026-177, amending
+   D-2026-176): a room whose dirt reads at or over its ``dirt_max``
+   is cleaned even where no calendar names it and no window stands
+   open — an appointment is permission and never a gate. The order
+   still honours the night's rest, the day's one pass, the use gate
+   and a blocked way, and on the integration's first day a room the
+   robot was sent to before starts its clock at that dispatch, not at
+   full dirt — recent, unproven, but no emergency.
 - A paused run waits (D-2026-97): ``pause_clean`` — or a pause on the
   robot itself — holds the booking, the lane stays taken, no attempt
   burns and the run's clocks stand still until it resumes. The room's
@@ -521,13 +529,17 @@ class TasksController(DomainController):
             if self._consideration(area_id):
                 self.note(area_id, "someone sleeps nearby — waiting")
                 continue
+            gate = None if forced else self._use_gate_note(area_id, now)
+            if gate is not None:
+                self.note(area_id, gate)
+                continue
             if not calendars and not forced:
-                if self._dust_verdict(view, area_id, rt, now, ready, riders):
+                if self._max_verdict(view, area_id, rt, now, ready):
                     continue
                 self.note(
                     area_id,
-                    "no cleaning calendar — never cleaned on its own "
-                    "(D-2026-70; an explicit dispatch may send the robot)",
+                    "no cleaning calendar and dirt under its maximum "
+                    "(D-2026-70; a dispatch or the maximum may send it)",
                 )
                 continue
             retry_due = self._retry_due_for(area_id)
@@ -566,7 +578,7 @@ class TasksController(DomainController):
                         )
                     )
                     continue
-                if self._dust_verdict(view, area_id, rt, now, ready, riders):
+                if self._max_verdict(view, area_id, rt, now, ready):
                     continue
                 # the waiting episode ends quietly, so the next booking
                 # may ask again (D-2026-95)
@@ -575,7 +587,7 @@ class TasksController(DomainController):
                 continue
             if not dirty and not forced and not owed:
                 # the event orders a clean *if the room is dirty*
-                # (D-2026-174): use and dust both quiet, the robot
+                # (D-2026-174): dust and use both quiet, the robot
                 # stays — no attempt, no mark, no news; the witnesses
                 # keep counting and a later tick inside the same
                 # event may still send it
@@ -701,55 +713,46 @@ class TasksController(DomainController):
             for entity in calendars
         )
 
-    def _dust_verdict(
+    def _max_verdict(
         self,
         view: HouseView,
         area_id: str,
         rt: AreaView,
         now: datetime,
         ready: list[tuple[tuple, str, int]],
-        riders: list[tuple[tuple, str, int]],
     ) -> bool:
-        """Overdue dust orders its own pass (D-2026-176) — True when the
-        dust spoke for this room and its calendar note should stay quiet.
+        """Dirt past its maximum orders its own pass (D-2026-177) —
+        True when the maximum spoke for this room and its calendar note
+        should stay quiet.
 
-        The plain dust clock is the holiday witness: a room nobody used
-        still gathers dust, and a clock run past ``dirt_dust_days``
-        orders a clean even when no calendar names the room. The
-        household's plan stays the permission though — the order only
-        lands while some booking on the floor shows an open window, and
-        it never *begins* a journey on a day the floor already sent its
-        robot out: behind a journey that happened the dust rides along
-        instead (one journey a day is the robot's, D-2026-70). Night
-        rest, the room's own day mark and a blocked way outrank it all.
+        Dirt at or over ``dirt_max`` is an order, calendar or none: an
+        appointment *permits* a clean, it never gates one — the room no
+        calendar names and no open window honors still goes out when
+        its dirt says enough. The household's rest still rules: night
+        rest defers the order, the day's one pass bounds it (the mark
+        an honest clean leaves on every room the robot serves) and a
+        blocked way outranks it all.
         """
-        if view.night_rest or not self.coord.dust_due(area_id, now):
+        dirt_max = self.coord.bound(area_id, "dirt_max")
+        if dirt_max <= 0 or rt.dirt < dirt_max:
             return False
-        if self._cleaned_today(area_id, now):
-            return False  # the day's one pass stands (D-2026-70)
-        if not self._floor_window_open(area_id):
+        if view.night_rest:
             self.note(
                 area_id,
-                "dust past its span — waiting for an open window "
-                "on the floor (D-2026-176)",
+                "dirt past its maximum — but the night rests (D-2026-177)",
             )
             return True
+        if self._cleaned_today(area_id, now):
+            return False  # the day's one pass stands (D-2026-70)
         if not self._reachable(area_id):
             self.note(
                 area_id,
-                "dust past its span — but the way is blocked (D-2026-176)",
+                "dirt past its maximum — but the way is blocked (D-2026-177)",
             )
             return True
         band = rt.dirt // DIRT_TIE_BAND
-        if self._floor_sent_today(area_id, now):
-            self.note(
-                area_id,
-                "dust past its span — riding the floor's journey (D-2026-176)",
-            )
-            riders.append(((3, -band, self._way_rank(area_id)), area_id, 1))
-            return True
         zuletzt = self._last_sent_for(area_id)
-        self.note(area_id, "dust past its span — ordered a pass (D-2026-176)")
+        self.note(area_id, "dirt past its maximum — ordered a pass (D-2026-177)")
         ready.append(
             (
                 (
@@ -764,38 +767,32 @@ class TasksController(DomainController):
         )
         return True
 
-    def _floor_rooms(self, area_id: str) -> list[str]:
-        """The rooms that share this room's floor (D-2026-176) — the
-        house a dust order travels through."""
-        floor = getattr(self.coord.config.areas.get(area_id), "floor", "") or ""
-        return [
-            other_id
-            for other_id, other in self.coord.config.areas.items()
-            if (getattr(other, "floor", "") or "") == floor
-        ]
-
-    def _floor_window_open(self, area_id: str) -> bool:
-        """Does any booking on the floor show an open window right now?
-
-        The plan stays the permission (D-2026-176): overdue dust orders
-        itself into a window the household opened — its own or another
-        room's — never into an arbitrary minute of the day.
+    def _use_gate_note(self, area_id: str, now: datetime) -> str | None:
+        """Why the use gate (D-2026-177) holds this room back, or None
+        when it may go. Only rooms whose presence is *measured* answer:
+        they must have seen an episode of ``clean_use_min`` minutes —
+        walk-throughs are not use — and that episode must lie
+        ``clean_calm_min`` minutes back. A room no sensor measures has
+        nothing to answer with (its dirt lives simulated anyway), and a
+        gate switched to 0 asks for nothing.
         """
-        return any(
-            other_id != area_id
-            and self.coord.config.areas[other_id].domain_enabled(self.domain)
-            and self._calendar_open(self.role(other_id, ROLE_CLEANING_CALENDAR))
-            for other_id in self._floor_rooms(area_id)
-        )
-
-    def _floor_sent_today(self, area_id: str, now: datetime) -> bool:
-        """Did the floor send its robot out today already? Then overdue
-        dust rides the next journey instead of starting one (D-2026-176)
-        — the dust never adds a second journey to a day's plan."""
-        return any(
-            other_id != area_id and self._cleaned_today(other_id, now)
-            for other_id in self._floor_rooms(area_id)
-        )
+        use_min = self.coord.bound(area_id, "clean_use_min")
+        if use_min <= 0:
+            return None
+        area = self.coord.config.areas.get(area_id)
+        if area is None or not area.presence_sources():
+            return None
+        use_at = area.learned.get("use_at")
+        if not use_at:
+            return "never used for long — the robot stays (D-2026-177)"
+        calm = self.coord.bound(area_id, "clean_calm_min")
+        left = (now.timestamp() - float(use_at)) / 60
+        if left < calm:
+            return (
+                f"only {int(left)} min since its last real use — "
+                f"the calm waits (D-2026-177)"
+            )
+        return None
 
     def _book_today(self, area_id: str, now: datetime) -> None:
         """Note that the room's calendar showed an event today — the

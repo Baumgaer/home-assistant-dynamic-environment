@@ -6005,3 +6005,52 @@ bookings, and the dust only ever joins one; the wait verdicts name the
 missing window, so the diagnostics explain a resting robot. Seeding
 happens once at setup and never overwrites a stored clock. The panel pin
 asserts that a sticky level reaches the card head.
+
+## D-2026-177 · Appointments stay appointments
+
+**Context.** D-2026-174 made dirt the question a booking asks, and
+D-2026-176 let overdue dust give its own order — yet the appointment
+still behaved like a gate: dirt only ever spoke when a calendar showed
+its event, and the dust order still needed somebody's open window. The
+live house showed the consequence the week the sensors shipped: the
+kitchen's booking landed while its reading sat under the minimum, so
+the robot sat in the dock although the floor was anything but clean.
+Two witnesses maxed against each other also made the number unreadable,
+and the ``dirt_dust_days`` clock guessed at dust that plain time
+settles anyway. The household's word was final: *appointments are and
+remain appointments, not gates* — an appointment permits a clean, it
+never gates one, and a room that says "enough" gets its robot.
+
+**Decision.** Dirt is one accumulation since the last honest clean
+(D-2026-174) with two contributors that simply add. *Dust* is the
+settling baseline — a full ``DIRT_DUST_FULL_DAYS`` (14) untouched read
+as 100, which retires the ``dirt_dust_days`` setting (obsolete bound).
+*Use* is the minutes lived in since, weighed by traffic class, carpet,
+the pet's corner and the new ``meal_area`` (cooking ×2, dining ×1.4),
+full at ``DIRT_USAGE_HOURS`` of weighed use. A room no presence sensor
+measures lives the household's average instead of standing empty:
+``dirt_sim_min`` simulated minutes a day — the simulation never touches
+real occupancy. The thresholds trade roles: ``dirt_min`` stays the
+*permission* a booked room must reach, and ``dirt_max`` (90) becomes a
+*trigger* that orders its own pass with no appointment at all — night
+rest, the day's one pass and a blocked way still hold it, but the
+D-2026-176 floor-window permission is gone. A new use gate asks rooms
+whose presence is measured: the robot goes only after an episode of at
+least ``clean_use_min`` minutes banked its ``use_at`` and the room has
+been empty ``clean_calm_min`` since — walking through is not use, and
+the robot does not mop after every trip to the fridge. An unmeasured
+room never fails a gate it cannot read, and a forced or hand dispatch
+answers to no gate at all. A room without any clean history still
+reads full dirt, seeding unchanged (D-2026-176).
+
+**Consequences.** The kitchen travels: past the maximum no calendar
+silence spares it, and under the minimum an appointment still lets it
+rest — both witnesses now speak in one readable percentage. An unbooked,
+unused room is swept about every two weeks by the trigger alone, which
+is what the dust clock always promised. Rooms with presence sensors
+block after the update until their first qualifying stay banks a
+``use_at`` (persisted, so restarts do not reset it) — the release
+notes say so. The editor gains the meal-area select and the four bound
+rows; tests cover the trigger without a calendar, dust-plus-use
+addition, the cooking factor, the simulated life and the use gate's
+three waits.

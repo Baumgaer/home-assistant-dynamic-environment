@@ -66,6 +66,11 @@ def raw_for_test_house() -> dict:
                 },
                 "bounds": {
                     "lux_min": 45.0,
+                    # the reference house measures no real stays and never
+                    # stood dirty (D-2026-177 gates and triggers on both) —
+                    # dedicated tests enable them
+                    "clean_use_min": 0.0,
+                    "dirt_max": 0.0,
                 },
             },
             "kitchen": {
@@ -97,12 +102,14 @@ def raw_for_test_house() -> dict:
                         "pos_min": 10.0,
                     },
                 ],
+                "bounds": {"clean_use_min": 0.0, "dirt_max": 0.0},
             },
             "hallway": {
                 "class": CLASS_TRANSIT,
                 "domains": {DOMAIN_LIGHTING: True},
                 "membership": ["binary_sensor.hallway_motion"],
                 "roles": {"presence": ["binary_sensor.hallway_motion"]},
+                "bounds": {"clean_use_min": 0.0, "dirt_max": 0.0},
             },
         },
         "graph": {
