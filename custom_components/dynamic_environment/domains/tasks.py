@@ -23,12 +23,16 @@ One house-wide scheduler, single lane (only one run at a time):
   day reads "cleaned today" and stays put (D-2026-146 amends
   D-2026-116; one clean a day). A hand's dispatch still always runs,
   and a room the plan already holds is never planned twice.
-- A calendar books **the day, not the minute** (D-2026-172): dispatch
-  prefers its event, but a room the event closed uncleaned stays the
-  day's owed order — it goes out as soon as its gates turn green, past
-  the window's end — until the day's night rest begins. Night rest
-  itself never sees an autonomous dispatch (a hand always may). An
-  unservable day ends quietly: in the diagnostics, never as news.
+- The calendar window is **the boundary of a start** (D-2026-184
+  amends D-2026-172): a room begins its own journey only while its
+  event shows — until the window's final second — and outside it only
+  dirt past ``dirt_max`` (D-2026-177) or a hand may send it out. A
+  room the event closed uncleaned no longer chases a journey of its
+  own: it may *ride* one the robot makes anyway, past a closed or an
+  unopened window (D-2026-174/184) — riding is not starting, and no
+  window bounds it. Night rest starts and rides nobody (a hand
+  always may). An unservable day ends quietly: in the diagnostics,
+  never as news.
 - The day's order is **conditional on dirt** (D-2026-174, amended by
    D-2026-177): a room goes out only while its dirt reaches its
    ``dirt_min`` — settling dust (full marks in two untouched weeks)
@@ -84,8 +88,8 @@ One house-wide scheduler, single lane (only one run at a time):
   is set asks the household with that text once per waiting episode
   (D-2026-95, ``warning``; occupied rooms never ask). When a passage
   frees itself while the booking is still on, the robot goes; when the
-  booking ends first, the asking ends quietly — but the day has not
-  forgotten (D-2026-172): the room stays its owed order.
+  booking ends first, the asking ends quietly — and the room keeps its
+  dirt for a journey it may yet ride (D-2026-184).
 - Nothing else about a cleaning ever announces itself (D-2026-95):
   failed attempts, exhausted retries and given-up bookings stay in the
   diagnostics and on the sensors — the domain only ever sends the
@@ -93,12 +97,13 @@ One house-wide scheduler, single lane (only one run at a time):
 - A run that ends without the robot ever reporting ``cleaning``, or ends
   in ``error``/``unavailable``, is a failed attempt (D-2026-94): the
   floor's ``attempts`` count dispatches per booking and the next one
-  goes out after ``retry_min`` minutes — past calendar *and* day mark,
-  the room is booked and still dirty. When the attempts run out, the
-  room waits for the next event; the window's own end no longer gives
-  up on the room — only the day's night rest does, and quietly
-  (D-2026-172 amends D-2026-94);
-  a run that cleaned clears the attempt cycle. All of it survives
+  goes out after ``retry_min`` minutes — past the day mark, the room is
+  booked and still dirty. When the attempts run out, the room waits for
+  the next event. A retry is a start, so it lives and dies inside the
+  window: a booking window that closes while a retry is pending gives
+  up on that booking quietly (D-2026-184 amends D-2026-172); the room
+  keeps its dirt and may still *ride* a later journey (D-2026-184).
+  A run that cleaned clears the attempt cycle. All of it survives
   restarts (learned store ``clean_try``/``clean_retry_at``), but a
   cycle does not outlive its day's right: a retry that slept far past
   its due time dissolves and the next booking starts fresh
@@ -647,9 +652,13 @@ class TasksController(DomainController):
         it sent; then owed retries by their due time; then the booked
         rooms dirt-first — the dirtiest band leads, inside a band the
         nearer room travels first, and the older clean breaks the
-        last tie. A room whose event has not opened yet but starts
-        within ``early_clean_lead`` may *ride* a journey the booked
-        rooms begin anyway (D-2026-174); it never begins one alone.
+        last tie. A room **starts** only inside the bounds it owns:
+        its window open until its final second, its dirt past its
+        maximum, or the hand (D-2026-184). A room outside its window
+        may still *ride* a journey the booked rooms begin anyway —
+        its event starting within ``early_clean_lead`` (D-2026-174)
+        or its day's window gone by uncleaned (D-2026-184); riding
+        never begins a journey. Night rest rides and starts nobody.
         """
         now = view.now
         ready: list[tuple[tuple, str, int]] = []
@@ -675,22 +684,6 @@ class TasksController(DomainController):
                 # while it shows, so the day remembers past its closing
                 self._book_today(area_id, now)
             dirty = rt.dirt >= self.coord.bound(area_id, "dirt_min")
-            debt = (
-                bool(calendars)
-                and not booked
-                and not forced
-                and dirty  # a clean day owes nothing (D-2026-174)
-                and self._booked_today(area_id, now)
-                and not self._day_settled(area_id, now)
-            )
-            if debt and view.night_rest:
-                # night rest is rest: an order the day could not serve
-                # ends quietly — diagnostics only, never a message
-                # (D-2026-172)
-                self._give_up(area_id, "night rest began — the day rests")
-                self._end_waiting(area_id)
-                self.note(area_id, "night rest began — the day's order rests")
-                continue
             if rt.occupied:
                 self.note(area_id, "room occupied — waiting")
                 continue
@@ -713,30 +706,45 @@ class TasksController(DomainController):
             retry_due = self._retry_due_for(area_id)
             owed = retry_due is not None and not forced
             hand = owed and self._hand_owed(area_id)
-            if owed and calendars and not booked and not hand and not debt:
+            if owed and calendars and not booked and not hand:
                 # the booking window passed while a retry was pending —
-                # nothing left to retry for (D-2026-94). A *hand's*
-                # retry is not tied to any window (D-2026-146), and the
-                # day's order outlives its window until night rest
-                # (D-2026-172)
+                # nothing left to retry for (D-2026-94/184): a retry is
+                # a start, and a start belongs inside the window. A
+                # *hand's* retry is not tied to any window (D-2026-146).
                 self._give_up(area_id, "the booking window ended")
                 continue
-            if calendars and not forced and not hand and not booked and not debt:
-                # the booking passed — or has not opened yet
+            if calendars and not forced and not hand and not booked:
+                # the window is shut — closed or not yet open. The room
+                # may not *start* out of it (D-2026-184); only its dirt
+                # maximum may override the calendar and send it out on
+                # a journey of its own (D-2026-177).
+                if self._max_verdict(view, area_id, rt, now, ready, robot):
+                    continue
                 if (
                     dirty
                     and not view.night_rest  # the night rides nobody (D-2026-172)
+                    and not self._day_settled(area_id, now)
                     and self._reachable(area_id)
-                    and self._event_within_lead(calendars, area_id, now)
+                    and (
+                        # the event near ahead (D-2026-174) — or the
+                        # day's window gone unserved (D-2026-184): both
+                        # may ride a journey that happens anyway
+                        self._event_within_lead(calendars, area_id, now)
+                        or self._booked_today(area_id, now)
+                    )
                 ):
-                    # the room's own event is near and a journey may
-                    # happen anyway (D-2026-174): this room rides along,
-                    # it never sends the robot out on its own — only
-                    # the event, the debt or the hand may do that
+                    # this room rides along, it never sends the robot
+                    # out on its own — only an open window, the maximum
+                    # or the hand may do that
                     self.note(
                         area_id,
-                        "event soon and the robot rides past — joining the "
-                        "journey (D-2026-174)",
+                        "the day's window passed — it rides a journey "
+                        "that happens anyway (D-2026-184)"
+                        if self._booked_today(area_id, now)
+                        else (
+                            "event soon and the robot rides past — "
+                            "joining the journey (D-2026-174)"
+                        ),
                     )
                     riders.append(
                         (
@@ -749,8 +757,6 @@ class TasksController(DomainController):
                             1,
                         )
                     )
-                    continue
-                if self._max_verdict(view, area_id, rt, now, ready, robot):
                     continue
                 # the waiting episode ends quietly, so the next booking
                 # may ask again (D-2026-95)
@@ -765,12 +771,6 @@ class TasksController(DomainController):
                 # event may still send it
                 self.note(area_id, "not dirty yet — the day waits (D-2026-174)")
                 continue
-            if debt:
-                self.note(
-                    area_id,
-                    "booked today, still uncleaned — the day owes this "
-                    "room (D-2026-172)",
-                )
             if view.night_rest and not forced:
                 # from the night's rest there is no autonomous way out
                 # (D-2026-172) — the hand dispatches whenever it likes
@@ -1013,12 +1013,12 @@ class TasksController(DomainController):
     def _day_settled(self, area_id: str, now: datetime) -> bool:
         """Has today's order reached an end — served or finally given up?
 
-        A room never sent out has not. Neither has one whose attempt
-        cycle is still alive (a retry pending, attempts spent): the day
-        carries it past the closed window (D-2026-172). The day mark
-        alone settles the day — a run that cleaned clears its cycle,
-        and an exhausted one gives itself up — so both wait for the
-        next event, as they did before.
+        A room never sent out has not — it may still ride a journey
+        that happens anyway (D-2026-184). Neither has one whose
+        attempt cycle is still alive (a retry pending, attempts spent).
+        The day mark alone settles the day — a run that cleaned clears
+        its cycle, and an exhausted one gives itself up — so a settled
+        room rides no more; it waits for the next event.
         """
         if not self._cleaned_today(area_id, now):
             return False

@@ -6252,3 +6252,37 @@ each is swept whole. The witness (D-2026-180) remains the first
 proof a divert trusts, so a swallowed re-task still fails honestly
 and owes a retry. Robots whose device speaks no status are safe but
 blind to the mop errand — for them only the 100 % opens the divert.
+
+## D-2026-184 · The window bounds the start, not the clean
+
+**Context.** D-2026-172 had made a booking an order for the whole day:
+a room its event closed uncleaned stayed the day's owed order and went
+out solo, past the closing, until night rest. The household drew the
+line differently: a time window is a *start* boundary, honoured to
+the second — a window closing at 17:00 permits a start at 16:59:59
+and no start after it. What the day may still do is pick the room up
+when the robot rides that way anyway, and dirt past the maximum keeps
+its own command.
+
+**Decision.** A room **starts** (begins or retries a journey of its
+own) only inside the bounds it owns: its calendar window open until
+its final second, its dirt at or over ``dirt_max`` (D-2026-177), or
+the hand. Past the window there is no solo start and no retry — an
+attempt cycle whose window closed gives itself up, quietly (amends
+D-2026-172's owed order; restores D-2026-94's window). A room may
+still be **cleaned** outside its window two ways: it *rides* a
+journey the robot makes anyway — its event near ahead
+(D-2026-174) **or its day's window gone by uncleaned** — riding is
+not starting, so no window bounds it; or its dirt reaches
+``dirt_max``, which orders a pass calendar or none. A room already
+swept today rides no more (one clean a day). Night rest rules over
+both: past the night's beginning no room starts and none rides;
+the hand alone stays free (D-2026-172 kept). A run in flight
+outlives its window's close as ever (D-2026-59).
+
+**Consequences.** "At 17:00 it goes" means *at* 17:00, not after: a
+room the robot could not fit in today waits for its next window, its
+event, its maximum — or the next journey that passes its door. The
+day no longer chases the calendar; efficiency stays where it belongs,
+in journeys the house is taking anyway. A failed attempt cycle ends
+with its window instead of lingering until night.

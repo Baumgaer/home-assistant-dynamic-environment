@@ -7351,11 +7351,14 @@ async def test_blocked_preparation_frees_the_lane_for_the_next_room(
         assert len(asks) == 1, "and it asks once per episode while the study runs"
 
 
-async def test_a_days_order_outlives_its_closed_calendar(hass: HomeAssistant) -> None:
-    """D-2026-172 (amends D-2026-94): the calendar books the day, not
-    the minute. A pending retry survives its window's closing — the
-    uncleaned room stays the day's owed order — until the day's night
-    rest begins, and that end is quiet."""
+async def test_a_closed_window_ends_the_attempt_cycle_quietly(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-184 (amends D-2026-172): a retry is a start, and a start
+    belongs inside the window. When the window closes with a retry
+    pending, the attempt cycle ends — quietly, in the diagnostics alone
+    — and only the next event, or a journey the room can ride, serves
+    the room again."""
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     start = async_mock_service(hass, "vacuum", "start")
@@ -7375,30 +7378,28 @@ async def test_a_days_order_outlives_its_closed_calendar(hass: HomeAssistant) ->
         tasks = coord._controller_for("tasks")
         assert tasks.next_attempt_for("living_room") is not None
 
-        # the booking window closes — the day keeps the order (D-2026-172)
+        # the booking window closes with the retry still owed — the
+        # cycle ends with it (D-2026-184), quietly
         hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert tasks.next_attempt_for("living_room") is not None, (
-            "the closed window no longer gives up on the room (D-2026-172)"
+        assert tasks.next_attempt_for("living_room") is None, (
+            "a retry is a start — the closed window ends its cycle"
         )
-        assert not push, "an owed retry is bookkeeping, not news (D-2026-95)"
+        assert not push, "an ended cycle is bookkeeping, not news (D-2026-95)"
 
-        # the owed attempt rides on, past the window's end
+        # the due retry time passes — nothing goes out past the window
         start.clear()
         clock.tick(timedelta(minutes=15))
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert start, "the day serves its order past the closing"
+        assert not start, "past its window the room starts nothing alone"
 
-        # night rest ends the day — quietly, and the robot stays home
+        # night rest keeps the robot home too (D-2026-172 stays law)
         start.clear()
         clock.tick(timedelta(hours=12, minutes=9))
         await coord.force_recompute()
         await hass.async_block_till_done()
-        assert tasks.next_attempt_for("living_room") is None, (
-            "the day rests, and its last order rests with it"
-        )
         assert not start, "from the night's rest there is no autonomous way out"
         assert not push, "an unservable day ends in the diagnostics alone"
 
@@ -7411,12 +7412,16 @@ async def test_a_days_order_outlives_its_closed_calendar(hass: HomeAssistant) ->
         assert tasks._attempts_for("living_room") == 1, "attempt 1, not attempt 2"
 
 
-async def test_a_booked_room_stays_owed_after_its_event_closed(
+async def test_a_closed_window_starts_nothing_anymore(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-172: a room that spent its whole event occupied is not
-    forgotten when the event closes — the day carries it and sends the
-    robot when the gates free themselves, past the window."""
+    """D-2026-184: the window bounds the start to its final second.
+
+    The room spent its whole event occupied and the calendar closed
+    over it uncleaned — the gates turn green again afterwards, yet
+    the room never begins a journey on its own: the window's last
+    second was its last. Its dirt stays; only a journey that happens
+    anyway may still take it along."""
     async_mock_service(hass, "light", "turn_on")
     async_mock_service(hass, "light", "turn_off")
     start = async_mock_service(hass, "vacuum", "start")
@@ -7428,14 +7433,103 @@ async def test_a_booked_room_stays_owed_after_its_event_closed(
         hass.states.async_set("calendar.lr_cleaning", "on")
         await coord.force_recompute()
         assert not start, "the booked room waits its people out"
-        # the event closes with the room uncleaned — the day remembers
+        # the event closes with the room uncleaned — the day lets go
         hass.states.async_set("calendar.lr_cleaning", "off")
         await coord.force_recompute()
-        assert not start, "while it is occupied the debt still waits"
-        # the people leave — and the owed order sends the robot anyway
+        assert not start, "while it is occupied nothing may start"
+        # the people leave — the window stays the boundary all the same
         hass.states.async_set("binary_sensor.presence_lr", "off")
         await coord.force_recompute()
-        assert start, "the day serves its order past the closing (D-2026-172)"
+        assert not start, "past its closing the room starts nothing alone"
+        assert coord.areas["living_room"].dirt == 100, (
+            "its dirt waits for a journey it can ride"
+        )
+
+
+async def test_a_late_room_rides_the_next_journey(hass: HomeAssistant) -> None:
+    """D-2026-184: a room whose window passed unserved rides along.
+
+    The living room's event closed while it stood occupied; when the
+    kitchen's own booked journey goes out later, the robot takes the
+    living room with it — riding was never bound by a window. Alone
+    the closed room would sit; aboard, it is swept in the journey the
+    house pays for anyway."""
+    from homeassistant.helpers import entity_registry as entity_registry
+    from sample_config import raw_for_test_house
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    clean_area = async_mock_service(hass, "vacuum", "clean_area")
+    raw = raw_for_test_house()
+    kitchen = raw["areas"]["kitchen"]
+    kitchen["domains"][DOMAIN_TASKS] = True
+    kitchen["membership"] += ["vacuum.cleaner", "calendar.kueche_reinigung"]
+    kitchen["roles"]["cleaner"] = ["vacuum.cleaner"]
+    kitchen["roles"]["cleaning_calendar"] = ["calendar.kueche_reinigung"]
+    with frozen_clock("2026-06-22 10:00:00"):
+        registry = entity_registry.async_get(hass)
+        registry.async_get_or_create(
+            "vacuum", "demo", "cleaner", suggested_object_id="cleaner"
+        )
+        registry.async_update_entity_options(
+            "vacuum.cleaner",
+            "vacuum",
+            {"area_mapping": {"kitchen": ["zone_k"], "living_room": ["zone_lr"]}},
+        )
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.door_hallway_kitchen", "on")
+        hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+        # the living room is booked — and occupied while the event runs
+        hass.states.async_set("binary_sensor.presence_lr", "on")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert not clean_area, "the occupied booking waits"
+
+        # the window closes over it uncleaned; then the people leave
+        hass.states.async_set("calendar.lr_cleaning", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        assert not clean_area, "a closed window starts nothing alone"
+
+        # the kitchen's own booking opens — and its journey takes the
+        # late living room aboard (D-2026-184)
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        assert clean_area, "the booked kitchen travels — and carries"
+        assert len(clean_area) == 1, "one journey, both rooms aboard"
+        order = [a for call in clean_area for a in call.data["cleaning_area_id"]]
+        assert set(order) == {"kitchen", "living_room"}
+
+
+async def test_dirt_past_the_maximum_starts_past_the_window(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-184 keeps the maximum its word: dirt past ``dirt_max``
+    orders a journey of its own even while no window stands open —
+    the appointment permits a clean, the dirt commands one
+    (D-2026-177; the window only ever bounded starts)."""
+    from sample_config import raw_for_test_house
+
+    async_mock_service(hass, "light", "turn_on")
+    async_mock_service(hass, "light", "turn_off")
+    start = async_mock_service(hass, "vacuum", "start")
+    raw = raw_for_test_house()
+    raw["areas"]["living_room"]["bounds"]["dirt_max"] = 40.0
+    with frozen_clock("2026-06-22 10:00:00"):
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("binary_sensor.door_hallway_lr", "on")
+        hass.states.async_set("calendar.lr_cleaning", "off")
+        await coord.force_recompute()
+        assert start, "dirt past the maximum sends without any window"
 
 
 async def test_night_rest_keeps_the_robot_at_home(hass: HomeAssistant) -> None:
