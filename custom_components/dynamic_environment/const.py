@@ -206,14 +206,17 @@ CONF_BLOCKED_MESSAGE: Final = "blocked_message"
 # the room's dirt witnesses (D-2026-177): a carpeted room and a room
 # with the pet's bed or feeding corner gather dirt faster than traffic
 # alone would explain, and so does a room where the household cooks
-# or eats
+# or eats — and a dining kitchen does both, so these two are witnesses of
+# their own (D-2026-187)
 CONF_CARPET: Final = "carpet"
 CONF_PET_AREA: Final = "pet_area"
+CONF_COOK_AREA: Final = "cook_area"
+CONF_EAT_AREA: Final = "eat_area"
+#: legacy: the either/or select a dining kitchen could not speak (D-2026-187)
 CONF_MEAL_AREA: Final = "meal_area"
 #: what the room's people do that soils beyond their footsteps
 MEAL_EAT: Final = "eat"
 MEAL_COOK: Final = "cook"
-MEAL_AREAS: Final[tuple[str, ...]] = ("", MEAL_EAT, MEAL_COOK)
 
 # ---------------------------------------------------------------------------
 # Domains (controller catalog)
@@ -714,11 +717,18 @@ NOISE_BY_KIND: Final[dict[str, str]] = {
 # to full in two weeks, plus the use on top: occupied minutes weighed
 # by what the room is (a hallway carries the whole house's dust on its
 # way through) and by what lives, lies and is cooked in it (carpet, the
-# pet's corner, the kitchen, the dining table). A room whose presence
+# pet's corner, the kitchen, the dining table — cooking and dining are
+# separate witnesses and add up, D-2026-187). A room whose presence
 # nobody measures lives the household's average life instead — the
-# scheduler never waits for use it can only guess at.
+# scheduler never waits for use it can only guess at. However deep the
+# witnesses stack, the accumulation never runs faster than a hundred
+# points a day: the fullest-dirty room is a day old at the earliest
+# (D-2026-187).
 DIRT_DUST_FULL_DAYS: Final = 14.0
 DIRT_USAGE_HOURS: Final = 8.0
+#: the floor's fastest honest fill — dust and use together may not
+#: outrun this (D-2026-187: all witnesses on still needs a whole day)
+DIRT_MAX_RATE: Final = 100.0
 DIRT_CLASS_WEIGHT: Final[dict[str, float]] = {
     CLASS_INHABITED: 1.0,
     CLASS_MIXED: 2.0,
@@ -727,8 +737,10 @@ DIRT_CLASS_WEIGHT: Final[dict[str, float]] = {
 DIRT_CARPET_FACTOR: Final = 1.5
 DIRT_PET_FACTOR: Final = 2.0
 #: a kitchen soils the floor beyond its people, a dining room at least
-#: around meal time (D-2026-177)
-DIRT_MEAL_FACTOR: Final[dict[str, float]] = {"eat": 1.4, "cook": 2.0}
+#: around meal time (D-2026-177); a room that is both carries both
+#: weights (D-2026-187)
+DIRT_COOK_FACTOR: Final = 2.0
+DIRT_EAT_FACTOR: Final = 1.4
 #: dirt points that count as even — inside the band, the shorter way
 #: decides the order of the journey (workflow efficiency, D-2026-170)
 DIRT_TIE_BAND: Final = 10

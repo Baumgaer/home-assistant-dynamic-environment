@@ -33,8 +33,10 @@ from .const import (
     CONF_CHANNEL_GRANTS,
     CONF_CLASS,
     CONF_CONSIDERATION_MAX_MIN,
+    CONF_COOK_AREA,
     CONF_DEMOTE_AFTER_MIN,
     CONF_DOMAINS,
+    CONF_EAT_AREA,
     CONF_EDGES,
     CONF_ENABLED,
     CONF_ENTITIES,
@@ -91,7 +93,8 @@ from .const import (
     DEFAULT_SPEAKER_DATA,
     DEFAULT_SPEAKER_SERVICE,
     LIGHT_TYPES,
-    MEAL_AREAS,
+    MEAL_COOK,
+    MEAL_EAT,
     MODE_REGISTRY,
     NIGHT_DOWN_TRIGGERS,
     NIGHT_UP_TRIGGERS,
@@ -484,10 +487,13 @@ class AreaConfig:
     #: the room's dirt witnesses (D-2026-177): carpet holds dust, the
     #: pet's bed and feeding corner shed, and a room where the household
     #: cooks or eats soils beyond its people — all weigh the room's use
-    #: heavier when the scheduler asks how dirty it is
+    #: heavier when the scheduler asks how dirty it is. Cooking and
+    #: dining are witnesses of their own: a dining kitchen carries both
+    #: (D-2026-187)
     carpet: bool = False
     pet_area: bool = False
-    meal_area: str = ""
+    cook_area: bool = False
+    eat_area: bool = False
     #: Holiday presence simulation (D-2026-123): while the house lives
     #: in ``Holiday``, this room lights its ambient lamps through the
     #: evening — from 18:00 until the night rest begins — and goes dark
@@ -1014,10 +1020,12 @@ _AREA_SCHEMA = vol.Schema(
         vol.Optional(CONF_PRESENCE_SIM, default=False): bool,
         # the sun shading's sky witness without a lux sensor (D-2026-160)
         vol.Optional(CONF_SHADE_PARTLYCLOUDY, default=False): bool,
-        # the dirt witnesses of this room (D-2026-177)
+        # the dirt witnesses of this room (D-2026-177, checkboxes since
+        # D-2026-187 — a dining kitchen cooks and eats at once)
         vol.Optional(CONF_CARPET, default=False): bool,
         vol.Optional(CONF_PET_AREA, default=False): bool,
-        vol.Optional(CONF_MEAL_AREA, default=""): vol.In(MEAL_AREAS),
+        vol.Optional(CONF_COOK_AREA, default=False): bool,
+        vol.Optional(CONF_EAT_AREA, default=False): bool,
         # the cleaning announcement of this room (D-2026-94)
         vol.Optional(CONF_PREP_MESSAGE, default=""): str,
         vol.Optional(CONF_PREP_URGENCY, default="info"): vol.In(
@@ -1263,6 +1271,17 @@ def _migrate(raw: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(area, dict):
             migrated[area_id] = area
             continue
+        if CONF_MEAL_AREA in area:
+            # D-2026-187: the either/or meal select became two
+            # checkboxes — a dining kitchen cooks and eats at once, so the
+            # old single choice maps onto the one witness it named
+            meal = area.get(CONF_MEAL_AREA)
+            area = {k: v for k, v in area.items() if k != CONF_MEAL_AREA}
+            if meal == MEAL_COOK:
+                area.setdefault(CONF_COOK_AREA, True)
+            elif meal == MEAL_EAT:
+                area.setdefault(CONF_EAT_AREA, True)
+            dirty = True
         bounds = area.get(CONF_BOUNDS)
         if isinstance(bounds, dict) and "night_blinds_at_dusk" in bounds:
             # D-2026-89: the dusk toggle became the room's night rhythm —
@@ -1483,7 +1502,8 @@ def parse(raw: dict[str, Any]) -> HouseConfig:
             shade_partlycloudy=bool(a[CONF_SHADE_PARTLYCLOUDY]),
             carpet=bool(a[CONF_CARPET]),
             pet_area=bool(a[CONF_PET_AREA]),
-            meal_area=str(a[CONF_MEAL_AREA]),
+            cook_area=bool(a[CONF_COOK_AREA]),
+            eat_area=bool(a[CONF_EAT_AREA]),
             prep_message=str(a[CONF_PREP_MESSAGE]).strip(),
             prep_urgency=str(a[CONF_PREP_URGENCY]),
             prep_lead_min=a[CONF_PREP_LEAD_MIN],
@@ -1644,7 +1664,8 @@ def dump(config: HouseConfig) -> dict[str, Any]:
                 CONF_SHADE_PARTLYCLOUDY: a.shade_partlycloudy,
                 CONF_CARPET: a.carpet,
                 CONF_PET_AREA: a.pet_area,
-                CONF_MEAL_AREA: a.meal_area,
+                CONF_COOK_AREA: a.cook_area,
+                CONF_EAT_AREA: a.eat_area,
                 CONF_PREP_MESSAGE: a.prep_message,
                 CONF_PREP_URGENCY: a.prep_urgency,
                 CONF_PREP_LEAD_MIN: a.prep_lead_min,

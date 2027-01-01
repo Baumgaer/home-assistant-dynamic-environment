@@ -39,8 +39,10 @@ from .const import (
     CLASS_TRANSIT,
     DIRT_CARPET_FACTOR,
     DIRT_CLASS_WEIGHT,
+    DIRT_COOK_FACTOR,
     DIRT_DUST_FULL_DAYS,
-    DIRT_MEAL_FACTOR,
+    DIRT_EAT_FACTOR,
+    DIRT_MAX_RATE,
     DIRT_PET_FACTOR,
     DIRT_USAGE_HOURS,
     DOMAIN,
@@ -2184,18 +2186,21 @@ class DynamicEnvironmentCoordinator:
         return self.config.bound(area_id, name)
 
     def _dirt_percent(self, area_id: str, live_min: float, now: datetime) -> int:
-        """How dirty this room is right now, 0-100 (D-2026-177).
+        """How dirty this room is right now, 0-100 (D-2026-177/187).
 
         One accumulation from the last honest clean, two contributors
         that simply add: *dust* — the settling baseline, full marks for
         a room no hand has touched in ``DIRT_DUST_FULL_DAYS`` days;
         *use* — the minutes lived in since, weighed by what the room is
         and who and what lives, lies and cooks in it (traffic class,
-        carpet, the pet's corner, the kitchen, the dining table). A
-        room whose presence nobody measures lives the household's
-        average instead: ``dirt_sim_min`` simulated minutes a day, so
-        an unmeasured room still dirties at an honest pace. A room
-        never cleaned honestly starts at full — nobody proved it clean.
+        carpet, the pet's corner, cooking and dining, each a witness of
+        its own). A room whose presence nobody measures lives the
+        household's average instead: ``dirt_sim_min`` simulated minutes
+        a day, so an unmeasured room still dirties at an honest pace. A
+        room never cleaned honestly starts at full — nobody proved it
+        clean. And however deep the witnesses stack, no room fills in
+        less than a day: the accumulation is bounded at a hundred
+        points a day (D-2026-187).
         """
         area = self.config.areas.get(area_id)
         if area is None:
@@ -2210,13 +2215,20 @@ class DynamicEnvironmentCoordinator:
             weight *= DIRT_CARPET_FACTOR
         if area.pet_area:
             weight *= DIRT_PET_FACTOR
-        weight *= DIRT_MEAL_FACTOR.get(area.meal_area, 1.0)
+        if area.cook_area:
+            weight *= DIRT_COOK_FACTOR
+        if area.eat_area:
+            weight *= DIRT_EAT_FACTOR
         occ_min = area.learned.get("dirt_occ_min", 0.0) + live_min
         if not area.presence_sources():
             # nobody measures this room — it lives the average life
             occ_min += days * self.bound(area_id, "dirt_sim_min")
         use = occ_min * weight * 100 / (DIRT_USAGE_HOURS * 60)
-        return int(min(100, max(0.0, dust + use)))
+        # the day is the fastest the floor can honestly fill (D-2026-187):
+        # whatever witnesses stack on top of each other, the accumulation
+        # never outruns a hundred points a day — the fullest room a day
+        # old, no kitchen surprises its people within one
+        return int(min(100.0, dust + use, DIRT_MAX_RATE * days))
 
     def settle_dirt(self, area_id: str, when: datetime) -> None:
         """An honest clean settles the room's dirt (D-2026-174): the

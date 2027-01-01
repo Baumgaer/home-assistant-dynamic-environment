@@ -359,6 +359,39 @@ def test_dusk_toggle_migrates_into_night_rhythm() -> None:
     assert parse(raw_for_test_house()).areas["living_room"].night_down_at == "dusk"
 
 
+def test_meal_area_migrates_into_two_witnesses() -> None:
+    """D-2026-187: the either/or meal select became two checkboxes —
+    the old choice maps onto the witness it named, and the stored form
+    round-trips without the retired key."""
+    from sample_config import raw_for_test_house
+
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["meal_area"] = "cook"
+    raw["areas"]["living_room"]["meal_area"] = "eat"
+    cfg = parse(raw)
+    assert (cfg.areas["kitchen"].cook_area, cfg.areas["kitchen"].eat_area) == (
+        True,
+        False,
+    )
+    assert (cfg.areas["living_room"].cook_area, cfg.areas["living_room"].eat_area) == (
+        False,
+        True,
+    )
+    out = dump(cfg)["areas"]["kitchen"]
+    assert "meal_area" not in out and out["cook_area"] is True
+    # the migrated form is round-trip stable
+    assert parse(dump(cfg)) == cfg
+    # the empty old choice simply vanishes, and a dining kitchen checks both
+    raw = raw_for_test_house()
+    raw["areas"]["kitchen"]["meal_area"] = ""
+    empty = parse(raw).areas["kitchen"]
+    assert (empty.cook_area, empty.eat_area) == (False, False)
+    both = raw_for_test_house()
+    both["areas"]["kitchen"].update({"cook_area": True, "eat_area": True})
+    stacked = parse(both).areas["kitchen"]
+    assert (stacked.cook_area, stacked.eat_area) == (True, True)
+
+
 def test_retired_floor_cleaning_keys_migrate_away() -> None:
     """D-2026-94 revision: 0.9.5 put the announcement and the
     per-attempt modes on the floor — the announcement lives on the

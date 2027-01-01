@@ -134,11 +134,15 @@ One house-wide scheduler, single lane (only one run at a time):
  - Past its maximum, dirt orders itself (D-2026-177, amending
    D-2026-176): a room whose dirt reads at or over its ``dirt_max``
    is cleaned even where no calendar names it and no window stands
-   open — an appointment is permission and never a gate. The order
-   still honours the night's rest, the day's one pass, the use gate
-   and a blocked way, and on the integration's first day a room the
-   robot was sent to before starts its clock at that dispatch, not at
-   full dirt — recent, unproven, but no emergency.
+   open — an appointment is permission and never a gate. One patience
+   since D-2026-187: a calendar whose event still awaits its room
+   *today* is waited for, however high the dirt — the appointment
+   will find it dirty; only a day whose event passed uncleaned, or a
+   calendar silent about today, earns the journey of its own. The
+   order still honours the night's rest, the day's one pass, the use
+   gate and a blocked way, and on the integration's first day a room
+   the robot was sent to before starts its clock at that dispatch, not
+   at full dirt — recent, unproven, but no emergency.
 - A paused run waits (D-2026-97): ``pause_clean`` — or a pause on the
   robot itself — holds the booking, the lane stays taken, no attempt
   burns and the run's clocks stand still until it resumes. The room's
@@ -695,7 +699,9 @@ class TasksController(DomainController):
                 self.note(area_id, gate)
                 continue
             if not calendars and not forced:
-                if self._max_verdict(view, area_id, rt, now, ready, robot):
+                if self._max_verdict(
+                    view, area_id, rt, now, ready, robot, calendars=[]
+                ):
                     continue
                 self.note(
                     area_id,
@@ -717,8 +723,12 @@ class TasksController(DomainController):
                 # the window is shut — closed or not yet open. The room
                 # may not *start* out of it (D-2026-184); only its dirt
                 # maximum may override the calendar and send it out on
-                # a journey of its own (D-2026-177).
-                if self._max_verdict(view, area_id, rt, now, ready, robot):
+                # a journey of its own (D-2026-177) — and even that
+                # journey waits a booking still to come today
+                # (D-2026-187).
+                if self._max_verdict(
+                    view, area_id, rt, now, ready, robot, calendars=calendars
+                ):
                     continue
                 if (
                     dirty
@@ -913,6 +923,7 @@ class TasksController(DomainController):
         now: datetime,
         ready: list[tuple[tuple, str, int]],
         robot: str | None = None,
+        calendars: list[str] | None = None,
     ) -> bool:
         """Dirt past its maximum orders its own pass (D-2026-177) —
         True when the maximum spoke for this room and its calendar note
@@ -921,10 +932,13 @@ class TasksController(DomainController):
         Dirt at or over ``dirt_max`` is an order, calendar or none: an
         appointment *permits* a clean, it never gates one — the room no
         calendar names and no open window honors still goes out when
-        its dirt says enough. The household's rest still rules: night
-        rest defers the order, the day's one pass bounds it (the mark
-        an honest clean leaves on every room the robot serves) and a
-        blocked way outranks it all.
+        its dirt says enough. But a day that already plans this room's
+        pass is waited out (D-2026-187): an event still to come today
+        will find the room dirty, and the journey of its own is the
+        maximum's last word, not its first. The household's rest still
+        rules: night rest defers the order, the day's one pass bounds
+        it (the mark an honest clean leaves on every room the robot
+        serves) and a blocked way outranks it all.
         """
         dirt_max = self.coord.bound(area_id, "dirt_max")
         if dirt_max <= 0 or rt.dirt < dirt_max:
@@ -937,6 +951,13 @@ class TasksController(DomainController):
             return True
         if self._cleaned_today(area_id, now):
             return False  # the day's one pass stands (D-2026-70)
+        if self._event_aheads_today(calendars or [], now):
+            self.note(
+                area_id,
+                "dirt past its maximum — today's calendar is still waited "
+                "for (D-2026-187)",
+            )
+            return True
         if not self._reachable(area_id):
             self.note(
                 area_id,
@@ -959,6 +980,29 @@ class TasksController(DomainController):
             )
         )
         return True
+
+    def _event_aheads_today(self, calendars: list[str], now: datetime) -> bool:
+        """Does the room's calendar still await its event today?
+
+        D-2026-187: dirt past its maximum waits for a booking still to
+        come — the day has this room's pass on its plan and the
+        appointment will find it dirty, so no journey of its own yet.
+        A day whose event already spoke (and did not clean) has no
+        patience left: then the maximum orders as ever.
+        """
+        states = self.coord.hass.states
+        for entity in calendars:
+            state = states.get(entity)
+            if state is None or state.state != "off":
+                continue  # an open event is the day's order itself
+            start = state.attributes.get("start_time")
+            if (
+                isinstance(start, datetime)
+                and start > now
+                and start.date() == now.date()
+            ):
+                return True
+        return False
 
     def _use_gate_note(self, area_id: str, now: datetime) -> str | None:
         """Why the use gate (D-2026-177) holds this room back, or None

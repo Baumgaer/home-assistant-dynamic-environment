@@ -6373,3 +6373,40 @@ the phone, a morning radio the sleeper switches off) are now also the
 bedroom's sunrise. And a phone that keeps showing yesterday's undimmed
 moment is followed as the long snooze it reports — until noon says
 otherwise.
+
+## D-2026-187 · A day is the floor's fastest fill
+
+**Context.** The dirt witnesses (D-2026-177) multiplied freely, and the
+kitchen proved it: cooking, a busy afternoon, and the sensor read fully
+dirty within hours — a curve so steep the household watched the number
+climb. The same config screen asked for *either* a cooking area *or* a
+dining area, leaving the Wohnküche — where the household does both —
+unstatable. And a room past its dirt maximum charged at the robot even
+when the calendar had its pass on the plan an hour later, so the day
+cleaned the same floor twice. The household's word: without witnesses
+the floor takes its two weeks, with *all* of them at least a whole
+day — cooks *and* eats are two witnesses a room may carry at once —
+and a maximum that already has today's appointment waits for it.
+
+**Decision.** Three bounds, one curve. **(1)** The accumulation never
+outruns an honest day: dust and use may stack their weights freely,
+but the room is bounded at a hundred points a day since its last
+honest clean — full dirt is a day old at the earliest, an untouched
+room still fills in its two weeks, and the kitchen's morning no longer
+ends before its evening. **(2)** Cooking and dining are witnesses of
+their own (amending D-2026-177's either/or): the room checks the
+cooking area and the dining area like it checks carpet and the pet's
+corner, both weigh together, and the old stored select migrates to the
+witness it once named. **(3)** The maximum keeps its patience (amending
+D-2026-177): dirt past ``dirt_max`` is still an order against a silent
+calendar — but a room whose own event awaits later *today* is left to
+the appointment, which will find it dirty; only a day whose event
+already passed uncleaned, or a calendar that names no hour today,
+earns the journey of its own.
+
+**Consequences.** The dirt sensor's scale speaks the household's
+language again: two untouched weeks at one end, a day of full
+household life at the other, nothing in between faster than honest.
+The Wohnküche reads as what it is — the busiest floor in the house.
+And the robot runs a room's day once: the appointment it was waiting
+for is the pass, not a second one after it.
