@@ -6439,3 +6439,42 @@ measured rooms now answer it too. The gate keeps its real work where
 dirt has not spoken: no errand after every trip to the fridge. The
 combination to test is the triangle — waiver, calm, appointment — and
 it now has a verdict for every corner of it.
+
+## D-2026-189 · A landing the robot leaves again was never the end
+
+**Context.** The live robot cleaned the kitchen while DE showed idle.
+The station's own sensors told the story: mid-task the robot drove
+home (``going_to_wash_the_mop``), reported ``docked`` while it washed
+its mop — where DE read the honest end, settled the room and freed
+its lane — and two and a half minutes later drove back into the same
+room to finish. To DE that resumption was a stranger's run it must
+not fight. Since stations began emptying dust and washing mops, a
+landing proves nothing: the very same station also performs a final
+wash after the real end, so landing alone cannot tell an errand from
+the way home.
+
+**Decision.** The robot's own words say what a landing is (amending
+the dock-as-honest-end of D-2026-97/98). On the road the ``status``
+word promises what the visit will be — ``going_to_wash_the_mop``
+comes back, ``returning_home`` stays — and the promise rules the
+landing even when the station starts its final wash the second the
+robot touches the dock. At the dock the word of a parked robot
+(``charging``, ``idle``) ends the run whatever was promised before.
+Where no promise was made, an errand word (``washing_the_mop``,
+``emptying_the_bin``) holds the run only within the floor's landing
+rest plus the settle beat, and a talking robot whose ``running``
+word fell silent past that beat is taken at its word
+(D-2026-137/140, now ruling the run's end too). A wholly silent
+robot is judged only by patience: a landing it *stayed* through ends
+the run. A robot that drives back out of the dock continues the same
+run — lane, progress and rooms kept — and the rest that the waiting
+rooms measure runs from the landing, not from the tick the patience
+ran out. ``max_runtime`` still caps every case.
+
+**Consequences.** The cleaning sensor reads *cleaning* through a
+mid-run chore, so the household sees what the robot is doing instead
+of watching it idle on screen. Queued rooms lose nothing: the rest
+clock from the landing keeps the handover exactly where D-2026-127
+put it. Tests that had encoded *docked ends at once* now either let
+the robot speak its way home or wait the patience out; the promised
+errand and the silent fallback each have a test of their own.

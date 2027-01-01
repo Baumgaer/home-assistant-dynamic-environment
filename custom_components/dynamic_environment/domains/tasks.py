@@ -73,7 +73,15 @@ One house-wide scheduler, single lane (only one run at a time):
   An explicit ``an: true`` dispatch is immediate — whoever sends the
   robot by hand needs no warning.
 - A run ends when the vacuum reports ``docked`` after having
-  started to clean, after ``max_runtime`` (forced
+  started to clean — but a landing only counts as the honest end when
+  the robot's own ``status`` word says so (D-2026-189): a station that
+  empties the dust bin and washes the mop sends a still-working robot
+  home in the middle of its task (``going_to_wash_the_mop``,
+  ``washing_the_mop``, ``emptying_the_bin``) and it drives back out,
+  so such a landing keeps the run and its lane alive. Without any word
+  to go by, the floor's landing rest is the judge: only a landing the
+  robot *stayed* through ends the run. A run also ends after
+  ``max_runtime`` (forced
   ``return_to_base``), when it never left the dock, when ``consideration``
   starts, or when every passage out of the room fills up with people
   (D-2026-48). A robot that *stops* mid-run away from its dock does not
@@ -571,6 +579,22 @@ class TasksController(DomainController):
                 # the robot is moving again — the hand that paused it
                 # earlier has let go
                 run.pop("paused_recent", None)
+                # and a robot that left its dock again was only emptying
+                # itself — the run never ended (D-2026-189)
+                run.pop("dock_seen", None)
+            if status in ("returning", "docking"):
+                # the way to the dock names itself before the landing
+                # (D-2026-189): a mop-wash or dust errand rides to the
+                # station and comes back, ``returning_home`` is the way
+                # that stays — the same word the divert heeds (D-2026-182)
+                trip = self._status_word(cleaner) if cleaner else None
+                if trip is not None:
+                    if "wash" in trip or "bin" in trip:
+                        run["home_trip"] = False
+                    elif "return" in trip or trip == "docking":
+                        run["home_trip"] = True
+            elif status != "docked":
+                run.pop("home_trip", None)
             elapsed = now - run["start"]
             tour = run.get("rooms") or []
             self.note(
@@ -587,9 +611,75 @@ class TasksController(DomainController):
                 status=status,
             )
             max_min = self.coord.bound(area_id, "max_runtime")
+            docked = started_cleaning and status == "docked"
+            if docked:
+                dock_first = run.setdefault("dock_seen", now)
+                # the robot's own word says what this landing is
+                # (D-2026-189): a dock that empties and washes sends the
+                # robot away in the middle of a task — the errand is
+                # named on the way (``going_to_wash_the_mop``) and while
+                # it is done (``washing_the_mop``, ``emptying_the_bin``),
+                # and only the words of a robot that parked for good
+                # (``charging``, ``idle``) or of the way that stays
+                # (``returning_home``) end the run. A robot that names
+                # nothing is judged by its running word (D-2026-137/140)
+                # or, when it is silent too, may only be buried by a
+                # landing it *stayed* through the floor's landing rest.
+                word = self._status_word(cleaner) if cleaner else None
+                trip = run.get("home_trip")
+                errand = word is not None and any(
+                    it in word for it in ("wash", "bin", "mop")
+                )
+                # the robot sat down and plugged in — no errand can
+                # still be open; and a way that promised to stay is
+                # believed even when the station starts its final
+                # wash right on the landing (D-2026-189: the live
+                # robot ends its day charging, washing, emptying,
+                # washing — the promise says which landing it was)
+                parked = (
+                    word in ("charging", "charging_complete", "idle")
+                    or trip is True
+                    or (
+                        trip is None
+                        and word is not None
+                        and ("return" in word or word == "docking")
+                    )
+                )
+                # a talking robot whose running word fell silent past
+                # the landing beat has its chore audibly done (D-2026-
+                # 137/140) — when nothing was promised and nothing at
+                # the station speaks, silence is the word
+                quiet = (
+                    trip is None
+                    and not errand
+                    and not parked
+                    and self._cleaner_word(cleaner) is False
+                    and now - dock_first >= LANDING_SETTLE
+                )
+                if (
+                    not parked
+                    and not quiet
+                    and (
+                        # an errand the robot promised is believed past
+                        # any timer — a station that takes its time
+                        # must not bury a live run
+                        trip is False or now - dock_first < self._dock_chore(area_id)
+                    )
+                    and elapsed <= timedelta(minutes=max_min)
+                ):
+                    # the run keeps its lane and its face — a landing
+                    # the robot leaves again was never the honest end
+                    self.note(
+                        area_id,
+                        f"cleaning — at the dock for its chore, the run "
+                        f"waits {(now - dock_first).total_seconds() / 60:.0f} "
+                        "min (D-2026-189)",
+                        status=status,
+                    )
+                    continue
             must_end = (
                 status == "unavailable"
-                or (started_cleaning and status == "docked")
+                or docked
                 or elapsed > timedelta(minutes=max_min)
                 or (not started_cleaning and elapsed > START_GRACE)
                 or self._consideration(area_id)
@@ -1210,6 +1300,18 @@ class TasksController(DomainController):
                 return timedelta(minutes=floor.ready_min)
         return timedelta(minutes=STANDARD_FLOOR.ready_min)
 
+    def _dock_chore(self, area_id: str) -> timedelta:
+        """How long a docked robot may stay before its run counts as
+        ended (D-2026-189): the floor's own landing rest — the time a
+        robot spends emptying and washing at the station, during which
+        it swallows every order (D-2026-127) — plus the beat a late
+        reporter needs (D-2026-140). Back out of the dock within it,
+        and the run was never over; staying through it is the honest
+        end the scheduler has always honoured."""
+        cleaner = next(iter(self.role(area_id, ROLE_CLEANER)), None)
+        rest = self._rest_for(cleaner) if cleaner else timedelta(minutes=0)
+        return rest + LANDING_SETTLE
+
     def _device_sensors(self, cleaner: str, domain: str) -> list:
         """The registry entries of *cleaner*'s own device, by domain —
         the robot speaks through what hangs beside it."""
@@ -1803,13 +1905,19 @@ class TasksController(DomainController):
                 # wait out, and the next order must reach it while it
                 # is still on the road
                 self._divert_at[cleaner] = now
-            elif self._cleaner_word(cleaner) is None:
-                # and it must not be swallowed by the robot itself: the
-                # talking robot settles for the chore's late start, the
-                # silent one rests the floor's minutes (D-2026-127/140)
-                self._ready_at[cleaner] = now + self._rest_for(cleaner)
             else:
-                self._settle_at[cleaner] = now + LANDING_SETTLE
+                # the chore's clock runs from the landing, not from the
+                # tick its patience ran out (D-2026-189): a silent robot
+                # held to the end of its dock chore must not then rest
+                # the whole landing rest again on top
+                landed = min(now, (run or {}).get("dock_seen") or now)
+                if self._cleaner_word(cleaner) is None:
+                    # talking robots settle for the chore's late start,
+                    # the silent one rests the floor's minutes
+                    # (D-2026-127/140)
+                    self._ready_at[cleaner] = landed + self._rest_for(cleaner)
+                else:
+                    self._settle_at[cleaner] = landed + LANDING_SETTLE
 
     def _attempt_failed(
         self, area_id: str, attempt: int, now: datetime, why: str = ""

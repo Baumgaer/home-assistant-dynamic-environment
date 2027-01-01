@@ -2112,10 +2112,15 @@ async def test_tasks_cleaning_schedule(hass: HomeAssistant) -> None:
         await coord.force_recompute()
         assert not start and not home
 
-        # docked again → run finished; the day mark blocks an immediate retry
+        # docked again → the landing is only the honest end once the
+        # robot stayed through its dock chore (D-2026-189: the floor's
+        # landing rest plus the settle beat) — then the day mark
+        # blocks an immediate retry
         hass.states.async_set("vacuum.cleaner", "docked")
         clock.tick(timedelta(minutes=1))
         await coord.force_recompute()
+        assert not start
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
         assert not start
 
@@ -2184,7 +2189,7 @@ async def test_restart_mid_run_never_cleans_twice(hass: HomeAssistant) -> None:
 
 async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> None:
     """D-2026-35/70: the cleaning_calendar entity owns the run window."""
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         from sample_config import raw_for_test_house
 
         async_mock_service(hass, "light", "turn_on")
@@ -2229,6 +2234,10 @@ async def test_cleaning_calendar_owns_the_run_window(hass: HomeAssistant) -> Non
         assert tasks._runs, "a stopped robot is the hand's pause (D-2026-145)"
         hass.states.async_set("vacuum.cleaner", "docked")
         await coord.force_recompute()
+        # a silent robot's landing ends the run only when it stayed
+        # through the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
         assert tasks._runs == {}
         start.clear()
         await coord.force_recompute()
@@ -2247,7 +2256,7 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
     exactly that room's "cleaning" sensor while it happens (D-2026-97:
     it also carries "paused").
     """
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         from sample_config import raw_for_test_house
 
         clean_area = async_mock_service(hass, "vacuum", "clean_area")
@@ -2324,10 +2333,13 @@ async def test_cleaning_dispatches_the_room_a_capable_robot_serves(
         )
 
         # done → only the kitchen is marked for the day; the living room's
-        # calendar opening now still earns its own pass
+        # calendar opening now still earns its own pass. The landing is
+        # held through the dock chore before it ends the run (D-2026-189)
         hass.states.async_set(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
         assert tasks._runs == {}
         assert (
@@ -2356,7 +2368,7 @@ async def test_every_room_travels_in_its_own_order(
     itself travels alone: the first is swept, settles and rests — then
     the next room's own order goes out.
     """
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         from homeassistant.helpers import device_registry as device_registry
         from homeassistant.helpers import entity_registry as entity_registry
 
@@ -2447,20 +2459,22 @@ async def test_every_room_travels_in_its_own_order(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         await coord.force_recompute()
-        assert tasks._runs == {}
+        # a silent robot ends its run on a landing it stayed through
+        # (D-2026-189) — and the rest is measured from the landing,
+        # so the second booked room's own order travels with it
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        assert tasks._runs.keys() == {other_room}, (
+            "the swept run is over — the next room travels now"
+        )
         assert coord.areas[first_room].dirt == 0, "the swept room settles"
         assert coord.areas[other_room].dirt == waiting_dirt, (
             "the room the robot never served keeps its dirt"
         )
-
-        # and now the second room's OWN order goes out — alone
-        clean_area.clear()
-        tasks._ready_at.clear()
-        tasks._settle_at.clear()
-        await coord.force_recompute()
-        assert clean_area, "the second booked room travels next"
-        assert len(clean_area) == 1
-        assert set(clean_area[-1].data["cleaning_area_id"]) == {other_room}
+        assert len(clean_area) == 2
+        assert set(clean_area[-1].data["cleaning_area_id"]) == {other_room}, (
+            "and its own order carries its own room alone (D-2026-177)"
+        )
 
 
 def _wire_touring_robot(hass: HomeAssistant) -> dict:
@@ -2651,6 +2665,8 @@ async def test_a_hand_tour_settles_rooms_as_the_robot_leaves_them(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        # the way home named itself — this landing stays (D-2026-189)
+        hass.states.async_set("sensor.cleaner_status", "returning_home")
         await coord.force_recompute()
         assert tasks._runs == {}
         assert coord.areas["living_room"].dirt == 0, "the honest end settles the rest"
@@ -2701,6 +2717,7 @@ async def test_a_walkthrough_earns_nothing(hass: HomeAssistant) -> None:
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        hass.states.async_set("sensor.cleaner_status", "returning_home")
         await coord.force_recompute()
         assert coord.areas["kitchen"].dirt == 0, "the honest end settles the tour"
 
@@ -2757,6 +2774,7 @@ async def test_a_stuck_door_never_earns_the_room(hass: HomeAssistant) -> None:
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        hass.states.async_set("sensor.cleaner_status", "returning_home")
         await coord.force_recompute()
         assert coord.areas["kitchen"].dirt == 0, "the robot's final word decides"
 
@@ -2843,6 +2861,7 @@ async def test_a_finished_room_hands_the_robot_to_the_next_order(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
         hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        hass.states.async_set("sensor.cleaner_status", "returning_home")
         await coord.force_recompute()
         assert tasks._runs == {}
         assert coord.areas[other_room].dirt == 0, "the honest end settles it"
@@ -3099,6 +3118,146 @@ async def test_the_last_room_of_the_day_drives_home_in_peace(
         assert coord.areas["kitchen"].dirt == 0
 
 
+async def test_a_mop_wash_errand_keeps_the_run_alive(hass: HomeAssistant) -> None:
+    """D-2026-189: the station's own words say what a landing is.
+
+    The live robot goes home mid-task to wash its mop — the vacuum
+    says ``docked``, the device word says ``going_to_wash_the_mop``,
+    then ``washing_the_mop`` — and drives back into its room to
+    finish. The run and its lane live through the errand however long
+    the station takes: a promised errand is believed past the timer.
+    Only the trip that promises to stay (``returning_home``) ends the
+    run — and it ends on its landing even when the final wash starts
+    the second the robot touches the dock."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _book_both_rooms(_wire_touring_robot(hass))
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", "unknown")
+        hass.states.async_set("sensor.cleaner_clean_percent", "0")
+        hass.states.async_set("sensor.cleaner_status", "charging")
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        first_room = clean_area[-1].data["cleaning_area_id"][0]
+        there = "Kueche" if first_room == "kitchen" else "Wohnzimmer"
+
+        # honest work, under the robot's own word
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_current_room", there)
+        hass.states.async_set("sensor.cleaner_status", "segment_cleaning")
+        hass.states.async_set("sensor.cleaner_clean_percent", "10")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set("sensor.cleaner_clean_percent", "40")
+        await coord.force_recompute()
+
+        # the errand announces itself — and the station takes its
+        # time: ten minutes, far past the floor's landing rest
+        hass.states.async_set(
+            "vacuum.cleaner", "returning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_status", "going_to_wash_the_mop")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_status", "washing_the_mop")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=10))
+        await coord.force_recompute()
+        assert tasks._runs.keys() == {first_room}, "the errand kept the run"
+        assert len(clean_area) == 1, "the lane stayed with the errand"
+
+        # back into the room — the same run, and no second order
+        hass.states.async_set(
+            "vacuum.cleaner", "cleaning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_status", "segment_cleaning")
+        hass.states.async_set("sensor.cleaner_clean_percent", "60")
+        await coord.force_recompute()
+        assert tasks._runs.keys() == {first_room}, "the run drove back out"
+        assert len(clean_area) == 1, "nobody re-dispatched an errand"
+
+        # the real way home — and the final wash may start the second
+        # it lands: the promise of the trip says which landing stays
+        clock.tick(timedelta(minutes=3))
+        hass.states.async_set(
+            "vacuum.cleaner", "returning", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_status", "returning_home")
+        await coord.force_recompute()
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("sensor.cleaner_clean_percent", "100")
+        hass.states.async_set("sensor.cleaner_status", "washing_the_mop")
+        await coord.force_recompute()
+        assert tasks._runs == {}, "the promised way ended on its landing"
+        assert coord.areas[first_room].dirt == 0, "and the room settles"
+
+
+async def test_a_silent_robots_mid_run_landing_holds(hass: HomeAssistant) -> None:
+    """D-2026-189: when the robot names nothing, the patience judges.
+
+    A robot whose integration offers no status word still visits its
+    station mid-task — the landing is held through the floor's
+    landing rest (the sample floor's three minutes plus the settle
+    beat): leaving again continues the run, staying through the
+    patience ends it as honestly as any promised way."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        start = async_mock_service(hass, "vacuum", "start")
+        await setup_de(hass)
+        coord = coord_of(hass)
+        tasks = next(c for c in coord.controllers if c.domain == "tasks")
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("vacuum.cleaner", "docked")
+        hass.states.async_set("calendar.lr_cleaning", "on")
+        await coord.force_recompute()
+        assert start, "the booked room sends the robot"
+
+        # working — then a landing mid-run: held, not buried
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
+        assert tasks._runs.get("living_room"), "the landing is only held"
+        assert (
+            hass.states.get("sensor.dynamic_environment_living_room_cleaning").state
+            == "cleaning"
+        ), "the room still shows the run"
+
+        # back out — the same run drives on with its work
+        hass.states.async_set("vacuum.cleaner", "cleaning")
+        clock.tick(timedelta(minutes=3))
+        await coord.force_recompute()
+        assert tasks._runs.get("living_room"), "the errand was not an end"
+
+        # and now it stays: past the rest and the beat the patience
+        # ends the run
+        hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
+        assert tasks._runs == {}, "a landing stayed through ends the run"
+        assert (
+            hass.states.get("sensor.dynamic_environment_living_room_last_clean").state
+            != "unknown"
+        ), "the stayed-through landing settled the day"
+
+
 async def test_a_swallowed_retask_fails_instead_of_lying(
     hass: HomeAssistant,
 ) -> None:
@@ -3164,6 +3323,10 @@ async def test_a_swallowed_retask_fails_instead_of_lying(
         hass.states.async_set(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
+        await coord.force_recompute()
+        # the bin word says chore, no trip was promised — the timer
+        # remains the judge (D-2026-189)
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
 
         assert tasks._runs == {}
@@ -3250,6 +3413,10 @@ async def test_dirt_past_the_maximum_orders_its_own_pass(hass: HomeAssistant) ->
         hass.states.async_set(
             "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
         )
+        await coord.force_recompute()
+        # the honest end is a landing the robot stayed through
+        # (D-2026-189)
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
         assert coord.areas["kitchen"].dirt == 0, "the accumulation starts anew"
         clean_area.clear()
@@ -3741,7 +3908,7 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
     A booked-and-cleaned room with its calendar long closed: only the
     explicit dispatch sends the robot again — once, not on a loop.
     """
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         import yaml
 
         from custom_components.dynamic_environment.const import (
@@ -3765,6 +3932,9 @@ async def test_explicit_dispatch_outranks_calendar_and_day(
         hass.states.async_set("vacuum.cleaner", "cleaning")
         await coord.force_recompute()
         hass.states.async_set("vacuum.cleaner", "docked")
+        await coord.force_recompute()
+        # the landing is held through the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()  # finished — day mark set
         start.clear()
         # the landing rest (D-2026-127) has its own test — here it would
@@ -3861,6 +4031,9 @@ async def test_cleaning_lock_lives_on_the_robot(hass: HomeAssistant) -> None:
             await coord.force_recompute()
             hass.states.async_set("vacuum.cleaner", "docked")
             await coord.force_recompute()
+            # the landing waits out the dock chore (D-2026-189)
+            clock.tick(timedelta(minutes=5))
+            await coord.force_recompute()
             assert tasks._runs == {}
             start.clear()
             await coord.force_recompute()
@@ -3906,6 +4079,10 @@ async def test_a_room_booked_after_a_swept_pass_has_its_day_done(
         clock.tick(timedelta(minutes=3))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # a silent robot's landing ends the run only when it stayed
+        # through the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert tasks._runs == {}
         assert tasks._last_sent.get("study") is not None, (
@@ -4140,6 +4317,10 @@ async def test_a_hand_stopped_run_is_given_up_not_retried(
         await coord.force_recompute()
         assert tasks._runs.get("cellar"), "a stopped robot stays paused (D-2026-145)"
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # even a hand-stopped run is carried home through the dock
+        # chore before the patience lets it rest (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert tasks._runs == {}, "carried home — the stopped run is over"
@@ -7425,10 +7606,13 @@ async def test_failed_attempt_retries_past_the_day_mark(hass: HomeAssistant) -> 
         await coord.force_recompute()  # still cleaning — a real span (D-2026-98)
         hass.states.async_set("vacuum.cleaner", "docked")
         await coord.force_recompute()
+        # the honest end waits out the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=5))
+        await coord.force_recompute()
         assert tasks.next_attempt_for("living_room") is None
         assert (
             hass.states.get("sensor.dynamic_environment_living_room_last_clean").state
-            == "2026-06-22T10:29:00+00:00"
+            == "2026-06-22T10:34:00+00:00"
         ), "the run stamps the room — earned dispatch and honest end (D-2026-85)"
         start.clear()
         clock.tick(timedelta(minutes=30))
@@ -7513,7 +7697,9 @@ async def test_run_that_never_reached_its_target_owes_a_retry(
         clock.tick(timedelta(seconds=60))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
-        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        # the landing must be held through the chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert tasks._runs == {}, "the run is over either way"
@@ -7540,7 +7726,9 @@ async def test_run_that_never_reached_its_target_owes_a_retry(
         clock.tick(timedelta(seconds=45))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
-        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        # the landing must be held through the chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert tasks.next_attempt_for("cellar") is None, "attempts are used up"
@@ -7607,7 +7795,9 @@ async def test_failed_whole_house_pass_gives_the_other_rooms_their_turn(
         clock.tick(timedelta(seconds=60))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
-        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        # the landing must be held through the chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
         await coord.force_recompute()
         await hass.async_block_till_done()
         assert tasks.next_attempt_for("cellar") is not None, (
@@ -8032,7 +8222,7 @@ async def test_dashboard_dispatches_keep_their_order(
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     area_registry.async_create("Study", floor_id=floor.floor_id)
     hass.states.async_set("vacuum.roomba", "docked")
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         await setup_de(hass, _raw_cellar_floor(floor.floor_id, rooms={"study": _STUDY}))
         coord = coord_of(hass)
         tasks = coord._controller_for("tasks")
@@ -8065,6 +8255,9 @@ async def test_dashboard_dispatches_keep_their_order(
 
         # the study's run ends — the queued cellar takes the lane
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # the landing is held through the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert tasks._runs.get("cellar"), "the queue drives on"
         assert not tasks._runs.get("study")
@@ -8115,7 +8308,7 @@ async def test_schedule_clean_runs_several_rooms_in_one_call(
     area_registry.async_create("Cellar", floor_id=floor.floor_id)
     area_registry.async_create("Study", floor_id=floor.floor_id)
     hass.states.async_set("vacuum.roomba", "docked")
-    with frozen_clock("2026-06-22 10:00:00"):
+    with frozen_clock("2026-06-22 10:00:00") as clock:
         await setup_de(hass, _raw_cellar_floor(floor.floor_id, rooms={"study": _STUDY}))
         coord = coord_of(hass)
         tasks = coord._controller_for("tasks")
@@ -8141,6 +8334,9 @@ async def test_schedule_clean_runs_several_rooms_in_one_call(
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
+        # the landing waits out the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
         assert tasks._runs.get("cellar"), "the second named room runs next"
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert queue.state == "Cellar"
@@ -8149,6 +8345,9 @@ async def test_schedule_clean_runs_several_rooms_in_one_call(
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # the last landing waits out its chore too (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         queue = hass.states.get("sensor.dynamic_environment_cleaning_queue")
         assert queue.state == "idle"
@@ -8252,8 +8451,11 @@ async def test_pause_clean_holds_the_run_and_shows_paused(
         await coord.force_recompute()
         assert hass.states.get(cleaning).state == "cleaning"
 
-        # docking ends it like any normal run
+        # docking ends it like any normal run — once the chore is over
+        # (D-2026-189)
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert tasks._runs == {}
         assert hass.states.get(cleaning).state == "idle"
@@ -9005,14 +9207,19 @@ async def test_a_queued_room_waits_for_the_robot_to_land_and_rest(
         )
         assert queued() == "Cellar → Study", "the hand's order waits in the queue"
 
-        # the robot docks — and is not shouted at while it lands
+        # the robot docks — and is not shouted at while it lands. And
+        # the landing is not yet the run's end either: a silent robot's
+        # patience waits out the dock chore (D-2026-189), so the cellar
+        # still rides in the queue
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         assert not start, "a freshly docked robot gets no order"
-        assert queued() == "Study", "the order itself survives the landing"
+        assert queued() == "Cellar → Study", "the order itself survives the landing"
 
-        # rested — and the order arrives at the room it named
-        clock.tick(timedelta(minutes=3))
+        # held through the chore — and the rest measured from the
+        # landing has passed with it, so the order arrives at the room
+        # it named
+        clock.tick(timedelta(minutes=5))
         await coord.force_recompute()
         assert start, "after the rest the queued room gets its robot"
         assert tasks._runs.get("study"), "the order survived intact"
@@ -9092,7 +9299,9 @@ async def test_a_running_robot_gets_no_next_order(
         clock.tick(timedelta(minutes=3))  # the landing rest has passed
         await coord.force_recompute()
         assert not start, "a working robot hears no order — its own word rules"
-        assert queued() == "Study", "the order survives the chore"
+        assert queued() == "Cellar → Study", (
+            "the run itself survives the chore (D-2026-189)"
+        )
 
         # the chore is done — the quiet word hands the order over
         hass.states.async_set(running, "off", running_attrs)
@@ -9252,7 +9461,9 @@ async def test_a_freshly_landed_robot_settles_before_its_silence_counts(
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
         assert not start, "a silence spoken in the landing beat hands nothing over"
-        assert queued() == "Study", "the order survives the beat"
+        assert queued() == "Cellar → Study", (
+            "the order survives the beat — the run too (D-2026-189)"
+        )
 
         # half a minute late, the chore announces itself — the word
         # takes the gate from here
@@ -9340,6 +9551,9 @@ async def test_the_cleaning_percentage_proves_the_finished_clean(
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
         await coord.force_recompute()
+        # the landing waits out the dock chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
+        await coord.force_recompute()
         assert tasks._runs == {}, "the run ended"
         assert tasks.next_attempt_for("cellar") is None, [
             "100 % is the robot's own proof — no failure, no retry"
@@ -9408,7 +9622,9 @@ async def test_a_carry_over_percentage_blesses_no_new_run(
         hass.states.async_set(progress, "100", progress_attrs)
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
-        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        # the landing must be held through the chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
         await coord.force_recompute()
         assert tasks.next_attempt_for("cellar") is None, "run one is earned"
 
@@ -9432,7 +9648,9 @@ async def test_a_carry_over_percentage_blesses_no_new_run(
         clock.tick(timedelta(seconds=60))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
-        clock.tick(timedelta(seconds=30))
+        await coord.force_recompute()
+        # the landing must be held through the chore (D-2026-189)
+        clock.tick(timedelta(seconds=90))
         await coord.force_recompute()
         assert tasks.next_attempt_for("study") is not None, (
             "the carry-over blessed nothing — the drive-by owes its retry"
@@ -9555,10 +9773,14 @@ async def test_the_room_reads_cleaning_from_the_dispatch(
         await coord.force_recompute()
         assert hass.states.get(sensor).state == "paused"
 
-        # home, done — only now the room is idle again
+        # home, done — once the dock chore is over the room is idle
+        # again (D-2026-189)
         hass.states.async_set("vacuum.roomba", "cleaning")
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # the chore is waited out (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert hass.states.get(sensor).state == "idle"
 
@@ -9629,6 +9851,9 @@ async def test_a_stopped_robot_is_read_as_paused(
         clock.tick(timedelta(minutes=4))
         await coord.force_recompute()
         hass.states.async_set("vacuum.roomba", "docked")
+        await coord.force_recompute()
+        # the landing waits out the dock chore (D-2026-189)
+        clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert not tasks._runs
         assert not docks, "a robot that came home by itself needs no order"
@@ -9786,6 +10011,10 @@ async def test_the_queue_walks_past_a_room_it_cannot_reach(
         clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
         assert not start, "an unreachable room earns no dispatch"
+        # the landing waits out the dock chore (D-2026-189) — only the
+        # held landing frees the queue's view
+        clock.tick(timedelta(minutes=2))
+        await coord.force_recompute()
         assert queued() == "Cellar", "it waits in the queue, not in the dock's way"
         assert not [c for c in push if "open the door" in str(c.data)], (
             "one ask per episode — the wait repeats, the message does not"
