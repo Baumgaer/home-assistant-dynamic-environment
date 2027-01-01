@@ -326,34 +326,26 @@ async def test_sleeping_zone_and_alarm_end_the_night(hass: HomeAssistant) -> Non
     await coord.force_recompute()
     assert coord.areas["living_room"].sleeping
 
-    # alarm goes off in the bedroom → night is over: away expected now
-    hass.states.async_set("binary_sensor.alex_alarm", "on")
-    await coord.force_recompute()
-    assert coord.areas["living_room"].away_in_min == 0
-    # the alarm also counts as motion for the awake detection
+    # someone lies there while the alarm rings — while the alarm is
+    # speaking, the night is not over (D-2026-186): the morning begins
+    # with silence, never against a ringing alarm
     hass.states.async_set("binary_sensor.bed_left", "on")
     await coord.force_recompute()
+    hass.states.async_set("binary_sensor.alex_alarm", "on")
+    await coord.force_recompute()
+    assert coord.areas["living_room"].wake_held, (
+        "no morning against a ringing alarm (D-2026-186)"
+    )
+    # the alarm also counts as motion for the awake detection
+    await coord.force_recompute()
     awake = coord.areas["living_room"].awake["person.rene:left"]
-    assert awake.awake is False or awake.movements  # fed with motion=True
+    assert awake.awake or awake.movements  # fed with motion=True
+    # silenced — the rung alarm has its say (D-2026-24): the night is
+    # over now, inside the band and all, and away is expected
     hass.states.async_set("binary_sensor.alex_alarm", "off")
     await coord.force_recompute()
-    # alarm off again — now the wake band decides (D-2026-60/90): inside
-    # it the occupied bed keeps holding (future minutes), past its end the
-    # night counts as over no matter what
-    from custom_components.dynamic_environment.engine.timeutil import (
-        minutes_of,
-        wake_band,
-    )
-
-    now = dt_util.now()
-    band_end = wake_band(
-        coord_of(hass).config.global_.persons[0].wake_times, now.date()
-    )[1]
-    away = coord.areas["living_room"].away_in_min
-    if minutes_of(now) >= band_end:
-        assert away == 0.0, "the band elapsed — the night is over either way"
-    else:
-        assert away > 0, "inside the band the occupied bed still holds"
+    assert not coord.areas["living_room"].wake_held
+    assert coord.areas["living_room"].away_in_min == 0
 
 
 async def test_wake_bands_drive_the_morning_gate(hass: HomeAssistant) -> None:
@@ -491,9 +483,10 @@ async def test_a_snoozing_alarm_holds_the_morning(
 async def test_an_alarm_outrunning_its_snooze_ends_the_night(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-117: a snooze is a grace, not a mute — an alarm that keeps
-    ringing past its minutes has been respected enough and ends the
-    night, inside the wake band and all."""
+    """D-2026-117/186: a snooze is a grace, not a mute — but an alarm
+    that is still speaking past its minutes no longer opens the blinds:
+    the sleeper's heat may rise, a body still lies in bed, and the
+    morning begins with silence, never against the ringing."""
     from homeassistant.helpers import entity_registry as entity_registry
 
     raw = _snooze_house(raw_for_test_house(), 5)
@@ -525,11 +518,19 @@ async def test_an_alarm_outrunning_its_snooze_ends_the_night(
         await coord.force_recompute()
         assert lr.wake_held is True
 
-        # … but at 07:05 it is still going — respected enough, they are up
+        # … at 07:05 it is still going. Their heat rises (D-2026-117) —
+        # but no blind rises against a still speaking alarm
+        # (D-2026-186): the gate holds on.
         clock.tick(timedelta(minutes=2))
         await coord.force_recompute()
-        assert lr.wake_held is False, "a ring past its snooze ends the night"
+        assert lr.wake_held is True, "no morning against a ringing alarm"
         assert lr.awake["person.rene:left"].awake is True
+
+        # silenced — the answered ring is the morning's proof, away is
+        # expected now
+        hass.states.async_set("binary_sensor.alex_alarm", "off")
+        await coord.force_recompute()
+        assert lr.wake_held is False, "silence after the ring ends the night"
         assert lr.away_in_min == 0.0
 
 
@@ -5472,7 +5473,8 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
     An opening with the night-rest down trigger and the dawn up trigger
     stays closed while an alarm could still ring — even after the house
     mode left Sleep — and the heating night setback holds with it. The
-    ringing alarm opens the opening and counts as coming home.
+    alarm's silence opens the opening and counts as coming home; while
+    it speaks, the blinds hold (D-2026-186).
     """
     moves = async_mock_service(hass, "cover", "set_cover_position")
     temps = async_mock_service(hass, "climate", "set_temperature")
@@ -5549,10 +5551,16 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
         assert west_moves() == [], "the alarm could still ring — stay closed"
         assert not temps, "the setback holds while the wake gate holds"
 
-        # the alarm rings → night over: opening up, heating warms —
-        # waking up counts as coming home
-        heating_ctrl._last_write_at.clear()  # let the release punch anti-thrash
+        # the alarm rings — and the blinds hold (D-2026-186): no blind
+        # rises against a ringing alarm, the morning begins with silence
         hass.states.async_set("binary_sensor.rene_alarm", "on")
+        await coord.force_recompute()
+        assert west_moves() == [], "no morning against a ringing alarm"
+        assert coord.areas["living_room"].wake_held
+        # silenced — the answered alarm is the morning: opening up,
+        # heating warms — waking up counts as coming home
+        heating_ctrl._last_write_at.clear()  # let the release punch anti-thrash
+        hass.states.async_set("binary_sensor.rene_alarm", "off")
         await coord.force_recompute()
         assert west_moves() == [0]
         assert 21.0 in [c.data.get("temperature") for c in temps]
@@ -9860,9 +9868,10 @@ async def _close_the_night(hass: HomeAssistant, coord, moves, west_moves) -> Non
 
 
 async def test_the_rung_alarm_strikes_the_fixed_hour(hass: HomeAssistant) -> None:
-    """D-2026-130: an alarm that rang is the higher human word than a
-    fixed up time - the opening rises at the ringing, not at the hour
-    someone once typed in."""
+    """D-2026-130/186: an alarm that has been answered is the higher
+    human word than a fixed up time - the opening rises at the alarm's
+    silence, not at the hour someone once typed in. While it still
+    speaks, the blinds hold."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     _alarm_bedroom(raw, "time", "07:00")
@@ -9886,16 +9895,24 @@ async def test_the_rung_alarm_strikes_the_fixed_hour(hass: HomeAssistant) -> Non
         assert room.wake_held and not room.wake_released
         hass.states.async_set("binary_sensor.rene_alarm", "on")
         await coord.force_recompute()
-        # the ring is the morning's proof - the typed hour falls
+        # while the alarm speaks the blinds stay down (D-2026-186) -
+        # blinds and alarm rising in one second is the shock of a life
+        assert not room.wake_released, "the ringing is not yet the morning"
+        assert west() == []
+        # silenced - the answered alarm is the morning's proof, and the
+        # typed hour falls
+        hass.states.async_set("binary_sensor.rene_alarm", "off")
+        await coord.force_recompute()
         assert room.wake_released
-        assert west() == [0], "the alarm outranks the fixed hour"
+        assert west() == [0], "the answered alarm outranks the fixed hour"
 
 
 async def test_a_woken_bedroom_rises_at_dawn_not_at_morning_light(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-130: the +6° wish is spoken for the sleeper - once the
-    room's night has proven over, dawn is light enough to rise at."""
+    """D-2026-130/186: the +6° wish is spoken for the sleeper - once the
+    room's night has proven over - the alarm answered in silence -
+    dawn is light enough to rise at. While the alarm speaks, it holds."""
     moves = async_mock_service(hass, "cover", "set_cover_position")
     raw = raw_for_test_house()
     _alarm_bedroom(raw, "morning")
@@ -9917,7 +9934,13 @@ async def test_a_woken_bedroom_rises_at_dawn_not_at_morning_light(
         assert room.wake_held and not room.wake_released
         hass.states.async_set("binary_sensor.rene_alarm", "on")
         await coord.force_recompute()
-        assert room.wake_released, "the ring is the night's proof of end"
+        # the ringing alone is not the morning - no blind rises against
+        # the alarm that is still speaking (D-2026-186)
+        assert not room.wake_released
+        assert west() == []
+        hass.states.async_set("binary_sensor.rene_alarm", "off")
+        await coord.force_recompute()
+        assert room.wake_released, "silence after the ring is the night's end"
         assert west() == [0], "nobody sleeps - dawn is morning enough"
 
 
@@ -10989,11 +11012,21 @@ async def test_a_timestamp_alarm_ends_the_night_at_its_moment(
         await coord.force_recompute()
         assert lr.wake_held is True, "the ringing moment is respected like any"
 
-        # 06:46 — the snooze ran out on a still-silent sensor: they are
-        # up, and the band's remaining minutes no longer hold the room
+        # 06:46 — the snooze ran out, but the phone still shows the
+        # very moment: it re-rings, unsilenced (D-2026-186) — the night
+        # holds and no blind rises against the alarm
         clock.tick(timedelta(minutes=9))
         await coord.force_recompute()
-        assert lr.wake_held is False, "the rung alarm ends the night early"
+        assert lr.wake_held is True, "the unsilenced moment still holds"
+
+        # dismissed — the phone reports tomorrow again: silence has
+        # come, and the morning proves itself long before the band's
+        # end
+        hass.states.async_set(
+            "sensor.rene_next_alarm", (rung + timedelta(days=1)).isoformat()
+        )
+        await coord.force_recompute()
+        assert lr.wake_held is False, "the answered alarm ends the night early"
 
 
 async def test_a_stale_timestamp_belongs_to_a_finished_night(
@@ -11039,12 +11072,15 @@ async def test_a_stale_timestamp_belongs_to_a_finished_night(
 async def test_a_set_alarm_holds_the_morning_past_the_band(
     hass: HomeAssistant,
 ) -> None:
-    """D-2026-185: an alarm that is set outranks the wake band.
+    """D-2026-185/186: an alarm that is set outranks the wake band.
 
     The band's end is the morning's rule only for a morning no alarm
     was called for. A phone whose next alarm reads half an hour ahead
     is owed the whole night — the morning gate holds whatever the band
-    decided — and only the passing moment and its snooze end it."""
+    decided. And the snooze is followed for as long as it lasts: while
+    the phone still shows the very moment, the alarm has not been
+    silenced and no blind rises. Silence — the phone moving on — or the
+    day's own noon ends the night."""
     raw = _snooze_house(raw_for_test_house(), 10)
     raw["global"]["persons"][0]["alarm"] = "sensor.rene_next_alarm"
     from homeassistant.helpers import entity_registry as entity_registry
@@ -11070,10 +11106,19 @@ async def test_a_set_alarm_holds_the_morning_past_the_band(
         await coord.force_recompute()
         assert lr.wake_held, "the ringing is respected like any"
 
-        # 08:47 — the snooze ran out on a silent phone: they are up
+        # 08:47 — the snooze window ran out, but the phone still shows
+        # the very moment: it re-rings and re-rings (D-2026-186). The
+        # old rule ended the night here — blinds against a speaking
+        # alarm, the shock of a life. Now the night holds.
         clock.tick(timedelta(minutes=11))
         await coord.force_recompute()
-        assert not lr.wake_held, "the rung alarm ends the night, as ever"
+        assert lr.wake_held, "the unsilenced snooze still carries the night"
+
+        # noon — the day takes over whatever still stands armed: late
+        # sleepers sleep in, no phone holds the house past midday
+        clock.tick(timedelta(hours=3, minutes=15))
+        await coord.force_recompute()
+        assert not lr.wake_held, "noon ends the alarm's courtesy"
 
 
 # ------------------------------------------- collective night (D-2026-134)

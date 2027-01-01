@@ -26,7 +26,12 @@ openings wait for `morning` (+6°) or a fixed time. And even then the
 person's alarm entity rang, the bed reads empty, or the *to* of their
 wake time passes — a configured **alarm snooze** (D-2026-117) makes a
 ringing alarm hold the night for its minutes instead, so the morning
-follows the alarm rather than racing it. The bedroom heats up toward
+follows the alarm rather than racing it. A set alarm outranks the wake
+window (D-2026-185/186): a phone whose next alarm is known holds the
+night until it has been answered — blinds never rise against an alarm
+that still speaks or re-rings, and a wake window's *to* only rules a
+morning no alarm was called for; noon ends the courtesy whatever still
+stands armed, so late sleepers sleep in. The bedroom heats up toward
 that moment — waking counts as arriving.
 
 ☕ **Morning.** The first motion in the bathroom lights it fully for a

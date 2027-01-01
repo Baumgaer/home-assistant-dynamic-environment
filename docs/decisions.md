@@ -6331,3 +6331,45 @@ set at midnight still holds: its moment lies hours ahead and the
 lead only speaks near it, so ordinary evenings keep their rhythm. The
 house wakes with its bedrooms through updates and reloads; the night
 that was asleep stays asleep.
+
+## D-2026-186 · The morning begins with silence
+
+**Context.** The doctrine that had just given the set alarm its rank
+over the wake band (D-2026-185) capped its reach at a three-hour lead —
+an arbitrary leash a long Saturday morning could trip — and it left the
+old snooze rule (D-2026-117) standing: an alarm still speaking past its
+grace minutes had been "respected enough", and the blinds rose while it
+was still ringing. A sleeper who hits snooze, hears the alarm return
+minutes later, and is answered by *daylight in the face* lives the
+shock of a life: alarm and blinds ringing up in one second. The
+household's word: no leash of hours — latest at noon the day takes
+over, so even late sleepers sleep out the alarm they set — and a snooze
+is followed for as long as it lasts, not once.
+
+**Decision.** Silence is the morning. **(1)** The alarm lead becomes a
+ceiling: an armed, silent alarm whose known moment lies ahead holds the
+wake gate for the rest of *this* morning — until twelve, whatever
+still stands armed (amends D-2026-185's three-hour lead; an alarm set
+for the afternoon or a later day never holds). **(2)** A snooze is
+pursued until it is silenced: while the alarm still speaks past its
+grace minutes, or the phone still reports the very moment being waited
+out — the next-alarm timestamp is the snooze's clock, every snooze
+re-rings from there — the night holds and no blind rises (amends
+D-2026-117's "still ringing — up": the sleeper's *heat* may rise, the
+blinds never do). The night ends when the phone moves on or the alarm
+falls silent, and a bed read *measurably* empty still proves morning
+first — the one proof that outranks a speaking alarm, because a body
+that has left the bed has left the night. Past noon the courtesy ends
+whatever stands. **(3)** An alarm episode that rang and was silenced
+proves this morning over inside the band and all — answered is decided
+per episode, and a fresh ring starts a new one.
+
+**Consequences.** The bedroom's morning is bounded by the later of the
+night rest's end (D-2026-185), the morning's proofs — silence after
+the ring, an empty bed — and, when no alarm was called for, the wake
+band's end; a set alarm moves that boundary to its own moment, yet
+never past midday. House automations that silence the alarm (dismissing
+the phone, a morning radio the sleeper switches off) are now also the
+bedroom's sunrise. And a phone that keeps showing yesterday's undimmed
+moment is followed as the long snooze it reports — until noon says
+otherwise.

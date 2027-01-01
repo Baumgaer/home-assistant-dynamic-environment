@@ -119,13 +119,11 @@ _LOGGER = logging.getLogger(__name__)
 #: by seconds, and the blinds must not be up before the alarm spoke
 ALARM_OVERLAP_MIN = 2
 
-#: minutes ahead a silent alarm's known ring may still hold the night
-#: (D-2026-185): an alarm that is set says "wait for me" — a wake band
-#: whose end has run out hands the morning over only once the ring it
-#: is racing with has spoken or become unreachable. Phones report the
-#: next alarm as a timestamp, so its moment is knowable; the lead is
-#: generous (three hours) and only a moment inside it outranks the band
-ALARM_LEAD_MIN = 180
+#: the morning's end for alarms (D-2026-186): a set alarm outranks the
+#: wake band and an unsilenced snooze holds the blinds — but latest at
+#: noon the day takes over, whatever is still armed. Late sleepers may
+#: sleep into the late morning; nobody's phone holds the house past noon
+ALARM_MORNING_END_MIN = 12 * 60
 
 
 def _band_over(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
@@ -174,6 +172,23 @@ def _alarm_ahead(state: str, now: datetime) -> datetime | None:
     if rung.tzinfo is None:
         rung = dt_util.as_local(rung)
     return rung if rung > now else None
+
+
+def _alarm_stands(state: str | None, rung: datetime) -> bool:
+    """Does the sensor still report the very moment being waited out?
+
+    The phone's next-alarm timestamp is the snooze's clock: while the
+    *same* moment stands on the sensor, every snooze re-rings from
+    there and the alarm has not been silenced. A dismissed phone
+    reports its next day and this falls (D-2026-186)."""
+    if state is None:
+        return False
+    parsed = dt_util.parse_datetime(state)
+    if parsed is None:
+        return False
+    if parsed.tzinfo is None:
+        parsed = dt_util.as_local(parsed)
+    return parsed == rung
 
 
 ON_STATES = ("on", "occupied", "detected", "true")
@@ -1327,12 +1342,15 @@ class DynamicEnvironmentCoordinator:
             # alarm snooze (D-2026-117): the first ring starts a grace
             # window that outlives the ringing itself — while it runs
             # the alarm is *respected* and the night holds, past the
-            # wake band's end too. A window that runs out in silence was
-            # heard: the bed's awake state begins, one verdict per ring
-            # and in every area alike. The morning decision itself keeps
-            # speaking band and still-ringing alarm, exactly as before.
+            # wake band's end too. A window that runs out in silence
+            # was heard: the bed's awake state begins, one verdict per
+            # ring and in every area alike. A snooze is followed for as
+            # long as it lasts (D-2026-186): a phone that still shows
+            # the very moment it was set for has not been silenced —
+            # every snooze re-rings from there — and the morning begins
+            # with silence, never with the alarm's last word.
             ring = self._alarm_at.get(person.person)  # (onset, heard)
-            alarm_grace = alarm_heard = alarm_up = False
+            alarm_grace = alarm_heard = alarm_up = alarm_snoozing = False
             if alarm_on or rang_at is not None:
                 if ring is None or (ring[1] and now >= ring[0] + snooze):
                     # the first ring of this episode — the snooze starts
@@ -1340,16 +1358,29 @@ class DynamicEnvironmentCoordinator:
                 if now < ring[0] + snooze:
                     alarm_grace = True
                 else:
-                    alarm_up = True  # still ringing past its snooze — up
+                    alarm_up = True  # still speaking past its snooze
             elif ring is not None:
                 if now >= ring[0] + snooze:
-                    if not ring[1]:
-                        self._alarm_at[person.person] = (ring[0], True)
+                    if (
+                        not ring[1]
+                        and alarm_due is None
+                        and minutes_of(now) < ALARM_MORNING_END_MIN
+                        and _alarm_stands(
+                            alarm_state.state if alarm_state else None, ring[0]
+                        )
+                    ):
+                        # the moment still stands on the sensor: they
+                        # are snoozing, not done — the night holds
+                        # until the phone moves or noon passes
+                        alarm_snoozing = True
+                    elif not ring[1]:
+                        self._alarm_at[person.person] = ring = (ring[0], True)
                         alarm_heard = True
                 else:
                     alarm_grace = True  # the window outlives the ringing
             belongs_here = person.bedroom == rt.area_id
             bed_occupied = False
+            bed_present = False  # raw occupancy — awake-sleepers lie there
             side_dark = False  # a dark side proves neither way (D-2026-129)
             for bed in person.bed_sides:
                 if self._bed_areas.get(bed.entity) != rt.area_id:
@@ -1375,6 +1406,8 @@ class DynamicEnvironmentCoordinator:
                 if alarm_up or alarm_heard:
                     ws.awake = True  # the alarm's day verdict — they are up
                 bed_sides.append(BedInfo(occupied=side_occupied, awake=ws.awake))
+                if side_occupied:
+                    bed_present = True
                 if side_occupied and not ws.awake:
                     sleeping = True
                     bed_occupied = True
@@ -1392,20 +1425,37 @@ class DynamicEnvironmentCoordinator:
                 or side_dark
                 or (belongs_here and bool(person.bed_sides)),
                 "in_bed": bed_occupied or zone_bed,
+                # raw occupancy (D-2026-186): the empty-bed proof must
+                # not be fooled by an awake side — a body still lies
+                # there while the alarm speaks
+                "bed_present": bed_present or zone_bed,
                 # a bed that reports nothing (D-2026-129): the night is
                 # neither witnessed nor over — only the band may end it
                 "bed_dark": side_dark or zone_dark,
                 # armed and silent (D-2026-143): the ring may still be
                 # on its way — the band's end owes it the overlap
                 "alarm_pending": alarm_armed and ring is None,
-                # the ring is known and near (D-2026-185): an alarm set
-                # outranks the wake band — the band only rules a morning
-                # no alarm was called for
-                "alarm_due_soon": bool(
+                # an alarm set outranks the wake band (D-2026-185/186):
+                # the band rules only a morning no alarm was called
+                # for, and the alarm's claim reaches to noon at the
+                # latest — late sleepers sleep in, nobody past noon
+                "alarm_ahead": bool(
                     alarm_armed
                     and alarm_due is not None
-                    and alarm_due <= now + timedelta(minutes=ALARM_LEAD_MIN)
+                    and alarm_due.date() == now.date()
+                    and minutes_of(alarm_due) <= ALARM_MORNING_END_MIN
                 ),
+                # rung and silenced (D-2026-186): this morning's alarm
+                # episode has been answered — the night is over even
+                # inside the band; a fresh ring starts a new episode
+                # and the hold begins anew
+                "alarm_answered": bool(
+                    ring is not None and ring[1] and ring[0].date() == now.date()
+                ),
+                # the moment has passed but the phone still shows it:
+                # the snooze is running, the alarm unsilenced
+                # (D-2026-186) — no blinds rise against a ringing alarm
+                "alarm_snoozing": alarm_snoozing,
             }
             sleepers.append(info)
             if not belongs_here:
@@ -1436,8 +1486,15 @@ class DynamicEnvironmentCoordinator:
                 alarm_done
                 or side_awake
                 or _band_over(info, now_min, band)
-                or (info["bed_sensor"] and not info["in_bed"] and not info["bed_dark"])
+                or (
+                    info["bed_sensor"]
+                    and not info["bed_present"]
+                    and not info["bed_dark"]
+                )
             )
+            # waking to movement (D-2026-24) is a morning of its own —
+            # but it never outranks an unsilenced alarm (D-2026-186)
+            info["side_awake"] = side_awake
             if not info["home"]:
                 if band is not None:
                     away_candidates.append(minutes_until(band[0], now))  # absent
@@ -1847,40 +1904,55 @@ class DynamicEnvironmentCoordinator:
 
     @staticmethod
     def _awake(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
-        """Is this sleeper's night provably over? (D-2026-60/90)
+        """Is this sleeper's night provably over? (D-2026-60/90/186)
 
-        - there is a bed sensor and the bed reads *measurably* empty ->
-          up, whenever that happens — rising early is never punished. A
-          dark sensor is not an empty bed (D-2026-129): it says nothing,
-          so the alarm and the band keep carrying the night.
-        - an alarm that has just been ringing is being *snoozed*
-          (D-2026-117) → held. The ringing alarm is respected for its
-          grace minutes, past the wake band's end too, so the blinds
-          do not go up in the same second the alarm starts.
-        - the alarm has rung and its snooze is over → up.
-        - the alarm is armed, silent, and its known moment still lies
-          within the lead ahead (D-2026-185) → held. A set alarm says
-          "wait for me": the wake band's end no longer speaks while the
-          ring is on its way — the band rules only a morning no alarm
-          was called for.
+        - a bed sensor reads the bed *measurably empty* -> up, whenever
+          that happens — rising early is never punished, and leaving
+          the bed is the bedroom's own way out of the night, alarm or
+          none (D-2026-185). A dark sensor is not an empty bed
+          (D-2026-129): it says nothing, so the alarm and the band keep
+          carrying the night. An awake sleeper still lying there counts
+          as present, not as gone.
+        - this morning's alarm episode rang and was silenced → up
+          (D-2026-186): silence after the ring is the decisive morning.
+        - the alarm is speaking — in its snooze grace (D-2026-117),
+          still going past its minutes, or the snooze itself (D-2026-186:
+          the phone still shows the very moment and re-rings and re-
+          rings) → held. The morning begins with silence, never with
+          blinds rising against a ringing alarm; noon ends the courtesy
+          whatever still stands (amends D-2026-117's "still ringing —
+          up": the sleeper's *heat* may rise, the blinds never do).
+        - the alarm is armed, silent, and its known moment lies ahead
+          this side of today's noon (D-2026-185/186) → held. A set
+          alarm says "wait for me": the wake band's end no longer
+          speaks while the ring is on its way — the band rules only a
+          morning no alarm was called for — and latest at noon the day
+          takes over, so late sleepers sleep in and no alarm holds the
+          house past midday.
+        - a sleeper woken to movement in bed (D-2026-24) → up — never
+          ahead of an unsilenced alarm though (D-2026-186).
         - past the wake band's end → released, whatever still sleeps
-          there: the snooze grace has run out and a long Sunday or a
-          skipped alarm must not hold the blinds shut all day. An armed
-          alarm that has not rung yet is owed a short overlap past the
-          end — its ring can trail the band's last minute by seconds
-          (D-2026-143).
+          there: a long Sunday must not hold the blinds shut all day.
+          An armed alarm that has not rung yet is owed a short overlap
+          past the end — its ring can trail the band's last minute by
+          seconds (D-2026-143).
         - no band for this weekday and no bed sensor → nothing can
           prove a running night, so nothing holds. A dark bed without
           a band has nothing to end it either — the night lets go.
         """
-        if info["bed_sensor"] and not info["in_bed"] and not info.get("bed_dark"):
+        if info["bed_sensor"] and not info["bed_present"] and not info.get("bed_dark"):
             return True
-        if info["alarm_grace"]:
+        if info.get("alarm_answered"):
+            # rung and silenced — the morning has its proof (D-2026-186)
+            return True
+        if info["alarm_grace"] or info["alarm_an"] or info.get("alarm_snoozing"):
+            # the alarm is speaking, or its snooze has not been silenced
+            # (D-2026-186): no blinds rise against a ringing alarm
             return False
-        if info["alarm_an"]:
-            return True
-        if info.get("alarm_due_soon"):
+        if info.get("alarm_ahead"):
             return False  # the alarm still owes its ring (D-2026-185)
+        if info.get("side_awake"):
+            return True  # woken to movement in bed (D-2026-24)
         if band is None:
             return not info["bed_sensor"] or bool(info.get("bed_dark"))
         return _band_over(info, now_min, band)
