@@ -85,6 +85,10 @@ class AreaView:
     #: personal waiting (a fixed up time, the +6° wish) falls while the
     #: dark floor (-6°) stays; the blackout reads this
     wake_released: bool = False
+    #: somebody's bedroom (D-2026-185): while the house's night rest is
+    #: open this room stays night — no up trigger opens its blinds for
+    #: the window's whole length; the blackout reads this
+    bedroom: bool = False
     #: entities under manual hold — the controllers leave them alone (D-2026-32)
     held: frozenset[str] = frozenset()
     zone_occupied: Mapping[str, bool] = field(default_factory=dict)

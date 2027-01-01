@@ -5518,7 +5518,10 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
             c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
         ]
 
-    with frozen_clock("2026-06-22 06:00:00"):  # Monday, before the 07:00 from
+    with frozen_clock("2026-06-22 06:35:00"):  # Monday, past the night
+        # rest's end (22:30-06:30) and before the 07:00 from (D-2026-90):
+        # this test follows the wake gate alone — D-2026-185 keeps the
+        # bedroom shut through the window itself
         # the global night rest closes the opening
         coord.async_set_select(None, "Sleep")
         await coord.force_recompute()
@@ -5554,6 +5557,86 @@ async def test_bedroom_morning_follows_wake_up(hass: HomeAssistant) -> None:
         assert west_moves() == [0]
         assert 21.0 in [c.data.get("temperature") for c in temps]
         assert not coord.areas["living_room"].wake_held
+
+
+async def test_the_night_rest_holds_the_bedroom_past_dawn(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-185: while the night rest is open, the bedroom stays
+    night — whatever the sun says.
+
+    The band has long run out, nobody holds the morning — and the dawn
+    line stands far behind. The old rhythm opened the bedroom with the
+    morning anyway. Now the night rest's own window is the bedroom's
+    boundary: its covers close and hold until the window ends. The
+    kitchen is no bedroom and keeps rising through the night rest."""
+    moves = async_mock_service(hass, "cover", "set_cover_position")
+    raw = raw_for_test_house()
+    person = raw["global"]["persons"][0]
+    person["bedroom"] = "living_room"
+    person["wake_times"] = [
+        {"days": [0, 1, 2, 3, 4], "start": "04:00", "end": "04:30"}
+    ]  # a band long run out — the wake gate itself has let go
+    lr = raw["areas"]["living_room"]
+    lr["domains"][DOMAIN_SHADING] = True
+    lr["windows"] = [
+        {
+            "id": "west",
+            "cover": "cover.lr_west",
+            "azimuth": 270.0,
+            "down_at": "dusk",
+            "up_at": "dawn",
+        }
+    ]
+    with frozen_clock("2026-06-22 05:00:00") as clock:  # night rest 22:30-06:30
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("binary_sensor.kitchen_window", "off")
+        hass.states.async_set(
+            "sun.sun", "above_horizon", {"azimuth": 100.0, "elevation": 15.0}
+        )
+        hass.states.async_set("cover.lr_west", "open", {"current_position": 0})
+        await coord.force_recompute()
+        assert not coord.areas["living_room"].wake_held, (
+            "the wake gate has long let go — the rest must hold alone"
+        )
+        bedroom = [
+            c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+        ]
+        assert bedroom == [100], (
+            "the night rest holds the bedroom — closed past the dawn line"
+        )
+        # this cover counts from the open end: 100 is its closed (D-2026-66)
+        kitchen = [
+            c.data["position"]
+            for c in moves
+            if "cover.kitchen_blind" in _cover_targets(c)
+        ]
+        assert kitchen == [100], (
+            "the kitchen is no bedroom — it rises through the night rest "
+            "(and counts its positions the other way, 100 = open)"
+        )
+
+        # the blind travels and reports its arrival (D-2026-107)
+        from homeassistant.core import Context
+
+        hass.states.async_set(
+            "cover.lr_west",
+            "closed",
+            {"current_position": 100},
+            context=Context(parent_id="device-update"),
+        )
+
+        # the window's end is the hold's end: the bedroom opens at once
+        moves.clear()
+        clock.tick(timedelta(hours=1, minutes=31))  # 06:31, past the end
+        await coord.force_recompute()
+        bedroom = [
+            c.data["position"] for c in moves if "cover.lr_west" in _cover_targets(c)
+        ]
+        assert bedroom == [0], "the window's own end lets the morning in"
 
 
 async def test_window_shading_and_night_flags(hass: HomeAssistant) -> None:
@@ -10953,6 +11036,46 @@ async def test_a_stale_timestamp_belongs_to_a_finished_night(
         assert lr.wake_held is False, "the band ends the morning, as ever"
 
 
+async def test_a_set_alarm_holds_the_morning_past_the_band(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-185: an alarm that is set outranks the wake band.
+
+    The band's end is the morning's rule only for a morning no alarm
+    was called for. A phone whose next alarm reads half an hour ahead
+    is owed the whole night — the morning gate holds whatever the band
+    decided — and only the passing moment and its snooze end it."""
+    raw = _snooze_house(raw_for_test_house(), 10)
+    raw["global"]["persons"][0]["alarm"] = "sensor.rene_next_alarm"
+    from homeassistant.helpers import entity_registry as entity_registry
+
+    reg = entity_registry.async_get(hass)
+    reg.async_get_or_create(
+        "binary_sensor", "template", "bed-left-uid", suggested_object_id="bed_left"
+    )
+    reg.async_update_entity("binary_sensor.bed_left", area_id="living_room")
+    with frozen_clock("2026-06-22 08:05:00") as clock:  # band ran out 08:00
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        lr = coord.areas["living_room"]
+        due = dt_util.now().replace(hour=8, minute=35, second=0, microsecond=0)
+        hass.states.async_set("sensor.rene_next_alarm", due.isoformat())
+        hass.states.async_set("person.rene", "home")
+        await coord.force_recompute()
+        assert lr.wake_held, "the alarm is set — the band's word is spent"
+
+        # 08:36 — the moment passed unheard: the ring has spoken, and
+        # the snooze is owed from the moment it was set for
+        clock.tick(timedelta(minutes=31))
+        await coord.force_recompute()
+        assert lr.wake_held, "the ringing is respected like any"
+
+        # 08:47 — the snooze ran out on a silent phone: they are up
+        clock.tick(timedelta(minutes=11))
+        await coord.force_recompute()
+        assert not lr.wake_held, "the rung alarm ends the night, as ever"
+
+
 # ------------------------------------------- collective night (D-2026-134)
 
 
@@ -10990,6 +11113,55 @@ async def test_the_house_goes_to_bed_with_its_bedroom(
         coord.async_set_select("living_room", "Follow house")
         await coord.force_recompute()
         assert coord.house.mode == "Auto"
+
+
+async def test_the_night_survives_the_restart(hass: HomeAssistant) -> None:
+    """D-2026-185: a reload is not a waking.
+
+    The auto night had latched when HA restarted — and the memory of
+    the night was gone with the old runtime: the speaker that played
+    from that evening on kept the plan engine from ever re-arming, and
+    the house lay awake through the rest of the night. The latch now
+    sleeps through the restart; the window's own end still ends it."""
+    raw = raw_for_test_house()
+    _house_night(raw)
+    raw["global"]["persons"][0]["bedroom"] = "living_room"
+    raw["areas"]["living_room"]["auto_sleep"] = True
+    with frozen_clock("2026-06-15 22:00:00") as clock:  # night rest 22:30
+        entry = await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set("person.rene", "home")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        await coord.force_recompute()
+        clock.tick(timedelta(minutes=31))  # 22:31 — window open, quiet aged
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep", "the house went to bed with its room"
+        # the radio runs the rest of the night — a watcher inside the
+        # sleeping room, and a veto that would bar any re-arming
+        hass.states.async_set("media_player.living_room", "playing")
+        await coord.force_recompute()
+        assert coord.house.mode == "Sleep"
+        await hass.async_block_till_done()  # flush the latch store
+
+        # "restart" — the night must simply go on
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        coord = coord_of(hass)
+        await coord.force_recompute()
+        assert coord.areas["living_room"].auto_night, (
+            "the room was asleep when the reload came — it still is"
+        )
+        assert coord.house.mode == "Sleep", (
+            "the night slept through the restart (D-2026-185)"
+        )
+
+        # the window's end still ends the night: 06:31
+        clock.tick(timedelta(hours=8))
+        await coord.force_recompute()
+        assert not coord.areas["living_room"].auto_night
+        assert coord.house.mode != "Sleep", "the window ends the night, as ever"
 
 
 async def test_a_watcher_lives_their_own_room(hass: HomeAssistant) -> None:

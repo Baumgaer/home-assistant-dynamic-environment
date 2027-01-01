@@ -6286,3 +6286,48 @@ event, its maximum — or the next journey that passes its door. The
 day no longer chases the calendar; efficiency stays where it belongs,
 in journeys the house is taking anyway. A failed attempt cycle ends
 with its window instead of lingering until night.
+
+## D-2026-185 · The bedroom belongs to the night rest
+
+**Context.** A household set its night rest to 21:30–10:00 with an
+alarm at 08:30 watched the bedroom open at dawn anyway: the up
+triggers (dawn, morning light, a fixed hour) never consulted the
+night rest — only the wake gate did, and its band had run out two
+hours before. The same morning the house itself lay awake: a reload
+wiped the auto-night latch, and the sleeper's own player, still
+reporting *playing*, kept the plan engine from ever re-arming. The
+household drew the line: while night rest is open, the bedroom stays
+night whatever the sun says; night rest's darkness binds the bedrooms
+alone, elsewhere blinds may rise through it; and an alarm that is set
+says "wait for me" — the wake band's end rules only a morning no
+alarm was called for.
+
+**Decision.** Three rules, one doctrine. **(1) The night rest holds
+the bedroom.** While the night rest window is open, a bedroom — an
+area a person sleeps in or a sleep zone lives in — closes and stays
+closed: no down/up contest, no dawn, no fixed hour opens anything
+until the window's own end (the blackout decision, the per-opening
+schedule and the agreement probe share the verdict). Rooms nobody
+sleeps in keep their rhythm; they may rise through the night rest as
+ever (D-2026-89/91 stand). **(2) A set alarm outranks the wake band.**
+An armed, silent alarm whose known moment (a phone's next-alarm
+timestamp) lies within three hours ahead holds the morning gate
+past the band's end (amends D-2026-143: the two-minute overlap stays
+for alarms without a clock; the lead covers alarms that ring long
+after the band). Once the moment passes, D-2026-117's ring and snooze
+end the night as ever; a measurably empty bed still proves morning
+first. **(3) A reload is not a waking.** The auto-night latch is
+persisted, dated by day: a restart inside the night rest resumes the
+night the room was already sleeping, and the veto that bars the plan
+engine from re-arming (a player running) can no longer lock the house
+out of its own night. The window's own end, or a measured-empty bed
+for its minutes, still ends it.
+
+**Consequences.** The bedroom's morning now begins no earlier than
+the later of the night rest's end and the morning's proof (alarm
+rung, bed empty, band's end without an alarm) — the user's holiday
+morning sleeps until ten even at nine degrees of dawn. A phone alarm
+set at midnight still holds: its moment lies hours ahead and the
+lead only speaks near it, so ordinary evenings keep their rhythm. The
+house wakes with its bedrooms through updates and reloads; the night
+that was asleep stays asleep.

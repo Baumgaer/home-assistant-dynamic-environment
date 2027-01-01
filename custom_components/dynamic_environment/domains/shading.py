@@ -22,6 +22,11 @@ night condition holds unless ``night_blind_position`` is 0. The room
 picks that rhythm itself — down at dusk, dark or the global night rest,
 up at dawn, morning light or the night rest's end (D-2026-89) — and
 every opening either follows it or sets its own triggers (D-2026-60).
+While the house's night rest is open a *bedroom* stays night
+(D-2026-185): no trigger of its own — dawn, morning light, a fixed
+hour — opens anything until the window itself has run out. That
+darkness binds the bedrooms alone: rooms nobody sleeps in keep their
+own rhythm and may rise through the night rest.
 The morning opening waits in every room — bedrooms included, no
 exceptions (D-2026-47) — while someone in it is still asleep: blinds
 that are down stay down. While a
@@ -501,8 +506,11 @@ class ShadingController(DomainController):
                     continue
                 down = self._down_now(view, window, house, now_min)
                 up = self._up_now(view, window, house, now_min)
-                if down and not (up and rising):
+                if self._rest_holds_bedroom(view, house):
+                    # D-2026-185: the night rest is the bedroom's wish
                     opener: bool | None = True
+                elif down and not (up and rising):
+                    opener = True
                 elif up and not view.wake_held:
                     opener = False
                 elif self.remember(view.area_id, f"nacht:{cover}") is True:
@@ -861,6 +869,12 @@ class ShadingController(DomainController):
         and the wake-up window covered).
         """
         area = self.coord.config.areas[view.area_id]
+        if self._rest_holds_bedroom(view, house):
+            # the night rest IS the bedroom's night (D-2026-185): dawn,
+            # morning light or a fixed hour open nothing here until the
+            # window itself has run out — the sleeper's night is the
+            # household's declaration, not the sun's suggestion
+            return True, "night: the night rest holds the bedroom — closing"
         time_holds = _area_time_window(area, minutes_of(house.now))
         down = self._down_word(area.night_down_at, house, time_holds, view.night_rest)
         up = self._up_word(
@@ -1005,9 +1019,16 @@ class ShadingController(DomainController):
             entry["up_now"] = up and not view.wake_held
             if view.wake_released:
                 entry["released"] = True
-            if down and not (up and rising):
-                # the sun's direction decides the winner (D-2026-91)
+            if self._rest_holds_bedroom(view, house):
+                # the night rest rules the bedroom's night (D-2026-185):
+                # its cover stays closed whatever the triggers say
                 want: bool = True
+                verdict = (
+                    f"schedule: {cover} closing — the night rest holds the bedroom"
+                )
+            elif down and not (up and rising):
+                # the sun's direction decides the winner (D-2026-91)
+                want = True
                 verdict = f"schedule: {cover} closing — {down_trig}"
             elif up and not view.wake_held:
                 want = False
@@ -1036,6 +1057,17 @@ class ShadingController(DomainController):
                 self._shade.pop(cover, None)
         if report:
             self.note(view.area_id, verdict, schedule=report)
+
+    @staticmethod
+    def _rest_holds_bedroom(view: AreaView, house: HouseView) -> bool:
+        """Does the house's night rest hold this bedroom shut (D-2026-185)?
+
+        While the night rest window is open, a bedroom stays night —
+        whatever its down/up triggers say, the sun included: the
+        household declared the night, and only the window's own end
+        lifts the hold. Rooms nobody sleeps in keep their rhythm: their
+        blinds may rise through the night rest, a bedroom's may not."""
+        return view.bedroom and house.night_rest
 
     def _down_now(
         self, view: AreaView, window: WindowConfig, house: HouseView, now_min: int

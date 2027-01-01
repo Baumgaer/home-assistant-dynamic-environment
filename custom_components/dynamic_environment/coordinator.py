@@ -119,6 +119,14 @@ _LOGGER = logging.getLogger(__name__)
 #: by seconds, and the blinds must not be up before the alarm spoke
 ALARM_OVERLAP_MIN = 2
 
+#: minutes ahead a silent alarm's known ring may still hold the night
+#: (D-2026-185): an alarm that is set says "wait for me" — a wake band
+#: whose end has run out hands the morning over only once the ring it
+#: is racing with has spoken or become unreachable. Phones report the
+#: next alarm as a timestamp, so its moment is knowable; the lead is
+#: generous (three hours) and only a moment inside it outranks the band
+ALARM_LEAD_MIN = 180
+
 
 def _band_over(info: dict, now_min: int, band: tuple[int, int] | None) -> bool:
     """Has the wake band ended — does the morning hold (D-2026-24/143)?
@@ -151,6 +159,21 @@ def _alarm_rang_at(state: str, now: datetime, window: timedelta) -> datetime | N
     if rung.tzinfo is None:
         rung = dt_util.as_local(rung)
     return rung if rung <= now < rung + window else None
+
+
+def _alarm_ahead(state: str, now: datetime) -> datetime | None:
+    """The moment a timestamp alarm is still to run to (D-2026-185)?
+
+    The companion half of ``_alarm_rang_at``: a phone reports its next
+    alarm as a timestamp and never lets HA see it ring — while that
+    moment lies ahead the night is not over, it is waiting. Only a
+    moment speaks: an armed sensor without a clock says nothing."""
+    rung = dt_util.parse_datetime(state)
+    if rung is None:
+        return None
+    if rung.tzinfo is None:
+        rung = dt_util.as_local(rung)
+    return rung if rung > now else None
 
 
 ON_STATES = ("on", "occupied", "detected", "true")
@@ -1292,6 +1315,15 @@ class DynamicEnvironmentCoordinator:
                     now,
                     snooze + timedelta(minutes=ALARM_OVERLAP_MIN),
                 )
+            # armed, silent and still to come (D-2026-185): a phone's
+            # next-alarm timestamp says when the ring will arrive —
+            # while that moment lies near ahead the night is the
+            # alarm's to end, not the wake band's
+            alarm_due = (
+                _alarm_ahead(alarm_state.state, now)
+                if alarm_state is not None and not alarm_on
+                else None
+            )
             # alarm snooze (D-2026-117): the first ring starts a grace
             # window that outlives the ringing itself — while it runs
             # the alarm is *respected* and the night holds, past the
@@ -1366,6 +1398,14 @@ class DynamicEnvironmentCoordinator:
                 # armed and silent (D-2026-143): the ring may still be
                 # on its way — the band's end owes it the overlap
                 "alarm_pending": alarm_armed and ring is None,
+                # the ring is known and near (D-2026-185): an alarm set
+                # outranks the wake band — the band only rules a morning
+                # no alarm was called for
+                "alarm_due_soon": bool(
+                    alarm_armed
+                    and alarm_due is not None
+                    and alarm_due <= now + timedelta(minutes=ALARM_LEAD_MIN)
+                ),
             }
             sleepers.append(info)
             if not belongs_here:
@@ -1412,6 +1452,10 @@ class DynamicEnvironmentCoordinator:
         has_bedroom = any(i["belongs"] for i in sleepers) or any(
             zone.sleep for zone in area.zones.values()
         )
+        # the bedroom fact stands on its own (D-2026-185): the night
+        # rest holds a bedroom's night even where no sleeper's morning
+        # is held — a dark bedroom needs no witness to keep it dark
+        rt.bedroom = has_bedroom
         wake_held = False
         if has_bedroom:
             persons = [i for i in sleepers if i["belongs"] and i["home"]]
@@ -1814,6 +1858,11 @@ class DynamicEnvironmentCoordinator:
           grace minutes, past the wake band's end too, so the blinds
           do not go up in the same second the alarm starts.
         - the alarm has rung and its snooze is over → up.
+        - the alarm is armed, silent, and its known moment still lies
+          within the lead ahead (D-2026-185) → held. A set alarm says
+          "wait for me": the wake band's end no longer speaks while the
+          ring is on its way — the band rules only a morning no alarm
+          was called for.
         - past the wake band's end → released, whatever still sleeps
           there: the snooze grace has run out and a long Sunday or a
           skipped alarm must not hold the blinds shut all day. An armed
@@ -1830,6 +1879,8 @@ class DynamicEnvironmentCoordinator:
             return False
         if info["alarm_an"]:
             return True
+        if info.get("alarm_due_soon"):
+            return False  # the alarm still owes its ring (D-2026-185)
         if band is None:
             return not info["bed_sensor"] or bool(info.get("bed_dark"))
         return _band_over(info, now_min, band)
@@ -1848,6 +1899,10 @@ class DynamicEnvironmentCoordinator:
         Release reads measurements too: a measured-empty bed for
         ``sleep_release_min``, or the window's own end. Dark is never
         a measurement (D-2026-128/129) — it neither tucks in nor wakes.
+        The latch survives a restart (D-2026-185): a reload is not a
+        waking, and a player that kept the plan engine from re-arming
+        would lock the house out of its own night — the mark is dated,
+        so an older night is not resurrected.
         """
         area = self.config.areas[rt.area_id]
         if not area.auto_sleep:
@@ -1880,16 +1935,30 @@ class DynamicEnvironmentCoordinator:
         empty = _streak("empty", bool(bed_sides) and not occupied and not bed_dark)
         quiet = _streak("quiet", not veto)
         window = in_window(minutes_of(now), *self.config.global_.night_rest)
+        if not rt.auto_night and window:
+            stored = int(area.learned.get("auto_night") or 0.0)
+            if now.date().toordinal() - stored in (0, 1):
+                # a night latched before a restart (D-2026-185): the
+                # room was asleep when the reload came — it lets go by
+                # its own rules below, not by amnesia. The dated mark
+                # spans the midnight a night crosses; two nights old
+                # is a new day
+                rt.auto_night = True
         if rt.auto_night:
             # the night lets go of measurements only: the bed visibly
             # empty for its minutes, or the window running out
             if not window or _aged(empty, area.sleep_release_min):
                 rt.auto_night = False
+                area.learned.pop("auto_night", None)
+                self.note_learned(rt.area_id, "auto_night", 0.0)
         elif window and (
             _aged(quiet, area.sleep_fallback_min)
             or (quiet is not None and _aged(occ, area.sleep_confirm_min))
         ):
             rt.auto_night = True
+            day = float(now.date().toordinal())
+            area.learned["auto_night"] = day
+            self.note_learned(rt.area_id, "auto_night", day)
 
     def _scope_entities(self, scope: dict) -> list[str]:
         """The entities one condition scope covers (D-2026-111).
@@ -2268,6 +2337,7 @@ class DynamicEnvironmentCoordinator:
             ),
             wake_held=rt.wake_held,
             wake_released=rt.wake_released,
+            bedroom=rt.bedroom,
             override=rt.override_active(now),
             held=frozenset(rt.held),
             away_in_min=rt.away_in_min,

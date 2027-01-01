@@ -60,6 +60,10 @@ class AreaRuntime:
     #: room's personal waiting (a fixed up time, the +6° wish) falls
     #: then; the dark floor (-6°) stays
     wake_released: bool = False
+    #: somebody's bedroom (D-2026-185): a person sleeps here, or a sleep
+    #: zone lives here — the house's night rest holds this room's night
+    #: for the window's whole length, whatever the sun says
+    bedroom: bool = False
     #: the room tucked itself in (D-2026-131 auto night): night window
     #: open and a measured bed or a sustained veto-free silence - the
     #: coordinator turns this into the room's effective Sleep
