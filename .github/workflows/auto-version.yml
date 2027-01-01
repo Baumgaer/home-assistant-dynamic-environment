@@ -17,6 +17,15 @@ on:
   push:
     branches: [main, beta]
 
+# Two pushes in quick succession must not start two release bots at once:
+# the older run then loses its race for the tag and fails red while the
+# newer one releases everything anyway (v0.75.1, 2027-01-01). Runs queue
+# on one lane — and never cancel mid-release, a killed bot must not stand
+# between the version commit and its tag.
+concurrency:
+  group: auto-version
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
