@@ -58,7 +58,11 @@ One house-wide scheduler, single lane (only one run at a time):
    ``clean_use_min`` minutes has been seen and at least
    ``clean_calm_min`` minutes have passed since — walk-throughs are
    not use. A room no sensor measures has nothing to answer with and
-   passes; a hand's dispatch always may.
+   passes; a hand's dispatch always may. Dirt at or over its maximum
+   waives the proof of use (D-2026-188) — a hallway at full dirt does
+   not wait for somebody to move in — but the calm after the last real
+   use rules whatever orders, and the maximum's journey still waits a
+   booking that awaits the room today (D-2026-187).
 - Candidates are ordered oldest-finished-first (simple priority queue).
 - Before every scheduled or retried attempt a room that has a
   ``prep_message`` set opens a preparation window (D-2026-94): the
@@ -139,10 +143,11 @@ One house-wide scheduler, single lane (only one run at a time):
    *today* is waited for, however high the dirt — the appointment
    will find it dirty; only a day whose event passed uncleaned, or a
    calendar silent about today, earns the journey of its own. The
-   order still honours the night's rest, the day's one pass, the use
-   gate and a blocked way, and on the integration's first day a room
-   the robot was sent to before starts its clock at that dispatch, not
-   at full dirt — recent, unproven, but no emergency.
+   order still honours the night's rest, the day's one pass, the calm
+   after its last real use (the use gate's proof of presence yields,
+   D-2026-188) and a blocked way, and on the integration's first day a
+   room the robot was sent to before starts its clock at that dispatch,
+   not at full dirt — recent, unproven, but no emergency.
 - A paused run waits (D-2026-97): ``pause_clean`` — or a pause on the
   robot itself — holds the booking, the lane stays taken, no attempt
   burns and the run's clocks stand still until it resumes. The room's
@@ -694,7 +699,13 @@ class TasksController(DomainController):
             if self._consideration(area_id):
                 self.note(area_id, "someone sleeps nearby — waiting")
                 continue
-            gate = None if forced else self._use_gate_note(area_id, now)
+            gate = (
+                None
+                if forced
+                else self._use_gate_note(
+                    area_id, now, usage_waived=self._dirt_ordered(area_id, rt)
+                )
+            )
             if gate is not None:
                 self.note(area_id, gate)
                 continue
@@ -915,6 +926,18 @@ class TasksController(DomainController):
             for entity in calendars
         )
 
+    def _dirt_ordered(self, area_id: str, rt: AreaView) -> bool:
+        """Does dirt itself order this room right now (D-2026-177)?
+
+        The room's dirt sits at or over its ``dirt_max`` — the strongest
+        word an area can speak. Since D-2026-188 the scheduler consults
+        it wherever the use gate once demanded proof of presence: a
+        room at full dirt does not wait for somebody to move in, only
+        the calm since its last real use still rules.
+        """
+        dirt_max = self.coord.bound(area_id, "dirt_max")
+        return dirt_max > 0 and rt.dirt >= dirt_max
+
     def _max_verdict(
         self,
         view: HouseView,
@@ -932,7 +955,9 @@ class TasksController(DomainController):
         Dirt at or over ``dirt_max`` is an order, calendar or none: an
         appointment *permits* a clean, it never gates one — the room no
         calendar names and no open window honors still goes out when
-        its dirt says enough. But a day that already plans this room's
+        its dirt says enough, and since D-2026-188 that order needs no
+        proof of use (the use gate yields to it, only the calm stays).
+        But a day that already plans this room's
         pass is waited out (D-2026-187): an event still to come today
         will find the room dirty, and the journey of its own is the
         maximum's last word, not its first. The household's rest still
@@ -940,8 +965,7 @@ class TasksController(DomainController):
         it (the mark an honest clean leaves on every room the robot
         serves) and a blocked way outranks it all.
         """
-        dirt_max = self.coord.bound(area_id, "dirt_max")
-        if dirt_max <= 0 or rt.dirt < dirt_max:
+        if not self._dirt_ordered(area_id, rt):
             return False
         if view.night_rest:
             self.note(
@@ -1004,7 +1028,9 @@ class TasksController(DomainController):
                 return True
         return False
 
-    def _use_gate_note(self, area_id: str, now: datetime) -> str | None:
+    def _use_gate_note(
+        self, area_id: str, now: datetime, usage_waived: bool = False
+    ) -> str | None:
         """Why the use gate (D-2026-177) holds this room back, or None
         when it may go. Only rooms whose presence is *measured* answer:
         they must have seen an episode of ``clean_use_min`` minutes —
@@ -1012,6 +1038,12 @@ class TasksController(DomainController):
         ``clean_calm_min`` minutes back. A room no sensor measures has
         nothing to answer with (its dirt lives simulated anyway), and a
         gate switched to 0 asks for nothing.
+
+        Dirt at or over its maximum waives the proof of use (D-2026-188)
+        — a hallway at 100 % does not wait for somebody to move in —
+        but the calm after the last real use rules whatever orders:
+        the robot never drives into a room whose people have only just
+        left.
         """
         use_min = self.coord.bound(area_id, "clean_use_min")
         if use_min <= 0:
@@ -1021,6 +1053,8 @@ class TasksController(DomainController):
             return None
         use_at = area.learned.get("use_at")
         if not use_at:
+            if usage_waived:
+                return None  # full dirt needs no proof of use (D-2026-188)
             return "never used for long — the robot stays (D-2026-177)"
         calm = self.coord.bound(area_id, "clean_calm_min")
         left = (now.timestamp() - float(use_at)) / 60

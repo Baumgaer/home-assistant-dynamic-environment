@@ -6410,3 +6410,32 @@ household life at the other, nothing in between faster than honest.
 The Wohnküche reads as what it is — the busiest floor in the house.
 And the robot runs a room's day once: the appointment it was waiting
 for is the pass, not a second one after it.
+
+## D-2026-188 · Full dirt needs no proof of use
+
+**Context.** A hallway stood at its dirt maximum — 100 %, the whole
+house crossing it — and the robot stayed docked, its verdict: *never
+used for long*. The use gate (D-2026-177) demands an episode of
+``clean_use_min`` measured minutes before any cleaning, and it stands
+before every path, the maximum's order among them. In a transit room
+such an episode may never occur at all — nobody moves in a hallway —
+so the gate did not filter walk-throughs any more, it denied the room
+its maximum outright. The household's word: at full dirt the minimum
+stay plays no role; at most the minimum absence does.
+
+**Decision.** Dirt at or over its maximum waives the use gate's proof
+of use (amending D-2026-177) — wherever the scheduler asked for it:
+the order of its own, the booked event, the rider's lift. What the
+maximum never waives is the calm: ``clean_calm_min`` minutes since the
+room's last *real* use must still pass before the robot drives in, and
+the room must stand unoccupied — the waiver speaks to the past, not to
+the people in the room. And the patience of D-2026-187 stands whole:
+a booking still awaiting the room today outranks the ordered journey
+even when the room could go at once.
+
+**Consequences.** A hallway at 100 % goes out on its maximum like any
+kitchen — through gateless rooms the doctrine was always clear, and
+measured rooms now answer it too. The gate keeps its real work where
+dirt has not spoken: no errand after every trip to the fridge. The
+combination to test is the triangle — waiver, calm, appointment — and
+it now has a verdict for every corner of it.

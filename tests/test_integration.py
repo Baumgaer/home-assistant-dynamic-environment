@@ -3364,6 +3364,116 @@ async def test_dirt_past_the_maximum_orders_when_the_day_says_nothing(
         assert clean_area, "no event today — the maximum orders at once"
 
 
+async def test_full_dirt_needs_no_proof_of_use(hass: HomeAssistant) -> None:
+    """D-2026-188: full dirt waives the use gate's proof of presence.
+
+    A hallway that never sees a ten-minute stay still goes out at its
+    maximum — a room at 100 % does not wait for somebody to move in."""
+    with frozen_clock("2026-06-22 10:00:00"):
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_kitchen_cleaning(raw_for_test_house())
+        # the use gate stands at its default ten minutes — only the
+        # maximum's order may speak past it
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0}
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC"))
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now.timestamp() - 13 * 86400
+        )
+        # no use_at ever — the gate alone would say "never used for long"
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.lr_reinigung", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "off")
+        await coord.force_recompute()
+        assert coord.areas["kitchen"].dirt >= coord.bound("kitchen", "dirt_max")
+        assert clean_area, "full dirt orders without any proof of use"
+        verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
+        assert "sending" in verdict
+
+
+async def test_full_dirt_still_keeps_the_calm(hass: HomeAssistant) -> None:
+    """D-2026-188: the maximum waives the proof of use — never the calm.
+
+    The room's people have only just left: whatever the dirt says, the
+    robot waits out ``clean_calm_min`` minutes since the last real use
+    before it drives in."""
+    with frozen_clock("2026-06-22 10:00:00") as clock:
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_kitchen_cleaning(raw_for_test_house())
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0}
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC"))
+        raw["areas"]["kitchen"].setdefault("learned", {}).update(
+            {
+                "dirt_clean_at": now.timestamp() - 13 * 86400,
+                "use_at": now.timestamp() - 120,  # a real use, two minutes back
+            }
+        )
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.lr_reinigung", "off")
+        hass.states.async_set("calendar.kueche_reinigung", "off")
+        await coord.force_recompute()
+        assert not clean_area, "the calm outrules even the maximum"
+        verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
+        assert "calm waits" in verdict
+
+        # the calm has passed — the ordered room goes out
+        clock.tick(timedelta(minutes=4))
+        await coord.force_recompute()
+        assert clean_area, "past the calm the maximum has its way"
+
+
+async def test_full_dirt_without_use_waits_for_the_days_appointment(
+    hass: HomeAssistant,
+) -> None:
+    """D-2026-187/188: the waiver proves use, not patience.
+
+    Full dirt and no use evidence — the room may go at once, yet a
+    booking that still awaits it today stays first; the maximum does
+    not race an appointment of the same day, waiver or none."""
+    with frozen_clock("2026-06-22 10:00:00"):
+        clean_area = async_mock_service(hass, "vacuum", "clean_area")
+        raw = _wire_kitchen_cleaning(raw_for_test_house())
+        raw["areas"]["kitchen"]["bounds"] = {"dirt_max": 90.0}
+        now = datetime(2026, 6, 22, 10, 0, tzinfo=ZoneInfo("UTC"))
+        raw["areas"]["kitchen"].setdefault("learned", {})["dirt_clean_at"] = (
+            now.timestamp() - 13 * 86400
+        )
+        _map_cleaner_areas(hass)
+        await setup_de(hass, raw)
+        coord = coord_of(hass)
+        hass.states.async_set(
+            "vacuum.cleaner", "docked", {"supported_features": 1 << 14}
+        )
+        hass.states.async_set("binary_sensor.kitchen_motion", "off")
+        hass.states.async_set("binary_sensor.presence_lr", "off")
+        hass.states.async_set("calendar.lr_reinigung", "off")
+        evening = now.replace(hour=18, minute=0)
+        hass.states.async_set(
+            "calendar.kueche_reinigung", "off", {"start_time": evening}
+        )
+        await coord.force_recompute()
+        assert not clean_area, "today's appointment stays first, waiver or none"
+        verdict = coord.areas["kitchen"].debug["tasks"]["verdict"]
+        assert "calendar is still waited" in verdict
+
+        hass.states.async_set("calendar.kueche_reinigung", "on")
+        await coord.force_recompute()
+        assert clean_area, "the opened event takes the dirty, unused room"
+
+
 async def test_dirt_max_respects_the_day_that_travelled(
     hass: HomeAssistant,
 ) -> None:
